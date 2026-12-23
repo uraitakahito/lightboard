@@ -288,4 +288,12 @@ fn 狭い幅でも_上の帯の項目がみな在る() {
         let rect = harness.get_by_role_and_label(Role::Link, label).rect();
         assert!(rect.max.x <= 375.0, "{label}: {rect:?}");
     }
+    // link の字も、途中で折れない（1 行の高さ）。
+    for label in ["heptascope ↗", "authzdesk ↗"] {
+        let rect = harness.get_by_role_and_label(Role::Link, label).rect();
+        assert!(
+            rect.max.x <= 375.0 && rect.height() < 24.0,
+            "{label}: {rect:?}"
+        );
+    }
 }
