@@ -409,6 +409,8 @@ impl Screen {
 
     /// 開いたページ。
     fn opened(&self, ui: &mut Ui, path: &str, links: Option<&Links>, follow: &mut Vec<Follow>) {
+        // 置き場の URL がまだ読めていない時に、盤が字の幅まで縮んだままにならないようにする。
+        ui.set_min_width(ui.available_width());
         ui.horizontal_wrapped(|ui| {
             let list = self.view.opening(None).href();
             link(ui, &t("pages-close"), &list, follow);

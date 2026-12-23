@@ -198,6 +198,17 @@ fn 題を押すと_絞りを保って開き_一覧は読み直した行のまま
 }
 
 #[test]
+fn 本文の盤は_置き場の_url_を読む前から_同じ幅で出す() {
+    let app = App::new(Lang::Ja, "/pages/", "?open=/garden/T-7/plan-1.html");
+    let mut harness = harness(app);
+    let rows = answer(vec![page("plan", 1)], None);
+    answer_fetch(harness.state_mut(), API, json(&rows));
+    harness.run();
+    let spot = harness.output().platform_output.embedded_views[0].rect;
+    assert!(spot.width() > 550.0, "{spot:?}");
+}
+
+#[test]
 fn 狭い画面では_開いたページだけを出す() {
     let rows = answer(vec![page("plan", 1)], None);
     let mut harness = open("?open=/garden/T-7/plan-1.html", API, &rows);
