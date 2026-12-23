@@ -279,6 +279,9 @@ fn 読めない上流が在っても_ほかの節は出す() {
     let harness = opened(&board);
     assert!(has(&harness, "花壇の案を選ぶ"));
     assert!(has(&harness, "メッセージを読めません"));
+    assert!(has(&harness, "メンバーを読めません"));
+    // 数えられないのに「TPM の返事待ち 0」とは見せない（在る 0 は、読めたレビュー待ちの物）。
+    assert_eq!(harness.query_all_by_label("0").count(), 1);
 }
 
 #[test]

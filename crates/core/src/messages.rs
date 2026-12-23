@@ -66,6 +66,8 @@ pub struct Message {
     pub deliveries: Option<i32>,
     /// 返事なら、その相手の id。
     pub reply_to: Option<String>,
+    /// 送ったセッションの id（置き場が、送る時に確かめた物）。確かめずに置いた記録には無い。
+    pub sender: Option<String>,
     pub updated_at: i64,
 }
 

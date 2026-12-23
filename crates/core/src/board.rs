@@ -6,7 +6,8 @@
 //!   いくつも居れば（交代の途中）、後から来た方。
 //! - **親子**は、起こした線でなく、今の受け持ちで結ぶ（課題のメンバーは project の TPM に、課題の中のほかのメンバーは、課題の
 //!   メンバーに）。起こした側が交代して居なくなっても、つながりが切れない。
-//! - **返事待ち**は、課題の一覧と同じ計算（[`crate::exchanges`]）。メンバーの居る課題だけを返す。
+//!   送り手は、記録にセッションの id が在れば、名でなくそれで結ぶ（交代の前に送った物を、後のメンバーの物にしない）。
+//! - **返事待ち**は、課題の一覧と同じ期間・同じ計算（[`crate::tasks::summarize`]）。メンバーの居る課題だけを返す。
 use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
@@ -75,7 +76,7 @@ pub struct Flow {
     /// まだ届いていない物（古い順）と、多くて全部ではない印。
     pub undelivered: Vec<Hop>,
     pub cut: bool,
-    /// メンバーの居る課題（最新の記録の新しい順）。
+    /// メンバーの居る課題（最新の記録の新しい順）。メンバーを読めなければ空なので、画面は `members` の訳を見る。
     pub tasks: Vec<Task>,
 }
 
@@ -129,7 +130,7 @@ pub struct Done {
     pub done: usize,
     pub reviews: usize,
     pub incidents: usize,
-    /// 多くて、読み切れていない。
+    /// 読み切れていない（古い方が無い）。
     pub cut: bool,
     /// 新しい順。`incident` は入れない（片付いた物ではない）。
     pub recent: Vec<Work>,
@@ -161,6 +162,8 @@ pub struct Source {
     /// 記録（新しい順）と、読んだ期間の始め・まだ届いていない物。
     pub messages: Section<Messages>,
     pub since: Option<i64>,
+    /// メンバーがみな居なくなった課題。
+    pub left: Left,
     pub pages: Section<Shelf>,
     pub ci: Option<Section<Ci>>,
     pub work: Section<(Vec<Work>, bool)>,
@@ -177,10 +180,9 @@ pub fn build(source: Source) -> Board {
     let calls = source.calls.as_ref();
     let members = source.sessions.map(|rows| members(rows, calls));
     let present = members.ready().map(Vec::as_slice).unwrap_or_default();
-    let people = People::new(present);
     let messages = source
         .messages
-        .map(|messages| flow(messages, source.since, &people));
+        .map(|messages| flow(messages, source.since, &source.left, present));
     Board {
         now: source.now,
         messages,
@@ -257,22 +259,31 @@ impl People {
         self.0.get(&name).cloned()
     }
 
+    /// 上のメンバー。交代の途中で同じ名のメンバーが 2 人居ても、片方をもう片方の下に置かない。
     fn lead(&self, member: &Member) -> Option<String> {
         let project = member.project.as_deref()?;
-        let other = |id: &String| *id != member.id;
-        let task = member.task.as_deref();
-        let own = task.and_then(|task| self.find(project, task).filter(other));
-        own.or_else(|| self.find(project, TPM).filter(other))
+        let address = member.address.as_deref();
+        if address == Some(TPM) {
+            return None;
+        }
+        let task = member.task.as_deref().filter(|task| address != Some(task));
+        let own = task.and_then(|task| self.find(project, task));
+        own.or_else(|| self.find(project, TPM))
     }
 }
 
-fn flow(messages: Messages, since: Option<i64>, people: &People) -> Flow {
+fn flow(messages: Messages, since: Option<i64>, left: &Left, present: &[Member]) -> Flow {
+    let people = People::new(present);
+    let from = |message: &Message| match &message.sender {
+        Some(id) => present.iter().any(|m| m.id == *id).then(|| id.clone()),
+        None => people.find(&message.project, &message.from),
+    };
     let hop = |message: &Message| Hop {
         project: message.project.clone(),
         id: message.id.clone(),
         task: message.task().map(str::to_owned),
         heading: message.heading.clone(),
-        from_id: people.find(&message.project, &message.from),
+        from_id: from(message),
         to_id: people.find(&message.project, &message.to),
         from: message.from.clone(),
         to: message.to.clone(),
@@ -283,11 +294,11 @@ fn flow(messages: Messages, since: Option<i64>, people: &People) -> Flow {
     let recent = messages.recent.iter().take(FLOW).map(hop).collect();
     let mut undelivered: Vec<Hop> = messages.undelivered.iter().map(hop).collect();
     undelivered.sort_by(|a, b| (a.sent_at, &a.id).cmp(&(b.sent_at, &b.id)));
-    // メンバーが居る課題だけなので、居なくなったメンバーの頼みは無い。
-    let tasks = summarize(messages.recent, since, &Left::default());
+    let tasks = summarize(messages.recent, since, left);
     let here = |project: &str, key: &str| {
-        let own = [key.to_owned(), format!("{key}.staff")];
-        own.iter().any(|name| people.find(project, name).is_some())
+        let own =
+            |m: &Member| m.project.as_deref() == Some(project) && m.task.as_deref() == Some(key);
+        present.iter().any(own)
     };
     Flow {
         from: messages.from,

@@ -64,29 +64,31 @@ impl Lists<'_> {
             }
             Section::Failed(_) => Vec::new(),
         };
-        if let Some(shelf) = unread(ui, t("nav-pages"), &board.pages) {
-            head(ui, Some(Holder::Pm), t("board-pm"), shelf.waiting.len());
-            for page in &shelf.waiting {
-                self.page(ui, page);
+        let shelf = unread(ui, t("nav-pages"), &board.pages);
+        if let Some(shelf) = shelf {
+            for (holder, name, pages) in [
+                (Holder::Pm, t("board-pm"), &shelf.waiting),
+                (Holder::Staff, t("board-reviews"), &shelf.reviews),
+            ] {
+                head(ui, Some(holder), name, Some(pages.len()));
+                for page in pages {
+                    self.page(ui, page);
+                }
             }
-            head(
-                ui,
-                Some(Holder::Staff),
-                t("board-reviews"),
-                shelf.reviews.len(),
-            );
-            for page in &shelf.reviews {
-                self.page(ui, page);
-            }
-            head(
-                ui,
-                Some(Holder::Tpm),
-                t("board-tpm"),
-                shelf.escalated.len() + tpm.len(),
-            );
-            for page in &shelf.escalated {
-                self.page(ui, page);
-            }
+        }
+        // 課題は、メンバーとメッセージの両方が読めないと数えられない。読めない時に「0」と見せない。
+        let known = board.members.ready().is_some() && board.messages.ready().is_some();
+        let escalated = shelf.map(|shelf| shelf.escalated.as_slice());
+        let n = escalated
+            .filter(|_| known)
+            .map(|pages| pages.len() + tpm.len());
+        head(ui, Some(Holder::Tpm), t("board-tpm"), n);
+        if let Section::Failed(why) = &board.members {
+            let why = t_with("board-members-unread", [("why", text(why).into())]);
+            ui.add(Label::new(RichText::new(why).small().color(colors(ui).bad)).wrap());
+        }
+        for page in escalated.unwrap_or_default() {
+            self.page(ui, page);
         }
         for (task, since) in tpm {
             let since = lasted(self.now - since);
@@ -99,7 +101,12 @@ impl Lists<'_> {
             });
         }
         if let Some(flow) = unread(ui, t("nav-messages"), &board.messages) {
-            head(ui, None, t("board-undelivered"), flow.undelivered.len());
+            head(
+                ui,
+                None,
+                t("board-undelivered"),
+                Some(flow.undelivered.len()),
+            );
             if flow.cut {
                 note(ui, t("board-cut"));
             }
@@ -392,16 +399,17 @@ fn unread<'a, T>(ui: &mut Ui, name: String, section: &'a Section<T>) -> Option<&
     }
 }
 
-/// 組の見出しと数。
-fn head(ui: &mut Ui, holder: Option<Holder>, name: String, n: usize) {
+/// 組の見出しと数（分からなければ、出さない）。
+fn head(ui: &mut Ui, holder: Option<Holder>, name: String, n: Option<usize>) {
     ui.add_space(10.0);
     ui.horizontal(|ui| {
         if let Some(holder) = holder {
             dot(ui, holder);
         }
         ui.label(RichText::new(name).size(15.0));
-        let n = RichText::new(count(n as i64));
-        ui.label(n.color(colors(ui).mute));
+        if let Some(n) = n {
+            ui.label(RichText::new(count(n as i64)).color(colors(ui).mute));
+        }
     });
 }
 

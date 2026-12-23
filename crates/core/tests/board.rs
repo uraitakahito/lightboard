@@ -6,7 +6,7 @@ use lightboard_core::exchanges::Holder;
 use lightboard_core::graph::lanes::Row;
 use lightboard_core::messages::{Message, WAITING};
 use lightboard_core::section::Section;
-use lightboard_core::tasks::{Status, Waiting};
+use lightboard_core::tasks::{Left, Status, Waiting};
 use lightboard_core::text::Text;
 
 fn row(id: &str, role: &str, key: Option<&str>, received: i64) -> Row {
@@ -42,6 +42,7 @@ fn message(id: &str, heading: &str, from: &str, to: &str, sent_at: i64) -> Messa
         via: None,
         deliveries: Some(1),
         reply_to: None,
+        sender: None,
         updated_at: sent_at,
     }
 }
@@ -56,7 +57,11 @@ fn crew() -> Vec<Row> {
 }
 
 fn board(rows: Vec<Row>, recent: Vec<Message>, undelivered: Vec<Message>) -> Board {
-    build(Source {
+    build(source(rows, recent, undelivered))
+}
+
+fn source(rows: Vec<Row>, recent: Vec<Message>, undelivered: Vec<Message>) -> Source {
+    Source {
         now: 1000,
         sessions: Section::Ready(rows),
         calls: Some(HashMap::from([("maker".to_owned(), 7)])),
@@ -67,10 +72,11 @@ fn board(rows: Vec<Row>, recent: Vec<Message>, undelivered: Vec<Message>) -> Boa
             cut: false,
         }),
         since: None,
+        left: Left::default(),
         pages: Section::Ready(Shelf::default()),
         ci: None,
         work: Section::Ready((Vec::new(), false)),
-    })
+    }
 }
 
 fn members_of(board: &Board) -> &[Member] {
@@ -104,6 +110,73 @@ fn 同じ名のセッションが_いくつも居れば_後から来た方に結
     assert_eq!(maker.unwrap().lead.as_deref(), Some("next-lead"));
     let hop = &flow_of(&board).recent[0];
     assert_eq!(hop.to_id.as_deref(), Some("next-lead"));
+}
+
+#[test]
+fn 交代の途中の_同じ名の_2_人は_どちらも同じ上に結ぶ() {
+    let mut rows = crew();
+    rows.push(row("next-lead", "tpm", None, 9));
+    rows.push(row("next-maker", "software-engineer", Some("T-1"), 10));
+    let board = board(rows, vec![], vec![]);
+    let leads: Vec<_> = members_of(&board)
+        .iter()
+        .map(|m| (m.id.as_str(), m.lead.as_deref()))
+        .collect();
+    let expected = [
+        ("lead", None),
+        ("maker", Some("next-lead")),
+        ("reader", Some("next-maker")),
+        ("keeper", Some("next-lead")),
+        ("next-lead", None),
+        ("next-maker", Some("next-lead")),
+    ];
+    assert_eq!(leads, expected);
+}
+
+#[test]
+fn 送り手は_記録にセッションの_id_が在れば_名でなくそれで結ぶ() {
+    let by = |id: &str, at| Message {
+        sender: Some(id.to_owned()),
+        ..message(id, "notify", "tpm", "T-1", at)
+    };
+    let mut rows = crew();
+    rows.push(row("next-lead", "tpm", None, 9));
+    let recent = vec![
+        by("next-lead", 3),
+        by("lead", 2),
+        // もう居ない、前のメンバーが送った物。
+        by("gone-lead", 1),
+    ];
+    let board = board(rows, recent, vec![]);
+    let from = flow_of(&board).recent.iter().map(|h| h.from_id.as_deref());
+    let expected = [Some("next-lead"), Some("lead"), None];
+    assert_eq!(from.collect::<Vec<_>>(), expected);
+}
+
+#[test]
+fn 課題のメンバーが去って_ほかの者だけが残った課題は_一覧と同じに済みになる() {
+    let rows = vec![
+        row("lead", "tpm", None, 1),
+        row("reader", "staff-engineer", Some("T-1.staff"), 3),
+    ];
+    let recent = vec![message("m", "ask-tpm", "T-1", "tpm", 20)];
+    let board = build(Source {
+        left: Left::new([("/w/garden", "T-1", Some(30))]),
+        ..source(rows, recent, vec![])
+    });
+    let status = flow_of(&board).tasks[0].status;
+    assert_eq!(status, Status::Done);
+}
+
+#[test]
+fn repo_のメンバーだけが居る課題も_返事待ちに出す() {
+    let rows = vec![row("api", "software-engineer", Some("T-1.api"), 1)];
+    let recent = vec![message("m", "ask-tpm", "T-1.api", "tpm", 20)];
+    let board = board(rows, recent, vec![]);
+    let flow = flow_of(&board);
+    assert_eq!(flow.tasks.len(), 1);
+    assert_eq!(flow.tasks[0].key, "T-1");
+    assert!(matches!(flow.tasks[0].status, Status::Waiting(_)));
 }
 
 #[test]
@@ -178,6 +251,7 @@ fn セッションを読めなくても_流れは出す() {
             cut: false,
         }),
         since: None,
+        left: Left::default(),
         pages: Section::Failed(why.clone()),
         ci: None,
         work: Section::Failed(why),
@@ -206,6 +280,7 @@ fn 片付いた物は_種類ごとに数え_思わぬ出来事は並べない() 
         calls: None,
         messages: Section::Failed(Text::new("upstream-slow")),
         since: None,
+        left: Left::default(),
         pages: Section::Failed(Text::new("upstream-slow")),
         ci: None,
         work: Section::Ready((all, false)),
