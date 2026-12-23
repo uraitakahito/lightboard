@@ -49,6 +49,8 @@ export default defineConfig({
   // やり直さない（時々落ちる試験を隠さない）。
   retries: 0,
   forbidOnly: !!process.env.CI,
+  // 画面を開いて読めるまでに、CI の runner では 3 秒ほどかかる（既定は 5 秒）。
+  expect: { timeout: 15_000 },
   outputDir: 'test-results',
   reporter: process.env.CI ? [['list'], ['html', { open: 'never', outputFolder: 'playwright-report' }]] : 'list',
   use: {

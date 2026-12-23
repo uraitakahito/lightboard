@@ -24,14 +24,15 @@ ng() {
 # -a: file の全部を読む（macOS の strings は、既定では binary の一部の区画しか読まない）。
 strings -a -n 6 "$binary" >"$work/strings.txt"
 [ -s "$work/strings.txt" ] || ng "binary から字を取り出せない: $binary"
-# 当たる行を出す。当たらないのは誤りにしない（1）が、読めない形など（2）は、走査を通さずに止める。
+# 当たる行を出す。当たらないのは誤りにしない（1）が、読めない file や形（2）は、走査を通さずに止める。
 match() {
   local code=0
   grep "$@" || code=$?
   [ "$code" -le 1 ]
 }
-patterns() { grep -v -E '^(#|$)' "$1" || true; }
+patterns() { match -v -E '^(#|$)' "$1"; }
 patterns "$here/strings-deny.txt" >"$work/deny"
+[ -s "$work/deny" ] || ng "あってはいけない形の一覧（ci/strings-deny.txt）が空"
 # 通してよい字は、その字だけを消す（行ごと外すと、つながった同じ行の、ほかの字も見なくなる）。
 sep=$'\001'
 patterns "$here/strings-allow.txt" | sed "s$sep.*${sep}s\\${sep}&\\${sep} \\${sep}g$sep" >"$work/allow.sed"

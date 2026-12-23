@@ -41,10 +41,14 @@ expect "埋め込んだ許しの文の行" 0 "one\nauthor: $mail\ntwo" "author: 
 expect "許しの文の行に、ほかの字がつながった行" 1 "author: ${mail}more" "author: $mail"
 # 一覧の書き誤りで比べられない時は、通さない。
 echo '(' >>"$work/ci/strings-allow.txt"
-expect "通してよい字の一覧が読めない" 1 "at $home/src"
+expect "通してよい字の一覧の書き誤り" 1 "at $home/src"
 cp "$here/strings-allow.txt" "$work/ci/"
 echo '(' >>"$work/ci/strings-deny.txt"
-expect "あってはいけない形の一覧が読めない" 1 "at $home/src"
+expect "あってはいけない形の一覧の書き誤り" 1 "at $home/src"
+echo '# 注だけ' >"$work/ci/strings-deny.txt"
+expect "あってはいけない形の一覧が空" 1 "at $home/src"
+rm "$work/ci/strings-deny.txt"
+expect "あってはいけない形の一覧が無い" 1 "at $home/src"
 
 if [ "$fail" -ne 0 ]; then
   echo "scan-binary.sh の試験に落ちた" >&2

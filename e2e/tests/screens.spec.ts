@@ -2,19 +2,68 @@
 import { expect, test } from '@playwright/test';
 import { collectProblems, expectState, find, open, putMessage } from './helpers';
 
-const SCREENS = [
-  { path: '/', state: 'home', title: '入口' },
-  { path: '/usage/', state: 'usage', title: '使用量' },
-  { path: '/four-keys/', state: 'four-keys', title: 'Four Keys' },
-  { path: '/messages', state: 'messages', title: 'メッセージ' },
-  { path: '/messages/tasks', state: 'tasks', title: '課題' },
-  { path: '/messages/tasks/EA-2', state: 'task', title: 'EA-2' },
+// 画面と、その画面が読む API の答えに在るはずの物（seed.setup.ts が置いた記録）。画面の様子は「lightboard の答えが読めたか」だけを
+// 言う。節ごとに読む画面（入口・Four Keys）は、上流に届かなくても「読めた」になるので、中身も見る。
+const SCREENS: { path: string; state: string; title: string; api: string; saw: (answer: any) => unknown; want: unknown }[] = [
+  {
+    path: '/',
+    state: 'home',
+    title: '入口',
+    api: '/api/home',
+    saw: ({ services }) => Object.fromEntries(services.map((service: any) => [service.id, service.status.state])),
+    want: { castlist: 'up', 'artifact-shelf': 'up', pagetray: 'up', 'four-keys': 'up', 'actions-stopwatch': 'unset' },
+  },
+  {
+    path: '/usage/',
+    state: 'usage',
+    title: '使用量',
+    api: '/api/usage',
+    saw: ({ tables }) => [tables.summary.total.apiRequestCount, tables.summary.total.cost],
+    want: [2, 1_500_000],
+  },
+  {
+    path: '/four-keys/',
+    state: 'four-keys',
+    title: 'Four Keys',
+    api: '/api/four-keys',
+    saw: ({ report }) => [report.metrics.state, report.metrics.data?.weeks.reduce((sum: number, week: any) => sum + week.deployments, 0)],
+    want: ['ready', 2],
+  },
+  {
+    path: '/messages',
+    state: 'messages',
+    title: 'メッセージ',
+    api: '/api/messages',
+    saw: ({ messages }) => messages.map((message: any) => message.id),
+    want: ['q2', 'b2', 'e1', 'x1', 'd1', 'b1'],
+  },
+  {
+    path: '/messages/tasks',
+    state: 'tasks',
+    title: '課題',
+    api: '/api/tasks',
+    saw: ({ tasks }) => tasks.map((task: any) => [task.key, task.count]).sort(),
+    want: [
+      ['EA-1', 4],
+      ['EA-2', 2],
+    ],
+  },
+  {
+    path: '/messages/tasks/EA-2',
+    state: 'task',
+    title: 'EA-2',
+    api: '/api/tasks/EA-2',
+    saw: ({ messages, status }) => [messages.map((message: any) => message.id), status.waiting?.holder],
+    want: [['b2', 'q2'], 'pm'],
+  },
 ];
 
-for (const { path, state, title } of SCREENS) {
+for (const { path, state, title, api, saw, want } of SCREENS) {
   test(`${path} が起きて、上流から読める。console の誤りも CSP の違反も無い`, async ({ page }) => {
     const problems = collectProblems(page);
+    const answer = page.waitForResponse((r) => new URL(r.url()).pathname === api);
     await open(page, path, state);
+    expect(saw(await (await answer).json()), `${api} の中身`).toEqual(want);
     await expect(page).toHaveTitle(`${title} · lightboard`);
     // 描けている（一色のままでない）。
     const picture = await page.screenshot();
