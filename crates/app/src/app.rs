@@ -3,7 +3,7 @@
 //! HTTP・URL・ブラウザには触れない。頼みたいことは [`Effect`] で出し、外（ブラウザの入口 `web.rs` か、試験）が行う。
 use std::collections::BTreeMap;
 
-use egui::{CentralPanel, Panel, RichText, ScrollArea, Ui};
+use egui::{CentralPanel, Panel, RichText, ScrollArea, TextWrapMode, Ui};
 use lightboard_core::home::{Home, Service, Status};
 use lightboard_core::links::Links;
 use lightboard_core::screen::Screen;
@@ -151,6 +151,8 @@ impl App {
     }
 
     fn bar(&self, ui: &mut Ui, follow: &mut Vec<Follow>, chosen: &mut Lang) {
+        // 項目の途中では折らない（入らなければ、項目ごと次の行へ）。
+        ui.style_mut().wrap_mode = Some(TextWrapMode::Extend);
         for screen in [
             Screen::Home,
             Screen::Board,
