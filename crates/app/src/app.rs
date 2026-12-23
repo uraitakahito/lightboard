@@ -1,0 +1,267 @@
+//! 画面の全部の状態と、描く所。
+//!
+//! HTTP・URL・ブラウザには触れない。頼みたいことは [`Effect`] で出し、外（ブラウザの入口 `web.rs` か、試験）が行う。
+use std::collections::BTreeMap;
+
+use egui::{CentralPanel, Panel, RichText, ScrollArea, Ui};
+use lightboard_core::home::{Home, Service, Status};
+use lightboard_core::links::Links;
+use lightboard_core::screen::Screen;
+
+use crate::i18n::{self, Lang, t, t_with, text};
+use crate::link::{Follow, link, tab};
+use crate::remote::{Failure, Fetch, Remote};
+use crate::theme::colors;
+
+/// 画面の外に頼むこと。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Effect {
+    /// server から読む。答えは [`App::answered`] に渡す。
+    Fetch(Fetch),
+    /// 今の URL をこの path に替え、履歴に 1 つ積む。
+    Push(String),
+    /// 新しいタブで開く。
+    Open(String),
+    /// この URL を写す（path なら、頭に今の origin を足す）。
+    CopyUrl(String),
+    /// tab の題を替える。
+    Title(String),
+    /// 選んだ言語を覚える。
+    Lang(Lang),
+}
+
+/// 画面の全部。
+pub struct App {
+    lang: Lang,
+    /// 今の画面（知らない path なら `None`）。
+    screen: Option<Screen>,
+    home: Remote<Home>,
+    links: Remote<Links>,
+    effects: Vec<Effect>,
+    /// 次の読みの頼みの番号。
+    next_id: u64,
+}
+
+impl App {
+    /// 言語 `lang` で、URL の `path`・`search`（`?…`）の画面を開く。
+    pub fn new(lang: Lang, path: &str, search: &str) -> Self {
+        let mut app = Self {
+            lang,
+            screen: None,
+            home: Remote::new("/api/home"),
+            links: Remote::new("/api/links"),
+            effects: Vec::new(),
+            next_id: 0,
+        };
+        app.fetch(|app| &mut app.links);
+        app.moved(path, search);
+        app
+    }
+
+    /// 頼みたいことを取り出す。
+    pub fn take_effects(&mut self) -> Vec<Effect> {
+        std::mem::take(&mut self.effects)
+    }
+
+    /// 読みの答えを受ける。
+    pub fn answered(&mut self, id: u64, answer: Result<Vec<u8>, Failure>) {
+        self.home.answered(id, &answer);
+        self.links.answered(id, &answer);
+    }
+
+    /// URL が替わった（開いた・移った・ブラウザの戻ると進む）。
+    pub fn moved(&mut self, path: &str, _search: &str) {
+        self.screen = Screen::parse(path);
+        self.title();
+        self.reload();
+    }
+
+    /// 今の画面を読み直す。
+    pub fn reload(&mut self) {
+        if self.screen == Some(Screen::Home) {
+            self.fetch(|app| &mut app.home);
+        }
+    }
+
+    fn fetch<T: serde::de::DeserializeOwned>(
+        &mut self,
+        which: impl Fn(&mut Self) -> &mut Remote<T>,
+    ) {
+        let id = self.next_id;
+        self.next_id += 1;
+        let fetch = which(self).fetch(id);
+        self.effects.push(Effect::Fetch(fetch));
+    }
+
+    fn title(&mut self) {
+        i18n::set(self.lang);
+        let name = match &self.screen {
+            Some(Screen::Task(key)) => key.clone(),
+            Some(screen) => name(screen),
+            None => return,
+        };
+        let title = t_with("title", [("screen", name.into())]);
+        self.effects.push(Effect::Title(title));
+    }
+
+    /// 画面の様子（ブラウザの試験が、`<body>` の `data-` の欄で読む）。
+    pub fn status(&self) -> BTreeMap<&'static str, String> {
+        let screen = self.screen.as_ref().map(Screen::path).unwrap_or_default();
+        BTreeMap::from([
+            ("screen", screen),
+            ("lang", self.lang.id().to_owned()),
+            ("home", self.home.state().to_owned()),
+        ])
+    }
+
+    /// 描く。
+    pub fn ui(&mut self, ui: &mut Ui) {
+        i18n::set(self.lang);
+        let mut follow = Vec::new();
+        let mut chosen = self.lang;
+        Panel::top("bar").show(ui, |ui| {
+            ui.horizontal_wrapped(|ui| self.bar(ui, &mut follow, &mut chosen));
+        });
+        let mut reload = false;
+        CentralPanel::default().show(ui, |ui| match &self.screen {
+            Some(Screen::Home) => {
+                reload = remote(ui, &self.home, |ui, home| {
+                    ScrollArea::vertical()
+                        .auto_shrink(false)
+                        .show(ui, |ui| home.services.iter().for_each(|s| service(ui, s)));
+                });
+            }
+            _ => {
+                ui.label(t("not-built"));
+            }
+        });
+        if reload {
+            self.reload();
+        }
+        for follow in follow {
+            self.follow(follow);
+        }
+        if chosen != self.lang {
+            self.lang = chosen;
+            self.effects.push(Effect::Lang(chosen));
+            self.title();
+            // 上流が断った訳の字は、取った時の言語に固まっているので、取り直す。
+            self.reload();
+        }
+    }
+
+    fn bar(&self, ui: &mut Ui, follow: &mut Vec<Follow>, chosen: &mut Lang) {
+        for screen in [
+            Screen::Home,
+            Screen::Board,
+            Screen::Network,
+            Screen::Usage,
+            Screen::FourKeys,
+            Screen::Pages,
+            Screen::Messages,
+        ] {
+            let current = match &self.screen {
+                // 課題の画面は、メッセージの内。
+                Some(Screen::Tasks | Screen::Task(_)) => screen == Screen::Messages,
+                now => now.as_ref() == Some(&screen),
+            };
+            tab(ui, &name(&screen), current, &screen.path(), follow);
+        }
+        if let Some(Ok(links)) = self.links.answer() {
+            ui.separator();
+            for (name, href) in [
+                ("heptascope", &links.heptascope),
+                ("authzdesk", &links.authzdesk),
+            ] {
+                link(ui, &format!("{name} ↗"), &format!("{href}/"), follow);
+            }
+        }
+        ui.separator();
+        for lang in Lang::ALL {
+            ui.selectable_value(chosen, lang, lang.name());
+        }
+    }
+
+    fn follow(&mut self, follow: Follow) {
+        match follow {
+            // 画面の path だけを、この画面の中で移る。
+            Follow::Go(href) => {
+                let (path, search) = href.split_once('?').unwrap_or((&href, ""));
+                if Screen::parse(path).is_some() {
+                    let (path, search) = (path.to_owned(), search.to_owned());
+                    self.effects.push(Effect::Push(href));
+                    self.moved(&path, &search);
+                } else {
+                    self.effects.push(Effect::Open(href));
+                }
+            }
+            Follow::Open(href) => self.effects.push(Effect::Open(href)),
+            Follow::Copy(href) => self.effects.push(Effect::CopyUrl(href)),
+        }
+    }
+}
+
+/// 画面の名。
+fn name(screen: &Screen) -> String {
+    match screen {
+        Screen::Home => t("nav-home"),
+        Screen::Board => t("nav-board"),
+        Screen::Network => t("nav-network"),
+        Screen::Usage => t("nav-usage"),
+        Screen::FourKeys => t("nav-four-keys"),
+        Screen::Messages => t("nav-messages"),
+        Screen::Tasks | Screen::Task(_) => t("nav-tasks"),
+        Screen::Pages => t("nav-pages"),
+    }
+}
+
+/// 読んだ物を出す。まだなら「読み込み中」、読めなければ訳と「読み直す」。読み直すを押したら `true`。
+fn remote<T: serde::de::DeserializeOwned>(
+    ui: &mut Ui,
+    remote: &Remote<T>,
+    show: impl FnOnce(&mut Ui, &T),
+) -> bool {
+    match remote.answer() {
+        None => {
+            ui.label(RichText::new(t("loading")).color(colors(ui).mute));
+            false
+        }
+        Some(Ok(data)) => {
+            show(ui, data);
+            false
+        }
+        Some(Err(why)) => {
+            ui.label(RichText::new(text(why)).color(colors(ui).bad));
+            ui.button(t("reload")).clicked()
+        }
+    }
+}
+
+/// 入口の、上流 1 つ。
+fn service(ui: &mut Ui, service: &Service) {
+    let purpose = match service.id.as_str() {
+        "castlist" => t("home-castlist"),
+        "artifact-shelf" => t("home-artifact-shelf"),
+        "pagetray" => t("home-pagetray"),
+        "four-keys" => t("home-four-keys"),
+        "actions-stopwatch" => t("home-actions-stopwatch"),
+        _ => String::new(),
+    };
+    let colors = colors(ui);
+    let (status, color) = match &service.status {
+        Status::Up { version } => (
+            t_with("home-up", [("version", version.as_str().into())]),
+            colors.good,
+        ),
+        Status::Down { why } => (t_with("home-down", [("why", text(why).into())]), colors.bad),
+        Status::Unset => (t("home-unset"), colors.mute),
+    };
+    ui.group(|ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(&service.id).size(16.0));
+            ui.label(RichText::new(purpose).color(colors.mute));
+        });
+        ui.label(RichText::new(status).color(color));
+    });
+}

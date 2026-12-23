@@ -1,5 +1,5 @@
 # lightboard の画面（egui）。WebAssembly にして、server（crates/server）が配る。
-# native でも build・test できる。ブラウザに出すのは wasm の時だけ。
+# native でも build・test できる（試験は egui_kittest で、部品を名で引いて見る）。ブラウザに出すのは wasm の時だけ。
 [package]
 name = "lightboard-app"
 version.workspace = true
@@ -13,6 +13,45 @@ publish.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+# 答えの型と、画面の path の表。
+lightboard-core = { path = "../core" }
+# 画面の部品。default_fonts は英数字の font（日本語の字は、web ではブラウザが描いて補う。font を埋め込まない）。
+egui = { version = "0.38.1", default-features = false, features = ["default_fonts"] }
+# 画面の字の訳（locales/*.ftl。src/i18n.rs）。
+fluent-bundle = "0.16"
+unic-langid = "0.9"
+serde = "1"
+serde_json = "1"
+
+# ブラウザに出す時だけ要る物。native の依存に、窓の crate と TLS の crate を引き込まない。
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+# egui を canvas に描く枠。描くのは wgpu（WebGPU。無ければ WebGL2）。
+eframe = { version = "0.38.1", default-features = false, features = ["wgpu", "default_fonts"] }
+# API を読む（ブラウザの fetch）。
+ehttp = { version = "0.8", default-features = false }
+log = "0.4"
+wasm-bindgen = "0.2"
+web-sys = { version = "0.3", features = [
+  "Document",
+  "DomStringMap",
+  "Element",
+  "Event",
+  "EventTarget",
+  "History",
+  "HtmlCanvasElement",
+  "HtmlDocument",
+  "HtmlElement",
+  "Location",
+  "Window",
+] }
+
+[dev-dependencies]
+# 訳の file を読んで、鍵と変数の名を拾う（tests/locales.rs。fluent-bundle が使う物と同じ版）。
+fluent-syntax = "0.12"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+# 画面の部品を、名で引いて見る（絵の比べはしないので、snapshot・wgpu は入れない）。
+egui_kittest = { version = "0.38.1", default-features = false }
 
 [lints.clippy]
 await_holding_lock = "deny"

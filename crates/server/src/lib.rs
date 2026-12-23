@@ -18,6 +18,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
 use lightboard_core::home::{Home, Service};
+use lightboard_core::links::Links;
 use lightboard_core::text::Text;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
@@ -68,6 +69,7 @@ pub fn app_with(settings: &Settings, config: &Config) -> Router {
         .route("/api/home", get(home))
         .fallback(page)
         .with_state(Arc::new(Upstreams::new(settings)))
+        .route("/api/links", get(links).with_state(settings.links.clone()))
         // 画面の言語を決めて、上流への頼みに付けられるようにする（道のすぐ外）。
         .layer(middleware::from_fn(lang::scope));
     protect(routes, config)
@@ -115,6 +117,11 @@ async fn home(State(upstreams): State<Arc<Upstreams>>) -> Json<Home> {
             })
             .collect(),
     })
+}
+
+/// `GET /api/links`: ブラウザが開く、外の URL の頭（設定の値）。
+async fn links(State(links): State<Links>) -> Json<Links> {
+    Json(links)
 }
 
 /// API でない道: 画面と、画面が読む物。どちらでもなければ 404。
