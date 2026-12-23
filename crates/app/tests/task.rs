@@ -219,7 +219,10 @@ fn renew(harness: &mut Harness<'_, App>, messages: Vec<Message>) {
 
 #[test]
 fn 先頭で全文を読んでいる時に新着が来ても_読んでいる所は動かない() {
-    let mut harness = open("", &thread(messages()));
+    // 画面より長い課題。
+    let old = |n| note(&format!("old-{n}"), "notify", ("tpm", "R-1"), 400, None);
+    let long = || (0..40).map(old).chain(messages());
+    let mut harness = open("", &thread(long().collect()));
     let reading = |harness: &Harness<'_, App>| {
         let labels = harness.query_all_by_role(Role::Label);
         let whole = |text: String| text.contains("m-6 の話\n");
@@ -227,7 +230,7 @@ fn 先頭で全文を読んでいる時に新着が来ても_読んでいる所�
         whole.next().unwrap().rect().top()
     };
     let before = reading(&harness);
-    let mut more = messages();
+    let mut more: Vec<Message> = long().collect();
     more.extend((7..10).map(|n| note(&format!("m-{n}"), "notify", ("tpm", "R-1"), 9, None)));
     renew(&mut harness, more.clone());
     assert!((reading(&harness) - before).abs() < 1.0);
