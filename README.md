@@ -22,8 +22,8 @@ LIGHTBOARD_ARTIFACT_SHELF_URL=http://<host>:<port> \
 image は、空の image に binary 1 つと許しの文だけを置く。
 
 ```sh
-container build -f Containerfile -t lightboard:local .   # docker でも同じ
-ci/smoke-image.sh lightboard:local                       # 本物の上流につないで、動くかを見る（docker が要る）
+docker build -f Containerfile -t lightboard:local .   # container build でも同じ
+ci/smoke-image.sh lightboard:local                    # 本物の上流につないで、動くかを見る（docker build で作った物に）
 ```
 
 版の出し方は [docs/release.md](docs/release.md)。
@@ -45,6 +45,6 @@ ci/smoke-image.sh lightboard:local                       # 本物の上流につ
 CI の job `advisories`（`cargo deny check advisories`）は、PR ごとと週に 1 度、依存の弱点の知らせ（[RustSec](https://rustsec.org/)）を見る。知らせは commit と関わりなく出るので、変えていない所で赤くなることがある。
 
 1. `cargo deny check advisories` を手元で流し、どの crate の・どの使い方の話かを読む。
-2. 直した版が出ていれば、`cargo update -p <crate>` で上げ、その PR だけを先に merge する。公開から 2 日たっていない版は選ばれない（`.cargo/config.toml`）。急ぐ弱点なら、中身を見てから、その版を名指す（`cargo update -p <crate> --precise <版>`）。
+2. 直した版が出ていれば、`cargo update -p <crate>` で上げ、その PR だけを先に merge する。公開から 2 日たっていない版は選ばれない（`.cargo/config.toml`）。急ぐ弱点なら、中身を見てから、その版を名指す（`CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow cargo update -p <crate> --precise <版>`）。
 3. 直した版が無く、lightboard がその使い方をしていなければ、`deny.toml` の `[advisories]` の `ignore` に、番号と訳（なぜ当たらないか・いつ見直すか）を書いて外す。訳の無い除外はしない。
 4. 直した版が無く、当たる使い方をしているなら、その crate を外すか替える。

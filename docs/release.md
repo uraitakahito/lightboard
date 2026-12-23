@@ -17,5 +17,7 @@ repo が public なので、置いた image は、初めからだれでも取れ
 - 出した tag は打ち直さない（digest が変わる）。直して、次の版を出す。
 - 確かめ（job `check`）で落ちた: 何も置かれていない。
 - 同じ tag の image が在るか無いかを聞けずに、job `push` が落ちた: まだ何も置いていない。registry が戻ってから、落ちた job だけを流し直す（`gh run rerun <run の id> --failed`）。
+- 初めの release で、registry が「無い」と答えず、「決められない」で落ちた: package がまだ無いためなら、流し直しても直らない。job の log に出る registry の答えを読み、`ci/check-image-absent.sh` を直して次の版を出す。
+- image を置いた後で、job `push` が落ちた: 流し直さない（「もうある」で必ず落ちる）。release が出ていなければ、log に在る digest で `gh release create` を手で打つ。
 - job `latest` だけが落ちた: 同じく流し直す。それまで `latest` は前の版を指す。
 - 出してはいけない物を出した: GitHub の package の画面で、その版を消す。秘密なら、すぐ替える（取った人の手元には残る）。
