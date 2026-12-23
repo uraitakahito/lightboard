@@ -6,7 +6,8 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-mkdir "$work/bin"
+mkdir "$work/bin" "$work/ci"
+cp "$here"/scan-binary.sh "$here"/strings-*.txt "$work/ci/"
 printf '#!/bin/sh\nexit 0\n' >"$work/bin/gitleaks"
 chmod +x "$work/bin/gitleaks"
 fail=0
@@ -16,7 +17,7 @@ expect() {
   local name=$1 want=$2 got=0
   printf '%b\n' "$3" >"$work/binary"
   printf '%b\n' "${4-}" >"$work/licenses"
-  PATH="$work/bin:$PATH" "$here/scan-binary.sh" "$work/binary" "$work/licenses" >"$work/out" 2>&1 || got=$?
+  PATH="$work/bin:$PATH" "$work/ci/scan-binary.sh" "$work/binary" "$work/licenses" >"$work/out" 2>&1 || got=$?
   if [ "$got" = "$want" ]; then
     echo "ok: ${name}（exit ${got}）"
   else
@@ -38,6 +39,12 @@ expect "通してよい字と同じ行の、home の path" 1 "$allowed$home"
 expect "通してよい字と同じ行の、mail" 1 "$allowed $mail"
 expect "埋め込んだ許しの文の行" 0 "one\nauthor: $mail\ntwo" "author: $mail"
 expect "許しの文の行に、ほかの字がつながった行" 1 "author: ${mail}more" "author: $mail"
+# 一覧の書き誤りで比べられない時は、通さない。
+echo '(' >>"$work/ci/strings-allow.txt"
+expect "通してよい字の一覧が読めない" 1 "at $home/src"
+cp "$here/strings-allow.txt" "$work/ci/"
+echo '(' >>"$work/ci/strings-deny.txt"
+expect "あってはいけない形の一覧が読めない" 1 "at $home/src"
 
 if [ "$fail" -ne 0 ]; then
   echo "scan-binary.sh の試験に落ちた" >&2
