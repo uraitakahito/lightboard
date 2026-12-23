@@ -10,10 +10,11 @@
 //!   2. `dismiss`: そのセッションへの、まだ返事の無い `brief` をみな（取り消した）。
 //!   3. `end`: そのセッションが送った・受けた、まだ返事の無い頼みをみな（返事なしで終わった）。
 //! - **返事の先の無い返し**: 送る側は、返事の先を付けずに応えることがある。そのまま数えると、済んだ頼みがいつまでも返事待ちに残るので、
-//!   残った頼みのうち、次の 2 つは済んだと見る（[`Close::Settled`]）。後から返事の先の付いた返事が来れば、それが返事になる。
+//!   残った頼みのうち、次の 2 つは済んだと見る。後から返事の先の付いた返事が来れば、それが返事になる。
 //!   1. 相談（`ask-tpm`・`ask-devops`・`ask-lead`）: 受け手から返事の先の無い記録が来て、頼んだ側が、その [`QUIET`] より後も記録を
-//!      送っている（待たずに進んでいる）。`ask-pm` と `ask-review` は、返事の先が必ず付くので推さない。
-//!   2. `brief`: 同じ受け手への後の `brief` に、`done` が返っている。
+//!      送っている（待たずに進んでいる。[`Close::MovedOn`]）。返事でない知らせも同じ形で残り、記録からは見分けられないので、
+//!      その記録だけでは済んだと見ず、返事だとも言わない。`ask-pm` と `ask-review` は、返事の先が必ず付くので推さない。
+//!   2. `brief`: 同じ受け手への後の `brief` に、`done` が返っている（[`Close::Settled`]）。
 //! - **居なくなったメンバー**: 課題のメンバーのセッションがみな終わっていれば、その前の頼みは、もう誰も待っていない
 //!   （[`Close::Left`]）。Product Manager への問い（`ask-pm`）だけは、残す（環境が落ちただけの時に、答えを待つ問いを隠さない）。
 //! - **古い記録**: 送る側が返事の先を付け始めた時刻（設定 `LIGHTBOARD_EXCHANGES_SINCE`）より前に送った頼みは、返事の先でつながった
@@ -24,8 +25,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::messages::Message;
 
-/// 返事の先の無い返しの後、頼んだ側がこれより長く続けていれば、相談は済んだと見る（ミリ秒）。短いと、「回した」だけの返しで済んだと
-/// 見てしまう。
+/// 返事の先の無い返しの後、頼んだ側がこれより長く続けていれば、相談は済んだと見る（ミリ秒）。短いと、「回した」だけの返しや、
+/// 関わりの無い知らせで済んだと見て、まだ待っている問いを隠してしまう。
 const QUIET: i64 = 60 * 60 * 1000;
 
 /// 往復の間、球を持つ者（頼みの受け手）。並びは、重なった時にどれを出すかの順。
@@ -68,8 +69,10 @@ pub enum Close {
     Cancelled(usize),
     /// `end` で、返事なしで終わった。
     Ended(usize),
-    /// 返事の先は無いが、この記録で済んだと見る。
+    /// 返事の先は無いが、この記録（後の依頼書の成果）で済んだと見る。
     Settled(usize),
+    /// 頼んだ側が、返事を待たずに進んでいる。どれが返事だったかは分からない（値は、受け手から次の記録が来た時刻。ミリ秒）。
+    MovedOn(i64),
     /// 課題のメンバーが居なくなって、返事なしで終わった（値は、その時刻。ミリ秒）。
     Left(i64),
     /// まだ返事が無い。
@@ -92,14 +95,14 @@ impl Exchange {
             Close::Replied(n) | Close::Cancelled(n) | Close::Ended(n) | Close::Settled(n) => {
                 Some(n)
             }
-            Close::Left(_) | Close::Waiting => None,
+            Close::MovedOn(_) | Close::Left(_) | Close::Waiting => None,
         }
     }
 
     /// 閉じた時刻（まだ返事が無ければ無い）。`messages` は、往復を作った並び。
     pub fn closed_at(&self, messages: &[Message]) -> Option<i64> {
         match self.close {
-            Close::Left(at) => Some(at),
+            Close::MovedOn(at) | Close::Left(at) => Some(at),
             _ => self.closed_by().map(|n| messages[n].sent_at),
         }
     }
@@ -214,11 +217,11 @@ fn settled(messages: &[Message], close: &[Close], n: usize) -> Option<Close> {
             let back = |m: &Message| {
                 m.from == asked.to && m.to == asked.from && m.reply_to.as_deref().is_none()
             };
-            let (place, back) = later().find(|(_, m)| back(m))?;
+            let (_, back) = later().find(|(_, m)| back(m))?;
             let went_on = |m: &Message| m.from == asked.from && m.sent_at >= back.sent_at + QUIET;
             later()
                 .any(|(_, m)| went_on(m))
-                .then_some(Close::Settled(place))
+                .then_some(Close::MovedOn(back.sent_at))
         }
         "brief" => {
             let briefs = later().filter(|(_, m)| m.heading == "brief" && m.to == asked.to);

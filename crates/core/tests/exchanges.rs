@@ -265,9 +265,11 @@ fn 相談に返事の先の無い返しが来て_頼んだ側が_1_時間より�
     let close = |notes: &[Message]| build(notes, None, None).exchanges[0].close;
     for heading in ["ask-tpm", "ask-devops", "ask-lead"] {
         let notes = [ask("q", heading), back.clone(), later(10 + HOUR)];
-        assert_eq!(close(&notes), Close::Settled(1), "{heading}");
-        // 持っていたのは、返しが来た時まで。
+        assert_eq!(close(&notes), Close::MovedOn(10_000), "{heading}");
         let built = build(&notes, None, None);
+        // 返しが返事だったかは分からないので、指さない。
+        assert_eq!(built.exchanges[0].closed_by(), None);
+        // 持っていたのは、返しが来た時までと数える。
         assert_eq!(ball(&notes, &built.exchanges)[0].to, Some(10_000));
         // 返しは、片道の知らせとしても残る。
         assert_eq!(built.singles, [1, 2]);

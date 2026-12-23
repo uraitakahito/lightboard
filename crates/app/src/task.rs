@@ -462,6 +462,10 @@ impl Table<'_> {
                             .on_hover_text(t("task-settled-why"));
                     }
                 }
+                (Close::MovedOn(_), _) => {
+                    ui.label(mute(t("task-moved-on")))
+                        .on_hover_text(t("task-moved-on-why"));
+                }
                 (Close::Cancelled(_), _) => {
                     ui.label(mute(t("task-cancelled")));
                 }
@@ -479,7 +483,11 @@ impl Table<'_> {
             dot(ui, exchange.holder);
             let span = item.span(self.now);
             let to = item.closed.unwrap_or(self.now);
-            let held = format!("{} {}", holder(exchange.holder), lasted(to - span.from));
+            let mut held = holder(exchange.holder);
+            // いつ返事が来たかが分からなければ、長さは言わない。
+            if !matches!(exchange.close, Close::MovedOn(_)) {
+                held = format!("{held} {}", lasted(to - span.from));
+            }
             ui.label(mute(held).small());
         });
         self.line(ui, message, "");

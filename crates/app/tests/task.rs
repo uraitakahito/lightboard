@@ -297,11 +297,29 @@ fn 返事の先の無いまま済んだ頼みと_メンバーが閉じた頼み�
     let thread = Thread::new("R-1", None, messages, None, &left).unwrap();
     let harness = open("", &thread);
     harness.get_by_label("済み");
-    harness.get_by_label("（済んだと見た）");
+    // 返しが返事だったかは分からないので、頼みの行には出さず、長さも言わない（計では、返しが来た時までを数える）。
+    harness.get_by_label("返事は分からない（済んだと見た）");
+    assert_eq!(harness.query_all_by_label_contains("→ m-2").count(), 0);
+    harness.get_by_label("TPM 10 分");
+    // 居なくなった時まで（行と、球の持ち手の行）。
     harness.get_by_label("メンバーが閉じた");
-    // 長さは、返しが来た時・居なくなった時まで（行と、球の持ち手の行）。
-    for held in ["TPM 10 分", "メンバー 1 時間 0 分"] {
-        assert_eq!(harness.query_all_by_label(held).count(), 2, "{held}");
-    }
+    assert_eq!(
+        harness.query_all_by_label("メンバー 1 時間 0 分").count(),
+        2
+    );
     assert_eq!(harness.query_all_by_label("返事待ち").count(), 0);
+}
+
+#[test]
+fn 後の依頼書の成果で済んだ依頼書は_その成果を出す() {
+    let harness = open(
+        "",
+        &thread(vec![
+            note("m-1", "brief", ("tpm", "R-1"), 300, None),
+            note("m-2", "brief", ("tpm", "R-1"), 200, None),
+            note("m-3", "done", ("R-1", "tpm"), 100, Some("m-2")),
+        ]),
+    );
+    harness.get_by_label("（済んだと見た）");
+    assert_eq!(harness.query_all_by_label_contains("→ m-3").count(), 2);
 }
