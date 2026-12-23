@@ -52,6 +52,9 @@ pub enum Notice {
 /// 聞く知らせの名。`message-record` は、pagetray がメッセージの記録を書いた・替えた時の物。
 pub const EVENTS: [&str; 1] = ["message-record"];
 
+/// 新着で読み直す間（秒）。知らせは、1 秒に何件も来る事が在る。
+const RENEW: f64 = 1.0;
+
 /// 覚える見せ方の名。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 pub const SAVED: [&str; 1] = [messages::DENSITY];
@@ -74,6 +77,8 @@ pub struct App {
     next_id: u64,
     /// 新着の知らせを受けて、まだ読み直していない。
     stale: bool,
+    /// 新着で読み直した時刻（egui の秒）。
+    renewed: Option<f64>,
     /// 新着の知らせの流れが切れている。
     cut: bool,
 }
@@ -94,6 +99,7 @@ impl App {
             effects: Vec::new(),
             next_id: 0,
             stale: false,
+            renewed: None,
             cut: false,
         };
         app.moved(path, search);
@@ -231,8 +237,15 @@ impl App {
         let mut reload = false;
         // 読んでいる間に来た知らせは、読み終えてから、まとめて 1 度読み直す。
         if self.stale && self.listening() && !self.messages.loading() {
-            self.stale = false;
-            self.reload();
+            let time = ui.input(|input| input.time);
+            let wait = self.renewed.map_or(0.0, |last| last + RENEW - time);
+            if wait > 0.0 {
+                ui.ctx().request_repaint_after_secs(wait as f32);
+            } else {
+                self.renewed = Some(time);
+                self.stale = false;
+                self.reload();
+            }
         }
         let mut more = None;
         CentralPanel::default().show(ui, |ui| match &self.screen {

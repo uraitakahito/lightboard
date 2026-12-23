@@ -258,6 +258,7 @@ messages-by-task = By task
 messages-from-middle = Showing from the middle. Go to the newest
 messages-reset = Remove filters
 messages-news = ● { $count } new (go to top)
+messages-news-many = ● More than { $count } new (to the top)
 messages-empty = No matching messages
 messages-end = No older records
 messages-key = Key: { $value }
