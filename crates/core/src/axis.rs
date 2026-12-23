@@ -12,7 +12,7 @@ pub struct Axis {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Tick {
     pub at: i64,
-    /// 日の境なら月と日、ほかは時と分（日本の時刻）。
+    /// 日の境なら月と日、ほかは時と分（日本の時刻）。日の境が 1 つも無ければ、初めの物には両方。
     pub label: String,
 }
 
@@ -117,25 +117,21 @@ impl Axis {
         });
         let offset = i64::from(clock::OFFSET.whole_seconds()) * 1000;
         let first = (self.from + offset).div_euclid(step) * step - offset;
-        (0..)
-            .map(|n| first + n * step)
-            .skip_while(|at| *at < self.from)
-            .take_while(|at| *at <= self.to)
-            .map(|at| {
-                let short = clock::short(at);
-                let midnight = (at + offset).rem_euclid(DAY) == 0;
-                let label =
-                    short.split_once(' ').map_or(
-                        short.as_str(),
-                        |(day, time)| {
-                            if midnight { day } else { time }
-                        },
-                    );
-                Tick {
-                    at,
-                    label: label.to_owned(),
-                }
-            })
-            .collect()
+        let midnight = |at: i64| (at + offset).rem_euclid(DAY) == 0;
+        let places = (0..).map(|n| first + n * step);
+        let places = places.skip_while(|at| *at < self.from);
+        let places: Vec<i64> = places.take_while(|at| *at <= self.to).collect();
+        // 日の境が見えない時は、何日か分かるように、初めの目盛りに日も書く。
+        let no_day = !places.iter().any(|at| midnight(*at));
+        let labels = places.iter().enumerate().map(|(n, at)| {
+            let short = clock::short(*at);
+            match short.split_once(' ') {
+                Some((day, _)) if midnight(*at) => day.to_owned(),
+                Some((_, time)) if n > 0 || !no_day => time.to_owned(),
+                _ => short,
+            }
+        });
+        let ticks = labels.zip(&places);
+        ticks.map(|(label, at)| Tick { at: *at, label }).collect()
     }
 }

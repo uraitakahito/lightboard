@@ -27,6 +27,9 @@ fn 目盛りは_日本の時刻の切りのよい所に置き_日の境は月と
     assert!((3..=8).contains(&ticks.len()), "{ticks:?}");
     let year = Axis::new(day().from, day().from + 365 * 24 * HOUR);
     assert!((3..=8).contains(&year.ticks(8).len()));
+    // 日の境が見えなければ、初めの目盛りに日も書く。
+    let hours = Axis::new(day().from, day().from + 3 * HOUR);
+    assert_eq!(labels(hours, 5), ["11-23 09:00", "10:00", "11:00", "12:00"]);
     // 狭い範囲は、分で刻む。
     let least = Axis::new(day().from, day().from);
     assert_eq!(labels(least, 7).len(), 6);
