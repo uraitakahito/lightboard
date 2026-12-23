@@ -15,7 +15,7 @@ use lightboard_core::clock;
 use lightboard_core::graph::lanes::{Costs, Edge, Row, events_from};
 use lightboard_core::graph::presence::Presence;
 use lightboard_core::graph::{self, Graph, Source, ci};
-use lightboard_core::period::{self, Window};
+use lightboard_core::period::{self, Misfit, Window};
 use lightboard_core::section::Section;
 use lightboard_core::text::Text;
 use lightboard_core::usage::Cut;
@@ -26,13 +26,16 @@ use crate::params::{Params, invalid};
 use crate::upstream::{Failure, Upstream, Upstreams, millis, slow};
 use crate::usage::misfit;
 
+/// 相関図の画面の引数。
+pub(crate) const PARAMS: [&str; 5] = ["label", "from", "to", "session", "task"];
+
 type Castlist = Upstream<castlist_client::Client>;
 
 pub async fn lanes(
     State(upstreams): State<Arc<Upstreams>>,
     uri: Uri,
 ) -> Result<Json<Graph>, Refusal> {
-    let params = Params::read(&uri, &[], &["label", "from", "to", "session", "task"])?;
+    let params = Params::read(&uri, &[], &PARAMS)?;
     let label = params.labels()?.pop();
     let label = label.as_deref();
     let castlist = &upstreams.castlist;
@@ -67,7 +70,13 @@ async fn window(castlist: &Castlist, params: &Params, now: i64) -> Result<Window
             return Ok(graph::window_of(start, end, now));
         }
     }
-    graph::window(from, to, now).ok_or_else(|| invalid(Text::new("period-not-after")))
+    period_of(params, now)
+}
+
+/// 引数の期間（無ければ、いつもの長さ）。
+pub(crate) fn period_of(params: &Params, now: i64) -> Result<Window, Refusal> {
+    let window = graph::window(params.time("from")?, params.time("to")?, now);
+    window.ok_or_else(|| invalid(misfit(Misfit::NotAfter)))
 }
 
 /// castlist から読んだ、セッションと線。
@@ -119,7 +128,7 @@ async fn read(castlist: &Castlist, window: Window, label: Option<&str>) -> Resul
     })
 }
 
-fn row(row: SessionRow) -> Row {
+pub(crate) fn row(row: SessionRow) -> Row {
     Row {
         id: row.id,
         name: row.name,

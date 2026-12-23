@@ -197,6 +197,7 @@ agent-figure-fixer = 文書の図を書き手の下書きから描き、Archify 
 
 # 相関図
 network-cost-rows = 使用量の行が多すぎて、全部を読めません
+network-session-none = セッション { $id } はありません
 
 # Four Keys
 four-keys-unset = four-keys に聞く先（{ $name }）を設定すると、ここに 4 つの数を出します。

@@ -1,6 +1,7 @@
 //! 相関図（`GET /api/network/lanes`）の答えと、その計算。時刻は UNIX のミリ秒、額は 100 万分の 1 ドル。
 pub mod ci;
 pub mod lanes;
+pub mod panel;
 pub mod presence;
 
 use serde::{Deserialize, Serialize};

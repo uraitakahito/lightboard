@@ -11,6 +11,7 @@ mod lang;
 mod messages;
 mod network;
 mod pages;
+mod panels;
 mod params;
 mod tasks;
 pub mod upstream;
@@ -104,6 +105,8 @@ pub fn app_with(settings: &Settings, config: &Config) -> Router {
         .route("/api/home", get(home))
         .route("/api/messages", get(messages::messages))
         .route("/api/network/lanes", get(network::lanes))
+        .route("/api/network/sessions/{id}", get(panels::session))
+        .route("/api/network/tasks/{key}", get(panels::task))
         .route("/api/pages", get(pages::pages))
         // 守りの層（[`guard::limit`]）が、道ごとの上限まで読んでいる。
         .route(

@@ -203,6 +203,7 @@ agent-figure-fixer = A subagent that draws a document figure from the writer's d
 
 # Network
 network-cost-rows = Too many usage rows to read them all
+network-session-none = There is no session { $id }
 
 # Four Keys
 four-keys-unset = Set { $name } (where to ask four-keys) to show the four metrics here.
