@@ -368,7 +368,15 @@ impl Screen {
         })
     }
 
-    /// 上の帯: 探す欄・期間・メッセージの一覧への link。Enter を押したら `true`。
+    /// project ごと外したので、今の一覧に出ていない課題の数。
+    fn left_out(&self) -> usize {
+        let tasks = self.tasks.data().map_or(&[][..], |data| &data.tasks);
+        let out = |task: &&Task| self.view.project.is_none() && self.hidden.contains(&task.project);
+        let own = tasks.iter().filter(out);
+        own.filter(|task| self.view.in_status(task)).count()
+    }
+
+    /// 上の帯: 探す欄・期間・メッセージの一覧への link・外した課題の数。Enter を押したら `true`。
     fn toolbar(&mut self, ui: &mut Ui, follow: &mut Vec<Follow>) -> bool {
         let line = ui.horizontal_wrapped(|ui| {
             let entered = find(ui, "tasks-find", t("tasks-find"), &mut self.typed);
@@ -387,6 +395,12 @@ impl Screen {
             ui.label(outside.color(colors(ui).mute));
             let messages = PageScreen::Messages.path();
             link(ui, &t("tasks-messages"), &messages, follow);
+            // 外した事は覚え続ける。狭い画面では絞り込みの列が畳まれるので、ここにも出す。
+            let out = self.left_out();
+            if out > 0 {
+                let out = t_with("tasks-left-out", [("count", count(out as i64).into())]);
+                ui.label(RichText::new(out).small().color(colors(ui).mute));
+            }
             entered
         });
         ui.add_space(4.0);

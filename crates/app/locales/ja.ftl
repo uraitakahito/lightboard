@@ -317,6 +317,7 @@ tracks-now = 今も
 tasks-status = 様子
 tasks-project = project
 tasks-listed = { $project } を一覧に出す
+tasks-left-out = 外した project の課題 { $count } 件
 tasks-waiting = 返事待ちの全部
 tasks-find = Key・本文の頭から探す（/）
 tasks-days = { $days } 日

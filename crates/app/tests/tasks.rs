@@ -293,10 +293,17 @@ fn project_を一覧から外して覚え_名指せば出し_戻せる() {
     // 様子の件数にも数えない。外した project の行は、件数ごと残る。
     harness.get_by_label("返事待ちの全部 1");
     harness.get_by_label("rose 3");
+    harness.get_by_label("外した project の課題 3 件");
     // 名指した時は、外していても出す。
     harness.get_by_label("rose 3").click();
     harness.run();
     assert_eq!(keys(&harness), ["R-3", "R-2", "R-1"]);
+    assert_eq!(
+        harness
+            .query_all_by_label_contains("外した project")
+            .count(),
+        0
+    );
     harness.get_by_label("PMの返事待ち 1");
     harness.get_by_label("rose 3").click();
     harness.run();

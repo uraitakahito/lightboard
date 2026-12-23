@@ -323,6 +323,7 @@ tracks-now = now
 tasks-status = Status
 tasks-project = Project
 tasks-listed = List { $project }
+tasks-left-out = { $count } tasks in projects not listed
 tasks-waiting = All that wait
 tasks-find = Find by key or text (/)
 tasks-days = { $days } days
