@@ -4,9 +4,10 @@ use std::time::Duration;
 
 use aws_smithy_types::DateTime;
 use castlist_client::Client;
+use castlist_client::operation::get_session::GetSessionOutput;
 use castlist_client::operation::list_sessions::ListSessionsOutput;
 use castlist_client::operation::list_usage::ListUsageOutput;
-use castlist_client::types::{SessionRow, Usage, UsageSession};
+use castlist_client::types::{GraphNode, Link, SessionRow, TimelineEvent, Usage, UsageSession};
 use lightboard_core::period::Window;
 use lightboard_core::text::Text;
 use lightboard_core::usage::Cut;
@@ -24,6 +25,9 @@ const USAGE_MAX_PAGES: usize = 50;
 
 /// ListSessions の 1 ページの行の数（castlist の上限）。
 const SESSIONS_PAGE_SIZE: i32 = 1000;
+
+/// 相関図のセッションを引くページの上限。
+const LANES_MAX_PAGES: usize = 10;
 
 /// みな引くセッション。
 #[derive(Clone, Copy, Debug)]
@@ -44,6 +48,23 @@ pub struct UsageRows {
     pub sessions: Vec<UsageSession>,
     /// 途中で止めた訳（`rows` は、そこまでの分）。
     pub cut: Option<Cut>,
+}
+
+/// 期間に稼働したセッション（最初の登場の順）。
+pub struct Active {
+    /// castlist が、初めのページを読み始めた時刻。
+    pub as_of: DateTime,
+    pub rows: Vec<SessionRow>,
+    /// 多すぎて、途中で止めた。
+    pub truncated: bool,
+}
+
+/// 期間に登録されたセッションの、線と出来事（GetTimeline）。
+pub struct Timeline {
+    pub nodes: Vec<GraphNode>,
+    pub edges: Vec<Link>,
+    /// セッションの id と、その出来事（受けた順。`nodes` のセッションの物は、期間の外の物も、みな在る）。
+    pub events: Vec<(String, TimelineEvent)>,
 }
 
 impl Upstream<Client> {
@@ -172,5 +193,80 @@ impl Upstream<Client> {
             .send()
             .await
             .map_err(|e| self.failure(&e))
+    }
+
+    /// 期間に稼働したセッションを、最初の登場の順に、[`LANES_MAX_PAGES`] ページまで。
+    pub async fn active(&self, window: Window, label: Option<&str>) -> Result<Active, Failure> {
+        let ask = |token| {
+            self.client
+                .list_sessions()
+                .active_from(DateTime::from_millis(window.from))
+                .active_to(DateTime::from_millis(window.to))
+                .set_label(label.map(|label| vec![label.to_owned()]))
+                .sort("entered")
+                .order("asc")
+                .max_results(SESSIONS_PAGE_SIZE)
+                .set_next_token(token)
+                .customize()
+                .mutate_request(ask())
+                .send()
+        };
+        let mut page = ask(None).await.map_err(|e| self.failure(&e))?;
+        let mut out = Active {
+            as_of: page.as_of,
+            rows: Vec::new(),
+            truncated: false,
+        };
+        for asked in 1.. {
+            out.rows.extend(page.sessions);
+            let Some(token) = page.next_token else { break };
+            if asked == LANES_MAX_PAGES {
+                out.truncated = true;
+                break;
+            }
+            page = ask(Some(token)).await.map_err(|e| self.failure(&e))?;
+        }
+        Ok(out)
+    }
+
+    /// 期間に登録されたセッションと、それに触れる線の、線と出来事。
+    pub async fn timeline(&self, window: Window, label: Option<&str>) -> Result<Timeline, Failure> {
+        let output = self
+            .client
+            .get_timeline()
+            .set_label(label.map(str::to_owned))
+            .from(DateTime::from_millis(window.from))
+            .to(DateTime::from_millis(window.to))
+            .customize()
+            .mutate_request(ask())
+            .send()
+            .await
+            .map_err(|e| self.failure(&e))?;
+        let mut events = Vec::new();
+        for mut event in output.events {
+            match event.session_id.take().filter(|id| !id.is_empty()) {
+                Some(id) => events.push((id, event)),
+                None => return Err(Failure::Unavailable(self.unreadable("GetTimeline"))),
+            }
+        }
+        Ok(Timeline {
+            nodes: output.nodes,
+            edges: output.edges,
+            events,
+        })
+    }
+
+    /// セッション 1 つ。無ければ `None`。
+    pub async fn session(&self, id: &str) -> Result<Option<GetSessionOutput>, Failure> {
+        let asked = self.client.get_session().session_id(id).customize();
+        match asked.mutate_request(ask()).send().await {
+            Ok(session) => Ok(Some(session)),
+            Err(e) if e.as_service_error().is_some_and(|e| e.is_not_found()) => Ok(None),
+            Err(e) => match self.failure(&e) {
+                // id の形が違う。
+                Failure::Rejected(_) => Ok(None),
+                e => Err(e),
+            },
+        }
     }
 }

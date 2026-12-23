@@ -3,7 +3,7 @@ use lightboard_core::graph::lanes::{
     Costs, Edge, Place, Placed, Row, Span, Spend, build, events_from, from_name, tick_step, ticks,
 };
 use lightboard_core::graph::presence::Presence::{In, Lost, Out};
-use lightboard_core::graph::{Cost, Source, build as graph};
+use lightboard_core::graph::{self, Cost, Source, window_of};
 use lightboard_core::period::Window;
 use lightboard_core::section::Section;
 use lightboard_core::text::Text;
@@ -310,7 +310,7 @@ fn 線は_両端を置いた物だけ() {
 #[test]
 fn 空の答え() {
     let now = T0 + DAY;
-    let answer = graph(Source {
+    let answer = graph::build(Source {
         window: window(T0, now),
         now,
         as_of: now - 1,
@@ -518,4 +518,38 @@ fn 線と出来事は_筋のいちばん古い登録から引く_期間の_7_日
     assert_eq!(from(&[at("app-12-swe.1", T0 - 30 * DAY)]), -7 * DAY);
     // 軸のセッションは数えない。
     assert_eq!(from(&[older, at("tpm.1", T0 - 5 * DAY)]), -3 * DAY);
+}
+
+#[test]
+fn 期間は_書かなければ直近_1_日_片方だけなら_もう片方を補う() {
+    let now = T0 + 10 * DAY;
+    let of = |from: Option<i64>, to: Option<i64>| {
+        let window = graph::window(from, to, now)?;
+        Some(((window.from - T0) / DAY, (window.to - T0) / DAY))
+    };
+    assert_eq!(of(None, None), Some((9, 10)));
+    assert_eq!(of(None, Some(T0 + 3 * DAY)), Some((2, 3)));
+    assert_eq!(of(Some(T0), None), Some((0, 10)));
+    // 今までが 1 日に満たない始めと、先の始め。
+    assert_eq!(of(Some(now), None), Some((10, 11)));
+    assert_eq!(of(Some(T0 + 20 * DAY), None), Some((20, 21)));
+    assert_eq!(of(Some(T0), Some(T0 + DAY)), Some((0, 1)));
+    assert_eq!(of(Some(T0 + DAY), Some(T0)), None);
+    assert_eq!(of(Some(T0), Some(T0)), None);
+}
+
+#[test]
+fn セッションから決める期間は_稼働した間を_1_日から_7_日にした物() {
+    let now = T0 + 10 * DAY;
+    let of = |start: i64, end: Option<i64>| {
+        let window = window_of(T0 + start * HOUR, end.map(|end| T0 + end * HOUR), now);
+        ((window.from - T0) / HOUR, (window.to - T0) / HOUR)
+    };
+    // 稼働中: 今まで。長ければ 7 日。
+    assert_eq!(of(8 * 24, None), (8 * 24, 10 * 24));
+    assert_eq!(of(0, None), (3 * 24, 10 * 24));
+    // 短く居た物は、終わりから 1 日前まで広げる。
+    assert_eq!(of(97, Some(100)), (76, 100));
+    // 先の時刻の退場は、今で止める。
+    assert_eq!(of(8 * 24, Some(20 * 24)), (8 * 24, 10 * 24));
 }

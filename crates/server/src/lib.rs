@@ -9,6 +9,7 @@ mod four_keys;
 mod guard;
 mod lang;
 mod messages;
+mod network;
 mod pages;
 mod params;
 mod tasks;
@@ -102,6 +103,7 @@ pub fn app_with(settings: &Settings, config: &Config) -> Router {
         .route("/api/four-keys", get(four_keys::four_keys))
         .route("/api/home", get(home))
         .route("/api/messages", get(messages::messages))
+        .route("/api/network/lanes", get(network::lanes))
         .route("/api/pages", get(pages::pages))
         // 守りの層（[`guard::limit`]）が、道ごとの上限まで読んでいる。
         .route(

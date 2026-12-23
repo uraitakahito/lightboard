@@ -29,7 +29,7 @@ pub async fn usage(
     let labels = params.labels()?;
     let (from, to) = (params.time("from")?, params.time("to")?);
     let now = clock::millis(OffsetDateTime::now_utc());
-    let window = period::align(from, to, now).map_err(misfit)?;
+    let window = period::align(from, to, now).map_err(|e| invalid(misfit(e)))?;
     let castlist = &upstreams.castlist;
     let (rows, (choices, efforts, by_session)) = tokio::join!(
         castlist.usage(window, &labels),
@@ -56,13 +56,13 @@ pub async fn usage(
     Ok(Json(answer))
 }
 
-/// 期間にできない訳（400）。
-fn misfit(misfit: Misfit) -> Refusal {
-    invalid(match misfit {
+/// 期間にできない訳。
+pub(crate) fn misfit(misfit: Misfit) -> Text {
+    match misfit {
         Misfit::NotAfter => Text::new("period-not-after"),
         Misfit::TooLong => Text::new("period-too-long").with("days", MAX_DAYS),
         Misfit::StartsLater => Text::new("period-starts-later"),
-    })
+    }
 }
 
 /// 絞り込みの候補と、セッションの id ごとの最新の effort。引けなければ、どちらも空。
