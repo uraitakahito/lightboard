@@ -2,14 +2,16 @@
 
 版ごとに、画面と、上流（castlist・artifact-shelf・pagetray・four-keys・actions-stopwatch）の要る版と、動かし方（設定・image）が変わったかを書く。release の workflow は、tag の版の節（`## <版>`）が無いと何も出さない（`ci/check-release-version.sh`）。出す前の変更は `## Unreleased` の節に書き、出す時にその節を版の節にする。
 
-## Unreleased
+## 0.3.0
+
+ページの画面が出来て、返事待ちの数え方を直した版。設定と動かし方は、0.2.0 と同じ。盤面と相関図は、まだ無い。
 
 - ページの画面（新しい）: 置き場（artifact-shelf）のページの一覧。絞り込みの候補と件数・返事とレビューの印・続き・新着。押したページの本文は右の盤に出る（狭い画面では全体）
 - ページの未読の印と「次の未読を開く」。callboard と同じ名と形で、ブラウザに覚える。裏のタブでも、題の件数が替わる
 - Key の file: project と Key を選ぶと、file の並び（図は見本つき）と、上げる窓が出る。画面に落としても上げられる。lightboard の書く道は、この 1 つだけ
 - 課題の返事待ち: もう済んだ頼みを、いつまでも数えない。メンバーのセッションがみな終わった課題の頼み（Product Manager への問いは残す）・返事の先の付いた返事が来ないまま、頼んだ側が先へ進んだ相談・後の依頼書に成果が返った依頼書は、返事待ちから外し、課題 1 つの画面にそう出す
 - 課題の一覧: 左の列の project のチェックで、見ない project を外せる（ブラウザに覚える。件数にも数えない。名指した時は出す）
-- 上流: つなぐ試験を通す版を、castlist 6.1.0・artifact-shelf 2.1.0・pagetray 4.0.2・four-keys 0.3.0 に上げた（actions-stopwatch 0.1.0 は同じ）。画面と設定は変わらない
+- 上流: つなぐ試験を通す版を、castlist 6.1.0・artifact-shelf 2.1.0・pagetray 4.0.2・four-keys 0.3.0 に上げた（actions-stopwatch 0.1.0 は同じ）
 
 ## 0.2.0
 
