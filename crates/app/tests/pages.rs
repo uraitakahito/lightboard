@@ -508,7 +508,6 @@ fn 未読は_初めて開いた時より後のまだ開いていないページ_
     );
     assert!(effects(&mut harness).contains(&since));
     assert_eq!(seen(&harness, "● 未読"), 2);
-    // 打って絞っている間は、見えている行だけを数える。
     // 上から順に、次の未読を開く。
     harness.get_by_label("次の未読を開く（2）").click();
     let done = effects(&mut harness);

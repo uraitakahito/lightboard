@@ -2,8 +2,8 @@
 use std::collections::{BTreeMap, HashMap};
 
 use egui::{
-    Color32, EmbeddedView, Frame, Id, Margin, Panel, Rect, RichText, Sense, Stroke, TextStyle, Ui,
-    UiBuilder, pos2,
+    Color32, EmbeddedView, Frame, Id, Margin, Panel, Rect, RichText, Sense, Stroke, TextStyle,
+    TextWrapMode, Ui, UiBuilder, pos2,
 };
 use lightboard_core::clock;
 use lightboard_core::links::Links;
@@ -15,8 +15,11 @@ use lightboard_core::query::{self, Pairs};
 use lightboard_core::screen::Screen as PageScreen;
 use lightboard_core::section::Section;
 use lightboard_core::text::Text;
+use serde::Deserialize;
 
+use crate::app::Effect;
 use crate::feed::{Feed, Sift, Words};
+use crate::files::Shelf;
 use crate::i18n::{t, t_with, text};
 use crate::link::{Follow, act, choice, link, link_as};
 use crate::parts::{find, heading, marked, note, side};
@@ -39,6 +42,15 @@ pub const BODY: &str = "page-body";
 /// 印が書かれた時の物。
 pub const PLACED: &str = "message";
 pub const MARKED: [&str; 2] = ["reply", "review"];
+/// file が置かれた知らせの名。
+pub const FILED: &str = "file";
+
+/// file が置かれた知らせの中身の、使う欄。
+#[derive(Deserialize)]
+struct Filed {
+    project: String,
+    key: String,
+}
 
 /// ページの画面の状態。
 #[derive(Default)]
@@ -62,6 +74,8 @@ pub struct Screen {
     marks: Vec<Mark>,
     /// 幅が足りず、一覧の代わりに、開いたページを出す。
     alone: bool,
+    /// 選んだ Key の file。
+    pub shelf: Shelf,
 }
 
 /// 絞りと、開いたページ（空の値と、知らない引数・値は落としてある）。
@@ -260,6 +274,9 @@ impl Screen {
                 Some(Section::Failed(why)) => self.uncounted = Some(why.clone()),
                 None => {}
             }
+            if let Some(Section::Ready(files)) = &fresh.files {
+                self.shelf.learn(files);
+            }
             self.unreviewed[0] = reviewed(&mut self.reviews, fresh);
             if self.feed.more.data().is_none() {
                 // 頭から読み直して、続きの行は無くなった。
@@ -299,6 +316,23 @@ impl Screen {
                 None => seen.push(review),
             }
         }
+    }
+
+    /// file が置かれた知らせの中身 `data` は、今、選んでいる Key の物か。
+    pub fn filed(&self, data: &str) -> bool {
+        let filed = serde_json::from_str::<Filed>(data).ok();
+        filed.is_some_and(|filed| self.folder() == Some((&filed.project, &filed.key)))
+    }
+
+    /// 選んでいる project と Key（1 つずつ選んだ時だけ）。
+    fn folder(&self) -> Option<(&str, &str)> {
+        Some((self.view.get("project")?, self.view.get("key")?))
+    }
+
+    /// 手元の file を選んだ（落とした）。中身を読むなら `true`。上げる先の Key が決まっていない画面では、何もしない。
+    /// `left` は、一緒に落とした、受けない file の数。
+    pub fn chosen(&mut self, id: u64, file: (&str, i64), left: usize) -> bool {
+        !self.alone && self.folder().is_some() && self.shelf.chosen(id, file, left)
     }
 
     /// 頭を読んでいるか。
@@ -440,12 +474,34 @@ impl Screen {
         cut: bool,
         links: Option<&Links>,
         follow: &mut Vec<Follow>,
+        effects: &mut Vec<Effect>,
     ) -> bool {
         if let Some(path) = self.view.get("open").filter(|_| self.alone) {
             self.opened(ui, path, links, follow);
             return false;
         }
         self.toolbar(ui, follow);
+        let files = self
+            .feed
+            .first
+            .data()
+            .and_then(|first| first.files.as_ref());
+        match (files, self.view.get("project"), self.view.get("key")) {
+            (Some(Section::Ready(files)), Some(project), Some(key)) => {
+                let folder = (project, key);
+                self.shelf.show(ui, folder, files, links, follow, effects);
+            }
+            (Some(Section::Failed(why)), ..) => {
+                let why = t_with("files-unread", [("why", text(why).into())]);
+                ui.label(RichText::new(why).color(colors(ui).bad));
+            }
+            _ => {}
+        }
+        let folder = self.view.get("project").zip(self.view.get("key"));
+        self.shelf.over(ui, folder.map(|(_, key)| key));
+        if let Some(folder) = folder {
+            self.shelf.dialog(ui, folder, effects);
+        }
         let needle = self.local().to_owned();
         self.feed.settle(&sift(&needle, &fits(&needle)));
         if !needle.is_empty() {
@@ -488,6 +544,8 @@ impl Screen {
     /// 上の帯: 探す欄・並び・待ちの数・絞りを外す。
     fn toolbar(&mut self, ui: &mut Ui, follow: &mut Vec<Follow>) {
         ui.horizontal_wrapped(|ui| {
+            // 収まらない link は、語の途中で折らずに、まるごと次の行へ送る。
+            ui.style_mut().wrap_mode = Some(TextWrapMode::Extend);
             let view = &self.view;
             if find(ui, "find", t("pages-find"), &mut self.typed) {
                 let q = Some(self.typed.trim()).filter(|q| !q.is_empty());
@@ -511,12 +569,6 @@ impl Screen {
                 let next = view.opening(Some(next)).href();
                 link(ui, &label, &next, follow);
             }
-            if let Some(q) = view.get("q") {
-                let label = t_with("messages-q", [("value", q.into())]);
-                let without = view.with(&[("q", None)]).href();
-                link(ui, &format!("{label} ×"), &without, follow)
-                    .on_hover_text(t("messages-tag-remove"));
-            }
             if view.get("at").is_some() {
                 link(ui, &t("pages-from-middle"), &view.with(&[]).href(), follow);
             }
@@ -525,6 +577,14 @@ impl Screen {
                 && link(ui, &t("messages-reset"), &cleared.href(), follow).clicked()
             {
                 self.typed.clear();
+            }
+            // 探した語は長さが分からないので、折ってよい。
+            ui.style_mut().wrap_mode = None;
+            if let Some(q) = view.get("q") {
+                let label = t_with("messages-q", [("value", q.into())]);
+                let without = view.with(&[("q", None)]).href();
+                link(ui, &format!("{label} ×"), &without, follow)
+                    .on_hover_text(t("messages-tag-remove"));
             }
         });
         ui.add_space(4.0);
@@ -846,7 +906,7 @@ impl Rows<'_> {
 }
 
 /// 送り手の名。castlist が知るセッションなら、相関図でそのセッションを選ぶ link。付随する id は、重ねると出る。
-fn sent_by(ui: &mut Ui, sender: &Sender, follow: &mut Vec<Follow>) {
+pub fn sent_by(ui: &mut Ui, sender: &Sender, follow: &mut Vec<Follow>) {
     match &sender.session {
         Some(session) => {
             let id = [("session".to_owned(), session.id.clone())];

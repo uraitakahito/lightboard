@@ -10,10 +10,11 @@ use std::time::Duration;
 use wasm_bindgen::prelude::*;
 
 use crate::app::{AWAY, SAVED};
+use crate::chooser::{self, Chooser};
 use crate::frame::PageFrame;
 use crate::live::{Live, hidden};
 use crate::unread::SEEN;
-use crate::{App, Effect, Failure, Fetch, Lang, theme};
+use crate::{App, Effect, Failure, Fetch, Lang, picture, theme};
 
 /// 開いたページに、`window.opener` も referrer も渡さない。
 const OPEN_FEATURES: &str = "noopener,noreferrer";
@@ -54,14 +55,20 @@ impl WebHandle {
     }
 }
 
-/// 読みの答え（頼みの番号と、中身か訳）。
-type Answer = (u64, Result<Vec<u8>, Failure>);
+/// 頼んだ事の答えを、画面に渡す手。
+type Answer = Box<dyn FnOnce(&mut App) + Send>;
+
+/// 図の見本の点の数の上限（並びの見本と、上げる前の見本）。画面の 1 点に 2 点ある画面でも、ぼけない。
+const THUMB: [u32; 2] = [160, 112];
+const SAMPLE: [u32; 2] = [2000, 1600];
 
 /// 画面と、それを外につなぐ物。
 struct Shell {
     app: App,
     live: Live,
     frame: PageFrame,
+    /// 手元の file を選ぶ窓（作れなければ無い）。
+    chooser: Option<Chooser>,
     answers: (Sender<Answer>, Receiver<Answer>),
     /// ブラウザの戻る・進むが起きた印。
     popped: Rc<Cell<bool>>,
@@ -102,7 +109,10 @@ impl Shell {
         Self {
             app,
             live: Live::new(ctx),
-            frame: PageFrame::new(cc.embedded_views().clone()),
+            frame: PageFrame::new(ctx, cc.embedded_views().clone()),
+            chooser: Chooser::new(ctx)
+                .inspect_err(|error| log::error!("file を選ぶ窓を作れない: {error:?}"))
+                .ok(),
             answers: channel(),
             popped,
             saved: saved_elsewhere,
@@ -116,8 +126,35 @@ impl Shell {
             return;
         };
         let done = match effect {
-            Effect::Fetch(fetch) => {
-                self.fetch(fetch, ctx);
+            Effect::Fetch(Fetch { id, url }) => {
+                self.request(id, ehttp::Request::get(url), ctx);
+                Ok(())
+            }
+            Effect::Upload {
+                id,
+                url,
+                media,
+                body,
+            } => {
+                let mut request = ehttp::Request::post(url, body.to_vec());
+                request.headers = ehttp::Headers::new(&[("Content-Type", &media)]);
+                self.request(id, request, ctx);
+                Ok(())
+            }
+            Effect::Picture(url) => {
+                self.later(ctx, async move {
+                    let picture = picture::fetch(&url, THUMB).await;
+                    let picture = picture
+                        .inspect_err(|error| log::warn!("{url} の図を読めない: {error:?}"))
+                        .ok();
+                    move |app: &mut App| app.pictured(&url, picture)
+                });
+                Ok(())
+            }
+            Effect::Choose(accept) => {
+                if let Some(chooser) = &self.chooser {
+                    chooser.open(&accept);
+                }
                 Ok(())
             }
             Effect::Push(url) => window
@@ -153,9 +190,41 @@ impl Shell {
         }
     }
 
-    fn fetch(&self, fetch: Fetch, ctx: &egui::Context) {
+    /// 待って、答えを画面に渡す。
+    fn later<T>(&self, ctx: &egui::Context, answer: impl Future<Output = T> + 'static)
+    where
+        T: FnOnce(&mut App) + Send + 'static,
+    {
         let (answers, ctx) = (self.answers.0.clone(), ctx.clone());
-        ehttp::fetch(ehttp::Request::get(&fetch.url), move |response| {
+        wasm_bindgen_futures::spawn_local(async move {
+            // 画面が無くなった後の答えは、捨てる。
+            answers.send(Box::new(answer.await)).ok();
+            ctx.request_repaint();
+        });
+    }
+
+    /// 手元の file を選んだ（落とした）。画面が要ると言えば、中身を読んで渡す。
+    fn chosen(&mut self, (file, left): (web_sys::File, usize), ctx: &egui::Context) {
+        // 大きさは整数で、2^53 より小さい。
+        let Some(id) = self.app.chosen(&file.name(), file.size() as i64, left) else {
+            return;
+        };
+        self.later(ctx, async move {
+            let body = chooser::bytes(&file).await;
+            let body = body
+                .inspect_err(|error| log::warn!("手元の file を読めない: {error:?}"))
+                .ok();
+            // 図でない物は、ここで断られる。
+            let picture = picture::read(&file, SAMPLE).await.ok();
+            move |app: &mut App| app.taken(id, body, picture)
+        });
+    }
+
+    /// server に送り、答えを画面に渡す。
+    fn request(&self, id: u64, request: ehttp::Request, ctx: &egui::Context) {
+        let (answers, ctx) = (self.answers.0.clone(), ctx.clone());
+        let url = request.url.clone();
+        ehttp::fetch(request, move |response| {
             let answer = match response {
                 Ok(response) if response.ok => Ok(response.bytes),
                 Ok(response) => Err(Failure::Answered {
@@ -163,12 +232,13 @@ impl Shell {
                     body: response.bytes,
                 }),
                 Err(error) => {
-                    log::warn!("{} を読めない: {error}", fetch.url);
+                    log::warn!("{url} が答えない: {error}");
                     Err(Failure::Unreachable)
                 }
             };
             // 画面が無くなった後の答えは、捨てる。
-            answers.send((fetch.id, answer)).ok();
+            let answer = move |app: &mut App| app.answered(id, answer);
+            answers.send(Box::new(answer)).ok();
             ctx.request_repaint();
         });
     }
@@ -194,8 +264,8 @@ impl Shell {
 impl eframe::App for Shell {
     /// 描く前と、隠れたタブで呼ばれる（隠れている間は、[`Self::ui`] は呼ばれない）。
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        while let Ok((id, answer)) = self.answers.1.try_recv() {
-            self.app.answered(id, answer);
+        while let Ok(answer) = self.answers.1.try_recv() {
+            answer(&mut self.app);
         }
         let hidden = hidden();
         self.app.away(hidden, now());
@@ -223,13 +293,22 @@ impl eframe::App for Shell {
             let (path, search) = here();
             self.app.moved(&path, &search);
         }
-        self.app.ui(ui, now());
         let ctx = ui.ctx().clone();
+        if let Some(file) = self.chooser.as_ref().and_then(Chooser::take) {
+            self.chosen(file, &ctx);
+        }
+        self.app.ui(ui, now());
         for effect in self.app.take_effects() {
             self.perform(effect, &ctx);
         }
         self.live.keep(self.app.listening(), &ctx);
         self.report();
+    }
+
+    fn raw_input_hook(&mut self, _ctx: &egui::Context, input: &mut egui::RawInput) {
+        if self.chooser.as_ref().is_some_and(Chooser::over) {
+            input.hovered_files = vec![egui::HoveredFile::default()];
+        }
     }
 
     fn output_hook(&mut self, ctx: &egui::Context, output: &mut egui::FullOutput) {

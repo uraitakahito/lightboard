@@ -231,3 +231,16 @@ fn 引数は_読んで書くと同じ並びに戻り_空の値は落ちる() {
     assert_eq!(query::url("/usage/", &[]), "/usage/");
     assert!(query::parse("").is_empty());
 }
+
+#[test]
+fn 大きさは_1024_ごとの単位() {
+    for (size, text) in [
+        (0, "0 B"),
+        (1023, "1023 B"),
+        (1024, "1.0 KiB"),
+        (1_587, "1.5 KiB"),
+        (16_777_216, "16.0 MiB"),
+    ] {
+        assert_eq!(number::bytes(size), text);
+    }
+}

@@ -2,8 +2,9 @@
 //!
 //! HTTP・URL・ブラウザには触れない。頼みたいことは [`Effect`] で出し、外（ブラウザの入口 `web.rs` か、試験）が行う。
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
-use egui::{CentralPanel, Panel, RichText, ScrollArea, TextWrapMode, Ui};
+use egui::{CentralPanel, ColorImage, Panel, RichText, ScrollArea, TextWrapMode, Ui};
 use lightboard_core::four_keys::FourKeys;
 use lightboard_core::home::{Home, Service, Status};
 use lightboard_core::links::Links;
@@ -40,6 +41,17 @@ pub enum Effect {
     Lang(Lang),
     /// 選んだ見せ方（名と値）を覚える。次に開いた時に [`App::restore`] に渡す。
     Save(&'static str, String),
+    /// 手元の file を選ぶ窓を開く。値は、出す拡張子（`.png,.txt`）。選んだ物は [`App::chosen`] に渡す。
+    Choose(String),
+    /// この URL の図を読んで、見本の大きさに縮める。[`App::pictured`] に渡す。
+    Picture(String),
+    /// file を送る。答えは [`App::answered`] に渡す。
+    Upload {
+        id: u64,
+        url: String,
+        media: String,
+        body: Arc<Vec<u8>>,
+    },
 }
 
 /// 本文の枠に出すページ。
@@ -65,7 +77,13 @@ pub enum Notice {
 const RECORDED: &str = "message-record";
 /// 聞く知らせの名。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-pub const EVENTS: [&str; 4] = [RECORDED, pages::PLACED, pages::MARKED[0], pages::MARKED[1]];
+pub const EVENTS: [&str; 5] = [
+    RECORDED,
+    pages::PLACED,
+    pages::MARKED[0],
+    pages::MARKED[1],
+    pages::FILED,
+];
 
 /// 画面（ブラウザに配る wasm）に入る、第三者の crate の許しの文。server が返す。
 const LICENSES: &str = "/static/licenses.txt";
@@ -190,7 +208,10 @@ impl App {
                 }
                 // 流れは 1 本なので、今の画面が使わない知らせも来る。
                 self.stale |= match self.screen {
-                    Some(Screen::Pages) => marked || name == pages::PLACED,
+                    Some(Screen::Pages) => {
+                        let filed = name == pages::FILED && self.pages.filed(&data);
+                        marked || filed || name == pages::PLACED
+                    }
                     _ => name == RECORDED,
                 };
             }
@@ -252,6 +273,26 @@ impl App {
             // 題に、返事待ちの数を出す。
             self.title();
         }
+        self.stale |= self.pages.shelf.answered(id, &answer);
+    }
+
+    /// 手元の file（名と、バイトの大きさ）を選んだ（落とした）。番号が返ったら、中身を読んで [`Self::taken`] に渡す。
+    /// `left` は、一緒に落とした、受けない file の数。
+    pub fn chosen(&mut self, name: &str, size: i64, left: usize) -> Option<u64> {
+        let id = self.next_id;
+        self.next_id += 1;
+        let on = self.screen == Some(Screen::Pages);
+        (on && self.pages.chosen(id, (name, size), left)).then_some(id)
+    }
+
+    /// 選んだ file の中身（読めなければ無い）と、図ならその見本を受ける。
+    pub fn taken(&mut self, id: u64, body: Option<Vec<u8>>, picture: Option<ColorImage>) {
+        self.pages.shelf.taken(id, body, picture);
+    }
+
+    /// 図の見本を受ける（読めなければ無い）。
+    pub fn pictured(&mut self, url: &str, picture: Option<ColorImage>) {
+        self.pages.shelf.pictured(url, picture);
     }
 
     /// URL が替わった（開いた・移った・ブラウザの戻ると進む）。
@@ -345,6 +386,7 @@ impl App {
             ("fourKeys", self.four_keys.state().to_owned()),
             ("messages", self.messages.feed.first.state().to_owned()),
             ("pages", self.pages.feed.first.state().to_owned()),
+            ("upload", self.pages.shelf.state().to_owned()),
             ("tasks", self.tasks.tasks.state().to_owned()),
             ("task", self.task.thread.state().to_owned()),
         ])
@@ -417,7 +459,8 @@ impl App {
             }
             Some(Screen::Pages) => {
                 let links = self.links.data();
-                reload = self.pages.show(ui, self.cut, links, &mut follow);
+                let effects = &mut self.effects;
+                reload = self.pages.show(ui, self.cut, links, &mut follow, effects);
                 more_pages = self.pages.more_url();
             }
             Some(Screen::Tasks) => reload = self.tasks.show(ui, now, self.cut, &mut follow),
