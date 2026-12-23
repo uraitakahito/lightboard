@@ -3,7 +3,7 @@
 //! - 行の高さは、描いて初めて分かる（本文の折り返しで決まる）。描いた行の高さを覚え、まだ描いていない行は見込みで置く。
 //! - 送った所は、px でなく「見えている行が、どの高さに居るか」で覚える。上の行の高さが見込みと違っても、上に新しい行が足されて
 //!   も、見ている行は動かない（頭の行が無くなれば、次に見えていた行で合わせる）。先頭に居る時だけは、先頭に留まる（足された行
-//!   が見える）。
+//!   が見える。留まらないなら [`List::hold`]）。
 use std::collections::HashMap;
 
 use egui::{Id, Key, Modifiers, Rect, ScrollArea, Ui, UiBuilder, pos2, vec2};
@@ -48,6 +48,18 @@ impl List {
     /// 先頭へ送る。
     pub fn to_top(&mut self) {
         self.at = At::Top;
+    }
+
+    /// 見えている行。
+    pub fn seen(&self) -> impl Iterator<Item = &Id> {
+        self.seen.iter().map(|(row, _)| row)
+    }
+
+    /// 先頭に居ても、今見えている行で合わせる（次に描く時、上に行が足されていても、読んでいる所は動かない）。
+    pub fn hold(&mut self) {
+        if self.at == At::Top {
+            self.at = At::Middle;
+        }
     }
 
     /// この行を頭に見せる。

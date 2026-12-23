@@ -12,7 +12,7 @@ use lightboard_core::screen::Screen;
 
 use crate::four_keys;
 use crate::i18n::{self, Lang, t, t_with, text};
-use crate::link::{Follow, link, tab};
+use crate::link::{self, Follow, link, tab};
 use crate::messages;
 use crate::parts::remote;
 use crate::remote::{Failure, Fetch, Remote};
@@ -53,6 +53,9 @@ pub enum Notice {
 
 /// 聞く知らせの名。`message-record` は、pagetray がメッセージの記録を書いた・替えた時の物。
 pub const EVENTS: [&str; 1] = ["message-record"];
+
+/// 画面（ブラウザに配る wasm）に入る、第三者の crate の許しの文。server が返す。
+const LICENSES: &str = "/static/licenses.txt";
 
 /// 覚える見せ方の名。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
@@ -296,9 +299,10 @@ impl App {
         CentralPanel::default().show(ui, |ui| match &self.screen {
             Some(Screen::Home) => {
                 reload = remote(ui, &self.home, |ui, home| {
-                    ScrollArea::vertical()
-                        .auto_shrink(false)
-                        .show(ui, |ui| home.services.iter().for_each(|s| service(ui, s)));
+                    ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+                        home.services.iter().for_each(|s| service(ui, s));
+                        link::link(ui, &t("home-licenses"), LICENSES, &mut follow);
+                    });
                 });
             }
             Some(Screen::Usage) => reload = remote(ui, &self.usage.usage, usage::show),
