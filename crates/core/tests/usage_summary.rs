@@ -246,7 +246,7 @@ fn at(row: Row, to_at: i64) -> Row {
 
 #[test]
 fn 時ごとの最大の_total_input_tokens_は_main_のリクエストの大きい方を時の順に() {
-    const H: i64 = 3600;
+    const H: i64 = 3_600_000;
     let rows = [
         at(main("a", 120_000, &[(4, 1, 1)]), 3 * H + 1),
         at(main("a", 61_000, &[(2, 1, 1)]), H + 10),
@@ -261,12 +261,12 @@ fn 時ごとの最大の_total_input_tokens_は_main_のリクエストの大き
 
 #[test]
 fn 時ごとの額は_セッションごとに_main_と_subagent_を足し_時の順に() {
-    const H: i64 = 3600;
+    const H: i64 = 3_600_000;
     let rows = [
         at(main("a", 0, &[(0, 1, 30)]), 3 * H + 1),
         at(main("a", 0, &[(0, 1, 10)]), H + 10),
         // 同じ時の main と subagent は足す。
-        at(helper("a", 0, &[(0, 1, 5)]), H + 3_599),
+        at(helper("a", 0, &[(0, 1, 5)]), H + 3_599_999),
         // 時の境ちょうどの行は、次の時。
         at(main("a", 0, &[(0, 1, 7)]), 2 * H),
         at(helper("b", 0, &[(0, 2, 4)]), H),
@@ -276,6 +276,19 @@ fn 時ごとの額は_セッションごとに_main_と_subagent_を足し_時�
     assert_eq!(hours["a"], [(H, 15), (2 * H, 7), (3 * H, 30)]);
     assert_eq!(hours["b"], [(H, 4)]);
     assert!(cost_by_hour(&[]).is_empty());
+    // 全体の時ごとの数。行の無い時は入れない。
+    let hour = |at, api_request_count, cost| Hour {
+        at,
+        total: Cell {
+            api_request_count,
+            cost,
+        },
+    };
+    assert_eq!(
+        by_hour(&rows),
+        [hour(H, 4, 19), hour(2 * H, 1, 7), hour(3 * H, 1, 30)]
+    );
+    assert!(by_hour(&[]).is_empty());
 }
 
 // --- model と役割ごとの行列 ---
