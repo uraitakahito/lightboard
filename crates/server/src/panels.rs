@@ -6,7 +6,6 @@
 //!   返す。形の合う Key なら、筋も記録も無くても 200。
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
-use std::time::Duration;
 
 use aws_smithy_types::{Document, Number};
 use axum::Json;
@@ -30,19 +29,14 @@ use lightboard_core::text::Text;
 use lightboard_core::usage::summary::{peaks, summarize};
 use serde_json::Value;
 use time::OffsetDateTime;
-use tokio::time::{Instant, timeout_at};
 
-use crate::REQUEST_TIMEOUT;
 use crate::errors::Refusal;
 use crate::network::{self, PARAMS};
 use crate::params::Params;
 use crate::tasks;
 use crate::upstream::castlist::UsageRows;
-use crate::upstream::{Failure, Upstreams, millis, slow};
+use crate::upstream::{Failure, Upstreams, by, deadline, millis};
 use crate::usage;
-
-/// 守りの層の時間切れ（[`REQUEST_TIMEOUT`]）より、これだけ先に、メッセージを待つのをやめる。
-const ANSWER_MARGIN: Duration = Duration::from_millis(500);
 
 type Key = Result<Path<String>, PathRejection>;
 
@@ -57,7 +51,11 @@ pub async fn session(
     path: Key,
     uri: Uri,
 ) -> Result<Json<SessionPanel>, Refusal> {
-    Params::read(&uri, &[], &PARAMS)?;
+    // 図の期間とラベルは使わないが、誤りの値は、課題のパネルと同じに断る。
+    let params = Params::read(&uri, &[], &PARAMS)?;
+    params.labels()?;
+    params.time("from")?;
+    params.time("to")?;
     let none = |id: &str| Refusal {
         status: StatusCode::NOT_FOUND,
         kind: "NotFound",
@@ -93,6 +91,7 @@ fn panel(
     family: Section<Family>,
     usage: Section<Usage>,
 ) -> SessionPanel {
+    let entered = network::entered(&session);
     let state = session.state;
     // 置き場は、図と同じ決まりで引く。
     let row = Row {
@@ -117,6 +116,7 @@ fn panel(
         as_of: millis(session.as_of),
         id: session.id,
         issuer: session.issuer,
+        cli: session.cli,
         registered: millis(session.received_at),
         on_axis: place == Place::Axis,
         task: match place {
@@ -130,7 +130,7 @@ fn panel(
         present: state.present,
         inferred: state.inferred,
         presence: state.presence,
-        entered: state.entered_at.map(millis),
+        entered,
         exited: state.exited_at.map(millis),
         skewed: session.clock_skew
             || events.iter().any(|e| e.skewed)
@@ -229,7 +229,7 @@ pub async fn task(
     path: Key,
     uri: Uri,
 ) -> Result<Json<TaskPanel>, Refusal> {
-    let deadline = Instant::now() + REQUEST_TIMEOUT - ANSWER_MARGIN;
+    let deadline = deadline();
     let params = Params::read(&uri, &[], &PARAMS)?;
     let label = params.labels()?.pop();
     let now = clock::millis(OffsetDateTime::now_utc());
@@ -239,11 +239,9 @@ pub async fn task(
         return Err(tasks::none(&key));
     }
     let castlist = &upstreams.castlist;
-    let messages = async |key: &str| {
-        let found = timeout_at(deadline, tasks::find(&upstreams, key, None)).await;
-        found.unwrap_or_else(|_| Err(Failure::Unavailable(slow())))
-    };
-    let (active, found) = tokio::join!(castlist.active(window, label.as_deref()), messages(&key));
+    let messages = async |key: &str| by(deadline, tasks::find(&upstreams, key, None)).await;
+    let active = by(deadline, castlist.active(window, label.as_deref()));
+    let (active, found) = tokio::join!(active, messages(&key));
     let active = active.map_err(|e| e.refusal(castlist.name))?;
     let rows: Vec<Row> = active.rows.into_iter().map(network::row).collect();
     let costs = Section::Ready(Costs::new(window, []));

@@ -60,7 +60,7 @@ fn detail() -> Value {
         })
     };
     json!({
-        "id": SWE, "name": "app-12-swe.1", "kind": "ai", "issuer": "test",
+        "id": SWE, "name": "app-12-swe.1", "kind": "ai", "issuer": "test", "cli": "claude",
         "sentAt": iso("01:00"), "receivedAt": iso("01:00"), "clockSkew": false,
         "labels": {"tpm.role": "software-engineer", "tpm.key": "APP-12", "note": "x"},
         "bindings": [
@@ -150,6 +150,7 @@ async fn セッションの記録を_表示の字に組まずに返す() {
         (&*panel.id, &*panel.name, &*panel.kind, &*panel.issuer),
         (SWE, "app-12-swe.1", "ai", "test")
     );
+    assert_eq!(panel.cli.as_deref(), Some("claude"));
     assert_eq!((panel.as_of, panel.registered), (at("06:00"), at("01:00")));
     assert_eq!(panel.task.as_deref(), Some("APP-12"));
     assert_eq!(
@@ -210,6 +211,16 @@ async fn セッションの記録を_表示の字に組まずに返す() {
     );
     assert_eq!((cleared.at, cleared.sent_at), (at("04:00"), at("05:00")));
     assert!(cleared.skewed && !compacted.skewed);
+}
+
+#[tokio::test]
+async fn 分身で始まったセッションの最初の登場は_分身の時刻() {
+    let mut forked = detail();
+    forked["events"][0]["type"] = json!("forked");
+    forked["state"].as_object_mut().unwrap().remove("enteredAt");
+    let castlist = Fake::start(of_session(forked)).await;
+    let panel: SessionPanel = read(&app(&castlist.url(), NOWHERE), &path()).await;
+    assert_eq!(panel.entered, Some(at("01:00")));
 }
 
 #[tokio::test]
@@ -281,8 +292,10 @@ async fn 無いセッションは_404_聞けなければ_503_知らない引数�
     let app = app(NOWHERE, NOWHERE);
     let (status, _, body) = send(&app, get(&path())).await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{body}");
-    let (status, _, body) = send(&app, get(&format!("{}?nope=1", path()))).await;
-    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    for query in ["nope=1", "from=x", "to=x", "label=nocolon"] {
+        let (status, _, body) = send(&app, get(&format!("{}?{query}", path()))).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{query}: {body}");
+    }
 }
 
 const DAY: &str = "from=2026-12-03T00:00:00Z&to=2026-12-04T00:00:00Z";
