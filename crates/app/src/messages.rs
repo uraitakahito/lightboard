@@ -15,7 +15,7 @@ use crate::link::{Follow, choice, link};
 use crate::list::List;
 use crate::parts::{heading, remote, side};
 use crate::remote::{Failure, Remote};
-use crate::theme::colors;
+use crate::theme::{Colors, colors};
 
 /// メッセージの画面の状態。
 #[derive(Default)]
@@ -78,20 +78,29 @@ impl View {
     }
 }
 
-/// 状態の名と、その色（黙って見過ごすと困る物に、色を付ける）。知らない状態なら無い。
-fn state(value: &str) -> Option<(String, fn(&Ui) -> Option<Color32>)> {
+/// 状態の名。知らない状態なら無い。
+fn state(value: &str) -> Option<String> {
     Some(match value {
-        WAITING => (t("state-waiting"), |ui| Some(colors(ui).warn)),
-        "delivered" => (t("state-delivered"), |_| None),
-        "undeliverable" => (t("state-undeliverable"), |ui| Some(colors(ui).bad)),
-        "expired" => (t("state-expired"), |ui| Some(colors(ui).bad)),
-        "carried" => (t("state-carried"), |_| None),
+        WAITING => t("state-waiting"),
+        "delivered" => t("state-delivered"),
+        "undeliverable" => t("state-undeliverable"),
+        "expired" => t("state-expired"),
+        "carried" => t("state-carried"),
         _ => return None,
     })
 }
 
+/// 黙って見過ごすと困る状態の色。
+fn alarm(colors: &Colors, state: &str) -> Option<Color32> {
+    match state {
+        WAITING => Some(colors.warn),
+        "undeliverable" | "expired" => Some(colors.bad),
+        _ => None,
+    }
+}
+
 fn state_name(value: &str) -> String {
-    state(value).map_or_else(|| value.to_owned(), |(name, _)| name)
+    state(value).unwrap_or_else(|| value.to_owned())
 }
 
 /// 渡した時の名。決めていない名は、書かれた字のまま出す。
@@ -277,19 +286,20 @@ impl Screen {
                 &PageScreen::Tasks.path(),
                 follow,
             );
-            // 列に候補の無い絞りの名と、その字。
-            let tags: [(&str, fn(&str) -> String); 4] = [
-                ("to", |v| t_with("messages-to", [("value", v.into())])),
-                ("from", |v| t_with("messages-from", [("value", v.into())])),
-                ("key", |v| t_with("messages-key", [("value", v.into())])),
-                ("q", |v| t_with("messages-q", [("value", v.into())])),
-            ];
-            for (name, label) in tags {
-                if let Some(value) = view.get(name) {
-                    let without = view.with(name, None).href();
-                    link(ui, &format!("{} ×", label(value)), &without, follow)
-                        .on_hover_text(t("messages-tag-remove"));
-                }
+            // 列に候補の無い絞り。
+            for name in ["to", "from", "key", "q"] {
+                let Some(value) = view.get(name) else {
+                    continue;
+                };
+                let label = match name {
+                    "to" => t_with("messages-to", [("value", value.into())]),
+                    "from" => t_with("messages-from", [("value", value.into())]),
+                    "key" => t_with("messages-key", [("value", value.into())]),
+                    _ => t_with("messages-q", [("value", value.into())]),
+                };
+                let without = view.with(name, None).href();
+                link(ui, &format!("{label} ×"), &without, follow)
+                    .on_hover_text(t("messages-tag-remove"));
             }
             if *view != View::default() {
                 link(ui, &t("messages-reset"), &View::default().href(), follow);
@@ -328,8 +338,7 @@ fn row(
 ) {
     let colors = colors(ui);
     let small = |text: String| RichText::new(text).small().color(colors.mute);
-    let state = state(&message.state);
-    let color = state.as_ref().and_then(|(_, color)| color(ui));
+    let color = alarm(colors, &message.state);
     let margin = Margin {
         left: 12,
         right: 8,
@@ -358,8 +367,8 @@ fn row(
                 (None, _) => {}
             }
             ui.strong(&message.heading);
-            let name = state.map_or_else(|| message.state.clone(), |(name, _)| name);
-            ui.label(small(name).color(color.unwrap_or(colors.mute)));
+            let state = small(state_name(&message.state));
+            ui.label(state.color(color.unwrap_or(colors.mute)));
         });
         ui.horizontal_wrapped(|ui| {
             let from = view.with("from", Some(&message.from)).href();
