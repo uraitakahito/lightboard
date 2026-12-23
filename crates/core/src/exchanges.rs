@@ -9,6 +9,13 @@
 //!      こともある）。
 //!   2. `dismiss`: そのセッションへの、まだ返事の無い `brief` をみな（取り消した）。
 //!   3. `end`: そのセッションが送った・受けた、まだ返事の無い頼みをみな（返事なしで終わった）。
+//! - **返事の先の無い返し**: 送る側は、返事の先を付けずに応えることがある。そのまま数えると、済んだ頼みがいつまでも返事待ちに残るので、
+//!   残った頼みのうち、次の 2 つは済んだと見る（[`Close::Settled`]）。後から返事の先の付いた返事が来れば、それが返事になる。
+//!   1. 相談（`ask-tpm`・`ask-devops`・`ask-lead`）: 受け手から返事の先の無い記録が来て、頼んだ側が、その [`QUIET`] より後も記録を
+//!      送っている（待たずに進んでいる）。`ask-pm` と `ask-review` は、返事の先が必ず付くので推さない。
+//!   2. `brief`: 同じ受け手への後の `brief` に、`done` が返っている。
+//! - **居なくなったメンバー**: 課題のメンバーのセッションがみな終わっていれば、その前の頼みは、もう誰も待っていない
+//!   （[`Close::Left`]）。Product Manager への問い（`ask-pm`）だけは、残す（環境が落ちただけの時に、答えを待つ問いを隠さない）。
 //! - **古い記録**: 送る側が返事の先を付け始めた時刻（設定 `LIGHTBOARD_EXCHANGES_SINCE`）より前に送った頼みは、返事の先でつながった
 //!   時だけ往復にし、ほかは片道として出す。見出しで往復を推すことはしない（うその待ち・うその往復を出さない）。
 use std::collections::HashMap;
@@ -16,6 +23,10 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 
 use crate::messages::Message;
+
+/// 返事の先の無い返しの後、頼んだ側がこれより長く続けていれば、相談は済んだと見る（ミリ秒）。短いと、「回した」だけの返しで済んだと
+/// 見てしまう。
+const QUIET: i64 = 60 * 60 * 1000;
 
 /// 往復の間、球を持つ者（頼みの受け手）。並びは、重なった時にどれを出すかの順。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -57,6 +68,10 @@ pub enum Close {
     Cancelled(usize),
     /// `end` で、返事なしで終わった。
     Ended(usize),
+    /// 返事の先は無いが、この記録で済んだと見る。
+    Settled(usize),
+    /// 課題のメンバーが居なくなって、返事なしで終わった（値は、その時刻。ミリ秒）。
+    Left(i64),
     /// まだ返事が無い。
     Waiting,
 }
@@ -71,11 +86,21 @@ pub struct Exchange {
 }
 
 impl Exchange {
-    /// 閉じた記録の番（まだ返事が無ければ無い）。
+    /// 閉じた記録の番（まだ返事が無いか、記録の無いまま終わったなら無い）。
     pub fn closed_by(&self) -> Option<usize> {
         match self.close {
-            Close::Replied(n) | Close::Cancelled(n) | Close::Ended(n) => Some(n),
-            Close::Waiting => None,
+            Close::Replied(n) | Close::Cancelled(n) | Close::Ended(n) | Close::Settled(n) => {
+                Some(n)
+            }
+            Close::Left(_) | Close::Waiting => None,
+        }
+    }
+
+    /// 閉じた時刻（まだ返事が無ければ無い）。`messages` は、往復を作った並び。
+    pub fn closed_at(&self, messages: &[Message]) -> Option<i64> {
+        match self.close {
+            Close::Left(at) => Some(at),
+            _ => self.closed_by().map(|n| messages[n].sent_at),
         }
     }
 }
@@ -108,8 +133,9 @@ fn is_reply(heading: &str) -> bool {
     matches!(heading, "done" | "end" | "review" | "answer")
 }
 
-/// 記録（送った時刻の順に並べた、1 つの project の物）を、往復と片道に分ける。`since` は、送る側が返事の先を付け始めた時刻（ミリ秒）。
-pub fn build(messages: &[Message], since: Option<i64>) -> Exchanges {
+/// 記録（送った時刻の順に並べた、1 つの project の物）を、往復と片道に分ける。`since` は、送る側が返事の先を付け始めた時刻、
+/// `left` は、課題のメンバーがみな居なくなった時刻（ミリ秒）。
+pub fn build(messages: &[Message], since: Option<i64>, left: Option<i64>) -> Exchanges {
     let places: HashMap<&str, usize> = messages
         .iter()
         .enumerate()
@@ -148,6 +174,16 @@ pub fn build(messages: &[Message], since: Option<i64>) -> Exchanges {
             }
         }
     }
+    for n in 0..messages.len() {
+        if close[n] == Close::Waiting {
+            close[n] = settled(messages, &close, n)
+                .or_else(|| {
+                    let left = left.filter(|left| messages[n].sent_at <= *left)?;
+                    (messages[n].heading != "ask-pm").then_some(Close::Left(left))
+                })
+                .unwrap_or(Close::Waiting);
+        }
+    }
     let mut out = Exchanges::default();
     for (n, message) in messages.iter().enumerate() {
         let old = since.is_some_and(|since| message.sent_at < since);
@@ -169,6 +205,33 @@ pub fn build(messages: &[Message], since: Option<i64>) -> Exchanges {
     out
 }
 
+/// 返事の無い頼み `n` が、返事の先の無い返しで済んだと見えるか（決まりは、頭の説明）。
+fn settled(messages: &[Message], close: &[Close], n: usize) -> Option<Close> {
+    let asked = &messages[n];
+    let later = || messages.iter().enumerate().skip(n + 1);
+    match asked.heading.as_str() {
+        "ask-tpm" | "ask-devops" | "ask-lead" => {
+            let back = |m: &Message| {
+                m.from == asked.to && m.to == asked.from && m.reply_to.as_deref().is_none()
+            };
+            let (place, back) = later().find(|(_, m)| back(m))?;
+            let went_on = |m: &Message| m.from == asked.from && m.sent_at >= back.sent_at + QUIET;
+            later()
+                .any(|(_, m)| went_on(m))
+                .then_some(Close::Settled(place))
+        }
+        "brief" => {
+            let briefs = later().filter(|(_, m)| m.heading == "brief" && m.to == asked.to);
+            let done = briefs.filter_map(|(brief, _)| match close[brief] {
+                Close::Replied(reply) if messages[reply].heading == "done" => Some(reply),
+                _ => None,
+            });
+            done.min().map(Close::Settled)
+        }
+        _ => None,
+    }
+}
+
 /// 球を持っていた区間 1 つ（ミリ秒）。`to` が無ければ、今も持っている。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Span {
@@ -181,7 +244,7 @@ pub struct Span {
 /// 誰も持っていない間は、区間が無い。
 pub fn ball(messages: &[Message], exchanges: &[Exchange]) -> Vec<Span> {
     let from = |e: &Exchange| messages[e.request].sent_at;
-    let to = |e: &Exchange| e.closed_by().map_or(i64::MAX, |n| messages[n].sent_at);
+    let to = |e: &Exchange| e.closed_at(messages).unwrap_or(i64::MAX);
     let mut edges: Vec<i64> = exchanges.iter().flat_map(|e| [from(e), to(e)]).collect();
     edges.sort_unstable();
     edges.dedup();

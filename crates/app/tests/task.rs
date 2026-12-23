@@ -7,7 +7,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use lightboard_app::{App, Effect, Failure, Lang, Notice};
 use lightboard_core::messages::Message;
-use lightboard_core::tasks::Thread;
+use lightboard_core::tasks::{Left, Thread};
 
 const PATH: &str = "/messages/tasks/R-1";
 const API: &str = "/api/tasks/R-1";
@@ -49,7 +49,7 @@ fn messages() -> Vec<Message> {
 }
 
 fn thread(messages: Vec<Message>) -> Thread {
-    Thread::new("R-1", None, messages, None).unwrap()
+    Thread::new("R-1", None, messages, None, &Left::default()).unwrap()
 }
 
 fn json(thread: &Thread) -> Result<Vec<u8>, Failure> {
@@ -282,4 +282,26 @@ fn 名指した行が絞りに残らなければ_絞りを外して見せる() {
     harness.get_by_label("TPMの返事待ち 3 時間 20 分").click();
     harness.run();
     assert!(texts(&harness, "m-4").is_empty());
+}
+
+#[test]
+fn 返事の先の無いまま済んだ頼みと_メンバーが閉じた頼みは_待ちにしない() {
+    let project = "garden";
+    let messages = vec![
+        note("m-1", "ask-tpm", ("R-1", "tpm"), 300, None),
+        note("m-2", "notify", ("tpm", "R-1"), 290, None),
+        note("m-3", "merged", ("R-1", "tpm"), 200, None),
+        note("m-4", "brief", ("tpm", "R-1"), 100, None),
+    ];
+    let left = Left::new([(project, "R-1", Some(NOW - 40 * MINUTE))]);
+    let thread = Thread::new("R-1", None, messages, None, &left).unwrap();
+    let harness = open("", &thread);
+    harness.get_by_label("済み");
+    harness.get_by_label("（済んだと見た）");
+    harness.get_by_label("メンバーが閉じた");
+    // 長さは、返しが来た時・居なくなった時まで（行と、球の持ち手の行）。
+    for held in ["TPM 10 分", "メンバー 1 時間 0 分"] {
+        assert_eq!(harness.query_all_by_label(held).count(), 2, "{held}");
+    }
+    assert_eq!(harness.query_all_by_label("返事待ち").count(), 0);
 }

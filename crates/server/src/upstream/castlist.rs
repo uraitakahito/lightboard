@@ -6,7 +6,7 @@ use aws_smithy_types::DateTime;
 use castlist_client::Client;
 use castlist_client::operation::list_sessions::ListSessionsOutput;
 use castlist_client::operation::list_usage::ListUsageOutput;
-use castlist_client::types::{Usage, UsageSession};
+use castlist_client::types::{SessionRow, Usage, UsageSession};
 use lightboard_core::period::Window;
 use lightboard_core::text::Text;
 use lightboard_core::usage::Cut;
@@ -21,6 +21,18 @@ const DEADLINE_MARGIN: Duration = Duration::from_millis(250);
 /// ListUsage の 1 ページの行の数（castlist の上限）と、引くページの上限。
 const USAGE_PAGE_SIZE: i32 = 1000;
 const USAGE_MAX_PAGES: usize = 50;
+
+/// ListSessions の 1 ページの行の数（castlist の上限）。
+const SESSIONS_PAGE_SIZE: i32 = 1000;
+
+/// みな引くセッション。
+#[derive(Clone, Copy, Debug)]
+pub enum Sessions<'a> {
+    /// 期間に稼働した物。
+    Active(Window),
+    /// この Key のメンバーの物。
+    Key(&'a str),
+}
 
 /// 期間の内の、使用量の行（ListUsage のページを、みな引いた物）。
 pub struct UsageRows {
@@ -110,6 +122,36 @@ impl Upstream<Client> {
             .send()
             .await
             .map_err(|e| self.failure(&e))
+    }
+
+    /// 期間に稼働したか、Key が `key` のセッションを、みな。引き切れなければ誤り（一部だけでは、居なくなったと言えない）。
+    pub async fn sessions(&self, which: Sessions<'_>) -> Result<Vec<SessionRow>, Failure> {
+        let (window, label) = match which {
+            Sessions::Active(window) => (Some(window), None),
+            Sessions::Key(key) => (None, Some(format!("tpm.key:{key}"))),
+        };
+        let mut out = Vec::new();
+        let mut token = None;
+        loop {
+            let page = self
+                .client
+                .list_sessions()
+                .set_active_from(window.map(|window| DateTime::from_millis(window.from)))
+                .set_active_to(window.map(|window| DateTime::from_millis(window.to)))
+                .set_label(label.clone().map(|label| vec![label]))
+                .max_results(SESSIONS_PAGE_SIZE)
+                .set_next_token(token)
+                .customize()
+                .mutate_request(ask())
+                .send()
+                .await
+                .map_err(|e| self.failure(&e))?;
+            out.extend(page.sessions);
+            token = page.next_token;
+            if token.is_none() {
+                return Ok(out);
+            }
+        }
     }
 
     /// 期間に稼働したセッションを、新しく登場した順に、`limit` まで。

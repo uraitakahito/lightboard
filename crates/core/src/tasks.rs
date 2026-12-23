@@ -7,7 +7,7 @@ use std::ops::Range;
 
 use serde::{Deserialize, Serialize};
 
-use crate::exchanges::{Exchanges, Holder, Span, ball, build};
+use crate::exchanges::{Close, Exchange, Exchanges, Holder, Span, ball, build};
 use crate::messages::Message;
 
 /// 一覧の期間（日）の候補と、初めの物。
@@ -46,13 +46,41 @@ pub struct Task {
     pub ball: Vec<Span>,
 }
 
+/// 課題のメンバーがみな居なくなった時刻（ミリ秒）。project と、課題の Key ごと。
+///
+/// 送る側は、いつも片付けの終わり（`end`）を送って閉じるとは限らない。セッションの記録（castlist）と照らして、もう誰も居ない
+/// 課題を、返事待ちから外すのに使う。
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Left(HashMap<(String, String), i64>);
+
+impl Left {
+    /// `sessions` は、セッションごとの、project の folder・メンバーの Key・終わった時刻（終わったと言えなければ無い）。
+    pub fn new<'a>(sessions: impl IntoIterator<Item = (&'a str, &'a str, Option<i64>)>) -> Self {
+        // 1 人でも居れば、その Key は `None`。
+        let mut last: HashMap<(String, String), Option<i64>> = HashMap::new();
+        for (folder, key, left) in sessions {
+            // メッセージの記録の project の名は、folder の path から、送る側がこう作る。
+            let project = folder.replace(|c: char| !c.is_ascii_alphanumeric(), "-");
+            let name = (project, key.to_owned());
+            let last = last.entry(name).or_insert(left);
+            *last = last.zip(left).map(|(a, b)| a.max(b));
+        }
+        let gone = last.into_iter();
+        Self(gone.filter_map(|(name, at)| Some((name, at?))).collect())
+    }
+
+    fn at(&self, project: &str, key: &str) -> Option<i64> {
+        self.0.get(&(project.to_owned(), key.to_owned())).copied()
+    }
+}
+
 /// 課題の今の様子。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Status {
     /// 返事待ち。
     Waiting(Waiting),
-    /// 片付けの終わり（`end`）が在り、返事待ちが無い。
+    /// 片付けの終わり（`end`）が在るか、メンバーが居なくなって頼みが終わり、返事待ちが無い。
     Done,
     /// 次の依頼待ち。
     Idle,
@@ -73,7 +101,9 @@ impl Status {
     /// 記録と、その往復から決める。
     pub fn of(messages: &[Message], built: &Exchanges) -> Self {
         let Some(holder) = built.waiting().map(|e| e.holder).min() else {
-            return if messages.iter().any(|m| m.heading == "end") {
+            let left = |e: &Exchange| matches!(e.close, Close::Left(_));
+            let ended = messages.iter().any(|m| m.heading == "end");
+            return if ended || built.exchanges.iter().any(left) {
                 Self::Done
             } else {
                 Self::Idle
@@ -101,7 +131,7 @@ impl Status {
 
 /// 記録（どの順でもよい）を、課題ごとにまとめる（最新の記録の新しい順）。課題の Key の形でない記録は数えない。`since` は、送る側が
 /// 返事の先を付け始めた時刻。
-pub fn summarize(messages: Vec<Message>, since: Option<i64>) -> Vec<Task> {
+pub fn summarize(messages: Vec<Message>, since: Option<i64>, left: &Left) -> Vec<Task> {
     let mut groups: HashMap<(String, String), Vec<Message>> = HashMap::new();
     for message in messages {
         if let Some(task) = message.task() {
@@ -113,7 +143,7 @@ pub fn summarize(messages: Vec<Message>, since: Option<i64>) -> Vec<Task> {
         .into_iter()
         .filter_map(|((project, key), mut messages)| {
             order(&mut messages);
-            let built = build(&messages, since);
+            let built = build(&messages, since, left.at(&project, &key));
             let (first, last) = (messages.first()?, messages.last()?);
             Some(Task {
                 count: messages.len(),
@@ -171,6 +201,7 @@ impl Thread {
         project: Option<&str>,
         mut messages: Vec<Message>,
         since: Option<i64>,
+        left: &Left,
     ) -> Option<Self> {
         order(&mut messages);
         let wanted = |m: &&Message| project.is_none_or(|project| m.project == project);
@@ -179,7 +210,7 @@ impl Thread {
         projects.sort_unstable();
         projects.dedup();
         messages.retain(|m| m.project == project);
-        let built = build(&messages, since);
+        let built = build(&messages, since, left.at(&project, key));
         Some(Self {
             key: key.to_owned(),
             project,
