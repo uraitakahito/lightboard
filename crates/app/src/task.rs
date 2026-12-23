@@ -13,7 +13,7 @@ use lightboard_core::messages::Message;
 use lightboard_core::number::count;
 use lightboard_core::query::{self, Pairs};
 use lightboard_core::screen::Screen as PageScreen;
-use lightboard_core::tasks::{Status, Thread, chips, line};
+use lightboard_core::tasks::{Status, Thread, chips, gist};
 
 use crate::i18n::{lasted, t, t_with};
 use crate::link::{Follow, link};
@@ -445,13 +445,7 @@ impl Table<'_> {
 
     /// 本文の頭を 1 行で。上に link で並べた名が先頭に在れば、2 度書かない。
     fn line(&self, ui: &mut Ui, message: &Message, before: &str) {
-        let text = line(message);
-        let mut rest = text.as_str();
-        for chip in chips(&message.text).into_iter().take(CHIPS) {
-            let after = rest.strip_prefix(&chip.label);
-            let after = after.filter(|after| after.is_empty() || after.starts_with(' '));
-            rest = after.map_or(rest, str::trim_start);
-        }
+        let (_, rest) = gist(message, CHIPS);
         if rest.is_empty() {
             return;
         }

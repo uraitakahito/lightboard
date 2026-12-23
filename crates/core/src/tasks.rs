@@ -212,11 +212,31 @@ pub fn shared_head<'a>(names: &[&'a str]) -> &'a str {
 /// 1 行にした本文の、字の数。
 const LINE_CHARS: usize = 120;
 
-/// 本文を 1 行にした頭（見出しの【…】を外す。URL は長いので、[`chips`] の短い名に替え、名の無い物は外す）。
-pub fn line(message: &Message) -> String {
+/// 本文から、頭の見出しの【…】を外した物。
+pub fn body(message: &Message) -> &str {
     let marked = format!("【{}】", message.heading);
     let body = message.text.strip_prefix(&marked);
-    let words = body.unwrap_or(&message.text).split_whitespace();
+    body.unwrap_or(&message.text).trim()
+}
+
+/// 行に出す本文: 中の link（`limit` 個まで）と、1 行にした頭。頭に在る link の名は、2 度書かない。
+pub fn gist(message: &Message, limit: usize) -> (Vec<Chip>, String) {
+    let mut chips = chips(&message.text);
+    chips.truncate(limit);
+    let text = line(message);
+    let mut rest = text.as_str();
+    for chip in &chips {
+        let after = rest.strip_prefix(&chip.label);
+        let after = after.filter(|after| after.is_empty() || after.starts_with(' '));
+        rest = after.map_or(rest, str::trim_start);
+    }
+    let rest = rest.to_owned();
+    (chips, rest)
+}
+
+/// 本文を 1 行にした頭（見出しの【…】を外す。URL は長いので、[`chips`] の短い名に替え、名の無い物は外す）。
+pub fn line(message: &Message) -> String {
+    let words = body(message).split_whitespace();
     let mut body = String::new();
     for word in words {
         let mut push = |word: &str| {

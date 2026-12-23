@@ -1,10 +1,10 @@
 //! メッセージの画面: 記録の一覧（新しい順）と、絞り込みの列。下へ送ると、続きを読む。
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 
 use egui::accesskit::Role;
 use egui::{
-    Color32, Frame, Id, Label, Margin, Rect, Response, RichText, Stroke, TextStyle, Ui, WidgetInfo,
-    pos2,
+    Align, Color32, Frame, Id, Label, Layout, Margin, Rect, Response, RichText, Stroke, TextStyle,
+    Ui, WidgetInfo, pos2,
 };
 use lightboard_core::clock;
 use lightboard_core::messages::{Change, Count, Counts, Message, Messages, WAITING};
@@ -13,6 +13,7 @@ use lightboard_core::number::count;
 use lightboard_core::query::{self, Pairs};
 use lightboard_core::screen::Screen as PageScreen;
 use lightboard_core::section::Section;
+use lightboard_core::tasks::{body, gist, shared_head};
 use lightboard_core::text::Text;
 
 use crate::i18n::{t, t_with, text};
@@ -21,6 +22,9 @@ use crate::list::List;
 use crate::parts::{find, heading, marked, note, over, remote, side};
 use crate::remote::{Failure, Remote};
 use crate::theme::{Colors, colors};
+
+/// 行に出す、本文の中の link の数。
+const CHIPS: usize = 3;
 
 /// 行の密度を覚える時の名。
 pub const DENSITY: &str = "density";
@@ -307,8 +311,13 @@ impl Screen {
             let states = counts.map_or(&none, |counts| &counts.states);
             self.group(ui, t("messages-state"), "state", states, state_name, follow);
             let projects = counts.map_or(&none, |counts| &counts.projects);
-            let same = str::to_owned;
-            self.group(ui, t("messages-project"), "project", projects, same, follow);
+            let chosen = self.view.get("project");
+            let names = projects.iter().map(|c| c.value.as_str()).chain(chosen);
+            let names: BTreeSet<&str> = names.collect();
+            let shared = shared_head(&names.into_iter().collect::<Vec<_>>());
+            let short = |name: &str| name.strip_prefix(shared).unwrap_or(name).to_owned();
+            let title = t("messages-project");
+            self.group(ui, title, "project", projects, short, follow);
         });
     }
 
@@ -319,7 +328,7 @@ impl Screen {
         title: String,
         name: &str,
         counts: &[Count],
-        show: fn(&str) -> String,
+        show: impl Fn(&str) -> String,
         follow: &mut Vec<Follow>,
     ) {
         let current = self.view.get(name);
@@ -543,21 +552,51 @@ impl Rows<'_> {
             if alarm(colors(ui), &message.state).is_some() {
                 state_label(ui, message);
             }
-            let head = message.text.lines().collect::<Vec<_>>().join(" ");
-            let head = head_of(&message.text, self.needle).unwrap_or(head);
+            let head = self.head(ui, message);
+            let head = head.lines().collect::<Vec<_>>().join(" ");
             let head = marked(ui, &head, self.needle, colors(ui).fg);
             ui.add(Label::new(head).truncate());
         });
     }
 
+    /// 畳んだ行の本文。中の link は、短い名にして先に並べ、続けて出す字を返す。探している時は、当たった所を見せる。
+    fn head(&mut self, ui: &mut Ui, message: &Message) -> String {
+        if !self.needle.is_empty() {
+            return head_of(&message.text, self.needle).unwrap_or_else(|| message.text.clone());
+        }
+        let (chips, rest) = gist(message, CHIPS);
+        for chip in chips {
+            link(ui, &chip.label, &chip.href, self.follow);
+        }
+        rest
+    }
+
+    /// 畳んだ行に、出していない字が在るか。
+    fn folded(&self, message: &Message) -> bool {
+        if !self.needle.is_empty() {
+            return head_of(&message.text, self.needle).is_some();
+        }
+        let (chips, rest) = gist(message, CHIPS);
+        !chips.is_empty() || rest != body(message)
+    }
+
     fn full(&mut self, ui: &mut Ui, message: &Message, id: Id, opened: bool) {
         let mute = colors(ui).mute;
         let small = |text: String| RichText::new(text).small().color(mute);
-        ui.horizontal_wrapped(|ui| {
+        ui.horizontal(|ui| {
             self.time(ui, clock::local(message.sent_at), message.sent_at);
             self.key(ui, message);
             ui.strong(&message.heading);
             state_label(ui, message);
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let copy = ui.small_button(t("messages-copy"));
+                if copy.on_hover_text(t("messages-copy-text")).clicked() {
+                    ui.ctx().copy_text(message.text.clone());
+                }
+                if opened || self.dense || self.folded(message) {
+                    self.toggle(ui, id, opened);
+                }
+            });
         });
         ui.horizontal_wrapped(|ui| {
             self.name(ui, "from", &message.from)
@@ -577,23 +616,24 @@ impl Rows<'_> {
                 ui.label(small(t_with("messages-again", [("count", again.into())])));
             }
         });
-        let head = head_of(&message.text, self.needle);
-        let shown = head.as_ref().filter(|_| !opened).unwrap_or(&message.text);
-        let shown = marked(ui, shown, self.needle, colors(ui).fg);
-        let body = ui.add(Label::new(shown).wrap());
-        body.context_menu(|ui| {
-            if ui.button(t("messages-copy-text")).clicked() {
-                ui.ctx().copy_text(message.text.clone());
-                ui.close();
-            }
-        });
-        ui.horizontal(|ui| {
-            if head.is_some() || self.dense {
-                self.toggle(ui, id, opened);
-            }
-            let copy = ui.small_button(t("messages-copy"));
-            if copy.on_hover_text(t("messages-copy-text")).clicked() {
-                ui.ctx().copy_text(message.text.clone());
+        let copy = |body: Response| {
+            body.context_menu(|ui| {
+                if ui.button(t("messages-copy-text")).clicked() {
+                    ui.ctx().copy_text(message.text.clone());
+                    ui.close();
+                }
+            });
+        };
+        let ink = colors(ui).fg;
+        if opened {
+            let whole = marked(ui, &message.text, self.needle, ink);
+            copy(ui.add(Label::new(whole).wrap()));
+            return;
+        }
+        ui.horizontal_wrapped(|ui| {
+            let head = self.head(ui, message);
+            if !head.is_empty() {
+                copy(ui.label(marked(ui, &head, self.needle, ink)));
             }
         });
     }
