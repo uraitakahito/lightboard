@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     # runner が黙って固まった job を、既定の 6 時間は待たない。
     # 上限は step でなく job に付ける: step の上限は runner が数えるので、runner ごと固まると効かない。
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # rust-toolchain.toml の版が入る。
@@ -22,3 +22,34 @@ jobs:
       # core は画面（WebAssembly）も使うので、wasm で組めない物が入っていないかも見る。
       - run: cargo clippy --locked --target wasm32-unknown-unknown -p lightboard-core -- -D warnings
       - run: cargo test --locked
+      # 上流を呼ぶ crate（既定の cargo の命令からは外してある）の、定義の例から作った試験も流す。
+      - run: cargo test --locked --workspace
+  model:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # 生成器が作った crate に流す rustfmt を、rust-toolchain.toml の版にする。
+      - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+      # Smithy の CLI の zip・公開から 2 日たったと見た依存の印・生成器の jar を cache に置く（毎回取りに行くと、混んだ時に 429 で断られる）。
+      # 中身は ci/gen.sh が、毎回 digest（zip）と sha1（jar）で見る。開いた CLI は、毎回 zip から開くので入れない。
+      - name: Smithy の版を読む
+        id: smithy
+        run: |
+          version=$(sed -n 's/^SMITHY_VERSION=//p' ci/gen.sh)
+          [[ "$version" =~ ^[0-9]+(\.[0-9]+)*$ ]] || { echo "::error::ci/gen.sh の SMITHY_VERSION= の行を読めない（${version}）"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/lightboard-smithy
+            !~/.cache/lightboard-smithy/*/smithy-cli-*
+          key: smithy-${{ runner.os }}-${{ runner.arch }}-${{ steps.smithy.outputs.version }}-${{ hashFiles('ci/gen.sh', 'model/smithy-build.json', 'model/smithy-lock.json') }}
+          # key が当たらない時は、同じ Smithy の版の前の cache から戻す（公開の時刻を聞き直して、429 で断られないため）。
+          restore-keys: |
+            smithy-${{ runner.os }}-${{ runner.arch }}-${{ steps.smithy.outputs.version }}-
+      # 取った定義（model/）が、固めた digest と合うか。そこから作った crate（crates/*-client）が、入れてある物と同じか。
+      # token は、Smithy の CLI の zip を認証を付けて取るため。この段にだけ渡す。
+      - run: ci/gen.sh --check
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
