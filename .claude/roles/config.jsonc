@@ -21,7 +21,6 @@
   "infra": {
     // 画面のサーバー（lightboard の container）。止めると、開いている画面が読み直せなくなる。data も volume も持たないので、
     // 起こし直しても失う物は無い。起こす・止める・消すのは、DevOps Engineer メンバーだけ（guard: tpm）。
-    // 起こした後に、起こし直しの印（start）・healthz の URL・版（version）を足す（port が決まってから）。
     "lightboard": {
       "guard": "tpm",
       "match": [
@@ -32,6 +31,11 @@
         "container delete lightboard",
         "container rm lightboard",
       ],
+      // 起こす環境を起こし直した後に、roster setup が起こす container と、起きたかを確かめる URL。
+      "start": ["lightboard"],
+      "healthz": "http://127.0.0.1:8810/healthz",
+      // roster setup が、動いている版とこの repo のいちばん新しい tag を比べ、古ければ知らせる。
+      "version": { "container": "lightboard", "docs": "https://github.com/uraitakahito/lightboard#動かす" },
     },
   },
 }
