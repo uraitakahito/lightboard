@@ -397,6 +397,7 @@ pages-open-tab = Open in a new tab
 pages-by-key = Filter by this key
 pages-unread = ● Unread
 pages-next-unread = Open the next unread ({ $count })
+pages-from-top = See from the start to use the filters
 pages-untitled = (no title)
 pages-seen = Reviewed:
 pages-to-see = To review:

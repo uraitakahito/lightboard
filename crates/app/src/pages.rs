@@ -52,8 +52,8 @@ pub struct Screen {
     uncounted: Option<Text>,
     /// 読んだ行のページを見た、レビュー（鍵は、見られたページの path）。
     reviews: HashMap<String, Vec<Review>>,
-    /// レビューが読めなかった訳。
-    unreviewed: Option<Text>,
+    /// レビューが読めなかった訳（頭の行の分と、続きの行の分）。
+    unreviewed: [Option<Text>; 2],
     /// 探す欄に打っている字。
     typed: String,
     /// 畳みを開いた組と、その中で候補を探す字。
@@ -231,8 +231,11 @@ impl Screen {
         query::url("/api/pages", &self.view.search())
     }
 
-    /// 続きを読む URL（今、読む時なら）。
+    /// 続きを読む URL（今、読む時なら）。一覧を描いていない間は、足が見えているかが替わらないので、聞かない。
     pub fn more_url(&self) -> Option<String> {
+        if self.alone {
+            return None;
+        }
         let next = self.feed.wanted()?;
         let mut pairs = self.view.with(&[("open", None)]).0;
         pairs.push(("at".to_owned(), next.to_owned()));
@@ -257,11 +260,15 @@ impl Screen {
                 Some(Section::Failed(why)) => self.uncounted = Some(why.clone()),
                 None => {}
             }
-            reviewed(&mut self.reviews, &mut self.unreviewed, fresh);
+            reviewed(&mut self.reviews, &mut self.unreviewed[0], fresh);
+            if self.feed.more.data().is_none() {
+                // 頭から読み直して、続きの行は無くなった。
+                self.unreviewed[1] = None;
+            }
         }
         if read.more {
             if let Some(more) = self.feed.more.data() {
-                reviewed(&mut self.reviews, &mut self.unreviewed, more);
+                reviewed(&mut self.reviews, &mut self.unreviewed[1], more);
             }
             for mark in std::mem::take(&mut self.marks) {
                 self.mark(&mark);
@@ -332,6 +339,15 @@ impl Screen {
                 ui.label(RichText::new(text(why)).color(colors(ui).bad));
             }
             let Some(counts) = &self.counts else {
+                // 続きから開いた時（写した URL など）は、答えに候補が無い。
+                if self.view.get("at").is_some() && self.feed.first.data().is_some() {
+                    link(
+                        ui,
+                        &t("pages-from-top"),
+                        &self.view.with(&[]).href(),
+                        follow,
+                    );
+                }
                 return;
             };
             let (view, unfolded) = (&self.view, &mut self.unfolded);
@@ -429,7 +445,7 @@ impl Screen {
             );
             note(ui, text);
         }
-        if let Some(why) = &self.unreviewed {
+        if let Some(why) = self.unreviewed.iter().flatten().next() {
             let why = t_with("pages-unreviewed", [("why", text(why).into())]);
             ui.label(RichText::new(why).color(colors(ui).bad));
         }

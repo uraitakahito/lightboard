@@ -391,6 +391,7 @@ pages-open-tab = 別のタブで開く
 pages-by-key = この Key のページに絞る
 pages-unread = ● 未読
 pages-next-unread = 次の未読を開く（{ $count }）
+pages-from-top = 初めから見ると、絞り込めます
 pages-untitled = （題なし）
 pages-seen = 見た物:
 pages-to-see = 見る物:

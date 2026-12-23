@@ -209,6 +209,34 @@ fn 狭い画面では_開いたページだけを出す() {
 }
 
 #[test]
+fn 開いたページだけを出す間は_続きを聞かない() {
+    let mut harness = open("", API, &answer(vec![page("plan", 2)], Some("n1")));
+    let asked = |harness: &mut Harness<'_, App>| {
+        let of =
+            |effect: &Effect| matches!(effect, Effect::Fetch(fetch) if fetch.url.contains("at="));
+        effects(harness).iter().filter(|effect| of(effect)).count()
+    };
+    harness.set_size(egui::vec2(600.0, 800.0));
+    harness
+        .state_mut()
+        .moved("/pages/", "?open=/garden/T-7/plan-2.html");
+    harness.run();
+    // 前に頼んだ続きが届いても、次の続きは聞かない。
+    let more = answer(vec![page("plan", 1)], Some("n2"));
+    answer_fetch(harness.state_mut(), "/api/pages?at=n1", json(&more));
+    assert_eq!(asked(&mut harness), 0);
+}
+
+#[test]
+fn 続きから開いた時は_初めからへの_link_を出す() {
+    let mut rows = answer(vec![page("plan", 1)], None);
+    rows.counts = None;
+    let mut harness = open("?at=n1&kind=plan", "/api/pages?kind=plan&at=n1", &rows);
+    let top = press(&mut harness, "初めから見ると、絞り込めます");
+    assert_eq!(top.as_deref(), Some("/pages/?kind=plan"));
+}
+
+#[test]
 fn 画面だけの引数と_組でない引数は_読む時に落とす() {
     let rows = answer(vec![page("plan", 1)], None);
     // `on` は返事の状態と組の時だけ。知らない値は、付けなかったのと同じ。
@@ -397,14 +425,23 @@ fn 読み直すのは_ページの知らせだけ() {
 
 #[test]
 fn 候補やレビューが読めなくても_一覧は出す() {
-    let mut rows = answer(vec![page("plan", 1)], None);
+    let mut rows = answer(vec![page("plan", 1)], Some("n1"));
     let why = || Text::new("upstream-slow");
     rows.counts = Some(Section::Failed(why()));
     rows.reviews = Section::Failed(why());
-    let harness = open("", API, &rows);
+    let mut harness = open("", API, &rows);
     assert_eq!(seen(&harness, "花壇の plan 1"), 1);
-    let failed = harness.query_all_by_label_contains("レビューの印を読めませんでした");
-    assert_eq!(failed.count(), 1);
+    let failed = |harness: &Harness<'_, App>| {
+        let found = harness.query_all_by_label_contains("レビューの印を読めませんでした");
+        found.count()
+    };
+    assert_eq!(failed(&harness), 1);
+    // 続きの分が読めても、頭の行の印は無いまま。
+    let more = answer(vec![page("plan", 0)], None);
+    answer_fetch(harness.state_mut(), "/api/pages?at=n1", json(&more));
+    harness.run();
+    assert_eq!(seen(&harness, "花壇の plan 0"), 1);
+    assert_eq!(failed(&harness), 1);
 }
 
 #[test]
