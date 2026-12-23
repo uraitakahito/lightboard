@@ -1,4 +1,6 @@
 //! 図を見る目。`target` のまわりを回り、寄り、動く。
+use std::f32::consts::TAU;
+
 use egui::{Pos2, Rect, Vec2, pos2};
 
 use super::Point;
@@ -8,6 +10,8 @@ const HALF: f32 = 0.466_307_66;
 /// これより手前は描かない。
 const NEAR: f32 = 4.0;
 const FAR: f32 = 20_000.0;
+/// いちばん寄った距離。
+const FEW: f32 = 40.0;
 /// 真上と真下の手前で止める（越えると、上下が返る）。
 const STEEP: f32 = 1.5;
 
@@ -53,15 +57,30 @@ impl Camera {
 
     /// `factor` 倍に寄る（1 より大きいと近づく）。
     pub fn zoom(&mut self, factor: f32) {
-        self.distance = (self.distance / factor).clamp(40.0, 8_000.0);
+        self.distance = (self.distance / factor).clamp(FEW, 8_000.0);
     }
 
-    /// `to` へ、`share`（0〜1）だけ近づいた目。
+    /// 向きと見ている所はそのままで、`points` がみな、幅と高さの比 `aspect` の枠に入る所まで引いた（寄った）目。
+    pub fn fit(self, points: impl IntoIterator<Item = Point>, aspect: f32) -> Self {
+        let [right, up, back] = self.axes();
+        let need = points.into_iter().map(|at| {
+            let from = along(at, self.target, -1.0);
+            let across = dot(from, right).abs() / aspect.max(0.1);
+            dot(from, back) + across.max(dot(from, up).abs()) / HALF
+        });
+        Self {
+            distance: need.fold(FEW, f32::max),
+            ..self
+        }
+    }
+
+    /// `to` へ、`share`（0〜1）だけ近づいた目。何周回した後でも、近い方へ回る。
     pub fn toward(&self, to: &Self, share: f32) -> Self {
         let mix = |a: f32, b: f32| a + (b - a) * share;
+        let turns = ((self.yaw - to.yaw) / TAU).round();
         Self {
             target: std::array::from_fn(|i| mix(self.target[i], to.target[i])),
-            yaw: mix(self.yaw, to.yaw),
+            yaw: mix(self.yaw, to.yaw + turns * TAU),
             pitch: mix(self.pitch, to.pitch),
             distance: mix(self.distance, to.distance),
         }
@@ -219,6 +238,30 @@ mod tests {
             RECT.center(),
         );
         assert!(camera.pitch < std::f32::consts::FRAC_PI_2);
+    }
+
+    #[test]
+    fn みな入る所まで引くと_いちばん外の点が_枠の縁に来る() {
+        let points = [
+            [300.0, 0.0, 0.0],
+            [-300.0, 40.0, -900.0],
+            [0.0, 260.0, 200.0],
+        ];
+        let view = CAMERA.fit(points, RECT.aspect_ratio()).view(RECT);
+        let inside = points.map(|at| view.place(at).unwrap());
+        assert!(inside.iter().all(|at| RECT.expand(0.1).contains(*at)));
+        let edge = |at: &Pos2| RECT.shrink(0.1).contains(*at);
+        assert!(!inside.iter().all(edge));
+    }
+
+    #[test]
+    fn 何周回した後でも_近い方へ回る() {
+        let far = Camera {
+            yaw: CAMERA.yaw + 3.0 * TAU + 0.2,
+            ..CAMERA
+        };
+        let half = far.toward(&CAMERA, 0.5);
+        assert!((half.yaw - (CAMERA.yaw + 3.0 * TAU + 0.1)).abs() < 1e-3);
     }
 
     #[test]

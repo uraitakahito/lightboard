@@ -2,6 +2,7 @@
 use std::sync::Arc;
 
 use eframe::egui_wgpu::{self, wgpu};
+use egui::epaint::ViewportInPixels;
 
 use super::gpu::Gpu;
 use super::{Scene, View};
@@ -10,20 +11,29 @@ use super::{Scene, View};
 pub fn install(state: &egui_wgpu::RenderState) {
     let gpu = Gpu::new(&state.adapter, &state.device, state.target_format);
     let mut renderer = state.renderer.write();
-    renderer.callback_resources.insert(Held { gpu, version: 0 });
+    renderer
+        .callback_resources
+        .insert(Held { gpu, scene: None });
+}
+
+/// 絵を手放す（図の画面を離れた時に）。
+pub fn release(state: &egui_wgpu::RenderState) {
+    let mut renderer = state.renderer.write();
+    if let Some(held) = renderer.callback_resources.get_mut::<Held>() {
+        held.gpu.release();
+    }
 }
 
 struct Held {
     gpu: Gpu,
-    /// GPU に在る物の版。
-    version: u64,
+    /// GPU に在る物。
+    scene: Option<Arc<Scene>>,
 }
 
-/// 図の 1 枚。`version` が替わった時だけ、物を GPU に送り直す。
+/// 図の 1 枚。`scene` が、前に描いた物と別の物の時だけ、GPU に送り直す。
 pub struct Frame {
     pub view: View,
     pub scene: Arc<Scene>,
-    pub version: u64,
     pub time: f32,
 }
 
@@ -44,12 +54,18 @@ impl egui_wgpu::CallbackTrait for Frame {
         resources: &mut egui_wgpu::CallbackResources,
     ) -> Vec<wgpu::CommandBuffer> {
         if let Some(held) = resources.get_mut::<Held>() {
-            if held.version != self.version {
+            let same = |scene: &Arc<Scene>| Arc::ptr_eq(scene, &self.scene);
+            if !held.scene.as_ref().is_some_and(same) {
                 held.gpu.place(device, &self.scene);
-                held.version = self.version;
+                held.scene = Some(self.scene.clone());
             }
-            let size = self.view.rect.size() * screen.pixels_per_point;
-            let size = [size.x.round() as u32, size.y.round() as u32];
+            // egui が写す先と同じ丸め方で、1 画素もずらさない。
+            let onto = ViewportInPixels::from_points(
+                &self.view.rect,
+                screen.pixels_per_point,
+                screen.size_in_pixels,
+            );
+            let size = [onto.width_px, onto.height_px].map(|n| u32::try_from(n).unwrap_or(0));
             held.gpu
                 .draw(device, queue, encoder, &self.view, size, self.time);
         }

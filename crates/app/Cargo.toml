@@ -61,6 +61,7 @@ web-sys = { version = "0.3", features = [
   "ImageData",
   "KeyboardEvent",
   "Location",
+  "MediaQueryList",
   "MessageEvent",
   "OffscreenCanvas",
   "OffscreenCanvasRenderingContext2d",

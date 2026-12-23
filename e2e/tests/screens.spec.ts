@@ -30,6 +30,14 @@ const SCREENS: { path: string; state: string; title: string; api: string; saw: (
     want: ['ready', 2],
   },
   {
+    path: '/graph/network',
+    state: 'network',
+    title: '相関図',
+    api: '/api/network/lanes',
+    saw: ({ lanes, sessions, cost, ci }) => [lanes.map((lane: any) => lane.key), sessions.length, cost.data.total, ci],
+    want: [['EA-1'], 1, 1_500_000, null],
+  },
+  {
     path: '/messages',
     state: 'messages',
     title: 'メッセージ',
@@ -99,6 +107,28 @@ test('課題の一覧で Key を探して開き、戻る・進むで行き来で
   await expectState(page, 'screen', '/messages/tasks');
   await page.goForward();
   await expectState(page, 'screen', '/messages/tasks/EA-1');
+});
+
+test('相関図で選んだ課題とセッションは、右に開き、図は読み直さない', async ({ page }) => {
+  const problems = collectProblems(page);
+  const lanes: string[] = [];
+  page.on('request', (r) => {
+    if (new URL(r.url()).pathname === '/api/network/lanes') lanes.push(r.url());
+  });
+  const task = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/network/tasks/EA-1');
+  await open(page, '/graph/network?task=EA-1', 'network');
+  await expectState(page, 'panel', 'ready');
+  const panel = await (await task).json();
+  expect(panel.messages.data).toMatchObject({ count: 4, project: PROJECT });
+  await page.keyboard.press('Escape');
+  await expectState(page, 'panel', '');
+  expect(new URL(page.url()).searchParams.get('task')).toBeNull();
+  const session = page.waitForResponse((r) => new URL(r.url()).pathname.startsWith('/api/network/sessions/'));
+  await page.goto(`/graph/network?session=${panel.lane.sessions[0].id}`);
+  await expectState(page, 'panel', 'ready');
+  expect((await (await session).json()).usage.data.total.cost).toBe(1_500_000);
+  expect(lanes.length).toBe(2);
+  expect(problems).toEqual([]);
 });
 
 test('開いたページの本文は、置き場から枠に出る。枠の中からは、画面に触れない', async ({ page }) => {

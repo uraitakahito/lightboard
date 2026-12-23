@@ -62,6 +62,11 @@ impl<T: DeserializeOwned> Remote<T> {
         }
     }
 
+    /// 答えを残したまま、読む先を `url` に替える（同じ物の、別の URL）。
+    pub fn rename(&mut self, url: &str) {
+        url.clone_into(&mut self.url);
+    }
+
     /// 答えを受ける。待っている頼みの番号でなければ、何もしない。読めた答えを受けたら `true`。
     pub fn answered(&mut self, id: u64, answer: &Result<Vec<u8>, Failure>) -> bool {
         if self.waiting != Some(id) {

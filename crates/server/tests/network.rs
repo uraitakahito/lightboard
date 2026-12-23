@@ -346,6 +346,24 @@ async fn 続けて聞く答えが_1_つずつは間に合っても_足して遅�
     assert_eq!(problem.why, why("castlist", Text::new("upstream-slow")));
 }
 
+#[tokio::test]
+async fn 期間を決める問いが遅い時も_額の遅れは_額の節の訳にする() {
+    let session = Router::new().route(
+        &format!("/api/sessions/{STRAY}"),
+        route(|| async {
+            tokio::time::sleep(Duration::from_secs(2)).await;
+            refusal(StatusCode::NOT_FOUND, "NotFound", "x")
+        }),
+    );
+    let first = common::castlist::page(vec![], vec![], None);
+    let slow = usage_route(vec![first], Some((0, Duration::from_secs(10))));
+    let castlist = Fake::start(drawn().merge(session).merge(slow)).await;
+    let path = format!("/api/network/lanes?session={STRAY}");
+    let graph: Graph = read(&app(&castlist.url()), &path).await;
+    let slow = why("castlist", Text::new("upstream-slow"));
+    assert_eq!(graph.cost, Section::Failed(slow));
+}
+
 /// actions-stopwatch の聞く先が `url` の時の、CI の節。
 async fn ci(url: Option<&str>) -> Option<Section<Ci>> {
     let castlist = Fake::start(drawn()).await;

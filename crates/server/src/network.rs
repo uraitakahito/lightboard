@@ -46,7 +46,7 @@ pub async fn lanes(
     let window = window(castlist, &params, now, deadline).await?;
     let (read, costs, ci) = tokio::join!(
         by(deadline, read(castlist, window, label)),
-        costs(castlist, window, label, now),
+        costs(castlist, window, label, now, deadline),
         ci(&upstreams, window),
     );
     let read = read.map_err(|e| e.refusal(castlist.name))?;
@@ -185,10 +185,11 @@ async fn costs(
     window: Window,
     label: Option<&str>,
     now: i64,
+    deadline: Instant,
 ) -> Result<Costs, Text> {
     let window = period::align(Some(window.from), Some(window.to), now).map_err(misfit)?;
     let labels: Vec<String> = label.map(str::to_owned).into_iter().collect();
-    let read = castlist.usage(window, &labels).await;
+    let read = by(deadline, castlist.usage(window, &labels)).await;
     let read = read.map_err(|e| e.refusal(castlist.name).why)?;
     match read.cut {
         Some(Cut::Rows) => return Err(Text::new("network-cost-rows")),

@@ -65,11 +65,21 @@ pub fn link_as(
 
 /// `response` を、`href` への link として動かす。
 pub fn act(response: &Response, href: &str, follow: &mut Vec<Follow>) {
+    press(response, href, follow);
+    menu(response, href, follow);
+}
+
+/// 押したら `href` へ移る（Ctrl か Cmd を押していれば、新しいタブで開く）。
+pub fn press(response: &Response, href: &str, follow: &mut Vec<Follow>) {
     if response.clicked_with_open_in_background() {
         follow.push(Follow::Open(href.to_owned()));
     } else if response.clicked() {
         follow.push(Follow::Go(href.to_owned()));
     }
+}
+
+/// 右のボタンのメニュー（新しいタブで開く・URL を写す）。出している間は、毎回呼ぶ。
+pub fn menu(response: &Response, href: &str, follow: &mut Vec<Follow>) {
     response.context_menu(|ui| {
         if ui.button(t("link-open")).clicked() {
             follow.push(Follow::Open(href.to_owned()));

@@ -61,7 +61,7 @@ pub fn url(path: &str, pairs: &[(String, String)]) -> String {
 }
 
 /// 値を % で包む（英数字と `-._~:` の外。`tpm.key:t-1` が、URL の中でもそのまま読める）。
-fn encode(text: &str) -> String {
+pub fn encode(text: &str) -> String {
     text.bytes()
         .map(|b| {
             if b.is_ascii_alphanumeric() || b"-._~:".contains(&b) {
