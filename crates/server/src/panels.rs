@@ -4,7 +4,7 @@
 //! - セッション: 線を辿った先と、直近の使用量は、読めなければ、その節に訳を入れて返す。
 //! - 課題: 筋は図と同じ計算で、メッセージの数は課題 1 つのやりとりと同じ読み方で出す。メッセージを読めなければ、その節に訳を入れて
 //!   返す。形の合う Key なら、筋も記録も無くても 200。
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -179,7 +179,11 @@ fn event(row: EventRow) -> Event {
 
 fn json(document: Document) -> Value {
     match document {
-        Document::Object(map) => map.into_iter().map(|(k, v)| (k, json(v))).collect(),
+        // 元の並びは決まっていないので、名の順にそろえる。
+        Document::Object(map) => {
+            let map: BTreeMap<_, _> = map.into_iter().collect();
+            map.into_iter().map(|(k, v)| (k, json(v))).collect()
+        }
         Document::Array(items) => items.into_iter().map(json).collect(),
         Document::Number(Number::PosInt(n)) => n.into(),
         Document::Number(Number::NegInt(n)) => n.into(),
