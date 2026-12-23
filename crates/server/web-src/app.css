@@ -17,8 +17,9 @@ canvas[hidden] {
   display: none;
 }
 
-/* 読み込んでいる間の字と、画面を起こせなかった時の訳（boot.js が書く）。 */
-#message {
+/* 読み込んでいる間の字と、画面を起こせなかった時の訳（boot.js が書く）と、JavaScript を切ったブラウザに出す字。 */
+#message,
+noscript p {
   position: absolute;
   top: 40%;
   left: 0;
