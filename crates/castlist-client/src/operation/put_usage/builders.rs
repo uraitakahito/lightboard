@@ -494,4 +494,18 @@ impl PutUsageFluentBuilder {
     pub fn get_sent_at(&self) -> &::std::option::Option<::aws_smithy_types::DateTime> {
         self.inner.get_sent_at()
     }
+    /// その区間の API リクエストの effort（6.1.0 から。例 `high`）。分からなければ付けない。 付けた時だけ、同じ id の本文の比べに入る（付けない送り直しは、前の版で受けた行と同じ本文になる）。 欄の並びを替えないよう、終わりに置く。
+    pub fn effort(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
+        self.inner = self.inner.effort(input.into());
+        self
+    }
+    /// その区間の API リクエストの effort（6.1.0 から。例 `high`）。分からなければ付けない。 付けた時だけ、同じ id の本文の比べに入る（付けない送り直しは、前の版で受けた行と同じ本文になる）。 欄の並びを替えないよう、終わりに置く。
+    pub fn set_effort(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
+        self.inner = self.inner.set_effort(input);
+        self
+    }
+    /// その区間の API リクエストの effort（6.1.0 から。例 `high`）。分からなければ付けない。 付けた時だけ、同じ id の本文の比べに入る（付けない送り直しは、前の版で受けた行と同じ本文になる）。 欄の並びを替えないよう、終わりに置く。
+    pub fn get_effort(&self) -> &::std::option::Option<::std::string::String> {
+        self.inner.get_effort()
+    }
 }

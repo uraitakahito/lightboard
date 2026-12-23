@@ -55,6 +55,8 @@ pub struct PutUsageInput {
     pub buckets: ::std::option::Option<::std::vec::Vec<crate::types::UsageBucket>>,
     /// 送り手の時刻。
     pub sent_at: ::std::option::Option<::aws_smithy_types::DateTime>,
+    /// その区間の API リクエストの effort（6.1.0 から。例 `high`）。分からなければ付けない。 付けた時だけ、同じ id の本文の比べに入る（付けない送り直しは、前の版で受けた行と同じ本文になる）。 欄の並びを替えないよう、終わりに置く。
+    pub effort: ::std::option::Option<::std::string::String>,
 }
 impl PutUsageInput {
     /// 送り手の決める id。
@@ -163,6 +165,10 @@ impl PutUsageInput {
     pub fn sent_at(&self) -> ::std::option::Option<&::aws_smithy_types::DateTime> {
         self.sent_at.as_ref()
     }
+    /// その区間の API リクエストの effort（6.1.0 から。例 `high`）。分からなければ付けない。 付けた時だけ、同じ id の本文の比べに入る（付けない送り直しは、前の版で受けた行と同じ本文になる）。 欄の並びを替えないよう、終わりに置く。
+    pub fn effort(&self) -> ::std::option::Option<&str> {
+        self.effort.as_deref()
+    }
 }
 impl PutUsageInput {
     /// Creates a new builder-style object to manufacture [`PutUsageInput`](crate::operation::put_usage::PutUsageInput).
@@ -203,6 +209,7 @@ pub struct PutUsageInputBuilder {
     pub(crate) peak_total_input_tokens: ::std::option::Option<i64>,
     pub(crate) buckets: ::std::option::Option<::std::vec::Vec<crate::types::UsageBucket>>,
     pub(crate) sent_at: ::std::option::Option<::aws_smithy_types::DateTime>,
+    pub(crate) effort: ::std::option::Option<::std::string::String>,
 }
 impl PutUsageInputBuilder {
     /// 送り手の決める id。
@@ -605,6 +612,20 @@ impl PutUsageInputBuilder {
     pub fn get_sent_at(&self) -> &::std::option::Option<::aws_smithy_types::DateTime> {
         &self.sent_at
     }
+    /// その区間の API リクエストの effort（6.1.0 から。例 `high`）。分からなければ付けない。 付けた時だけ、同じ id の本文の比べに入る（付けない送り直しは、前の版で受けた行と同じ本文になる）。 欄の並びを替えないよう、終わりに置く。
+    pub fn effort(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
+        self.effort = ::std::option::Option::Some(input.into());
+        self
+    }
+    /// その区間の API リクエストの effort（6.1.0 から。例 `high`）。分からなければ付けない。 付けた時だけ、同じ id の本文の比べに入る（付けない送り直しは、前の版で受けた行と同じ本文になる）。 欄の並びを替えないよう、終わりに置く。
+    pub fn set_effort(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
+        self.effort = input;
+        self
+    }
+    /// その区間の API リクエストの effort（6.1.0 から。例 `high`）。分からなければ付けない。 付けた時だけ、同じ id の本文の比べに入る（付けない送り直しは、前の版で受けた行と同じ本文になる）。 欄の並びを替えないよう、終わりに置く。
+    pub fn get_effort(&self) -> &::std::option::Option<::std::string::String> {
+        &self.effort
+    }
     /// Consumes the builder and constructs a [`PutUsageInput`](crate::operation::put_usage::PutUsageInput).
     pub fn build(
         self,
@@ -639,6 +660,7 @@ impl PutUsageInputBuilder {
             peak_total_input_tokens: self.peak_total_input_tokens,
             buckets: self.buckets,
             sent_at: self.sent_at,
+            effort: self.effort,
         })
     }
 }

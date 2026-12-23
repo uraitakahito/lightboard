@@ -8,7 +8,7 @@ impl super::Client {
     ///   - [`table(impl Into<String>)`](crate::operation::get_usage_frame::builders::GetUsageFrameFluentBuilder::table) / [`set_table(Option<String>)`](crate::operation::get_usage_frame::builders::GetUsageFrameFluentBuilder::set_table):<br>required: **false**<br>表の名（`usage`・`events`・`work`）。無ければ `usage`。<br>
     ///   - [`next(impl Into<String>)`](crate::operation::get_usage_frame::builders::GetUsageFrameFluentBuilder::next) / [`set_next(Option<String>)`](crate::operation::get_usage_frame::builders::GetUsageFrameFluentBuilder::set_next):<br>required: **false**<br>続きの印（前の頁の答えの `next` を、そのまま渡す）。<br>
     /// - On success, responds with [`GetUsageFrameOutput`](crate::operation::get_usage_frame::GetUsageFrameOutput) with field(s):
-    ///   - [`protocol(String)`](crate::operation::get_usage_frame::GetUsageFrameOutput::protocol): 受け渡しの版（`hexascope/1`）。
+    ///   - [`protocol(String)`](crate::operation::get_usage_frame::GetUsageFrameOutput::protocol): 受け渡しの版（`heptascope/1`）。
     ///   - [`source(FrameSource)`](crate::operation::get_usage_frame::GetUsageFrameOutput::source): frame の出どころ。
     ///   - [`table(String)`](crate::operation::get_usage_frame::GetUsageFrameOutput::table): 答えた表の名。
     ///   - [`from(DateTime)`](crate::operation::get_usage_frame::GetUsageFrameOutput::from): 問いの窓の始め。

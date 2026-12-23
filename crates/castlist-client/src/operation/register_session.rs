@@ -195,6 +195,11 @@ impl ::aws_smithy_runtime_api::client::interceptors::Intercept
                 captured.insert("namePrefix", value);
             }
         }
+        if requested.should_capture("cli") {
+            if let ::std::option::Option::Some(value) = input.cli.as_deref() {
+                captured.insert("cli", value);
+            }
+        }
 
         cfg.interceptor_state().store_put(captured);
         ::std::result::Result::Ok(())

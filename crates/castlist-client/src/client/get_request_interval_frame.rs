@@ -6,7 +6,7 @@ impl super::Client {
     ///   - [`from(DateTime)`](crate::operation::get_request_interval_frame::builders::GetRequestIntervalFrameFluentBuilder::from) / [`set_from(Option<DateTime>)`](crate::operation::get_request_interval_frame::builders::GetRequestIntervalFrameFluentBuilder::set_from):<br>required: **true**<br>リクエストの時刻（`at`）の窓の始め（含む）。<br>
     ///   - [`to(DateTime)`](crate::operation::get_request_interval_frame::builders::GetRequestIntervalFrameFluentBuilder::to) / [`set_to(Option<DateTime>)`](crate::operation::get_request_interval_frame::builders::GetRequestIntervalFrameFluentBuilder::set_to):<br>required: **true**<br>リクエストの時刻（`at`）の窓の終わり（含まない）。`from` から 31 日まで。<br>
     /// - On success, responds with [`GetRequestIntervalFrameOutput`](crate::operation::get_request_interval_frame::GetRequestIntervalFrameOutput) with field(s):
-    ///   - [`protocol(String)`](crate::operation::get_request_interval_frame::GetRequestIntervalFrameOutput::protocol): 受け渡しの版（`hexascope/1`）。
+    ///   - [`protocol(String)`](crate::operation::get_request_interval_frame::GetRequestIntervalFrameOutput::protocol): 受け渡しの版（`heptascope/1`）。
     ///   - [`source(FrameSource)`](crate::operation::get_request_interval_frame::GetRequestIntervalFrameOutput::source): frame の出どころ。
     ///   - [`from(DateTime)`](crate::operation::get_request_interval_frame::GetRequestIntervalFrameOutput::from): 問いの窓の始め。
     ///   - [`to(DateTime)`](crate::operation::get_request_interval_frame::GetRequestIntervalFrameOutput::to): 問いの窓の終わり。
