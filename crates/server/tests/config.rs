@@ -4,7 +4,10 @@ use lightboard::config::Settings;
 const NEEDED: [(&str, &str); 3] = [
     ("LIGHTBOARD_CASTLIST_URL", "http://castlist.box:8080"),
     ("LIGHTBOARD_PAGETRAY_URL", "http://pagetray.box:8080/"),
-    ("LIGHTBOARD_ARTIFACT_SHELF_URL", "http://artifact-shelf.box:8080"),
+    (
+        "LIGHTBOARD_ARTIFACT_SHELF_URL",
+        "http://artifact-shelf.box:8080",
+    ),
 ];
 
 /// 要る物に、`extra` を足して（同じ名なら替えて）読む。
@@ -44,15 +47,24 @@ fn 聞く先が無いか空なら_その名を書いて断る() {
 fn 任意の聞く先は_書けば読み_形が違えば断る() {
     let settings = read(&[
         ("LIGHTBOARD_FOUR_KEYS_URL", "http://four-keys.box:8080"),
-        ("LIGHTBOARD_ACTIONS_STOPWATCH_URL", "http://actions-stopwatch.box:8809"),
+        (
+            "LIGHTBOARD_ACTIONS_STOPWATCH_URL",
+            "http://actions-stopwatch.box:8809",
+        ),
     ])
     .unwrap();
-    assert_eq!(settings.four_keys.as_deref(), Some("http://four-keys.box:8080"));
+    assert_eq!(
+        settings.four_keys.as_deref(),
+        Some("http://four-keys.box:8080")
+    );
     assert_eq!(
         settings.actions_stopwatch.as_deref(),
         Some("http://actions-stopwatch.box:8809")
     );
-    for name in ["LIGHTBOARD_FOUR_KEYS_URL", "LIGHTBOARD_ACTIONS_STOPWATCH_URL"] {
+    for name in [
+        "LIGHTBOARD_FOUR_KEYS_URL",
+        "LIGHTBOARD_ACTIONS_STOPWATCH_URL",
+    ] {
         let error = read(&[(name, "four-keys.box")]).unwrap_err();
         assert!(error.starts_with(name), "{error}");
     }

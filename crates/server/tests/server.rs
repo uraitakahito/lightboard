@@ -74,7 +74,10 @@ fn 起きた行に_port_を出し_答え_止める合図で終わる() {
     };
     assert!(status.success(), "{status}");
     let rest: Vec<String> = lines.map_while(Result::ok).collect();
-    assert!(rest.iter().any(|l| l.contains("signal SIGTERM")), "{rest:?}");
+    assert!(
+        rest.iter().any(|l| l.contains("signal SIGTERM")),
+        "{rest:?}"
+    );
 }
 
 #[test]

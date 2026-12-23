@@ -75,7 +75,11 @@ async fn head_は_get_と同じ状態で_本文なし() {
         "application/json"
     );
     // 捨てる前の本文の大きさ（0 ではない）。
-    let length: usize = headers[header::CONTENT_LENGTH].to_str().unwrap().parse().unwrap();
+    let length: usize = headers[header::CONTENT_LENGTH]
+        .to_str()
+        .unwrap()
+        .parse()
+        .unwrap();
     assert!(length > 0);
 }
 
@@ -113,14 +117,20 @@ fn post(body: Body) -> Request<Body> {
 #[tokio::test]
 async fn 上限までの本文は読み_超えた本文は断る() {
     // /healthz は GET だけの道なので、上限の内の本文は、守りを越えて 405 まで届く。
-    let (status, _, body) = send(&app(), post(Body::from(vec![b' '; lightboard::BODY_LIMIT]))).await;
+    let (status, _, body) =
+        send(&app(), post(Body::from(vec![b' '; lightboard::BODY_LIMIT]))).await;
     assert_eq!(status, StatusCode::METHOD_NOT_ALLOWED, "{body}");
 
-    let (status, headers, body) =
-        send(&app(), post(Body::from(vec![b' '; lightboard::BODY_LIMIT + 1]))).await;
+    let (status, headers, body) = send(
+        &app(),
+        post(Body::from(vec![b' '; lightboard::BODY_LIMIT + 1])),
+    )
+    .await;
     assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE, "{body}");
     assert_eq!(
-        problem(&headers, &body, "PayloadTooLarge").why.value("mebibytes"),
+        problem(&headers, &body, "PayloadTooLarge")
+            .why
+            .value("mebibytes"),
         Some(&Arg::Num(2))
     );
 }
@@ -193,8 +203,8 @@ async fn html_の答えにだけ_csp_を付ける() {
     let (_, headers, _) = send(&app, get("/page")).await;
     assert_eq!(
         headers[header::CONTENT_SECURITY_POLICY],
-        // callboard の値に、WebAssembly を組む許し（'wasm-unsafe-eval'）だけを足した物。
-        "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+        // callboard の値に、WebAssembly を組む許しと、要素の style 属性の許しを足した物（訳は lightboard::CSP の注）。
+        "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
     );
     let (_, headers, _) = send(&app, get("/data")).await;
     assert_eq!(headers.get(header::CONTENT_SECURITY_POLICY), None);

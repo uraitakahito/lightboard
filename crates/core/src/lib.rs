@@ -2,5 +2,6 @@
 //!
 //! ここには、native でも WebAssembly でも build できる物だけを置く（HTTP・時計・file には触れない）。
 
+pub mod problem;
 pub mod section;
 pub mod text;

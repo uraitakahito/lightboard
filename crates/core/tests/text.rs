@@ -32,10 +32,10 @@ fn 数の値は数で_字の値は字で書く() {
 
 #[test]
 fn 値は_入れた順でなく名の順に書く() {
-    let text = Text::new("event-at").with("name", "se").with("at", "12:00");
+    let text = Text::new("list-item").with("name", "se").with("id", "007");
     assert_eq!(
         serde_json::to_string(&text).unwrap(),
-        r#"{"key":"event-at","values":{"at":"12:00","name":"se"}}"#
+        r#"{"key":"list-item","values":{"id":"007","name":"se"}}"#
     );
 }
 
