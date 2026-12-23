@@ -48,6 +48,7 @@ errors-internal = lightboard failed inside
 # Wrong parameters in the URL
 params-unknown = Unknown parameter: { $name } (use { $known })
 params-once = Give { $name } only once
+params-true = { $name } can only be true
 params-label = Write a label as “key:value” ({ $value })
 params-time = Cannot read the date and time of { $name ->
     [from] “From”

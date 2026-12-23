@@ -49,6 +49,7 @@ errors-internal = lightboard の中で失敗しました
 # URL の引数の誤り
 params-unknown = 知らない引数: { $name }（使えるのは { $known }）
 params-once = { $name } は 1 つだけ付けます
+params-true = { $name } に付けられるのは true だけです
 params-label = ラベルは「鍵:値」の形で書きます（{ $value }）
 params-time = { $name ->
     [from] 「期間（から）」

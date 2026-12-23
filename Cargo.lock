@@ -1989,6 +1989,7 @@ dependencies = [
  "castlist_client",
  "flate2",
  "four_keys_client",
+ "futures-util",
  "http-body 1.1.0",
  "http-body-util",
  "lightboard-core",

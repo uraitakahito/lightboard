@@ -11,7 +11,7 @@ use crate::clock;
 pub const DEFAULT_DAYS: i64 = 7;
 pub const MAX_DAYS: i64 = 31;
 
-/// 受ける年（UTC）。端の年は、日本の時刻にすると扱える範囲を出るので、入口で断る。
+/// 受ける年（書かれた時刻の年）。端の年は、日本の時刻にすると扱える範囲を出るので、入口で断る。
 const YEARS: std::ops::RangeInclusive<i32> = 2000..=2100;
 
 const SECOND: i64 = 1000;
