@@ -20,6 +20,7 @@ use crate::remote::{Failure, Fetch, Remote};
 use crate::task;
 use crate::tasks;
 use crate::theme::colors;
+use crate::unread;
 use crate::usage;
 
 /// 画面の外に頼むこと。
@@ -39,6 +40,14 @@ pub enum Effect {
     Lang(Lang),
     /// 選んだ見せ方（名と値）を覚える。次に開いた時に [`App::restore`] に渡す。
     Save(&'static str, String),
+}
+
+/// 本文の枠に出すページ。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PageView {
+    pub url: String,
+    /// 枠の名（読み上げに使う）。
+    pub title: String,
 }
 
 /// 新着の知らせ（`GET /api/events`）の流れで起きた事。
@@ -63,7 +72,15 @@ const LICENSES: &str = "/static/licenses.txt";
 
 /// 覚える見せ方の名。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-pub const SAVED: [&str; 2] = [messages::DENSITY, tasks::HIDDEN];
+pub const SAVED: [&str; 4] = [
+    messages::DENSITY,
+    tasks::HIDDEN,
+    unread::SINCE,
+    unread::SEEN,
+];
+
+/// 隠れたタブで、題の数のために読み直す間（ミリ秒）。
+pub const AWAY: i64 = 60_000;
 
 /// 画面の全部。
 pub struct App {
@@ -90,6 +107,8 @@ pub struct App {
     renewed: Option<f64>,
     /// 新着の知らせの流れが切れている。
     cut: bool,
+    /// タブが隠れた時刻と、その後に読み直した時刻（UNIX のミリ秒）。
+    away: Option<(i64, i64)>,
 }
 
 impl App {
@@ -113,6 +132,7 @@ impl App {
             stale: false,
             renewed: None,
             cut: false,
+            away: None,
         };
         app.moved(path, search);
         app
@@ -122,6 +142,7 @@ impl App {
     pub fn restore(&mut self, name: &str, value: &str) {
         match name {
             messages::DENSITY => self.messages.restore(value),
+            unread::SINCE | unread::SEEN => self.pages.unread.restore(name, value),
             tasks::HIDDEN => self.tasks.restore(value),
             _ => {}
         }
@@ -173,6 +194,40 @@ impl App {
                     _ => name == RECORDED,
                 };
             }
+        }
+    }
+
+    /// 今の画面が、本文の枠に出すページ（置き場の URL を、まだ読めていなければ無い）。
+    pub fn page_view(&self) -> Option<PageView> {
+        let path = match self.screen {
+            Some(Screen::Pages) => self.pages.open()?,
+            _ => return None,
+        };
+        i18n::set(self.lang);
+        Some(PageView {
+            url: format!("{}{path}", self.links.data()?.artifact_shelf),
+            title: t("pages-body"),
+        })
+    }
+
+    /// 題に、数を出す画面か（隠れたタブでも、時々読み直す）。
+    pub fn counted(&self) -> bool {
+        matches!(self.screen, Some(Screen::Messages | Screen::Pages))
+    }
+
+    /// タブが隠れているか（`away`）を伝える。隠れている間は知らせを聞かないので、題の数のために [`AWAY`] ごとに読み直す。
+    pub fn away(&mut self, away: bool, now: i64) {
+        match self.away {
+            Some(_) if !away => {
+                self.away = None;
+                self.title();
+            }
+            Some((since, read)) if self.counted() && now - read >= AWAY => {
+                self.away = Some((since, now));
+                self.reload();
+            }
+            None if away => self.away = Some((now, now)),
+            _ => {}
         }
     }
 
@@ -271,7 +326,7 @@ impl App {
         let name = match &self.screen {
             Some(Screen::Task(key)) => key.clone(),
             Some(Screen::Messages) => self.messages.title(),
-            Some(Screen::Pages) => self.pages.title(),
+            Some(Screen::Pages) => self.pages.title(self.away.map(|(since, _)| since)),
             Some(screen) => name(screen),
             None => return,
         };
@@ -307,6 +362,9 @@ impl App {
             Some(Screen::Usage) => self.usage.filters(ui, now, &mut follow),
             Some(Screen::Messages) => self.messages.filters(ui, &mut follow),
             Some(Screen::Pages) => {
+                let saves = self.pages.remember(now).into_iter();
+                let saves = saves.map(|(name, value)| Effect::Save(name, value));
+                self.effects.extend(saves);
                 self.pages.filters(ui, &mut follow);
                 self.pages.beside(ui, self.links.data(), &mut follow);
             }

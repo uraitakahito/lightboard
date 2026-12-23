@@ -2,8 +2,8 @@
 use std::collections::{BTreeMap, HashMap};
 
 use egui::{
-    Color32, Frame, Id, Margin, Panel, Rect, RichText, Sense, Stroke, TextStyle, Ui, UiBuilder,
-    pos2,
+    Color32, EmbeddedView, Frame, Id, Margin, Panel, Rect, RichText, Sense, Stroke, TextStyle, Ui,
+    UiBuilder, pos2,
 };
 use lightboard_core::clock;
 use lightboard_core::links::Links;
@@ -22,6 +22,7 @@ use crate::link::{Follow, act, choice, link, link_as};
 use crate::parts::{find, heading, marked, note, side};
 use crate::remote::Failure;
 use crate::theme::{Colors, colors};
+use crate::unread::{SEEN, SINCE, Unread};
 
 /// 候補がこれより多い組は、頭の [`HEAD`] 件だけを出して、残りを畳む。
 const FOLD: usize = 10;
@@ -30,6 +31,9 @@ const HEAD: usize = 5;
 const BESIDE: f32 = 700.0;
 /// 横に並べた時の、一覧の幅の下限。
 const LIST: f32 = 320.0;
+
+/// 本文の枠の所の印（枠の中身は、ブラウザが描く。`frame.rs`）。
+pub const BODY: &str = "page-body";
 
 /// 聞く知らせの名。`message` は、名の無い知らせ（ページが置かれた）に、ブラウザが付ける名。後の 2 つは、返事の状態と、レビューの
 /// 印が書かれた時の物。
@@ -40,6 +44,7 @@ pub const MARKED: [&str; 2] = ["reply", "review"];
 #[derive(Default)]
 pub struct Screen {
     pub feed: Feed<Pages>,
+    pub unread: Unread,
     view: View,
     /// 絞り込みの候補と待ちの数。絞りを替えて読み直している間も、選べるように残す。
     counts: Option<Counts>,
@@ -216,6 +221,7 @@ impl Screen {
             view,
             counts: self.counts.take(),
             unfolded: std::mem::take(&mut self.unfolded),
+            unread: std::mem::take(&mut self.unread),
             ..Self::default()
         };
     }
@@ -254,7 +260,7 @@ impl Screen {
                 Some(Section::Failed(why)) => self.uncounted = Some(why.clone()),
                 None => {}
             }
-            reviewed(&mut self.reviews, &mut self.unreviewed[0], fresh);
+            self.unreviewed[0] = reviewed(&mut self.reviews, fresh);
             if self.feed.more.data().is_none() {
                 // 頭から読み直して、続きの行は無くなった。
                 self.unreviewed[1] = None;
@@ -262,7 +268,9 @@ impl Screen {
         }
         if read.more {
             if let Some(more) = self.feed.more.data() {
-                reviewed(&mut self.reviews, &mut self.unreviewed[1], more);
+                // その次の続きが読めても、前の続きの行の分は、読めていないまま。
+                let failed = reviewed(&mut self.reviews, more);
+                self.unreviewed[1] = failed.or(self.unreviewed[1].take());
             }
             for mark in std::mem::take(&mut self.marks) {
                 self.mark(&mark);
@@ -305,16 +313,33 @@ impl Screen {
         if typed == applied { "" } else { typed }
     }
 
-    /// tab の題。返事待ちが在れば、その数を頭に出す。
-    pub fn title(&self) -> String {
+    /// tab の題。返事待ちの数と、タブが隠れた時刻（`away`）より後に置かれた数を、頭に出す。
+    pub fn title(&self, away: Option<i64>) -> String {
         let name = t("nav-pages");
-        match self.counts.as_ref().map_or(0, |counts| counts.waiting) {
+        let title = match self.counts.as_ref().map_or(0, |counts| counts.waiting) {
             0 => name,
             n => {
                 let waiting = t_with("pages-waiting", [("count", count(n).into())]);
                 format!("{waiting} ・ {name}")
             }
+        };
+        let placed = away.map_or(0, |away| {
+            let rows = self.feed.rows().iter();
+            rows.filter(|page| page.created_at > away).count()
+        });
+        match placed {
+            0 => title,
+            n => format!("({n}) {title}"),
         }
+    }
+
+    /// 開いたページを、読んだ物にする。返すのは、ブラウザに覚えさせる名と値。
+    pub fn remember(&mut self, now: i64) -> Vec<(&'static str, String)> {
+        let since = self.unread.begin(now).map(|since| (SINCE, since));
+        let opened = self.view.get("open");
+        let new = opened.is_some_and(|path| self.unread.see(path));
+        let seen = new.then(|| (SEEN, self.unread.seen()));
+        since.into_iter().chain(seen).collect()
     }
 
     /// 絞り込みの列。
@@ -386,6 +411,8 @@ impl Screen {
 
     /// 開いたページ。
     fn opened(&self, ui: &mut Ui, path: &str, links: Option<&Links>, follow: &mut Vec<Follow>) {
+        // 置き場の URL がまだ読めていない時に、盤が字の幅まで縮んだままにならないようにする。
+        ui.set_min_width(ui.available_width());
         ui.horizontal_wrapped(|ui| {
             let list = self.view.opening(None).href();
             link(ui, &t("pages-close"), &list, follow);
@@ -396,6 +423,14 @@ impl Screen {
             }
             ui.label(path);
         });
+        if links.is_some() {
+            ui.add(EmbeddedView::new(Id::unique(BODY)));
+        }
+    }
+
+    /// 開いたページの path。
+    pub fn open(&self) -> Option<&str> {
+        self.view.get("open")
     }
 
     /// 描く。`cut` は、新着の知らせが切れているか。頭を読み直すなら `true`。
@@ -434,10 +469,20 @@ impl Screen {
             view: &self.view,
             needle: self.typed.trim(),
             reviews: &self.reviews,
+            unread: &self.unread,
             follow,
         };
         let draw = |ui: &mut Ui, page: &Page, _: Id| rows.row(ui, page);
         self.feed.show(ui, cut, &words, draw)
+    }
+
+    /// その場の絞りで見えている行の、いちばん上の未読のページと、未読の数。
+    fn next_unread(&self) -> Option<(&str, i64)> {
+        let fits = fits(self.local());
+        let unread = |page: &&Page| fits(page) && self.unread.is(&page.path, page.created_at);
+        let mut rows = self.feed.rows().iter().filter(unread);
+        let next = rows.next()?;
+        Some((&next.path, 1 + rows.count() as i64))
     }
 
     /// 上の帯: 探す欄・並び・待ちの数・絞りを外す。
@@ -460,6 +505,11 @@ impl Screen {
                 let label = format!("{} {}", reply_name(reply), count(n));
                 let ink = alarm(colors(ui), Some(reply)).unwrap_or(colors(ui).accent);
                 link_as(ui, RichText::new(label).color(ink), &only.href(), follow);
+            }
+            if let Some((next, left)) = self.next_unread() {
+                let label = t_with("pages-next-unread", [("count", count(left).into())]);
+                let next = view.opening(Some(next)).href();
+                link(ui, &label, &next, follow);
             }
             if let Some(q) = view.get("q") {
                 let label = t_with("messages-q", [("value", q.into())]);
@@ -610,11 +660,10 @@ fn group(
     }
 }
 
-/// 答え `answer` の行の、見たレビューを覚える。
-fn reviewed(all: &mut HashMap<String, Vec<Review>>, failed: &mut Option<Text>, answer: &Pages) {
+/// 答え `answer` の行の、見たレビューを覚える。読めていなければ、その訳を返す。
+fn reviewed(all: &mut HashMap<String, Vec<Review>>, answer: &Pages) -> Option<Text> {
     match &answer.reviews {
         Section::Ready(reviews) => {
-            *failed = None;
             for page in &answer.pages {
                 all.remove(&page.path);
             }
@@ -623,8 +672,9 @@ fn reviewed(all: &mut HashMap<String, Vec<Review>>, failed: &mut Option<Text>, a
                     .or_default()
                     .push(review.clone());
             }
+            None
         }
-        Section::Failed(why) => *failed = Some(why.clone()),
+        Section::Failed(why) => Some(why.clone()),
     }
 }
 
@@ -653,6 +703,7 @@ struct Rows<'a> {
     /// 色を付ける字。
     needle: &'a str,
     reviews: &'a HashMap<String, Vec<Review>>,
+    unread: &'a Unread,
     follow: &'a mut Vec<Follow>,
 }
 
@@ -685,8 +736,11 @@ impl Rows<'_> {
                     ui.spacing_mut().item_spacing.y = 5.0;
                     self.head(ui, page);
                     self.title(ui, page, &href);
-                    self.links(ui, page);
-                    self.foot(ui, page);
+                    // 足の行: 見た物・レビュー・役割・送り手。1 段に並べ、幅が足りなければ折り返す。
+                    ui.horizontal_wrapped(|ui| {
+                        self.links(ui, page);
+                        self.foot(ui, page);
+                    });
                 });
         });
         act(&row.response, &href, self.follow);
@@ -703,6 +757,13 @@ impl Rows<'_> {
     fn head(&mut self, ui: &mut Ui, page: &Page) {
         let colors = colors(ui);
         ui.horizontal_wrapped(|ui| {
+            if self.unread.is(&page.path, page.created_at) {
+                ui.label(
+                    RichText::new(t("pages-unread"))
+                        .small()
+                        .color(colors.accent),
+                );
+            }
             let time = RichText::new(clock::local(page.created_at)).small();
             ui.label(time.color(colors.mute))
                 .on_hover_text(clock::iso(page.created_at));
@@ -736,29 +797,25 @@ impl Rows<'_> {
         let colors = colors(ui);
         let small = |text: String| RichText::new(text).small().color(colors.mute);
         if !page.targets.is_empty() {
-            ui.horizontal_wrapped(|ui| {
-                let label = if page.kind == "review" {
-                    t("pages-seen")
-                } else {
-                    t("pages-to-see")
-                };
-                ui.label(small(label));
-                for target in &page.targets {
-                    self.target(ui, target, page);
-                }
-            });
+            let label = if page.kind == "review" {
+                t("pages-seen")
+            } else {
+                t("pages-to-see")
+            };
+            ui.label(small(label));
+            for target in &page.targets {
+                self.target(ui, target, page);
+            }
         }
         if let Some(reviews) = self.reviews.get(&page.path) {
-            ui.horizontal_wrapped(|ui| {
-                ui.label(small(t("pages-reviews")));
-                for review in reviews {
-                    self.target(ui, &review.path, page);
-                    if let Some(verdict) = &review.verdict {
-                        let ink = verdict_color(colors, verdict);
-                        ui.label(RichText::new(verdict_name(verdict)).small().color(ink));
-                    }
+            ui.label(small(t("pages-reviews")));
+            for review in reviews {
+                self.target(ui, &review.path, page);
+                if let Some(verdict) = &review.verdict {
+                    let ink = verdict_color(colors, verdict);
+                    ui.label(RichText::new(verdict_name(verdict)).small().color(ink));
                 }
-            });
+            }
         }
     }
 
@@ -774,19 +831,17 @@ impl Rows<'_> {
         link(ui, &label, &href, self.follow).on_hover_text(target);
     }
 
-    /// 足の行: 役割・workspace・送り手（押すと、相関図のそのセッション）。
+    /// 役割・workspace・送り手（押すと、相関図のそのセッション）。
     fn foot(&mut self, ui: &mut Ui, page: &Page) {
         let mute = colors(ui).mute;
         let small = |text: &str| RichText::new(text).small().color(mute);
-        ui.horizontal_wrapped(|ui| {
-            ui.label(small(&page.role));
-            if !page.workspace.is_empty() {
-                ui.label(small(&page.workspace));
-            }
-            if let Some(sender) = &page.sender {
-                sent_by(ui, sender, self.follow);
-            }
-        });
+        ui.label(small(&page.role));
+        if !page.workspace.is_empty() {
+            ui.label(small(&page.workspace));
+        }
+        if let Some(sender) = &page.sender {
+            sent_by(ui, sender, self.follow);
+        }
     }
 }
 

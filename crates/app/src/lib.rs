@@ -3,6 +3,8 @@ mod app;
 mod chart;
 mod feed;
 mod four_keys;
+#[cfg(target_arch = "wasm32")]
+mod frame;
 pub mod i18n;
 mod link;
 pub mod list;
@@ -18,10 +20,11 @@ mod task;
 mod tasks;
 pub mod theme;
 mod tracks;
+mod unread;
 mod usage;
 #[cfg(target_arch = "wasm32")]
 mod web;
 
-pub use app::{App, Effect, Notice};
+pub use app::{App, Effect, Notice, PageView};
 pub use i18n::Lang;
 pub use remote::{Failure, Fetch};

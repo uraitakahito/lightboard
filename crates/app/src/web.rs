@@ -5,11 +5,14 @@ use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::mpsc::{Receiver, Sender, channel};
+use std::time::Duration;
 
 use wasm_bindgen::prelude::*;
 
-use crate::app::SAVED;
-use crate::live::Live;
+use crate::app::{AWAY, SAVED};
+use crate::frame::PageFrame;
+use crate::live::{Live, hidden};
+use crate::unread::SEEN;
 use crate::{App, Effect, Failure, Fetch, Lang, theme};
 
 /// 開いたページに、`window.opener` も referrer も渡さない。
@@ -44,7 +47,7 @@ impl WebHandle {
                 eframe::WebOptions::default(),
                 Box::new(|cc| {
                     theme::apply(&cc.egui_ctx);
-                    Ok(Box::new(Shell::new(&cc.egui_ctx)))
+                    Ok(Box::new(Shell::new(cc)))
                 }),
             )
             .await
@@ -58,9 +61,12 @@ type Answer = (u64, Result<Vec<u8>, Failure>);
 struct Shell {
     app: App,
     live: Live,
+    frame: PageFrame,
     answers: (Sender<Answer>, Receiver<Answer>),
     /// ブラウザの戻る・進むが起きた印。
     popped: Rc<Cell<bool>>,
+    /// ほかのタブが覚えた物（名と値）。
+    saved: Receiver<(String, String)>,
     /// `popstate` の聞き手（落とすと外れるので、持っておく）。
     _popstate: Closure<dyn FnMut()>,
     /// `<body>` の `data-` に書いた様子。
@@ -68,7 +74,8 @@ struct Shell {
 }
 
 impl Shell {
-    fn new(ctx: &egui::Context) -> Self {
+    fn new(cc: &eframe::CreationContext<'_>) -> Self {
+        let ctx = &cc.egui_ctx;
         let popped = Rc::new(Cell::new(false));
         let popstate = Closure::new({
             let (popped, ctx) = (popped.clone(), ctx.clone());
@@ -78,6 +85,7 @@ impl Shell {
             }
         });
         keep_find_key();
+        let saved_elsewhere = hear_saved(ctx);
         if let Some(window) = web_sys::window() {
             let listener = popstate.as_ref().unchecked_ref();
             if let Err(error) = window.add_event_listener_with_callback("popstate", listener) {
@@ -94,8 +102,10 @@ impl Shell {
         Self {
             app,
             live: Live::new(ctx),
+            frame: PageFrame::new(cc.embedded_views().clone()),
             answers: channel(),
             popped,
+            saved: saved_elsewhere,
             _popstate: popstate,
             written: RefCell::default(),
         }
@@ -133,7 +143,7 @@ impl Shell {
             }
             Effect::Lang(lang) => remember(lang),
             Effect::Save(name, value) => match window.local_storage() {
-                Ok(Some(storage)) => storage.set_item(&stored(name), &value),
+                Ok(Some(storage)) => storage.set_item(name, &value),
                 Ok(None) => Ok(()),
                 Err(error) => Err(error),
             },
@@ -182,19 +192,38 @@ impl Shell {
 }
 
 impl eframe::App for Shell {
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    /// 描く前と、隠れたタブで呼ばれる（隠れている間は、[`Self::ui`] は呼ばれない）。
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         while let Ok((id, answer)) = self.answers.1.try_recv() {
             self.app.answered(id, answer);
         }
+        let hidden = hidden();
+        self.app.away(hidden, now());
+        if hidden {
+            for effect in self.app.take_effects() {
+                self.perform(effect, ctx);
+            }
+            if self.app.counted() {
+                ctx.request_repaint_after(Duration::from_millis(AWAY as u64));
+            }
+        }
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         for notice in self.live.take() {
             self.app.noticed(notice);
+        }
+        for (name, value) in self.saved.try_iter() {
+            // 見せ方は、選んだタブだけの物。開いたページは、どのタブで開いても、読んだ物。
+            if name == SEEN {
+                self.app.restore(&name, &value);
+            }
         }
         if self.popped.take() {
             let (path, search) = here();
             self.app.moved(&path, &search);
         }
-        // 1970 年からのミリ秒（小数）。i64 に収まる。
-        self.app.ui(ui, js_sys::Date::now() as i64);
+        self.app.ui(ui, now());
         let ctx = ui.ctx().clone();
         for effect in self.app.take_effects() {
             self.perform(effect, &ctx);
@@ -202,6 +231,39 @@ impl eframe::App for Shell {
         self.live.keep(self.app.listening(), &ctx);
         self.report();
     }
+
+    fn output_hook(&mut self, ctx: &egui::Context, output: &mut egui::FullOutput) {
+        let views = &output.platform_output.embedded_views;
+        self.frame.place(ctx, self.app.page_view(), views);
+    }
+}
+
+/// 今の時刻（UNIX のミリ秒）。
+fn now() -> i64 {
+    // 小数の付いたミリ秒。i64 に収まる。
+    js_sys::Date::now() as i64
+}
+
+/// ほかのタブが、覚える所（localStorage）に書いた物を聞く。
+fn hear_saved(ctx: &egui::Context) -> Receiver<(String, String)> {
+    let (tell, saved) = channel();
+    let ctx = ctx.clone();
+    let listener =
+        Closure::<dyn FnMut(web_sys::StorageEvent)>::new(move |event: web_sys::StorageEvent| {
+            if let (Some(name), Some(value)) = (event.key(), event.new_value()) {
+                tell.send((name, value)).ok();
+                ctx.request_repaint();
+            }
+        });
+    if let Some(window) = web_sys::window() {
+        let function = listener.as_ref().unchecked_ref();
+        if let Err(error) = window.add_event_listener_with_callback("storage", function) {
+            log::error!("ほかのタブの覚えを聞けない: {error:?}");
+        }
+    }
+    // 画面が在る間、ずっと聞く。
+    listener.forget();
+    saved
 }
 
 /// Cmd-F（Ctrl-F）で、ブラウザの「ページ内を検索」を開かせない（canvas の中の字は、見つからない。画面の「探す」に渡す）。
@@ -227,15 +289,10 @@ fn document() -> Option<web_sys::HtmlDocument> {
     web_sys::window()?.document()?.dyn_into().ok()
 }
 
-/// 覚えた見せ方の、localStorage の鍵。
-fn stored(name: &str) -> String {
-    format!("lightboard-{name}")
-}
-
 /// 覚えた見せ方。読めない時（置き場を断つ設定など）は、無いのと同じ。
 fn saved(name: &str) -> Option<String> {
     let storage = web_sys::window()?.local_storage().ok()??;
-    storage.get_item(&stored(name)).ok()?
+    storage.get_item(name).ok()?
 }
 
 /// 今の URL の path と、`?…`。
