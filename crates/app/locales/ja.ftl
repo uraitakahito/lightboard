@@ -39,6 +39,7 @@ home-artifact-shelf = ページと file の置き場
 home-pagetray = メッセージの記録
 home-four-keys = 開発の 4 つの数
 home-actions-stopwatch = CI の待ちと実行の時間
+home-licenses = この画面に入っているソフトウェアのライセンス
 
 # lightboard の server を読めない
 server-unreachable = lightboard に届きません

@@ -37,6 +37,7 @@ home-artifact-shelf = Page and file store
 home-pagetray = Message log
 home-four-keys = Four development metrics
 home-actions-stopwatch = Waiting and running time of CI
+home-licenses = Licenses of the software in this page
 
 # The lightboard server cannot be read
 server-unreachable = Cannot reach lightboard

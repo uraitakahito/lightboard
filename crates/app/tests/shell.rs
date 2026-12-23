@@ -46,6 +46,16 @@ fn 入口は_上流ごとに_版か訳か設定が無いことを出す() {
     harness.get_by_label("つながっています（版 6.0.0）");
     harness.get_by_label("届きません（502 が返りました）");
     harness.get_by_label("設定がありません");
+
+    // 足の link は、画面の path でないので、新しいタブで開く。
+    let mut harness = harness;
+    harness.state_mut().take_effects();
+    harness
+        .get_by_role_and_label(Role::Link, "この画面に入っているソフトウェアのライセンス")
+        .click();
+    harness.run();
+    let effects = harness.state_mut().take_effects();
+    assert_eq!(effects, [Effect::Open("/static/licenses.txt".to_owned())]);
 }
 
 #[test]

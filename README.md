@@ -1,3 +1,49 @@
 # lightboard
 
-[callboard](https://github.com/uraitakahito/callboard) の画面を、Rust・WebAssembly・egui で作り直す画面のサーバー。作り始めたところで、まだ動く物は無い。
+[castlist](https://github.com/uraitakahito/castlist)・[artifact-shelf](https://github.com/uraitakahito/artifact-shelf)・[pagetray](https://github.com/uraitakahito/pagetray)・[four-keys](https://github.com/uraitakahito/four-keys)・[actions-stopwatch](https://github.com/uraitakahito/actions-stopwatch) の記録を、ブラウザで見る画面のサーバー。[callboard](https://github.com/uraitakahito/callboard) の画面を、Rust・WebAssembly・[egui](https://github.com/emilk/egui) で作り直している。
+
+出来ている画面は、入口・使用量・Four Keys・メッセージ・課題の一覧。URL は callboard と同じ。まだ版は出していない。
+
+## 動かす
+
+要る物は Rust（版は `rust-toolchain.toml`）と、`curl`・`bash`。
+
+```sh
+ci/build-web.sh   # 画面を wasm にして、crates/server/web/ に置く（server の build が埋め込む）
+LIGHTBOARD_LISTEN=127.0.0.1:18810 \
+LIGHTBOARD_CASTLIST_URL=http://<host>:<port> \
+LIGHTBOARD_PAGETRAY_URL=http://<host>:<port> \
+LIGHTBOARD_ARTIFACT_SHELF_URL=http://<host>:<port> \
+  cargo run --release -p lightboard
+```
+
+環境変数の名・中身・既定は、[`crates/server/src/config.rs`](crates/server/src/config.rs) の頭の表にある。data は持たない。Host が `127.0.0.1` か `localhost` の問いだけに答える。
+
+image は、空の image に binary 1 つと許しの文だけを置く。
+
+```sh
+docker build -f Containerfile -t lightboard:local .   # container build でも同じ
+ci/smoke-image.sh lightboard:local                    # 本物の上流につないで、動くかを見る（docker build で作った物に）
+```
+
+版の出し方は [docs/release.md](docs/release.md)。
+
+## 作り
+
+| 所 | 中身 |
+|---|---|
+| `crates/core` | 画面と server の間の答えの型と、記録から数を組む計算 |
+| `crates/server` | 上流に聞いて JSON で返し、画面を配る server（axum）。画面に見せる字は組まず、鍵と値を返す |
+| `crates/app` | 画面（egui。wasm でだけ build する）。字は `crates/app/locales/` の日本語と英語 |
+| `crates/*-client` | 上流の定義（Smithy の model）から作った client。`ci/gen.sh` が作り、手では直さない |
+
+確かめは CI（`.github/workflows/ci.yml`）と同じ命令を手元でも流せる: `cargo fmt --all --check`・`cargo clippy --locked --all-targets -- -D warnings`・`cargo test --locked --workspace`。
+
+## 依存の弱点の知らせが出た日
+
+CI の job `advisories`（`cargo deny check advisories`）は、PR ごとと週に 1 度、依存の弱点の知らせ（[RustSec](https://rustsec.org/)）を見る。知らせは commit と関わりなく出るので、変えていない所で赤くなることがある。
+
+1. `cargo deny check advisories` を手元で流し、どの crate の・どの使い方の話かを読む。
+2. 直した版が出ていれば、`cargo update -p <crate>` で上げ、その PR だけを先に merge する。公開から 2 日たっていない版は選ばれない（`.cargo/config.toml`）。急ぐ弱点なら、中身を見てから、その版を名指す（`CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow cargo update -p <crate> --precise <版>`）。
+3. 直した版が無く、lightboard がその使い方をしていなければ、`deny.toml` の `[advisories]` の `ignore` に、番号と訳（なぜ当たらないか・いつ見直すか）を書いて外す。訳の無い除外はしない。
+4. 直した版が無く、当たる使い方をしているなら、その crate を外すか替える。
