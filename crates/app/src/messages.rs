@@ -429,8 +429,10 @@ impl Screen {
                 let head = view.with("at", None).href();
                 link(ui, &t("messages-from-middle"), &head, follow);
             }
-            if *view != View::default() {
-                link(ui, &t("messages-reset"), &View::default().href(), follow);
+            if (*view != View::default() || !self.typed.is_empty())
+                && link(ui, &t("messages-reset"), &View::default().href(), follow).clicked()
+            {
+                self.typed.clear();
             }
             if cut {
                 note(ui, t("events-cut"));

@@ -399,6 +399,11 @@ fn ほかの絞りを押しても_打ちかけの字は残る() {
     harness.run();
     let field = harness.get_by_role_and_label(Role::TextInput, FIND);
     assert_eq!(field.value().as_deref(), Some("m-1"));
+    // 外す時は、打ちかけの字も消す。
+    harness.get_by_label("絞り込みを外す").click();
+    harness.run();
+    let field = harness.get_by_role_and_label(Role::TextInput, FIND);
+    assert_eq!(field.value().unwrap_or_default(), "");
 }
 
 #[test]
