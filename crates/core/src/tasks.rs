@@ -3,6 +3,7 @@
 //! 課題は、project と、記録の Key の点の前の字（[`Message::task`]）の組。同じ Key でも、project が違えば別の課題（返事の先の id は、
 //! project の中の物）。
 use std::collections::HashMap;
+use std::ops::Range;
 
 use serde::{Deserialize, Serialize};
 
@@ -227,30 +228,27 @@ pub fn gist(message: &Message, limit: usize) -> (Vec<Chip>, String) {
     let mut rest = text.as_str();
     for chip in &chips {
         let after = rest.strip_prefix(&chip.label);
-        let after = after.filter(|after| after.is_empty() || after.starts_with(' '));
+        // `repo#4` は、`repo#40` の頭ではない。
+        let after = after.filter(|after| !after.starts_with(|c: char| c.is_ascii_alphanumeric()));
         rest = after.map_or(rest, str::trim_start);
     }
     let rest = rest.to_owned();
     (chips, rest)
 }
 
-/// 本文を 1 行にした頭（見出しの【…】を外す。URL は長いので、[`chips`] の短い名に替え、名の無い物は外す）。
+/// 本文を 1 行にした頭（見出しの【…】を外す。URL は長いので、[`chips`] の短い名か、無ければ host の名に替える）。
 pub fn line(message: &Message) -> String {
-    let words = body(message).split_whitespace();
-    let mut body = String::new();
-    for word in words {
-        let mut push = |word: &str| {
-            if !body.is_empty() {
-                body.push(' ');
-            }
-            body.push_str(word);
-        };
-        if word.starts_with("http://") || word.starts_with("https://") {
-            chips(word).iter().for_each(|chip| push(&chip.label));
-        } else {
-            push(word);
-        }
+    let text = body(message);
+    let mut short = String::new();
+    let mut from = 0;
+    for url in urls(text) {
+        short.push_str(&text[from..url.start]);
+        from = url.end;
+        let url = &text[url];
+        short.push_str(&chip_label(url).unwrap_or_else(|| host_label(url)));
     }
+    short.push_str(&text[from..]);
+    let body = short.split_whitespace().collect::<Vec<_>>().join(" ");
     let mut chars = body.chars();
     let mut line: String = chars.by_ref().take(LINE_CHARS).collect();
     if chars.next().is_some() {
@@ -270,17 +268,8 @@ pub struct Chip {
 /// 出た順に拾う。同じ名は 1 度だけ。
 pub fn chips(text: &str) -> Vec<Chip> {
     let mut out: Vec<Chip> = Vec::new();
-    let mut rest = text;
-    while let Some(at) = rest.find("http") {
-        let tail = &rest[at..];
-        let ends = |c: char| c.is_whitespace() || "（）「」、。／・".contains(c);
-        let end = tail.find(ends).unwrap_or(tail.len());
-        rest = &tail[end.max("http".len())..];
-        // 後ろに続く ASCII の記号（括弧・句読点・引用符）は、URL に入れない。
-        let url = tail[..end].trim_end_matches([')', ']', ',', '.', ';', '\'', '"', '>']);
-        if !(url.starts_with("http://") || url.starts_with("https://")) {
-            continue;
-        }
+    for url in urls(text) {
+        let url = &text[url];
         if let Some(label) = chip_label(url)
             && out.iter().all(|chip| chip.label != label)
         {
@@ -291,6 +280,37 @@ pub fn chips(text: &str) -> Vec<Chip> {
         }
     }
     out
+}
+
+/// 本文の中の URL の範囲。日本語は URL の後に空白を置かないことが多いので、ASCII でない字の前で切る。後ろに続く ASCII の記号
+/// （括弧・句読点・引用符）も、URL に入れない。
+fn urls(text: &str) -> impl Iterator<Item = Range<usize>> {
+    let ends = |c: char| c.is_whitespace() || !c.is_ascii() || "<>\"`".contains(c);
+    let starts = text.match_indices("http").map(|(at, _)| at);
+    let mut done = 0;
+    starts.filter_map(move |start| {
+        let tail = &text[start..];
+        let url = &tail[..tail.find(ends).unwrap_or(tail.len())];
+        let url = url.trim_end_matches([')', ']', ',', '.', ';', ':', '\'']);
+        let host = url
+            .strip_prefix("http://")
+            .or_else(|| url.strip_prefix("https://"))?;
+        // URL の中の URL（引数など）は、外の物の一部。
+        if start < done || host.is_empty() {
+            return None;
+        }
+        done = start + url.len();
+        Some(start..done)
+    })
+}
+
+/// 名の無い URL の、短い名（`example.com/…`）。
+fn host_label(url: &str) -> String {
+    let (_, rest) = url.split_once("://").unwrap_or(("", url));
+    match rest.find(['/', '?', '#']) {
+        Some(end) if end + 1 < rest.len() => format!("{}/…", &rest[..end]),
+        end => rest[..end.unwrap_or(rest.len())].to_owned(),
+    }
 }
 
 fn chip_label(url: &str) -> Option<String> {
