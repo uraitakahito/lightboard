@@ -6,9 +6,6 @@
 //!   （ほかの origin の中身は、ブラウザが読ませない）。返すのは図だけで、ほかの file は置き場で開く。
 use std::sync::Arc;
 
-use artifact_shelf_client::operation::create_file::CreateFileError;
-use aws_smithy_runtime_api::client::result::SdkError;
-use aws_smithy_types::error::metadata::ProvideErrorMetadata;
 use axum::Json;
 use axum::body::{Body, Bytes};
 use axum::extract::{Path, State};
@@ -64,17 +61,7 @@ pub async fn upload(
         media,
         body: body.into(),
     };
-    let placed = shelf.upload(upload).await.map_err(|e| {
-        let why = shelf.reason(&e);
-        refused(&e).unwrap_or_else(|| {
-            // 時間切れの時は、置き終えた後に、答えだけが間に合わなかったのかもしれない。
-            let why = match why == slow() {
-                true => Text::new("upstream-slow-maybe-placed"),
-                false => why,
-            };
-            Failure::Unavailable(why).refusal(shelf.name)
-        })
-    })?;
+    let placed = shelf.upload(upload).await?;
     let file = File {
         name: format!("{}-{}.{}", placed.name, placed.n, placed.ext),
         path: placed.path,
@@ -85,23 +72,6 @@ pub async fn upload(
         sender: placed.sender.map(sender),
     };
     Ok((StatusCode::CREATED, Json(file)))
-}
-
-/// 置き場が、上げた物を断った（名・種類・大きさ）。状態と型は、置き場のまま。
-fn refused(
-    e: &SdkError<CreateFileError, aws_smithy_runtime_api::client::orchestrator::HttpResponse>,
-) -> Option<Refusal> {
-    let e = e.as_service_error()?;
-    let (status, kind) = match e.code()? {
-        "ValidationException" => (StatusCode::BAD_REQUEST, "ValidationException"),
-        "UnsupportedMediaType" => (StatusCode::UNSUPPORTED_MEDIA_TYPE, "UnsupportedMediaType"),
-        "PayloadTooLarge" => (StatusCode::PAYLOAD_TOO_LARGE, "PayloadTooLarge"),
-        _ => return None,
-    };
-    let why = Text::new("upstream-rejected")
-        .with("service", "artifact-shelf")
-        .with("detail", e.message().unwrap_or_default());
-    Some(Refusal { status, kind, why })
 }
 
 pub async fn image(

@@ -1,6 +1,6 @@
 // どの画面も、本物の上流から読んで、本物のブラウザで起きる。
 import { expect, test } from '@playwright/test';
-import { collectProblems, expectState, find, open, putMessage } from './helpers';
+import { PROJECT, collectProblems, expectState, find, open, putMessage } from './helpers';
 
 // 画面と、その画面が読む API の答えに在るはずの物（seed.setup.ts が置いた記録）。画面の様子は「lightboard の答えが読めたか」だけを
 // 言う。節ごとに読む画面（入口・Four Keys）は、上流に届かなくても「読めた」になるので、中身も見る。
@@ -114,6 +114,28 @@ test('新しい記録が置かれると、押さなくても読み直す', async
   });
   await putMessage(request, 'b3', 'EA-3', 'brief', false, 0, '新しい依頼書');
   await again;
+});
+
+test('画面から上げた図は、置き場に置かれ、画面から読める。ほかのページからは上げられない', async ({ page, request }) => {
+  await open(page, '/messages/tasks', 'tasks');
+  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  const upload = `/api/artifact-shelf/projects/${PROJECT}/keys/EA-9/files?name=dot.png`;
+  const placed = await page.evaluate(
+    async ([url, png]) => {
+      const body = Uint8Array.from(atob(png), (c) => c.charCodeAt(0));
+      const answer = await fetch(url, { method: 'POST', headers: { 'content-type': 'image/png' }, body });
+      return { status: answer.status, file: await answer.json() };
+    },
+    [upload, png] as const,
+  );
+  expect(placed).toMatchObject({ status: 201, file: { path: `/${PROJECT}/EA-9/files/dot-1.png`, role: 'product-manager', sender: null } });
+  const image = await page.evaluate(async (url) => {
+    const bitmap = await createImageBitmap(await (await fetch(url)).blob());
+    return [bitmap.width, bitmap.height];
+  }, `/api/artifact-shelf/files/${PROJECT}/EA-9/dot-1.png`);
+  expect(image).toEqual([1, 1]);
+  const outside = await request.post(upload, { headers: { 'content-type': 'image/png' }, data: Buffer.from(png, 'base64') });
+  expect(outside.status()).toBe(403);
 });
 
 test('画面を取れない時は、訳を出す', async ({ page }) => {

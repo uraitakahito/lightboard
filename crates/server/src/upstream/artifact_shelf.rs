@@ -6,11 +6,13 @@ use artifact_shelf_client::operation::get_page_facets::GetPageFacetsOutput;
 use artifact_shelf_client::operation::list_files::ListFilesOutput;
 use artifact_shelf_client::operation::list_pages::ListPagesOutput;
 use artifact_shelf_client::types::ReviewOf;
-use aws_smithy_runtime_api::client::orchestrator::HttpResponse;
-use aws_smithy_runtime_api::client::result::SdkError;
 use aws_smithy_types::Blob;
+use aws_smithy_types::error::metadata::ProvideErrorMetadata;
+use axum::http::StatusCode;
+use lightboard_core::text::Text;
 
-use super::{Failure, Upstream, ask};
+use super::{Failure, Upstream, ask, slow};
+use crate::errors::Refusal;
 
 /// 画面から上げる file に書く、置いた人の役割（この画面を使うのは Product Manager だけ）。
 const UPLOAD_ROLE: &str = "product-manager";
@@ -98,11 +100,8 @@ impl Upstream<Client> {
             .map_err(|e| self.failure(&e))
     }
 
-    /// file を置く。断った訳の型は、呼ぶ側が見る。
-    pub async fn upload(
-        &self,
-        upload: Upload,
-    ) -> Result<CreateFileOutput, SdkError<CreateFileError, HttpResponse>> {
+    /// file を置く。置き場が、上げた物（名・種類・大きさ）を断った時は、状態と型を置き場のまま返す。
+    pub async fn upload(&self, upload: Upload) -> Result<CreateFileOutput, Refusal> {
         self.client
             .create_file()
             .project(upload.project)
@@ -115,6 +114,31 @@ impl Upstream<Client> {
             .mutate_request(ask())
             .send()
             .await
+            .map_err(|e| {
+                let why = self.reason(&e);
+                let refused = e.as_service_error().and_then(|e| self.refused(e));
+                refused.unwrap_or_else(|| {
+                    // 時間切れの時は、置き終えた後に、答えだけが間に合わなかったのかもしれない。
+                    let why = match why == slow() {
+                        true => Text::new("upstream-slow-maybe-placed"),
+                        false => why,
+                    };
+                    Failure::Unavailable(why).refusal(self.name)
+                })
+            })
+    }
+
+    fn refused(&self, e: &CreateFileError) -> Option<Refusal> {
+        let (status, kind) = match e.code()? {
+            "ValidationException" => (StatusCode::BAD_REQUEST, "ValidationException"),
+            "UnsupportedMediaType" => (StatusCode::UNSUPPORTED_MEDIA_TYPE, "UnsupportedMediaType"),
+            "PayloadTooLarge" => (StatusCode::PAYLOAD_TOO_LARGE, "PayloadTooLarge"),
+            _ => return None,
+        };
+        let why = Text::new("upstream-rejected")
+            .with("service", self.name)
+            .with("detail", e.message().unwrap_or_default());
+        Some(Refusal { status, kind, why })
     }
 
     /// Key の file（新しい順に `limit` まで）。
