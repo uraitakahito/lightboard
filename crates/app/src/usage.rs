@@ -1,7 +1,7 @@
 //! 使用量の画面: セッションごとの、トークンの数と額。全体・model と役割の行列・役割ごと・課題ごとの表。
 use egui::{
-    Align, CollapsingHeader, ComboBox, Key, Label, Layout, Panel, Response, RichText, ScrollArea,
-    Sense, TextEdit, TextStyle, TextWrapMode, Ui, UiBuilder, Vec2, WidgetText, vec2,
+    Align, CollapsingHeader, ComboBox, Key, Label, Layout, Panel, RichText, ScrollArea, Sense,
+    TextEdit, TextStyle, TextWrapMode, Ui, UiBuilder, Vec2, WidgetText, vec2,
 };
 use lightboard_core::clock;
 use lightboard_core::number::{count, dollars, kilo, per_request, percent};
@@ -18,6 +18,7 @@ use lightboard_core::usage::{CANDIDATE_LIMIT, Cut, Efforts, Tables, Usage};
 use crate::chart::{Line, Point};
 use crate::i18n::{t, t_with};
 use crate::link::{Follow, link};
+use crate::parts::{heading, legend, note, section, span};
 use crate::period::{self, Period};
 use crate::remote::{Failure, Remote};
 use crate::table::{Cell, Column, Table};
@@ -250,7 +251,7 @@ fn window(ui: &mut Ui, usage: &Usage) {
     if usage.defaulted {
         text += &t_with("usage-window-defaulted", [("days", DEFAULT_DAYS.into())]);
     }
-    note(ui, text).on_hover_text(format!("{} – {}", clock::iso(from), clock::iso(to)));
+    span(ui, text, from, to);
 }
 
 fn sections(ui: &mut Ui, tables: &Tables, usage: &Usage) {
@@ -292,29 +293,6 @@ fn sections(ui: &mut Ui, tables: &Tables, usage: &Usage) {
     note(ui, t("usage-note-cost"));
     note(ui, t("usage-note-groups"));
     note(ui, t("usage-note-delay"));
-}
-
-fn heading(ui: &mut Ui, text: String) {
-    ui.add_space(12.0);
-    ui.label(RichText::new(text).size(17.0));
-}
-
-/// 注（控えめな字。幅で折り返す）。
-fn note(ui: &mut Ui, text: String) -> Response {
-    let text = RichText::new(text).small().color(colors(ui).mute);
-    ui.add(Label::new(text).wrap())
-}
-
-/// 見出しと、「TSV で写す」と、表。
-fn section(ui: &mut Ui, id: &str, title: String, table: &Table) {
-    ui.add_space(12.0);
-    ui.horizontal_wrapped(|ui| {
-        ui.label(RichText::new(title).size(17.0));
-        if ui.small_button(t("copy-table")).clicked() {
-            ui.ctx().copy_text(table.tsv());
-        }
-    });
-    table.show(ui, id);
 }
 
 /// 全体の数。
@@ -437,35 +415,27 @@ fn trend(ui: &mut Ui, window: Window, spans: &[Span]) {
 /// 行列の地の色の見方。
 fn keys(ui: &mut Ui) {
     let [high, low] = HEAT;
-    ui.horizontal_wrapped(|ui| {
-        for (step, text) in [
-            (3, t_with("usage-heat-high", [("high", high.into())])),
+    let colors = colors(ui);
+    legend(
+        ui,
+        [
             (
-                2,
+                colors.heat(3),
+                t_with("usage-heat-high", [("high", high.into())]),
+            ),
+            (
+                colors.heat(2),
                 t_with(
                     "usage-heat-mid",
                     [("low", low.into()), ("high", high.into())],
                 ),
             ),
-            (1, t_with("usage-heat-low", [("low", low.into())])),
-        ] {
-            let (rect, _) = ui.allocate_exact_size(vec2(14.0, 14.0), Sense::hover());
-            let ground = colors(ui).heat(step);
-            ui.painter().rect_filled(rect, 2.0, ground);
-            note(ui, text);
-        }
-    });
-}
-
-fn text(head: String) -> Column {
-    Column {
-        head,
-        number: false,
-    }
-}
-
-fn number(head: String) -> Column {
-    Column { head, number: true }
+            (
+                colors.heat(1),
+                t_with("usage-heat-low", [("low", low.into())]),
+            ),
+        ],
+    );
 }
 
 fn sessions(n: usize) -> String {
@@ -476,9 +446,14 @@ fn sessions(n: usize) -> String {
 fn matrix(ui: &Ui, matrix: &Matrix) -> Table {
     let whole = matrix.total.cost;
     let colors = colors(ui);
-    let mut columns = vec![text(t("usage-role-or-agent"))];
-    columns.extend(matrix.models.iter().map(|(name, _)| number(name.clone())));
-    columns.push(number(t("usage-sum")));
+    let mut columns = vec![Column::text(t("usage-role-or-agent"))];
+    columns.extend(
+        matrix
+            .models
+            .iter()
+            .map(|(name, _)| Column::number(name.clone())),
+    );
+    columns.push(Column::number(t("usage-sum")));
 
     let amount = |amount: &Amount| Cell {
         sub: Some(requests(amount.api_request_count)),
@@ -565,13 +540,13 @@ fn efforts(row: &MatrixRow) -> Option<String> {
 fn by_role(roles: &[Role], whole: i64) -> Table {
     Table {
         columns: vec![
-            text(t("usage-role")),
-            number(t("usage-sessions")),
-            number(t("usage-main-requests")),
-            number(t("usage-main-cost")),
-            number(t("usage-share")),
-            number(t("usage-main-per-request")),
-            number(t("usage-helper-cost")),
+            Column::text(t("usage-role")),
+            Column::number(t("usage-sessions")),
+            Column::number(t("usage-main-requests")),
+            Column::number(t("usage-main-cost")),
+            Column::number(t("usage-share")),
+            Column::number(t("usage-main-per-request")),
+            Column::number(t("usage-helper-cost")),
         ],
         rows: roles
             .iter()
@@ -598,14 +573,14 @@ fn contexts(roles: &[Role]) -> Table {
     };
     Table {
         columns: vec![
-            text(t("usage-role")),
-            number(t("usage-median")),
-            number(t("usage-p90")),
-            number(t("usage-peak")),
-            number(t("usage-over-requests")),
-            number(t("usage-over-requests-share")),
-            number(t("usage-over-cost")),
-            number(t("usage-over-cost-share")),
+            Column::text(t("usage-role")),
+            Column::number(t("usage-median")),
+            Column::number(t("usage-p90")),
+            Column::number(t("usage-peak")),
+            Column::number(t("usage-over-requests")),
+            Column::number(t("usage-over-requests-share")),
+            Column::number(t("usage-over-cost")),
+            Column::number(t("usage-over-cost-share")),
         ],
         rows: roles
             .iter()
@@ -632,12 +607,12 @@ fn contexts(roles: &[Role]) -> Table {
 fn by_subject(subjects: &[Subject]) -> Table {
     Table {
         columns: vec![
-            text(t("usage-subject")),
-            number(t("usage-sessions")),
-            number(t("usage-all-requests")),
-            number(t("usage-all-cost")),
-            number(t("usage-all-per-request")),
-            number(t("usage-peak")),
+            Column::text(t("usage-subject")),
+            Column::number(t("usage-sessions")),
+            Column::number(t("usage-all-requests")),
+            Column::number(t("usage-all-cost")),
+            Column::number(t("usage-all-per-request")),
+            Column::number(t("usage-peak")),
         ],
         rows: subjects
             .iter()

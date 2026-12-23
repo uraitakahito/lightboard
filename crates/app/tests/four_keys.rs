@@ -156,7 +156,9 @@ fn 週ごとと_repo_ごとの数と_今の状態を出す() {
 #[test]
 fn 棒は_重ねると_週の数を出す() {
     let mut harness = shown(Lang::Ja, Some(report()));
-    let chart = harness.get_by_label("週ごとのデプロイの数。いちばん多いのは W47 の 24").rect();
+    let chart = harness
+        .get_by_label("週ごとのデプロイの数。いちばん多いのは W47 の 24")
+        .rect();
     // 初めの週の棒の所（左の端は、目盛りの字）。
     harness.hover_at(chart.left_center() + egui::vec2(chart.width() * 0.15, 0.0));
     harness.run();
@@ -167,8 +169,11 @@ fn 棒は_重ねると_週の数を出す() {
 #[test]
 fn 記した物だけに切り替える_link_と_heptascope_への_link() {
     let mut harness = shown(Lang::Ja, Some(report()));
+    harness
+        .get_by_label("heptascope で課題ごとに調べる ↗")
+        .click();
+    harness.run();
     harness.get_by_label("記した物だけを出す").click();
-    harness.get_by_label("heptascope で課題ごとに調べる ↗").click();
     harness.run();
     let effects = harness.state_mut().take_effects();
     assert!(effects.contains(&Effect::Push("/four-keys/?recorded=true".to_owned())));

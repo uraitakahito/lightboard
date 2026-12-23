@@ -4,11 +4,13 @@
 use std::collections::BTreeMap;
 
 use egui::{CentralPanel, Panel, RichText, ScrollArea, TextWrapMode, Ui};
+use lightboard_core::four_keys::FourKeys;
 use lightboard_core::home::{Home, Service, Status};
 use lightboard_core::links::Links;
 use lightboard_core::query::{self, Pairs};
 use lightboard_core::screen::Screen;
 
+use crate::four_keys;
 use crate::i18n::{self, Lang, t, t_with, text};
 use crate::link::{Follow, link, tab};
 use crate::remote::{Failure, Fetch, Remote};
@@ -43,6 +45,7 @@ pub struct App {
     home: Remote<Home>,
     links: Remote<Links>,
     usage: usage::Screen,
+    four_keys: Remote<FourKeys>,
     effects: Vec<Effect>,
     /// 次の読みの頼みの番号。
     next_id: u64,
@@ -59,6 +62,7 @@ impl App {
             home: Remote::default(),
             links: Remote::default(),
             usage: usage::Screen::default(),
+            four_keys: Remote::default(),
             effects: Vec::new(),
             next_id: 0,
         };
@@ -76,6 +80,7 @@ impl App {
         self.home.answered(id, &answer);
         self.links.answered(id, &answer);
         self.usage.answered(id, &answer);
+        self.four_keys.answered(id, &answer);
     }
 
     /// URL が替わった（開いた・移った・ブラウザの戻ると進む）。
@@ -101,6 +106,10 @@ impl App {
             Some(Screen::Usage) => {
                 let url = query::url("/api/usage", &self.query);
                 self.fetch(&url, |app| &mut app.usage.usage);
+            }
+            Some(Screen::FourKeys) => {
+                let url = query::url("/api/four-keys", &self.query);
+                self.fetch(&url, |app| &mut app.four_keys);
             }
             _ => {}
         }
@@ -136,6 +145,7 @@ impl App {
             ("lang", self.lang.id().to_owned()),
             ("home", self.home.state().to_owned()),
             ("usage", self.usage.usage.state().to_owned()),
+            ("fourKeys", self.four_keys.state().to_owned()),
         ])
     }
 
@@ -160,6 +170,11 @@ impl App {
                 });
             }
             Some(Screen::Usage) => reload = remote(ui, &self.usage.usage, usage::show),
+            Some(Screen::FourKeys) => {
+                reload = remote(ui, &self.four_keys, |ui, data| {
+                    four_keys::show(ui, data, self.links.data(), &mut follow);
+                });
+            }
             _ => {
                 ui.label(t("not-built"));
             }
