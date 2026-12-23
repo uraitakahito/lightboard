@@ -3,7 +3,7 @@ mod common;
 
 use common::{NOW, answer_fetch, harness};
 use egui::accesskit::{Role, Toggled};
-use egui::{Event, Key, pos2, vec2};
+use egui::{Event, Key, Modifiers, MouseWheelSource, MouseWheelUnit, TouchPhase, Vec2, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use lightboard_app::{App, Effect, Failure, Lang, Notice};
@@ -171,6 +171,22 @@ fn 探して_1_つに決まれば_enter_で開く() {
     assert_eq!(enter("G-1 の"), ["/messages/tasks/G-1?project=garden"]);
     // 期間より古い課題は、Key をそのまま打てば開ける。
     assert_eq!(enter("OLD-9"), ["/messages/tasks/OLD-9"]);
+    // 画面に出していない、project の名の頭には当てない。
+    assert_eq!(enter("home"), [""; 0]);
+    harness.get_by_label("合う課題はありません");
+}
+
+#[test]
+fn project_の名は_左の列と行で同じ物を書く() {
+    let mut data = tasks();
+    data.tasks = vec![
+        task("-home-ann-rose", "R-1", Status::Idle),
+        task("garden", "G-1", Status::Idle),
+        task("-home-ann-rose", "R-2", Status::Idle),
+    ];
+    let harness = open("", &data);
+    harness.get_by_label("-home-ann-rose 2");
+    assert_eq!(harness.query_all_by_label("-home-ann-rose").count(), 2);
 }
 
 #[test]
@@ -183,13 +199,37 @@ fn 行のどこを押しても_やりとりを開く() {
     assert_eq!(pushed(&mut harness), open);
 }
 
+/// 釦が選ばれているか。
+fn chosen(harness: &Harness<'_, App>, name: &str) -> bool {
+    let node = harness.get_by_label(name).accesskit_node();
+    node.toggled() == Some(Toggled::True) || node.is_selected() == Some(true)
+}
+
+fn wheel(harness: &mut Harness<'_, App>, delta: Vec2) {
+    harness.event(Event::MouseWheel {
+        unit: MouseWheelUnit::Point,
+        source: MouseWheelSource::Unknown,
+        delta,
+        phase: TouchPhase::Move,
+        modifiers: Modifiers::NONE,
+    });
+    harness.run();
+}
+
+#[test]
+fn 縦に送る間の_横のぶれでは_時間の軸を動かさない() {
+    let mut harness = open("", &tasks());
+    harness.hover_at(pos2(1000.0, 400.0));
+    harness.run();
+    wheel(&mut harness, vec2(3.0, -40.0));
+    assert!(chosen(&harness, "24 時間"));
+    wheel(&mut harness, vec2(40.0, -3.0));
+    assert!(!chosen(&harness, "24 時間"));
+}
+
 #[test]
 fn 時間の軸は_広げてずらせて_全体に戻せる() {
     let mut harness = open("", &tasks());
-    let chosen = |harness: &Harness<'_, App>, name: &str| {
-        let node = harness.get_by_label(name).accesskit_node();
-        node.toggled() == Some(Toggled::True) || node.is_selected() == Some(true)
-    };
     assert!(chosen(&harness, "24 時間"));
     let on = pos2(1000.0, 400.0);
     harness.hover_at(on);

@@ -53,14 +53,19 @@ pub fn ink(colors: &Colors, holder: Holder) -> Color32 {
 const RECENT: i64 = 24 * 60 * 60 * 1000;
 
 /// 軸の、見ている所。
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Tracks {
-    /// 直近の 24 時間。
-    #[default]
-    Recent,
+    /// 終わりまでの、この長さ（ミリ秒）。終わりが「今」なら、進むのに付いていく。
+    Last(i64),
     Whole,
     /// 選んだ所。
     At(Axis),
+}
+
+impl Default for Tracks {
+    fn default() -> Self {
+        Self::Last(RECENT)
+    }
 }
 
 /// 描く間の、列の所と軸。
@@ -104,10 +109,28 @@ impl Tracks {
 
     fn axis(self, whole: Axis) -> Axis {
         match self {
-            Self::Recent => Axis::new(whole.to - RECENT, whole.to).within(whole),
+            Self::Last(span) => Axis::new(whole.to - span, whole.to).within(whole),
             Self::Whole => whole,
             Self::At(axis) => axis.within(whole),
         }
+    }
+
+    /// この範囲を見る。
+    fn of(axis: Axis, whole: Axis) -> Self {
+        if axis == whole {
+            Self::Whole
+        } else if axis.to == whole.to {
+            Self::Last(axis.span())
+        } else {
+            Self::At(axis)
+        }
+    }
+
+    /// 真ん中を留めて広げる。終わりまで見えている時は、終わりを留める（いちばん見たい、今の動きを外へ出さない）。
+    fn step(self, by: f64, whole: Axis) -> Self {
+        let axis = self.axis(whole);
+        let place = if axis.to == whole.to { 1.0 } else { 0.5 };
+        Self::of(axis.zoomed(place, by, whole), whole)
     }
 
     fn controls(&mut self, ui: &mut Ui, whole: Axis) {
@@ -115,21 +138,16 @@ impl Tracks {
         let keys = Holder::ALL.map(|each| (ink(colors, each), holder(each)));
         legend(ui, keys);
         if whole.span() > RECENT {
-            ui.selectable_value(self, Self::Recent, t("tracks-recent"));
+            ui.selectable_value(self, Self::Last(RECENT), t("tracks-recent"));
         }
         ui.selectable_value(self, Self::Whole, t("tracks-whole"));
-        let axis = self.axis(whole);
         let wider = ui.small_button("－").on_hover_text(t("tracks-out"));
         let closer = ui.small_button("＋").on_hover_text(t("tracks-in"));
         if wider.clicked() {
-            *self = Self::At(axis.zoomed(0.5, 1.0 / STEP, whole));
+            *self = self.step(1.0 / STEP, whole);
         }
         if closer.clicked() {
-            *self = Self::At(axis.zoomed(0.5, STEP, whole));
-        }
-        // 端まで縮めたら、全体（「今」が進むのに付いていく）。
-        if *self == Self::At(whole) {
-            *self = Self::Whole;
+            *self = self.step(STEP, whole);
         }
     }
 
@@ -141,12 +159,15 @@ impl Tracks {
         if response.contains_pointer()
             && let Some(at) = response.hover_pos()
         {
-            let (zoom, side) = ui.input(|i| (i.zoom_delta(), i.smooth_scroll_delta().x));
+            let (zoom, scroll) = ui.input(|i| (i.zoom_delta(), i.smooth_scroll_delta()));
             if (zoom - 1.0).abs() > f32::EPSILON {
                 let place = f64::from(at.x - x.min) / width;
                 axis = axis.zoomed(place, zoom.into(), whole);
             }
-            axis = axis.moved(f64::from(-side) / width, whole);
+            // 一覧を縦に送る指は、横にも少しぶれる。
+            if scroll.x.abs() > scroll.y.abs() {
+                axis = axis.moved(f64::from(-scroll.x) / width, whole);
+            }
         }
         if response.dragged() {
             axis = axis.moved(f64::from(-response.drag_delta().x) / width, whole);
@@ -159,10 +180,8 @@ impl Tracks {
             };
             response.clone().on_hover_cursor(icon);
         }
-        if axis == whole {
-            *self = Self::Whole;
-        } else if axis != before {
-            *self = Self::At(axis);
+        if axis != before || axis == whole {
+            *self = Self::of(axis, whole);
         }
     }
 }
@@ -280,4 +299,26 @@ pub fn sums(spans: &[Span], now: i64) -> Vec<(Holder, String)> {
     let sums = Holder::ALL.into_iter().zip(held(spans, now));
     let sums = sums.filter(|(_, held)| *held > 0);
     sums.map(|(each, held)| (each, lasted(held))).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn 今が見えている間は_広げても_今に付いていく() {
+        let hour = 60 * 60 * 1000;
+        let whole = |now| Axis::new(0, now);
+        let tracks = Tracks::default().step(STEP, whole(100 * hour));
+        assert_eq!(tracks, Tracks::Last(12 * hour));
+        let later = tracks.axis(whole(101 * hour));
+        assert_eq!(later, Axis::new(89 * hour, 101 * hour));
+        // 端まで縮めたら、全体。
+        assert_eq!(tracks.step(0.01, whole(100 * hour)), Tracks::Whole);
+        // 前の所を見ている時は、真ん中を留め、今が進んでも動かない。
+        let before = Tracks::At(Axis::new(10 * hour, 30 * hour));
+        let closer = Tracks::At(Axis::new(15 * hour, 25 * hour));
+        assert_eq!(before.step(STEP, whole(100 * hour)), closer);
+        assert_eq!(closer.axis(whole(101 * hour)).to, 25 * hour);
+    }
 }
