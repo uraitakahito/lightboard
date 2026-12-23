@@ -279,6 +279,11 @@ fn 送れなかったら訳を出し_置かれたかもしれない時は_並び
             harness.run();
             assert!(has(&harness, "file を読めませんでした: "));
             assert!(has(&harness, maybe));
+            // 選び直しもできる（決まりは、前に読めた物）。
+            choose(&mut harness, "b.txt", b"y", None);
+            assert_eq!(harness.state().status()["upload"], "ready");
+            choose(&mut harness, "a.txt", b"x", None);
+            press(&mut harness, REVIEWED);
         }
         // 同じ物を、送り直せる。
         press(&mut harness, "送る");
@@ -330,10 +335,14 @@ fn key_を選んでいない画面では_file_を受けない() {
     let mut app = App::new(Lang::Ja, "/pages/", SEARCH);
     let failed = Section::Failed(Text::new("upstream-slow"));
     answer_fetch(&mut app, API, json(Some(failed)));
-    let harness = common::harness(app);
+    let mut harness = common::harness(app);
     assert!(has(
         &harness,
         "file を読めませんでした: 時間内に答えがありません"
     ));
     assert!(has(&harness, "合うページはありません"));
+    // 決まりを 1 度も読めていないので、受けずに、そう書く。
+    assert_eq!(harness.state_mut().chosen("a.txt", 1, 0), None);
+    harness.run();
+    assert!(has(&harness, "まだ読めていないので、今は上げられません"));
 }

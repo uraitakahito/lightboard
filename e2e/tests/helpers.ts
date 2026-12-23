@@ -84,3 +84,8 @@ export async function find(page: Page, text: string): Promise<void> {
   await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).toBe('INPUT');
   await page.keyboard.type(text, { delay: 30 });
 }
+
+/** 画面が 2 枚描くまで待つ（受けた鍵が、次の 1 枚に効いた後）。 */
+export async function painted(page: Page): Promise<void> {
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+}

@@ -434,6 +434,7 @@ upload-reading = 読んでいます…
 upload-unreadable = 手元の file を読めませんでした
 upload-unseen = ここでは中身を見せられません。別に開いて確かめてください
 upload-head = 出しているのは、頭の { $size } だけです。残りは、別に開いて確かめてください
+upload-not-yet = 置き場の決まり（種類と大きさ）をまだ読めていないので、今は上げられません
 upload-shrunk = 縮めて出しています（元は { $width } × { $height }）。細かい字は、別に開いて確かめてください
 upload-left = 上げるのは 1 つずつです。一緒に落とした { $count } 件は、受けていません
 upload-reviewed = 秘密（token・鍵・個人の情報・ほかの人の画面）が写っていないか見た
