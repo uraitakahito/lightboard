@@ -72,8 +72,11 @@ async fn 行を_全体と役割と課題と_model_ごとにまとめて返す() 
     // 時ごとの数は、時の順で、足すと全体の額になる。
     let hours = &tables.hours;
     assert!(hours.windows(2).all(|pair| pair[0].at < pair[1].at));
-    assert!(hours.iter().all(|h| h.at % 3_600_000 == 0
-        && (usage.window.from..usage.window.to).contains(&h.at)));
+    assert!(
+        hours
+            .iter()
+            .all(|h| h.at % 3_600_000 == 0 && (usage.window.from..usage.window.to).contains(&h.at))
+    );
     assert_eq!(hours.iter().map(|h| h.total.cost).sum::<i64>(), total.cost);
     assert_eq!(
         tables.matrix.roles[0].efforts,
