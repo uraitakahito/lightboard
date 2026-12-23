@@ -1,61 +1,18 @@
 //! 画面の骨: 上の帯・画面の行き来・入口・読みの成否・言語。
 #![cfg(not(target_arch = "wasm32"))]
 
+mod common;
+
 use egui::{
     Modifiers, PointerButton,
     accesskit::{Role, Toggled},
 };
-use egui_kittest::{
-    Harness,
-    kittest::{NodeT as _, Queryable as _},
-};
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use lightboard_app::{App, Effect, Failure, Lang};
+use common::{answer_fetch, harness, opened};
 use lightboard_core::home::{Home, Service, Status};
 use lightboard_core::problem::Problem;
 use lightboard_core::text::Text;
-
-const LINKS: &str = r#"{
-    "artifactShelf": "http://127.0.0.1:8801",
-    "heptascope": "http://127.0.0.1:8804",
-    "authzdesk": "http://127.0.0.1:8805"
-}"#;
-
-/// 画面を、試験の枠に載せる。日本語の字は試験の font に無いので、幅は見ない。
-fn harness(app: App) -> Harness<'static, App> {
-    let mut harness = Harness::builder()
-        .with_size(egui::vec2(1280.0, 800.0))
-        .allow_missing_glyphs()
-        .build_ui_state(|ui, app: &mut App| app.ui(ui), app);
-    harness.run();
-    harness
-}
-
-/// path を開き、初めの読み（`url`）に `answer` を渡した画面。
-fn opened(path: &str, url: &str, answer: Result<Vec<u8>, Failure>) -> Harness<'static, App> {
-    let mut app = App::new(Lang::Ja, path, "");
-    answer_fetch(&mut app, url, answer);
-    harness(app)
-}
-
-/// 頼まれた読みのうち、`url` の物に答える（外の画面の URL の読みにも、在れば答える）。
-fn answer_fetch(app: &mut App, url: &str, answer: Result<Vec<u8>, Failure>) {
-    let effects = app.take_effects();
-    for effect in &effects {
-        if let Effect::Fetch(fetch) = effect
-            && fetch.url == "/api/links"
-        {
-            app.answered(fetch.id, Ok(LINKS.as_bytes().to_vec()));
-        }
-    }
-    let id = effects
-        .iter()
-        .find_map(|effect| match effect {
-            Effect::Fetch(fetch) if fetch.url == url => Some(fetch.id),
-            _ => None,
-        })
-        .unwrap_or_else(|| panic!("{url} を読んでいない: {effects:?}"));
-    app.answered(id, answer);
-}
 
 fn home() -> Vec<u8> {
     let service = |id: &str, status| Service {
