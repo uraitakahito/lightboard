@@ -1,6 +1,12 @@
 //! 課題の一覧: 今、誰の返事を待っているかでまとめ、待ちの長い物から並べる。右の列に、球の持ち手の移り変わりを、
 //! どの課題も同じ時間の軸で並べる。
-use egui::{CornerRadius, Id, Label, Margin, Rangef, RichText, Sense, Stroke, Ui, UiBuilder, vec2};
+use std::collections::BTreeSet;
+
+use egui::accesskit::Role;
+use egui::{
+    CornerRadius, Id, Label, Margin, Rangef, RichText, Sense, Stroke, Ui, UiBuilder, WidgetInfo,
+    vec2,
+};
 use lightboard_core::axis::Axis;
 use lightboard_core::clock;
 use lightboard_core::exchanges::Holder;
@@ -17,10 +23,15 @@ use crate::remote::Remote;
 use crate::theme::colors;
 use crate::tracks::{Track, Tracks, holder, ink, sums};
 
+/// 覚える、外した project の名。
+pub const HIDDEN: &str = "hidden-projects";
+
 /// 課題の一覧の状態。
 #[derive(Default)]
 pub struct Screen {
     pub tasks: Remote<Tasks>,
+    /// 一覧から外した project（名指した時だけ出す）。
+    hidden: BTreeSet<String>,
     view: View,
     /// 探す欄の字。
     typed: String,
@@ -158,12 +169,15 @@ impl View {
         query::url(&PageScreen::Tasks.path(), &pairs)
     }
 
-    fn fits(&self, task: &Task) -> bool {
-        self.in_project(task) && self.in_status(task)
+    fn fits(&self, task: &Task, hidden: &BTreeSet<String>) -> bool {
+        self.in_project(task, hidden) && self.in_status(task)
     }
 
-    fn in_project(&self, task: &Task) -> bool {
-        self.project.as_ref().is_none_or(|p| *p == task.project)
+    fn in_project(&self, task: &Task, hidden: &BTreeSet<String>) -> bool {
+        match &self.project {
+            Some(project) => *project == task.project,
+            None => !hidden.contains(&task.project),
+        }
     }
 
     fn in_status(&self, task: &Task) -> bool {
@@ -237,12 +251,20 @@ impl Screen {
         query::url("/api/tasks", &pairs)
     }
 
-    /// 絞り込みの列: 様子と project。どちらの件数も、もう一方の絞りの内の数。
-    pub fn filters(&self, ui: &mut Ui, follow: &mut Vec<Follow>) {
+    /// 外した project を戻す。読めない値は、無いのと同じ。
+    pub fn restore(&mut self, names: &str) {
+        self.hidden = serde_json::from_str(names).unwrap_or_default();
+    }
+
+    /// 絞り込みの列: 様子と project。どちらの件数も、もう一方の絞りの内の数。外した project が替われば、覚える字を返す。
+    pub fn filters(&mut self, ui: &mut Ui, follow: &mut Vec<Follow>) -> Option<String> {
+        let mut switched = None;
         let tasks = self.tasks.data().map_or(&[][..], |data| &data.tasks);
         side(ui, "tasks-filters", |ui| {
             let counted = |only: Only| {
-                let own = tasks.iter().filter(|task| self.view.in_project(task));
+                let own = tasks
+                    .iter()
+                    .filter(|task| self.view.in_project(task, &self.hidden));
                 own.filter(|task| only.fits(Group::of(&task.status)))
                     .count()
             };
@@ -274,9 +296,27 @@ impl Screen {
                 };
                 let n = count(n as i64);
                 let name = project.strip_prefix(shared).unwrap_or(project);
-                choice(ui, name, &n, selected, &next.href(), follow);
+                ui.horizontal(|ui| {
+                    let mut listed = !self.hidden.contains(project);
+                    let label = t_with("tasks-listed", [("project", project.into())]);
+                    let check = ui.checkbox(&mut listed, ()).on_hover_text(&label);
+                    let enabled = ui.is_enabled();
+                    check.widget_info(|| {
+                        WidgetInfo::selected(Role::CheckBox, enabled, listed, &label)
+                    });
+                    if check.changed() {
+                        switched = Some(project.to_owned());
+                    }
+                    choice(ui, name, &n, selected, &next.href(), follow);
+                });
             }
         });
+        let project = switched?;
+        if !self.hidden.remove(&project) {
+            self.hidden.insert(project);
+        }
+        self.list.to_top();
+        serde_json::to_string(&self.hidden).ok()
     }
 
     /// 描く。読み直すなら `true`。
@@ -285,6 +325,7 @@ impl Screen {
         over(ui, None, cut);
         let Self {
             tasks,
+            hidden,
             view,
             typed,
             list,
@@ -294,7 +335,7 @@ impl Screen {
         remote(ui, tasks, |ui, data| {
             let found = |task: &&Task| {
                 let texts = [&task.key, &task.heading, &task.head];
-                view.fits(task) && texts.iter().any(|text| text.contains(needle))
+                view.fits(task, hidden) && texts.iter().any(|text| text.contains(needle))
             };
             let shown: Vec<&Task> = data.tasks.iter().filter(found).collect();
             if entered {
@@ -327,7 +368,15 @@ impl Screen {
         })
     }
 
-    /// 上の帯: 探す欄・期間・メッセージの一覧への link。Enter を押したら `true`。
+    /// project ごと外したので、今の一覧に出ていない課題の数。
+    fn left_out(&self) -> usize {
+        let tasks = self.tasks.data().map_or(&[][..], |data| &data.tasks);
+        let out = |task: &&Task| self.view.project.is_none() && self.hidden.contains(&task.project);
+        let own = tasks.iter().filter(out);
+        own.filter(|task| self.view.in_status(task)).count()
+    }
+
+    /// 上の帯: 探す欄・期間・メッセージの一覧への link・外した課題の数。Enter を押したら `true`。
     fn toolbar(&mut self, ui: &mut Ui, follow: &mut Vec<Follow>) -> bool {
         let line = ui.horizontal_wrapped(|ui| {
             let entered = find(ui, "tasks-find", t("tasks-find"), &mut self.typed);
@@ -346,6 +395,12 @@ impl Screen {
             ui.label(outside.color(colors(ui).mute));
             let messages = PageScreen::Messages.path();
             link(ui, &t("tasks-messages"), &messages, follow);
+            // 外した事は覚え続ける。狭い画面では絞り込みの列が畳まれるので、ここにも出す。
+            let out = self.left_out();
+            if out > 0 {
+                let out = t_with("tasks-left-out", [("count", count(out as i64).into())]);
+                ui.label(RichText::new(out).small().color(colors(ui).mute));
+            }
             entered
         });
         ui.add_space(4.0);
