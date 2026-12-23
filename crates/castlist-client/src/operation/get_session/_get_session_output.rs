@@ -37,6 +37,8 @@ pub struct GetSessionOutput {
     pub state: crate::types::SessionState,
     /// 読み始める前の castlist の時刻。
     pub as_of: ::aws_smithy_types::DateTime,
+    /// セッションを動かす CLI の名（6.1.0 から。例 `claude`・`codex`）。登録で送られなかった行は、鍵の付随する id の種類（`claude.session`・`codex.session`）から引く。どちらでも分からなければ無い。
+    pub cli: ::std::option::Option<::std::string::String>,
 }
 impl GetSessionOutput {
     /// セッションの id（castlist が出す UUID v7 の字。小文字の 16 進）。
@@ -119,6 +121,10 @@ impl GetSessionOutput {
     pub fn as_of(&self) -> &::aws_smithy_types::DateTime {
         &self.as_of
     }
+    /// セッションを動かす CLI の名（6.1.0 から。例 `claude`・`codex`）。登録で送られなかった行は、鍵の付随する id の種類（`claude.session`・`codex.session`）から引く。どちらでも分からなければ無い。
+    pub fn cli(&self) -> ::std::option::Option<&str> {
+        self.cli.as_deref()
+    }
 }
 impl GetSessionOutput {
     /// Creates a new builder-style object to manufacture [`GetSessionOutput`](crate::operation::get_session::GetSessionOutput).
@@ -153,6 +159,7 @@ pub struct GetSessionOutputBuilder {
     pub(crate) links_out: ::std::option::Option<::std::vec::Vec<crate::types::Link>>,
     pub(crate) state: ::std::option::Option<crate::types::SessionState>,
     pub(crate) as_of: ::std::option::Option<::aws_smithy_types::DateTime>,
+    pub(crate) cli: ::std::option::Option<::std::string::String>,
 }
 impl GetSessionOutputBuilder {
     /// セッションの id（castlist が出す UUID v7 の字。小文字の 16 進）。
@@ -488,6 +495,20 @@ impl GetSessionOutputBuilder {
     pub fn get_as_of(&self) -> &::std::option::Option<::aws_smithy_types::DateTime> {
         &self.as_of
     }
+    /// セッションを動かす CLI の名（6.1.0 から。例 `claude`・`codex`）。登録で送られなかった行は、鍵の付随する id の種類（`claude.session`・`codex.session`）から引く。どちらでも分からなければ無い。
+    pub fn cli(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
+        self.cli = ::std::option::Option::Some(input.into());
+        self
+    }
+    /// セッションを動かす CLI の名（6.1.0 から。例 `claude`・`codex`）。登録で送られなかった行は、鍵の付随する id の種類（`claude.session`・`codex.session`）から引く。どちらでも分からなければ無い。
+    pub fn set_cli(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
+        self.cli = input;
+        self
+    }
+    /// セッションを動かす CLI の名（6.1.0 から。例 `claude`・`codex`）。登録で送られなかった行は、鍵の付随する id の種類（`claude.session`・`codex.session`）から引く。どちらでも分からなければ無い。
+    pub fn get_cli(&self) -> &::std::option::Option<::std::string::String> {
+        &self.cli
+    }
     /// Consumes the builder and constructs a [`GetSessionOutput`](crate::operation::get_session::GetSessionOutput).
     /// This method will fail if any of the following fields are not set:
     /// - [`id`](crate::operation::get_session::builders::GetSessionOutputBuilder::id)
@@ -595,6 +616,8 @@ impl GetSessionOutputBuilder {
                     .ok_or_else(||
                         ::aws_smithy_types::error::operation::BuildError::missing_field("as_of", "as_of was not specified but it is required when building GetSessionOutput")
                     )?
+                ,
+                cli: self.cli
                 ,
             }
         )

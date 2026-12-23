@@ -365,7 +365,7 @@ mod get_tool_use_frame_test {
     async fn get_tool_use_frame_response_response() {
         let expected_output =
             crate::operation::get_tool_use_frame::GetToolUseFrameOutput::builder()
-                .set_protocol(::std::option::Option::Some("hexascope/1".to_owned()))
+                .set_protocol(::std::option::Option::Some("heptascope/1".to_owned()))
                 .set_source(::std::option::Option::Some(
                     crate::types::FrameSource::builder()
                         .set_name(::std::option::Option::Some("tool-use".to_owned()))
@@ -449,7 +449,7 @@ mod get_tool_use_frame_test {
         let mut http_response = ::aws_smithy_runtime_api::http::Response::try_from(::http_1x::response::Builder::new()
         .header("Content-Type", "application/json")
         .status(200)
-                    .body(::aws_smithy_types::body::SdkBody::from("{\"protocol\":\"hexascope/1\",\"source\":{\"name\":\"tool-use\",\"title\":{\"ja\":\"道具の呼び\",\"en\":\"Tool use\"}},\"from\":\"2026-11-24T00:00:00Z\",\"to\":\"2026-11-25T00:00:00Z\",\"asOf\":\"2026-11-24T12:00:00Z\",\"fields\":[{\"name\":\"toolCalls\",\"type\":\"integer\",\"role\":\"measure\",\"label\":{\"ja\":\"道具の呼び\",\"en\":\"Tool calls\"},\"agg\":\"sum\",\"decimals\":0}],\"values\":[[3]],\"truncated\":false,\"hints\":{\"primary\":\"callsPerRequest\"},\"notes\":{\"unboundRows\":0}}"))
+                    .body(::aws_smithy_types::body::SdkBody::from("{\"protocol\":\"heptascope/1\",\"source\":{\"name\":\"tool-use\",\"title\":{\"ja\":\"道具の呼び\",\"en\":\"Tool use\"}},\"from\":\"2026-11-24T00:00:00Z\",\"to\":\"2026-11-25T00:00:00Z\",\"asOf\":\"2026-11-24T12:00:00Z\",\"fields\":[{\"name\":\"toolCalls\",\"type\":\"integer\",\"role\":\"measure\",\"label\":{\"ja\":\"道具の呼び\",\"en\":\"Tool calls\"},\"agg\":\"sum\",\"decimals\":0}],\"values\":[[3]],\"truncated\":false,\"hints\":{\"primary\":\"callsPerRequest\"},\"notes\":{\"unboundRows\":0}}"))
                     .unwrap()
                     ).unwrap();
         use ::aws_smithy_runtime_api::client::runtime_plugin::RuntimePlugin;

@@ -641,6 +641,11 @@ mod get_session_test {
             expected_output.as_of,
             "Unexpected value for `as_of`"
         );
+        ::pretty_assertions::assert_eq!(
+            parsed.cli,
+            expected_output.cli,
+            "Unexpected value for `cli`"
+        );
     }
 }
 

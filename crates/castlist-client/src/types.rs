@@ -47,9 +47,15 @@ pub use crate::types::_frame_text::FrameText;
 
 pub use crate::types::_frame_field::FrameField;
 
+pub use crate::types::_frame_value_notes::FrameValueNotes;
+
 pub use crate::types::_frame_link::FrameLink;
 
 pub use crate::types::_frame_link_label::FrameLinkLabel;
+
+pub use crate::types::_frame_value_note::FrameValueNote;
+
+pub use crate::types::_frame_value_note_text::FrameValueNoteText;
 
 mod _binding;
 
@@ -66,6 +72,12 @@ mod _frame_link_label;
 mod _frame_source;
 
 mod _frame_text;
+
+mod _frame_value_note;
+
+mod _frame_value_note_text;
+
+mod _frame_value_notes;
 
 mod _graph_node;
 

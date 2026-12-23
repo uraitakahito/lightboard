@@ -250,4 +250,18 @@ impl RegisterSessionFluentBuilder {
     pub fn get_settings(&self) -> &::std::option::Option<crate::types::RequestedSettings> {
         self.inner.get_settings()
     }
+    /// セッションを動かす CLI の名（6.1.0 から。例 `claude`・`codex`）。新しく作った時だけ書く（鍵が既にあれば読まない）。
+    pub fn cli(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
+        self.inner = self.inner.cli(input.into());
+        self
+    }
+    /// セッションを動かす CLI の名（6.1.0 から。例 `claude`・`codex`）。新しく作った時だけ書く（鍵が既にあれば読まない）。
+    pub fn set_cli(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
+        self.inner = self.inner.set_cli(input);
+        self
+    }
+    /// セッションを動かす CLI の名（6.1.0 から。例 `claude`・`codex`）。新しく作った時だけ書く（鍵が既にあれば読まない）。
+    pub fn get_cli(&self) -> &::std::option::Option<::std::string::String> {
+        self.inner.get_cli()
+    }
 }

@@ -15,38 +15,41 @@ pub fn ser_register_session_input_input(
         }
         array_2.finish();
     }
-    if let Some(var_5) = &input.issuer {
-        object.key("issuer").string(var_5.as_str());
+    if let Some(var_5) = &input.cli {
+        object.key("cli").string(var_5.as_str());
     }
-    if let Some(var_6) = &input.kind {
-        object.key("kind").string(var_6.as_str());
+    if let Some(var_6) = &input.issuer {
+        object.key("issuer").string(var_6.as_str());
     }
-    if let Some(var_7) = &input.labels {
+    if let Some(var_7) = &input.kind {
+        object.key("kind").string(var_7.as_str());
+    }
+    if let Some(var_8) = &input.labels {
         #[allow(unused_mut)]
-        let mut object_8 = object.key("labels").start_object();
-        for (key_9, value_10) in var_7 {
+        let mut object_9 = object.key("labels").start_object();
+        for (key_10, value_11) in var_8 {
             {
-                object_8.key(key_9.as_str()).string(value_10.as_str());
+                object_9.key(key_10.as_str()).string(value_11.as_str());
             }
         }
-        object_8.finish();
+        object_9.finish();
     }
-    if let Some(var_11) = &input.name_prefix {
-        object.key("namePrefix").string(var_11.as_str());
+    if let Some(var_12) = &input.name_prefix {
+        object.key("namePrefix").string(var_12.as_str());
     }
-    if let Some(var_12) = &input.sent_at {
+    if let Some(var_13) = &input.sent_at {
         object
             .key("sentAt")
-            .date_time(var_12, ::aws_smithy_types::date_time::Format::DateTime)?;
+            .date_time(var_13, ::aws_smithy_types::date_time::Format::DateTime)?;
     }
-    if let Some(var_13) = &input.settings {
+    if let Some(var_14) = &input.settings {
         #[allow(unused_mut)]
-        let mut object_14 = object.key("settings").start_object();
+        let mut object_15 = object.key("settings").start_object();
         crate::protocol_serde::shape_requested_settings::ser_requested_settings(
-            &mut object_14,
-            var_13,
+            &mut object_15,
+            var_14,
         )?;
-        object_14.finish();
+        object_15.finish();
     }
     Ok(())
 }

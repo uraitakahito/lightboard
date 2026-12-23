@@ -59,7 +59,7 @@ const LICENSES: &str = "/static/licenses.txt";
 
 /// 覚える見せ方の名。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-pub const SAVED: [&str; 1] = [messages::DENSITY];
+pub const SAVED: [&str; 2] = [messages::DENSITY, tasks::HIDDEN];
 
 /// 画面の全部。
 pub struct App {
@@ -114,8 +114,10 @@ impl App {
 
     /// 覚えた見せ方を戻す。知らない名と値は、何もしない。
     pub fn restore(&mut self, name: &str, value: &str) {
-        if name == messages::DENSITY {
-            self.messages.restore(value);
+        match name {
+            messages::DENSITY => self.messages.restore(value),
+            tasks::HIDDEN => self.tasks.restore(value),
+            _ => {}
         }
     }
 
@@ -216,7 +218,7 @@ impl App {
             }
             Some(Screen::Messages) => {
                 let url = self.messages.url();
-                self.fetch(&url, |app| &mut app.messages.first);
+                self.fetch(&url, |app| &mut app.messages.feed.first);
             }
             Some(Screen::Tasks) => {
                 let url = self.tasks.url();
@@ -262,7 +264,7 @@ impl App {
             ("home", self.home.state().to_owned()),
             ("usage", self.usage.usage.state().to_owned()),
             ("fourKeys", self.four_keys.state().to_owned()),
-            ("messages", self.messages.first.state().to_owned()),
+            ("messages", self.messages.feed.first.state().to_owned()),
             ("tasks", self.tasks.tasks.state().to_owned()),
             ("task", self.task.thread.state().to_owned()),
         ])
@@ -279,7 +281,11 @@ impl App {
         match self.screen {
             Some(Screen::Usage) => self.usage.filters(ui, now, &mut follow),
             Some(Screen::Messages) => self.messages.filters(ui, &mut follow),
-            Some(Screen::Tasks) => self.tasks.filters(ui, &mut follow),
+            Some(Screen::Tasks) => {
+                let hidden = self.tasks.filters(ui, &mut follow);
+                let save = hidden.map(|names| Effect::Save(tasks::HIDDEN, names));
+                self.effects.extend(save);
+            }
             _ => {}
         }
         let mut reload = false;
@@ -331,7 +337,7 @@ impl App {
             self.reload();
         }
         if let Some(url) = more {
-            self.fetch(&url, |app| &mut app.messages.more);
+            self.fetch(&url, |app| &mut app.messages.feed.more);
         }
         for follow in follow {
             self.follow(follow);

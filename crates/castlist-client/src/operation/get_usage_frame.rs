@@ -424,7 +424,7 @@ mod get_usage_frame_test {
     #[::tracing_test::traced_test]
     async fn get_usage_frame_response_response() {
         let expected_output = crate::operation::get_usage_frame::GetUsageFrameOutput::builder()
-            .set_protocol(::std::option::Option::Some("hexascope/1".to_owned()))
+            .set_protocol(::std::option::Option::Some("heptascope/1".to_owned()))
             .set_source(::std::option::Option::Some(
                 crate::types::FrameSource::builder()
                     .set_name(::std::option::Option::Some("castlist".to_owned()))
@@ -535,7 +535,7 @@ mod get_usage_frame_test {
         let mut http_response = ::aws_smithy_runtime_api::http::Response::try_from(::http_1x::response::Builder::new()
         .header("Content-Type", "application/json")
         .status(200)
-                    .body(::aws_smithy_types::body::SdkBody::from("{\"protocol\":\"hexascope/1\",\"source\":{\"name\":\"castlist\",\"title\":{\"ja\":\"AI の記録\",\"en\":\"AI records\"}},\"table\":\"events\",\"from\":\"2026-11-24T00:00:00Z\",\"to\":\"2026-11-25T00:00:00Z\",\"asOf\":\"2026-11-24T12:00:00Z\",\"fields\":[{\"name\":\"events\",\"type\":\"integer\",\"role\":\"measure\",\"label\":{\"ja\":\"出来事の数\",\"en\":\"Events\"},\"unit\":\"{event}\",\"agg\":\"sum\",\"decimals\":0},{\"name\":\"cost\",\"type\":\"number\",\"role\":\"measure\",\"currency\":\"USD\",\"log\":true,\"floor\":0.001,\"agg\":\"sum\",\"decimals\":{\"min\":2,\"max\":4}}],\"values\":[[1],[0.25]],\"truncated\":false,\"hints\":{\"primary\":\"events\"}}"))
+                    .body(::aws_smithy_types::body::SdkBody::from("{\"protocol\":\"heptascope/1\",\"source\":{\"name\":\"castlist\",\"title\":{\"ja\":\"AI の記録\",\"en\":\"AI records\"}},\"table\":\"events\",\"from\":\"2026-11-24T00:00:00Z\",\"to\":\"2026-11-25T00:00:00Z\",\"asOf\":\"2026-11-24T12:00:00Z\",\"fields\":[{\"name\":\"events\",\"type\":\"integer\",\"role\":\"measure\",\"label\":{\"ja\":\"出来事の数\",\"en\":\"Events\"},\"unit\":\"{event}\",\"agg\":\"sum\",\"decimals\":0},{\"name\":\"cost\",\"type\":\"number\",\"role\":\"measure\",\"currency\":\"USD\",\"log\":true,\"floor\":0.001,\"agg\":\"sum\",\"decimals\":{\"min\":2,\"max\":4}}],\"values\":[[1],[0.25]],\"truncated\":false,\"hints\":{\"primary\":\"events\"}}"))
                     .unwrap()
                     ).unwrap();
         use ::aws_smithy_runtime_api::client::runtime_plugin::RuntimePlugin;

@@ -8,6 +8,7 @@ mod four_keys;
 mod guard;
 mod lang;
 mod messages;
+mod pages;
 mod params;
 mod tasks;
 pub mod upstream;
@@ -97,6 +98,7 @@ pub fn app_with(settings: &Settings, config: &Config) -> Router {
         .route("/api/four-keys", get(four_keys::four_keys))
         .route("/api/home", get(home))
         .route("/api/messages", get(messages::messages))
+        .route("/api/pages", get(pages::pages))
         .route("/api/tasks", get(tasks::tasks))
         .route("/api/tasks/{key}", get(tasks::thread))
         .route("/api/usage", get(usage::usage))
