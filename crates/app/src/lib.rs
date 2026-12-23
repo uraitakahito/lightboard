@@ -2,6 +2,7 @@
 mod app;
 pub mod i18n;
 mod link;
+mod period;
 mod remote;
 mod table;
 pub mod theme;

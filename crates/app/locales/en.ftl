@@ -74,6 +74,32 @@ upstream-next-page = refused the next page ({ $detail })
 upstream-rejected = { $service } refused: { $detail }
 upstream-failed = Cannot ask { $service } ({ $why }). Wait a little and reload
 
+# Filters
+filters = Filters
+filters-all = All
+filters-apply = Apply
+filters-clear = Clear filters
+filters-other = Other labels
+filters-other-choices = Known labels
+filters-choice = { $name } ({ $count ->
+    [one] { $count } session
+   *[other] { $count } sessions
+})
+
+# Period
+period-from = Period (from)
+period-to = Period (to)
+period-from-day = Choose the day of "Period (from)"
+period-to-day = Choose the day of "Period (to)"
+period-hour = Last hour
+period-today = Today
+period-yesterday = Yesterday
+period-week = Last 7 days
+period-month = { $year }-{ $month }
+period-month-before = Previous month
+period-month-after = Next month
+period-weekdays = Su Mo Tu We Th Fr Sa
+
 # Usage
 usage-window = Collected period: { $from } to { $to } (Japan time; the period is aligned to the hour)
 usage-window-defaulted = . No period was set, so this shows the last { $days } days

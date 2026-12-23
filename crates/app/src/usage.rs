@@ -1,18 +1,218 @@
 //! 使用量の画面: セッションごとの、トークンの数と額。全体・model と役割の行列・役割ごと・課題ごとの表。
-use egui::{Frame, Label, Response, RichText, ScrollArea, Sense, Ui, vec2};
+use egui::{
+    CollapsingHeader, ComboBox, Frame, Key, Label, Panel, Response, RichText, ScrollArea, Sense,
+    TextEdit, Ui, vec2,
+};
 use lightboard_core::clock;
 use lightboard_core::number::{count, dollars, kilo, per_request, percent};
 use lightboard_core::period::DEFAULT_DAYS;
+use lightboard_core::query::{self, Pairs};
+use lightboard_core::screen::Screen as PageScreen;
+use lightboard_core::usage::labels::{Choice, Choices, Picked, pick};
 use lightboard_core::usage::summary::{
     BUCKET_WIDTH, Cell as Amount, HEAT, Matrix, MatrixRow, Role, Subject, Summary, Total, heat,
 };
 use lightboard_core::usage::{CANDIDATE_LIMIT, Cut, Efforts, Tables, Usage};
 
 use crate::i18n::{t, t_with};
+use crate::link::{Follow, link};
+use crate::period::{self, Period};
+use crate::remote::{Failure, Remote};
 use crate::table::{Cell, Column, Table};
 use crate::theme::colors;
 
-/// 画面を描く。
+/// 絞り込みの列の幅と、列を畳む画面の幅。
+const FILTERS_WIDTH: f32 = 250.0;
+const NARROW: f32 = 720.0;
+
+/// 使用量の画面の状態。
+#[derive(Default)]
+pub struct Screen {
+    pub usage: Remote<Usage>,
+    /// 欄に出している（打ちかけの）絞り。
+    form: Form,
+    /// 今の URL の絞り。
+    applied: Form,
+    /// いちばん新しい候補。絞りを替えて読み直している間も、選べるように残す。
+    choices: Choices,
+}
+
+/// 絞り。
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct Form {
+    /// 役割と課題のラベル（`鍵:値`。「すべて」なら無い）と、ほかのラベル。
+    picked: Picked,
+    period: Period,
+}
+
+impl Form {
+    fn read(query: &Pairs) -> Self {
+        let labels: Vec<String> = query::all(query, "label").map(str::to_owned).collect();
+        Self {
+            picked: pick(&labels),
+            period: Period::read(query::one(query, "from"), query::one(query, "to")),
+        }
+    }
+
+    /// この絞りの、画面の URL。
+    fn url(&self) -> String {
+        let Picked {
+            role,
+            subject,
+            others,
+        } = &self.picked;
+        let labels = role.iter().chain(subject).chain(others);
+        let mut pairs: Pairs = labels
+            .map(|label| label.trim())
+            .filter(|label| !label.is_empty())
+            .map(|label| ("label".to_owned(), label.to_owned()))
+            .collect();
+        self.period.write(&mut pairs);
+        query::url(&PageScreen::Usage.path(), &pairs)
+    }
+}
+
+impl Screen {
+    /// URL の引数が替わった。
+    pub fn moved(&mut self, query: &Pairs) {
+        self.applied = Form::read(query);
+        self.form = self.applied.clone();
+    }
+
+    /// 読みの答えを受ける。
+    pub fn answered(&mut self, id: u64, answer: &Result<Vec<u8>, Failure>) {
+        self.usage.answered(id, answer);
+        if let Some(usage) = self.usage.data() {
+            self.choices = usage.choices.clone();
+        }
+    }
+
+    /// 絞り込みの列（狭い画面では、畳んで上に置く）。
+    pub fn filters(&mut self, ui: &mut Ui, now: i64, follow: &mut Vec<Follow>) {
+        if ui.available_width() < NARROW {
+            Panel::top("usage-filters").show(ui, |ui| {
+                CollapsingHeader::new(t("filters")).show(ui, |ui| self.form(ui, now, follow));
+            });
+        } else {
+            Panel::left("usage-filters")
+                .default_size(FILTERS_WIDTH)
+                .show(ui, |ui| {
+                    ScrollArea::vertical().show(ui, |ui| {
+                        ui.add_space(4.0);
+                        self.form(ui, now, follow);
+                    });
+                });
+        }
+    }
+
+    fn form(&mut self, ui: &mut Ui, now: i64, follow: &mut Vec<Follow>) {
+        let mut choices = self.choices.clone();
+        choices.keep(&self.form.picked);
+        let picked = &mut self.form.picked;
+        let mut submit = select(ui, t("usage-role"), &mut picked.role, &choices.roles);
+        submit |= select(
+            ui,
+            t("usage-subject"),
+            &mut picked.subject,
+            &choices.subjects,
+        );
+        submit |= others(ui, &mut picked.others, &choices.others);
+        submit |= self.form.period.ui(ui, now);
+        period::quick(
+            ui,
+            now,
+            |period| {
+                let form = Form {
+                    period: period.clone(),
+                    ..self.applied.clone()
+                };
+                form.url()
+            },
+            follow,
+        );
+        ui.horizontal_wrapped(|ui| {
+            submit |= ui.button(t("filters-apply")).clicked();
+            link(ui, &t("filters-clear"), &Form::default().url(), follow);
+        });
+        if submit {
+            follow.push(Follow::Go(self.form.url()));
+        }
+    }
+}
+
+/// 名の付いた、選ぶ欄。替えたら `true`。
+fn select(ui: &mut Ui, name: String, value: &mut Option<String>, choices: &[Choice]) -> bool {
+    let before = value.clone();
+    let label = ui.label(RichText::new(&name).small().color(colors(ui).mute));
+    let shown = choices
+        .iter()
+        .find(|choice| Some(&choice.value) == value.as_ref())
+        .map_or_else(|| t("filters-all"), |choice| choice.name.clone());
+    ComboBox::from_id_salt(name)
+        .selected_text(shown)
+        .width(ui.available_width())
+        .truncate()
+        .show_ui(ui, |ui| {
+            ui.selectable_value(value, None, t("filters-all"));
+            for choice in choices {
+                ui.selectable_value(
+                    value,
+                    Some(choice.value.clone()),
+                    choice_text(choice, &choice.name),
+                );
+            }
+        })
+        .response
+        .labelled_by(label.id);
+    *value != before
+}
+
+/// 候補の字（`name` と、セッションの数）。
+fn choice_text(choice: &Choice, name: &str) -> String {
+    let Some(sessions) = choice.sessions else {
+        return name.to_owned();
+    };
+    let n = i64::try_from(sessions).unwrap_or(i64::MAX);
+    t_with(
+        "filters-choice",
+        [("name", name.into()), ("count", n.into())],
+    )
+}
+
+/// 「ほかのラベル」の欄（今の値と、空の欄 1 つ）。Enter を押すか、候補を選んだら `true`。
+fn others(ui: &mut Ui, values: &mut Vec<String>, choices: &[Choice]) -> bool {
+    let mut submit = false;
+    values.retain(|value| !value.is_empty());
+    values.push(String::new());
+    let label = ui.label(
+        RichText::new(t("filters-other"))
+            .small()
+            .color(colors(ui).mute),
+    );
+    for value in values.iter_mut() {
+        let edit = TextEdit::singleline(value)
+            .hint_text("tpm.key:t-23zs")
+            .desired_width(f32::INFINITY);
+        let edit = ui.add(edit).labelled_by(label.id);
+        submit |= edit.lost_focus() && ui.input(|input| input.key_pressed(Key::Enter));
+    }
+    if !choices.is_empty() {
+        ui.menu_button(t("filters-other-choices"), |ui| {
+            ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+                for choice in choices {
+                    if ui.button(choice_text(choice, &choice.value)).clicked() {
+                        values.push(choice.value.clone());
+                        submit = true;
+                        ui.close();
+                    }
+                }
+            });
+        });
+    }
+    submit
+}
+
+/// 数を出す。
 pub fn show(ui: &mut Ui, usage: &Usage) {
     ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
         window(ui, usage);

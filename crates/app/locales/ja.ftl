@@ -76,6 +76,29 @@ upstream-next-page = 続きを断られました（{ $detail }）
 upstream-rejected = { $service } が断りました: { $detail }
 upstream-failed = { $service } に聞けません（{ $why }）。少し待ってから読み直してください
 
+# 絞り込み
+filters = 絞り込み
+filters-all = すべて
+filters-apply = 絞り込む
+filters-clear = 条件を消す
+filters-other = ほかのラベル
+filters-other-choices = ラベルの候補
+filters-choice = { $name }（{ $count } セッション）
+
+# 期間
+period-from = 期間（から）
+period-to = 期間（まで）
+period-from-day = 期間（から）の日付を選ぶ
+period-to-day = 期間（まで）の日付を選ぶ
+period-hour = 直近 1 時間
+period-today = 今日
+period-yesterday = 昨日
+period-week = 直近 7 日
+period-month = { $year } 年 { $month } 月
+period-month-before = 前の月
+period-month-after = 次の月
+period-weekdays = 日 月 火 水 木 金 土
+
 # 使用量
 usage-window = 集めた期間: { $from } から { $to } まで（日本時間。期間を時の境に揃えています）
 usage-window-defaulted = 。期間が無いので、直近 { $days } 日を表示しています
