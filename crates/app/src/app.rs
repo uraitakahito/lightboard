@@ -47,8 +47,8 @@ pub enum Notice {
     Opened,
     /// 切れた。
     Closed,
-    /// 知らせ。値は、その名（[`EVENTS`]）。
-    Event(String),
+    /// 知らせ。値は、その名（[`EVENTS`]）と中身。
+    Event(String, String),
 }
 
 /// 聞く知らせの名。`message-record` は、pagetray がメッセージの記録を書いた・替えた時の物。
@@ -151,7 +151,12 @@ impl App {
         match notice {
             Notice::Opened => (self.cut, self.stale) = (false, true),
             Notice::Closed => self.cut = true,
-            Notice::Event(name) => self.stale |= EVENTS.contains(&name.as_str()),
+            Notice::Event(name, data) => {
+                if EVENTS.contains(&name.as_str()) {
+                    self.stale = true;
+                    self.messages.heard(&data);
+                }
+            }
         }
     }
 

@@ -10,7 +10,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Duration;
 
 use wasm_bindgen::prelude::*;
-use web_sys::EventSource;
+use web_sys::{Event, EventSource, MessageEvent};
 
 use crate::app::{EVENTS, Notice};
 
@@ -22,7 +22,7 @@ const RETRY: Duration = Duration::from_secs(3);
 struct Stream {
     source: EventSource,
     /// 聞き手（落とすと外れるので、持っておく）。
-    _listeners: Vec<Closure<dyn FnMut()>>,
+    _listeners: Vec<Closure<dyn FnMut(Event)>>,
 }
 
 impl Drop for Stream {
@@ -103,32 +103,38 @@ impl Live {
 
     fn open(&self, ctx: &egui::Context) -> Result<Stream, JsValue> {
         let source = EventSource::new(PATH)?;
-        let tell = |notice: Notice| {
+        let tell = || {
             let (notices, ctx) = (self.notices.0.clone(), ctx.clone());
-            move || {
-                notices.send(notice.clone()).ok();
+            move |notice: Notice| {
+                notices.send(notice).ok();
                 ctx.request_repaint();
             }
         };
-        let mut listeners: Vec<Closure<dyn FnMut()>> = Vec::new();
-        let opened = Closure::new(tell(Notice::Opened));
+        let mut listeners: Vec<Closure<dyn FnMut(Event)>> = Vec::new();
+        let tell_opened = tell();
+        let opened = Closure::new(move |_| tell_opened(Notice::Opened));
         source.set_onopen(Some(opened.as_ref().unchecked_ref()));
         listeners.push(opened);
         let failed = Closure::new({
             let (source, ended) = (source.clone(), self.ended.clone());
-            let closed = tell(Notice::Closed);
-            move || {
+            let tell = tell();
+            move |_| {
                 // 聞き手の中で流れを落とすと、動いている聞き手も落ちる。印だけ付け、落とすのは次に描く時。
                 if source.ready_state() == EventSource::CLOSED {
                     ended.set(Some(js_sys::Date::now()));
                 }
-                closed();
+                tell(Notice::Closed);
             }
         });
         source.set_onerror(Some(failed.as_ref().unchecked_ref()));
         listeners.push(failed);
         for name in EVENTS {
-            let heard = Closure::new(tell(Notice::Event(name.to_owned())));
+            let tell = tell();
+            let heard = Closure::new(move |event: Event| {
+                let data = event.dyn_ref::<MessageEvent>().map(MessageEvent::data);
+                let data = data.and_then(|data| data.as_string()).unwrap_or_default();
+                tell(Notice::Event(name.to_owned(), data));
+            });
             source.add_event_listener_with_callback(name, heard.as_ref().unchecked_ref())?;
             listeners.push(heard);
         }

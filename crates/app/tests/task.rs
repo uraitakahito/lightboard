@@ -178,7 +178,7 @@ fn 新着で読み直しても_開いた行はそのまま() {
     let state = harness.state_mut();
     assert!(state.listening());
     state.take_effects();
-    state.noticed(Notice::Event("message-record".to_owned()));
+    state.noticed(Notice::Event("message-record".to_owned(), String::new()));
     harness.step();
     let mut more = messages();
     more.push(note("m-7", "answer", ("tpm", "R-1"), 1, Some("m-2")));
@@ -211,7 +211,7 @@ fn 読めない所と_ほかの_project_の注を出す() {
 fn renew(harness: &mut Harness<'_, App>, messages: Vec<Message>) {
     let state = harness.state_mut();
     state.take_effects();
-    state.noticed(Notice::Event("message-record".to_owned()));
+    state.noticed(Notice::Event("message-record".to_owned(), String::new()));
     harness.step();
     answer_fetch(harness.state_mut(), API, json(&thread(messages)));
     harness.run();
@@ -234,8 +234,8 @@ fn 先頭で全文を読んでいる時に新着が来ても_読んでいる所�
     more.extend((7..10).map(|n| note(&format!("m-{n}"), "notify", ("tpm", "R-1"), 9, None)));
     renew(&mut harness, more.clone());
     assert!((reading(&harness) - before).abs() < 1.0);
-    // 足された分は、数で知らせ、押すと先頭へ。
-    harness.get_by_label("● 新着 3 件（上へ）").click();
+    // 見えていない所に足された分は、数で知らせ、押すと見せる。
+    harness.get_by_label("● 新着 3 件（見る）").click();
     harness.run();
     assert!(reading(&harness) > before + 50.0);
     assert_eq!(harness.query_all_by_label_contains("新着").count(), 0);
@@ -247,6 +247,20 @@ fn 先頭で全文を読んでいる時に新着が来ても_読んでいる所�
     more.push(note("m-0", "notify", ("tpm", "R-1"), 1, None));
     renew(&mut harness, more);
     assert_eq!(head(&harness), "m-0 の話 m-0 の続き");
+    assert_eq!(harness.query_all_by_label_contains("新着").count(), 0);
+}
+
+#[test]
+fn 見えていない頼みに返事が付いたら_数で知らせ_押すと見せる() {
+    let newer = |n| note(&format!("new-{n}"), "notify", ("tpm", "R-1"), 9, None);
+    let mut long: Vec<Message> = messages().into_iter().chain((0..40).map(newer)).collect();
+    let mut harness = open("", &thread(long.clone()));
+    assert!(texts(&harness, "m-2").is_empty());
+    long.push(note("m-7", "answer", ("tpm", "R-1"), 1, Some("m-2")));
+    renew(&mut harness, long);
+    harness.get_by_label("● 新着 1 件（見る）").click();
+    harness.run();
+    harness.get_by_label("→ m-7 の話 m-7 の続き");
     assert_eq!(harness.query_all_by_label_contains("新着").count(), 0);
 }
 
