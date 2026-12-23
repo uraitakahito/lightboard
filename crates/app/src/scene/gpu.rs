@@ -31,17 +31,18 @@ impl Uniform {
     fn new(view: &View, size: [u32; 2], time: f32) -> Self {
         let wide = |[x, y, z]: [f32; 3], w| [x, y, z, w];
         let [width, height] = size.map(|n| n as f32);
-        let unit = view.unit(1.0_f32.max(View::NEAR)) * View::NEAR;
+        // 画面の点あたりの画素の数。
+        let scale = height / view.rect.height().max(1.0);
         Self {
             clip: view.matrix(),
             eye: wide(view.eye, time),
-            right: wide(view.right, 0.0),
+            right: wide(view.right, scale),
             up: wide(view.up, 0.0),
             back: wide(view.back, 0.0),
             size: [
                 width,
                 height,
-                unit * height / view.rect.height().max(1.0),
+                view.unit(View::NEAR) * View::NEAR * scale,
                 View::NEAR,
             ],
         }
