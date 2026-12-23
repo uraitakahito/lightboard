@@ -312,6 +312,6 @@ pub fn millis(at: DateTime) -> i64 {
     at.to_millis().unwrap_or_default()
 }
 
-fn slow() -> Text {
+pub(crate) fn slow() -> Text {
     Text::new("upstream-slow")
 }

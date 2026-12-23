@@ -3,6 +3,7 @@
 //! どの道の前にも、守りの層（`guard`）を掛ける。
 pub mod config;
 mod errors;
+mod events;
 mod four_keys;
 mod guard;
 mod lang;
@@ -26,9 +27,11 @@ use lightboard_core::links::Links;
 use lightboard_core::text::Text;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
+pub use tokio_util::sync::CancellationToken as Closing;
 use tower_http::compression::CompressionLayer;
 
 use crate::config::Settings;
+use crate::events::Feeds;
 use crate::upstream::Upstreams;
 
 /// この server の版（`Cargo.toml` の workspace の版）。
@@ -62,6 +65,10 @@ pub struct Config {
     pub timeout: Duration,
     /// 画面の答えに付ける CSP（[`csp`]）。
     pub csp: HeaderValue,
+    /// 新着の知らせで、上流の答えの頭を待つ長さ（既定は [`upstream::TIMEOUT`]。試験は短くする）。
+    pub events_wait: Duration,
+    /// 止める合図。流し続ける答え（新着の知らせ）は、これで閉じる（閉じないと、ブラウザが切るまで server が終われない）。
+    pub closing: Closing,
 }
 
 impl Config {
@@ -70,6 +77,8 @@ impl Config {
         Self {
             timeout: REQUEST_TIMEOUT,
             csp: HeaderValue::from_str(&csp).expect("設定の URL は header に書ける字だけ"),
+            events_wait: upstream::TIMEOUT,
+            closing: Closing::new(),
         }
     }
 }
@@ -81,6 +90,7 @@ pub fn app(settings: &Settings) -> Router {
 
 /// 動かす Router（守りの層の設定を渡す）。
 pub fn app_with(settings: &Settings, config: &Config) -> Router {
+    let feeds = Feeds::new(settings, config.events_wait, config.closing.clone());
     let routes = Router::new()
         .route("/healthz", get(healthz))
         .route("/api/four-keys", get(four_keys::four_keys))
@@ -89,6 +99,7 @@ pub fn app_with(settings: &Settings, config: &Config) -> Router {
         .route("/api/usage", get(usage::usage))
         .fallback(page)
         .with_state(Arc::new(Upstreams::new(settings)))
+        .route("/api/events", get(events::events).with_state(feeds))
         .route("/api/links", get(links).with_state(settings.links.clone()))
         // 画面の言語を決めて、上流への頼みに付けられるようにする（道のすぐ外）。
         .layer(middleware::from_fn(lang::scope));
