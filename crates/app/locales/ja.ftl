@@ -326,3 +326,40 @@ tasks-count = { $count } 通
 tasks-empty = 合う課題はありません
 tasks-partial = 記録が多く、{ $from } より後だけを読みました
 tasks-none = 課題 { $key } の記録はありません
+
+# メッセージの見出しの名
+kind-brief = 依頼書
+kind-dismiss = 片付けの指示
+kind-ask-pm = PM に確認
+kind-ask-review = レビューの頼み
+kind-ask-tpm = TPM に相談
+kind-ask-devops = DevOps に頼む
+kind-ask-lead = Tech Lead に相談
+kind-done = 成果
+kind-end = 片付けた
+kind-review = 判定
+kind-answer = 答え
+kind-notify = 知らせ
+kind-merged = merge した
+kind-doc-fix = 文書の直し
+kind-incident = 出来事
+
+# 課題 1 つ
+task-find = 本文から探す（/）
+task-exchanges-only = 往復だけ
+task-open-all = みな開く
+task-fold-all = みな畳む
+task-to-tasks = 課題の一覧
+task-sum = { $messages } 通 ・ 往復 { $exchanges } ・ 片道 { $singles }
+task-projects = 同じ Key の記録が、いくつもの project に在ります:
+task-unlinked = 返事の先の無い古い記録が { $count } 通あります（頼みとつながらないので、片道として出しています）
+task-partial = 記録を読み切れていません（これより古い記録が在ります）
+task-unsure = 古い課題なので、メンバーの記録が漏れているかもしれません
+task-ball = 球の持ち手
+task-empty = 合う記録はありません
+task-waiting = 返事待ち
+task-cancelled = 取り消した
+task-ended = 返事なしで終わった
+task-look = 時間の軸を、ここに寄せる
+task-copy-url = ここの URL を写す
+task-to-waiting = 待たせている頼みを見せる

@@ -2,8 +2,8 @@
 //!
 //! 軸は、その場で広げてずらせる（Ctrl か Cmd を押して送る・指を広げる・つかんで動かす・横に送る・釦）。
 use egui::{
-    Align2, Color32, CursorIcon, Rangef, Rect, Response, Sense, Stroke, StrokeKind, TextStyle, Ui,
-    UiBuilder, pos2, vec2,
+    Align2, Color32, CursorIcon, Pos2, Rangef, Rect, Response, Sense, Shape, Stroke, StrokeKind,
+    TextStyle, Ui, UiBuilder, pos2, vec2,
 };
 use lightboard_core::axis::Axis;
 use lightboard_core::clock;
@@ -115,8 +115,8 @@ impl Tracks {
         }
     }
 
-    /// この範囲を見る。
-    fn of(axis: Axis, whole: Axis) -> Self {
+    /// この範囲を見る。終わりまで見えているなら、終わりが進むのに付いていく。
+    pub fn of(axis: Axis, whole: Axis) -> Self {
         if axis == whole {
             Self::Whole
         } else if axis.to == whole.to {
@@ -226,6 +226,18 @@ impl Track {
             let line = Stroke::new(1.5, colors(ui).fg);
             ui.painter()
                 .rect_stroke(rect, 2.0, line, StrokeKind::Inside);
+        }
+    }
+
+    /// 知らせ 1 つ（菱形）。
+    pub fn mark(&self, ui: &Ui, y: f32, at: i64) {
+        let x = self.at(at);
+        if self.x.contains(x) {
+            let points = [(0.0, -5.0), (5.0, 0.0), (0.0, 5.0), (-5.0, 0.0)];
+            let points = points.map(|(dx, dy)| Pos2::new(x + dx, y + dy)).to_vec();
+            let mute = colors(ui).mute;
+            let shape = Shape::convex_polygon(points, mute, Stroke::NONE);
+            ui.painter().add(shape);
         }
     }
 

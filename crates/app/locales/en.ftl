@@ -332,3 +332,40 @@ tasks-count = { $count } messages
 tasks-empty = No matching tasks
 tasks-partial = Too many records. Only those after { $from } were read
 tasks-none = There are no records of the task { $key }
+
+# Names of message headings
+kind-brief = Brief
+kind-dismiss = Wrap-up
+kind-ask-pm = Ask PM
+kind-ask-review = Ask for review
+kind-ask-tpm = Ask TPM
+kind-ask-devops = Ask DevOps
+kind-ask-lead = Ask Tech Lead
+kind-done = Result
+kind-end = Wrapped up
+kind-review = Verdict
+kind-answer = Answer
+kind-notify = Notice
+kind-merged = Merged
+kind-doc-fix = Doc fix
+kind-incident = Incident
+
+# One task
+task-find = Find in the text (/)
+task-exchanges-only = Exchanges only
+task-open-all = Open all
+task-fold-all = Fold all
+task-to-tasks = All tasks
+task-sum = { $messages } messages ・ { $exchanges } exchanges ・ { $singles } one-way
+task-projects = Several projects have records of this key:
+task-unlinked = { $count } older records have no reply target (shown as one-way, as they cannot be linked to a request)
+task-partial = Not all records were read (there are older ones)
+task-unsure = This is an old task, so some records of its members may be missing
+task-ball = Who held the ball
+task-empty = No matching records
+task-waiting = Waiting
+task-cancelled = Cancelled
+task-ended = Ended without a reply
+task-look = Zoom the time axis here
+task-copy-url = Copy the URL of this
+task-to-waiting = Show the request that is waiting
