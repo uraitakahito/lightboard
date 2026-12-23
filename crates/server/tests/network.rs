@@ -346,7 +346,6 @@ async fn 続けて聞く答えが_1_つずつは間に合っても_足して遅�
     assert_eq!(problem.why, why("castlist", Text::new("upstream-slow")));
 }
 
-/// actions-stopwatch の聞く先が `url` の時の、CI の節。
 #[tokio::test]
 async fn 期間を決める問いが遅い時も_額の遅れは_額の節の訳にする() {
     let session = Router::new().route(
@@ -365,6 +364,7 @@ async fn 期間を決める問いが遅い時も_額の遅れは_額の節の訳
     assert_eq!(graph.cost, Section::Failed(slow));
 }
 
+/// actions-stopwatch の聞く先が `url` の時の、CI の節。
 async fn ci(url: Option<&str>) -> Option<Section<Ci>> {
     let castlist = Fake::start(drawn()).await;
     let castlist = castlist.url();
