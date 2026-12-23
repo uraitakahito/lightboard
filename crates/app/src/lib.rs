@@ -4,6 +4,8 @@ mod chart;
 mod four_keys;
 pub mod i18n;
 mod link;
+pub mod list;
+mod messages;
 mod parts;
 mod period;
 mod remote;

@@ -62,10 +62,10 @@ impl<T: DeserializeOwned> Remote<T> {
         }
     }
 
-    /// 答えを受ける。待っている頼みの番号でなければ、何もしない。
-    pub fn answered(&mut self, id: u64, answer: &Result<Vec<u8>, Failure>) {
+    /// 答えを受ける。待っている頼みの番号でなければ、何もしない。読めた答えを受けたら `true`。
+    pub fn answered(&mut self, id: u64, answer: &Result<Vec<u8>, Failure>) -> bool {
         if self.waiting != Some(id) {
-            return;
+            return false;
         }
         self.waiting = None;
         let read = match answer {
@@ -76,6 +76,7 @@ impl<T: DeserializeOwned> Remote<T> {
             Ok(data) => (self.data, self.failed) = (Some(data), None),
             Err(why) => self.failed = Some(why),
         }
+        self.failed.is_none()
     }
 
     /// 読めた答え。

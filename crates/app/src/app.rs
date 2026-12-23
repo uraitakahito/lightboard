@@ -13,6 +13,8 @@ use lightboard_core::screen::Screen;
 use crate::four_keys;
 use crate::i18n::{self, Lang, t, t_with, text};
 use crate::link::{Follow, link, tab};
+use crate::messages;
+use crate::parts::remote;
 use crate::remote::{Failure, Fetch, Remote};
 use crate::theme::colors;
 use crate::usage;
@@ -46,6 +48,7 @@ pub struct App {
     links: Remote<Links>,
     usage: usage::Screen,
     four_keys: Remote<FourKeys>,
+    messages: messages::Screen,
     effects: Vec<Effect>,
     /// 次の読みの頼みの番号。
     next_id: u64,
@@ -63,6 +66,7 @@ impl App {
             links: Remote::default(),
             usage: usage::Screen::default(),
             four_keys: Remote::default(),
+            messages: messages::Screen::default(),
             effects: Vec::new(),
             next_id: 0,
         };
@@ -81,6 +85,10 @@ impl App {
         self.links.answered(id, &answer);
         self.usage.answered(id, &answer);
         self.four_keys.answered(id, &answer);
+        if self.messages.answered(id, &answer) && self.screen == Some(Screen::Messages) {
+            // 題に、まだ届いていない数を出す。
+            self.title();
+        }
     }
 
     /// URL が替わった（開いた・移った・ブラウザの戻ると進む）。
@@ -88,8 +96,10 @@ impl App {
         path.clone_into(&mut self.path);
         self.query = query::parse(search);
         self.screen = Screen::parse(path);
-        if self.screen == Some(Screen::Usage) {
-            self.usage.moved(&self.query);
+        match self.screen {
+            Some(Screen::Usage) => self.usage.moved(&self.query),
+            Some(Screen::Messages) => self.messages.moved(&self.query),
+            _ => {}
         }
         self.title();
         self.reload();
@@ -111,6 +121,10 @@ impl App {
                 let url = query::url("/api/four-keys", &self.query);
                 self.fetch(&url, |app| &mut app.four_keys);
             }
+            Some(Screen::Messages) => {
+                let url = self.messages.url();
+                self.fetch(&url, |app| &mut app.messages.first);
+            }
             _ => {}
         }
     }
@@ -130,6 +144,7 @@ impl App {
         i18n::set(self.lang);
         let name = match &self.screen {
             Some(Screen::Task(key)) => key.clone(),
+            Some(Screen::Messages) => self.messages.title(),
             Some(screen) => name(screen),
             None => return,
         };
@@ -146,6 +161,7 @@ impl App {
             ("home", self.home.state().to_owned()),
             ("usage", self.usage.usage.state().to_owned()),
             ("fourKeys", self.four_keys.state().to_owned()),
+            ("messages", self.messages.first.state().to_owned()),
         ])
     }
 
@@ -157,10 +173,13 @@ impl App {
         Panel::top("bar").show(ui, |ui| {
             ui.horizontal_wrapped(|ui| self.bar(ui, &mut follow, &mut chosen));
         });
-        if self.screen == Some(Screen::Usage) {
-            self.usage.filters(ui, now, &mut follow);
+        match self.screen {
+            Some(Screen::Usage) => self.usage.filters(ui, now, &mut follow),
+            Some(Screen::Messages) => self.messages.filters(ui, &mut follow),
+            _ => {}
         }
         let mut reload = false;
+        let mut more = None;
         CentralPanel::default().show(ui, |ui| match &self.screen {
             Some(Screen::Home) => {
                 reload = remote(ui, &self.home, |ui, home| {
@@ -175,12 +194,20 @@ impl App {
                     four_keys::show(ui, data, self.links.data(), &mut follow);
                 });
             }
+            Some(Screen::Messages) => {
+                reload = self.messages.show(ui, &mut follow);
+                // 続きは、足が見えた時だけ読む（足は、描いた時に分かる）。
+                more = self.messages.more_url();
+            }
             _ => {
                 ui.label(t("not-built"));
             }
         });
         if reload {
             self.reload();
+        }
+        if let Some(url) = more {
+            self.fetch(&url, |app| &mut app.messages.more);
         }
         for follow in follow {
             self.follow(follow);
@@ -279,28 +306,6 @@ fn name(screen: &Screen) -> String {
         Screen::Tasks | Screen::Task(_) => t("nav-tasks"),
         Screen::Pages => t("nav-pages"),
     }
-}
-
-/// 読んだ物を出す。まだ無ければ「読み込み中」。読めなければ、訳と「読み直す」（前の答えが在れば、その上に添える）。
-/// 読み直すを押したら `true`。
-fn remote<T: serde::de::DeserializeOwned>(
-    ui: &mut Ui,
-    remote: &Remote<T>,
-    show: impl FnOnce(&mut Ui, &T),
-) -> bool {
-    let mut reload = false;
-    if let Some(why) = remote.failed() {
-        ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new(text(why)).color(colors(ui).bad));
-            reload = ui.button(t("reload")).clicked();
-        });
-    }
-    if let Some(data) = remote.data() {
-        show(ui, data);
-    } else if remote.failed().is_none() {
-        ui.label(RichText::new(t("loading")).color(colors(ui).mute));
-    }
-    reload
 }
 
 /// 入口の、上流 1 つ。

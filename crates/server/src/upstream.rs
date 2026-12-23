@@ -32,6 +32,9 @@ use crate::errors::Refusal;
 /// 時間切れより先に、どこが答えないかを返すため）。
 pub const TIMEOUT: Duration = Duration::from_secs(4);
 
+/// 絞り込みの候補を待つ長さ。一覧と数は候補が無くても決まるので、短く切る。
+pub const CANDIDATE_TIMEOUT: Duration = Duration::from_secs(1);
+
 /// 生きているかを聞く時に待つ長さ（入口。上流が止まっていても、画面を待たせない）。
 pub const HEALTH_TIMEOUT: Duration = Duration::from_secs(1);
 
