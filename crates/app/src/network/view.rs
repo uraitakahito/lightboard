@@ -1,7 +1,7 @@
 //! 相関図を見せる枠: 目を動かす手・字・指の下の物の説明・時間の帯。
 use egui::{
     Align2, Color32, FontId, Key, LayerId, Painter, PointerButton, PopupAnchor, Pos2, Rect,
-    Response, RichText, Sense, Stroke, Tooltip, Ui, WidgetInfo, pos2, vec2,
+    Response, RichText, Sense, Stroke, TextWrapMode, Tooltip, Ui, WidgetInfo, pos2, vec2,
 };
 use lightboard_core::clock;
 use lightboard_core::graph::Graph;
@@ -114,7 +114,7 @@ impl Viewer {
             Some(Seek::Whole) => Some(stage::whole(aspect)),
             Some(Seek::Pick) => shown
                 .pick
-                .and_then(|pick| stage::close(shown.graph, pick, &camera)),
+                .and_then(|pick| stage::close(shown.graph, pick, &camera, aspect)),
             None => None,
         };
         if to.is_some() {
@@ -404,6 +404,8 @@ fn tooltip(ui: &Ui, id: egui::Id, lines: &[String]) {
     Tooltip::always_open(ui.ctx().clone(), layer, id, PopupAnchor::Pointer)
         .gap(14.0)
         .show(|ui| {
+            // 端の近くでも、折らずに、内へ寄せて出す。
+            ui.style_mut().wrap_mode = Some(TextWrapMode::Extend);
             for (n, line) in lines.iter().enumerate() {
                 let text = RichText::new(line);
                 ui.label(if n == 0 { text } else { text.small() });

@@ -145,6 +145,7 @@ fn session(ui: &mut Ui, panel: &SessionPanel, around: &mut Around<'_>) {
     facts(ui, "panel-facts", |ui| {
         let setting = panel.setting.as_ref();
         fact(ui, t("panel-setting"), setting.map(self::setting));
+        fact(ui, "CLI".to_owned(), panel.cli.clone());
         fact(ui, t("panel-entered"), panel.entered.map(local));
         if !panel.present {
             fact(ui, t("panel-exited"), panel.exited.map(local));

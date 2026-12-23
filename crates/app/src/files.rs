@@ -122,6 +122,14 @@ impl Shelf {
         }
     }
 
+    /// ほかの Key の棚。覚えた決まりだけを継ぐ。
+    pub fn next(self) -> Self {
+        Self {
+            rules: self.rules,
+            ..Self::default()
+        }
+    }
+
     /// 手元の file を選ぶ窓に出す、上げられる種類（まだ知らなければ、空の字で、絞らない）。
     fn accept(&self) -> String {
         let types = self.rules.iter().flat_map(|rules| &rules.types);

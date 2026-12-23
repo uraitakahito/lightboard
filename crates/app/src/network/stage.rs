@@ -919,7 +919,7 @@ fn away(at: egui::Pos2, from: egui::Pos2, to: egui::Pos2) -> (f32, f32) {
 }
 
 impl Stage {
-    /// 画面の点 `at` の下の物。立体・管・CI の順に先で、同じ種類なら、手前の物。
+    /// 画面の点 `at` の下の物。立体・管・CI の順に先で、同じ種類なら、手前の物（CI は、近い物）。
     pub fn hit(&self, view: &View, at: egui::Pos2) -> Option<What> {
         /// 細い物にも当たるように足す分（点）。
         const SLACK: f32 = 3.0;
@@ -938,7 +938,8 @@ impl Stage {
             if distance > target.radius * grown * view.unit(depth) + SLACK {
                 continue;
             }
-            let rank = (class, depth);
+            // CI の線は細く、込み合うので、手前の物より、指に近い物。
+            let rank = (class, if class == 2 { distance } else { depth });
             if best.is_none_or(|(found, _)| rank < found) {
                 best = Some((rank, target.what));
             }
@@ -980,36 +981,46 @@ pub fn whole(aspect: f32) -> Camera {
 }
 
 /// 選んだ物に寄った目（図に無ければ、無い）。筋を横に見る。どの筋でも左が過去になるように、いつも同じ側から見る。
-pub fn close(graph: &Graph, pick: &Pick, now: &Camera) -> Option<Camera> {
+pub fn close(graph: &Graph, pick: &Pick, now: &Camera, aspect: f32) -> Option<Camera> {
+    /// セッションを見る距離と、筋の両端のまわりに空ける割合。
+    const NEAR: f32 = 330.0;
+    const AIR: f32 = 1.25;
+    /// 筋の外から横へ振る角と、手前へ寄せる割合。
+    const ASIDE: f32 = 0.45;
+    const AHEAD: f32 = 0.4;
     let spots = spots(graph);
-    let (at, reach) = match pick {
+    let (target, ends) = match pick {
         Pick::Session(id) => {
             let n = graph.sessions.iter().position(|s| s.id == *id)?;
-            (spots.sessions[n], 0.0)
+            (spots.sessions[n], Vec::new())
         }
         Pick::Task(key) => {
             let lane = graph.lanes.iter().find(|lane| lane.key == *key)?;
             let [x, y] = spots.lanes[key];
-            let (z0, z1) = (
-                depth(graph.window, lane.start),
-                depth(graph.window, lane.end),
-            );
-            ([RADIUS * x, RADIUS * y, (z0 + z1) / 2.0], z1 - z0)
+            let ends = [lane.start, lane.end].map(|at| depth(graph.window, at));
+            let at = |z| [RADIUS * x, RADIUS * y, z];
+            (at((ends[0] + ends[1]) / 2.0), ends.map(at).to_vec())
         }
     };
-    let r = at[0].hypot(at[1]);
+    let r = target[0].hypot(target[1]);
     let (yaw, pitch) = if r < RADIUS / 2.0 {
         (now.yaw, now.pitch)
     } else {
-        // 真横より、少し手前から見る。
-        let back = [-at[0].abs() / r, at[1] / r, 0.4];
-        let length = (1.0_f32 + 0.16).sqrt();
-        (back[0].atan2(back[2]), (back[1] / length).asin())
+        // 筋の外から少し横へ振って見る（真外からだと、筋の内側の CI の線が、管の裏に隠れる）。奥行きも、少し手前から。
+        let out = target[1].atan2(-target[0].abs());
+        let (sin, cos) = (out + ASIDE.copysign(out)).sin_cos();
+        let length = (1.0 + AHEAD * AHEAD).sqrt();
+        (cos.atan2(AHEAD), (sin / length).asin())
     };
-    Some(Camera {
-        target: at,
+    let eye = Camera {
+        target,
         yaw,
         pitch,
-        distance: (reach * 0.9).clamp(330.0, 1300.0),
+        distance: 0.0,
+    }
+    .fit(ends, aspect);
+    Some(Camera {
+        distance: (eye.distance * AIR).max(NEAR),
+        ..eye
     })
 }

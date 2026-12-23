@@ -346,3 +346,12 @@ fn key_を選んでいない画面では_file_を受けない() {
     harness.run();
     assert!(has(&harness, "まだ読めていないので、今は上げられません"));
 }
+
+#[test]
+fn 覚えた決まりは_key_を替えても残る() {
+    let mut app = App::new(Lang::Ja, "/pages/", SEARCH);
+    answer_fetch(&mut app, API, json(Some(Section::Ready(files(Vec::new())))));
+    app.moved("/pages/", "?project=garden&key=T-8");
+    // T-8 の並びは、まだ読めていない。
+    assert!(app.chosen("a.txt", 1, 0).is_some());
+}

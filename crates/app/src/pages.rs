@@ -236,6 +236,7 @@ impl Screen {
             counts: self.counts.take(),
             unfolded: std::mem::take(&mut self.unfolded),
             unread: std::mem::take(&mut self.unread),
+            shelf: std::mem::take(&mut self.shelf).next(),
             ..Self::default()
         };
     }
