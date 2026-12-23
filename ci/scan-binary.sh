@@ -26,15 +26,13 @@ strings -a -n 6 "$binary" >"$work/strings.txt"
 [ -s "$work/strings.txt" ] || ng "binary から字を取り出せない: $binary"
 patterns() { grep -v -E '^(#|$)' "$1" || true; }
 patterns "$here/strings-deny.txt" >"$work/deny"
-patterns "$here/strings-allow.txt" >"$work/allow"
+# 通してよい字は、その字だけを消す（行ごと外すと、つながった同じ行の、ほかの字も見なくなる）。
+sep=$'\001'
+patterns "$here/strings-allow.txt" | sed "s$sep.*${sep}s\\${sep}&\\${sep} \\${sep}g$sep" >"$work/allow.sed"
 # binary と同じ切り方で行にしてから、行の丸ごとが同じ物を外す。
 strings -a -n 6 "$licenses" >"$work/licenses.txt"
 grep -E -f "$work/deny" "$work/strings.txt" | grep -v -x -F -f "$work/licenses.txt" >"$work/hits.txt" || true
-if [ -s "$work/allow" ]; then
-  grep -v -E -f "$work/allow" "$work/hits.txt" >"$work/left.txt" || true
-else
-  cp "$work/hits.txt" "$work/left.txt"
-fi
+sed -E -f "$work/allow.sed" "$work/hits.txt" | grep -E -f "$work/deny" >"$work/left.txt" || true
 if [ -s "$work/left.txt" ]; then
   # 当たった字そのものは log に出さない（public な log に写るので）。どの形に何行当たったかだけを出す。
   while IFS= read -r pattern; do

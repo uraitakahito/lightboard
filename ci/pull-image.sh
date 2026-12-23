@@ -2,14 +2,14 @@
 # file に書いた image（<registry>/<名>@sha256:<digest>）を、先に手元（runner）に取る。取り損ねたら、取りだけをやり直す。
 # 後の docker build・docker run は、取ってある物を使う。
 # 訳: registry（ECR Public・ghcr.io）との通信は、たまに切れる。2026-12-16 は、docker build が元の image の層を取る途中で
-# 4 分止まり、DNS も引けずに落ちた（AI-90。その時の取り先は Docker Hub）。build ごとやり直すと、本物の落ちも 2 度流れて見えにくくなるので、やり直すのは取りだけ。
+# 4 分止まり、DNS も引けずに落ちた（その時の取り先は Docker Hub）。build ごとやり直すと、本物の落ちも 2 度流れて見えにくくなるので、やり直すのは取りだけ。
 # digest で固めてあるので、取り直しても中身は変わらない。
 #   - 1 回の取りは PULL_IMAGE_TRY_SECONDS 秒で切る（止まったまま待たない。ふつうは 10 秒ほど）。
 #   - 待ちは PULL_IMAGE_WAIT 秒から倍ずつ、PULL_IMAGE_MAX_WAIT 秒まで延ばす。始めから PULL_IMAGE_TOTAL_SECONDS 秒たつまで取り直し、
 #     その終わりの 1 回も取れなければ落ちる（数分続く不調を越えられる長さ。回数で切ると、DNS の誤りはすぐ返るので、数十秒で尽きる）。
 #   - 在らない image・digest・CPU の違い（書き違い）と、取った物が digest と違う時は、待っても直らないので、やり直さずに落ちる。
 #   - login が断られた時（incorrect username or password・too many failed login attempts）も、やり直さずに落ちる。待っても直らず、続けて取りに行くと
-#     断りが長引きうる（AI-92。Docker Hub が、runner の共用の login を断った）。unauthorized の字だけでは止めない。
+#     断りが長引きうる（Docker Hub が、runner の共用の login を断った）。unauthorized の字だけでは止めない。
 #     release で image を置いた後の取り直しが、registry の一時の断りで落ちると、版が半分だけ出た形になる。
 #   - 取りすぎの断り（toomanyrequests）だけなら取り直す。ECR Public の login 無しの上限は 1 秒に 1 回なので、待てば越えられる。
 # やり直したら warning を出す（通った回でも、起きたことが run の画面に残る）。

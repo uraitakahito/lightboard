@@ -35,6 +35,7 @@ jobs:
       - run: ci/test-check-image-absent.sh
       - run: ci/test-is-newest-release.sh
       - run: ci/test-pull-image.sh
+      - run: ci/test-scan-binary.sh
   web:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
