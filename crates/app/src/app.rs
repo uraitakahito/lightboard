@@ -14,6 +14,7 @@ use crate::four_keys;
 use crate::i18n::{self, Lang, t, t_with, text};
 use crate::link::{self, Follow, link, tab};
 use crate::messages;
+use crate::pages;
 use crate::parts::remote;
 use crate::remote::{Failure, Fetch, Remote};
 use crate::task;
@@ -51,8 +52,11 @@ pub enum Notice {
     Event(String, String),
 }
 
-/// 聞く知らせの名。`message-record` は、pagetray がメッセージの記録を書いた・替えた時の物。
-pub const EVENTS: [&str; 1] = ["message-record"];
+/// pagetray が、メッセージの記録を書いた・替えた時の知らせの名。
+const RECORDED: &str = "message-record";
+/// 聞く知らせの名。
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+pub const EVENTS: [&str; 4] = [RECORDED, pages::PLACED, pages::MARKED[0], pages::MARKED[1]];
 
 /// 画面（ブラウザに配る wasm）に入る、第三者の crate の許しの文。server が返す。
 const LICENSES: &str = "/static/licenses.txt";
@@ -74,6 +78,7 @@ pub struct App {
     usage: usage::Screen,
     four_keys: Remote<FourKeys>,
     messages: messages::Screen,
+    pages: pages::Screen,
     tasks: tasks::Screen,
     task: task::Screen,
     effects: Vec<Effect>,
@@ -100,6 +105,7 @@ impl App {
             usage: usage::Screen::default(),
             four_keys: Remote::default(),
             messages: messages::Screen::default(),
+            pages: pages::Screen::default(),
             tasks: tasks::Screen::default(),
             task: task::Screen::default(),
             effects: Vec::new(),
@@ -123,7 +129,7 @@ impl App {
     pub fn listening(&self) -> bool {
         match self.screen {
             Some(Screen::Messages) => self.messages.listening(),
-            Some(Screen::Tasks | Screen::Task(_)) => true,
+            Some(Screen::Pages | Screen::Tasks | Screen::Task(_)) => true,
             _ => false,
         }
     }
@@ -140,6 +146,7 @@ impl App {
     fn loading(&self) -> bool {
         match self.screen {
             Some(Screen::Messages) => self.messages.loading(),
+            Some(Screen::Pages) => self.pages.loading(),
             Some(Screen::Tasks) => self.tasks.tasks.state() == "loading",
             Some(Screen::Task(_)) => self.task.thread.state() == "loading",
             _ => false,
@@ -152,10 +159,17 @@ impl App {
             Notice::Opened => (self.cut, self.stale) = (false, true),
             Notice::Closed => self.cut = true,
             Notice::Event(name, data) => {
-                if EVENTS.contains(&name.as_str()) {
-                    self.stale = true;
+                let marked = pages::MARKED.contains(&name.as_str());
+                if name == RECORDED {
                     self.messages.heard(&data);
+                } else if marked {
+                    self.pages.heard(&data);
                 }
+                // 流れは 1 本なので、今の画面が使わない知らせも来る。
+                self.stale |= match self.screen {
+                    Some(Screen::Pages) => marked || name == pages::PLACED,
+                    _ => name == RECORDED,
+                };
             }
         }
     }
@@ -177,6 +191,10 @@ impl App {
             // 題に、まだ届いていない数を出す。
             self.title();
         }
+        if self.pages.answered(id, &answer) && self.screen == Some(Screen::Pages) {
+            // 題に、返事待ちの数を出す。
+            self.title();
+        }
     }
 
     /// URL が替わった（開いた・移った・ブラウザの戻ると進む）。
@@ -187,6 +205,7 @@ impl App {
         match &self.screen {
             Some(Screen::Usage) => self.usage.moved(&self.query),
             Some(Screen::Messages) => self.messages.moved(&self.query),
+            Some(Screen::Pages) => self.pages.moved(&self.query),
             Some(Screen::Tasks) => self.tasks.moved(&self.query),
             Some(Screen::Task(key)) => self.task.moved(key, &self.query),
             _ => {}
@@ -218,6 +237,10 @@ impl App {
                 let url = self.messages.url();
                 self.fetch(&url, |app| &mut app.messages.feed.first);
             }
+            Some(Screen::Pages) => {
+                let url = self.pages.url();
+                self.fetch(&url, |app| &mut app.pages.feed.first);
+            }
             Some(Screen::Tasks) => {
                 let url = self.tasks.url();
                 self.fetch(&url, |app| &mut app.tasks.tasks);
@@ -246,6 +269,7 @@ impl App {
         let name = match &self.screen {
             Some(Screen::Task(key)) => key.clone(),
             Some(Screen::Messages) => self.messages.title(),
+            Some(Screen::Pages) => self.pages.title(),
             Some(screen) => name(screen),
             None => return,
         };
@@ -263,6 +287,7 @@ impl App {
             ("usage", self.usage.usage.state().to_owned()),
             ("fourKeys", self.four_keys.state().to_owned()),
             ("messages", self.messages.feed.first.state().to_owned()),
+            ("pages", self.pages.feed.first.state().to_owned()),
             ("tasks", self.tasks.tasks.state().to_owned()),
             ("task", self.task.thread.state().to_owned()),
         ])
@@ -279,6 +304,10 @@ impl App {
         match self.screen {
             Some(Screen::Usage) => self.usage.filters(ui, now, &mut follow),
             Some(Screen::Messages) => self.messages.filters(ui, &mut follow),
+            Some(Screen::Pages) => {
+                self.pages.filters(ui, &mut follow);
+                self.pages.beside(ui, self.links.data(), &mut follow);
+            }
             Some(Screen::Tasks) => self.tasks.filters(ui, &mut follow),
             _ => {}
         }
@@ -296,6 +325,7 @@ impl App {
             }
         }
         let mut more = None;
+        let mut more_pages = None;
         CentralPanel::default().show(ui, |ui| match &self.screen {
             Some(Screen::Home) => {
                 reload = remote(ui, &self.home, |ui, home| {
@@ -321,6 +351,11 @@ impl App {
                     self.effects.push(Effect::Save(messages::DENSITY, density));
                 }
             }
+            Some(Screen::Pages) => {
+                let links = self.links.data();
+                reload = self.pages.show(ui, self.cut, links, &mut follow);
+                more_pages = self.pages.more_url();
+            }
             Some(Screen::Tasks) => reload = self.tasks.show(ui, now, self.cut, &mut follow),
             Some(Screen::Task(_)) => reload = self.task.show(ui, now, self.cut, &mut follow),
             _ => {
@@ -332,6 +367,9 @@ impl App {
         }
         if let Some(url) = more {
             self.fetch(&url, |app| &mut app.messages.feed.more);
+        }
+        if let Some(url) = more_pages {
+            self.fetch(&url, |app| &mut app.pages.feed.more);
         }
         for follow in follow {
             self.follow(follow);

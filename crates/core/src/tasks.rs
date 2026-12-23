@@ -314,7 +314,8 @@ fn host_label(url: &str) -> String {
     }
 }
 
-fn chip_label(url: &str) -> Option<String> {
+/// 置き場のページか PR の URL の、短い名。
+pub(crate) fn chip_label(url: &str) -> Option<String> {
     let digits = |text: &str| !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit());
     let mut parts = url.split(['?', '#']).next()?.rsplit('/');
     let last = parts.next()?;

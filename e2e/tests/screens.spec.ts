@@ -38,6 +38,14 @@ const SCREENS: { path: string; state: string; title: string; api: string; saw: (
     want: ['q2', 'b2', 'e1', 'x1', 'd1', 'b1'],
   },
   {
+    path: '/pages/',
+    state: 'pages',
+    title: '返事待ち 1 件 ・ ページ',
+    api: '/api/pages',
+    saw: ({ pages, reviews, counts }) => [pages.map((page: any) => page.path), reviews.data[0].path, counts.data.waiting],
+    want: [[`/${PROJECT}/EA-1/review-1.html`, `/${PROJECT}/EA-1/plan-1.html`], `/${PROJECT}/EA-1/review-1.html`, 1],
+  },
+  {
     path: '/messages/tasks',
     state: 'tasks',
     title: '課題',

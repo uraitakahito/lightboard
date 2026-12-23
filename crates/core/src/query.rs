@@ -24,6 +24,30 @@ pub fn all<'a>(pairs: &'a [(String, String)], name: &str) -> impl Iterator<Item 
         .map(|(_, value)| value.as_str())
 }
 
+/// `names` の引数だけを、その順に、初めの値で拾う（前後の空白は除く。空の値と、`keep` が断った名と値は落とす）。
+pub fn pick(
+    pairs: &[(String, String)],
+    names: &[&str],
+    keep: impl Fn(&str, &str) -> bool,
+) -> Pairs {
+    let read = |name: &&str| {
+        let value = one(pairs, name)?.trim();
+        let kept = !value.is_empty() && keep(name, value);
+        kept.then(|| ((*name).to_owned(), value.to_owned()))
+    };
+    names.iter().filter_map(read).collect()
+}
+
+/// 引数を `changes` のとおりに替えた（`None` なら外した）物。順は `names`。
+pub fn with(pairs: &[(String, String)], names: &[&str], changes: &[(&str, Option<&str>)]) -> Pairs {
+    let of = |name: &&str| {
+        let changed = changes.iter().find(|(each, _)| each == name);
+        let value = changed.map_or_else(|| one(pairs, name), |(_, value)| *value)?;
+        Some(((*name).to_owned(), value.to_owned()))
+    };
+    names.iter().filter_map(of).collect()
+}
+
 /// `path` に引数を付けた URL（引数が無ければ `path` だけ）。
 pub fn url(path: &str, pairs: &[(String, String)]) -> String {
     if pairs.is_empty() {
