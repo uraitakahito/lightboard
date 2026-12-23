@@ -832,6 +832,10 @@ fn 図の右のボタンのメニューは_指が離れても残り_押した物
     let (at, session) = on.expect("管が、どこかに在る");
     harness.event(egui::Event::PointerMoved(at));
     harness.run();
+    // 説明の 1 行目は、指の下の物の名。
+    let name = graph.sessions[session].name.clone();
+    let named = |harness: &Harness<'_, App>| harness.query_all_by_label(&name).count();
+    let before = named(&harness);
     for pressed in [true, false] {
         harness.event(egui::Event::PointerButton {
             pos: at,
@@ -841,6 +845,8 @@ fn 図の右のボタンのメニューは_指が離れても残り_押した物
         });
     }
     harness.run();
+    // 説明は、メニューに重ねない。
+    assert_eq!(named(&harness), before - 1);
     harness.event(egui::Event::PointerMoved(at + vec2(25.0, 15.0)));
     harness.run();
     harness.get_by_label("新しいタブで開く").click();

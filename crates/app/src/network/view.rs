@@ -1,6 +1,6 @@
 //! 相関図を見せる枠: 目を動かす手・字・指の下の物の説明・時間の帯。
 use egui::{
-    Align2, Color32, FontId, Key, LayerId, Painter, PointerButton, PopupAnchor, Pos2, Rect,
+    Align2, Color32, FontId, Key, LayerId, Painter, PointerButton, Popup, PopupAnchor, Pos2, Rect,
     Response, RichText, Sense, Stroke, TextWrapMode, Tooltip, Ui, WidgetInfo, pos2, vec2,
 };
 use lightboard_core::clock;
@@ -399,8 +399,11 @@ fn mark(painter: &Painter, from: Pos2, to: Pos2) {
     }
 }
 
-/// 指の横に、すぐ出す説明。1 行目は、名。
+/// 指の横に、すぐ出す説明。1 行目は、名。メニューを開いている間は、重なるので出さない。
 pub fn tooltip(ui: &Ui, id: egui::Id, lines: &[String]) {
+    if Popup::is_any_open(ui.ctx()) {
+        return;
+    }
     let layer = LayerId::background();
     Tooltip::always_open(ui.ctx().clone(), layer, id, PopupAnchor::Pointer)
         .gap(14.0)
