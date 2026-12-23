@@ -2020,6 +2020,7 @@ dependencies = [
  "serde_json",
  "unic-langid",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
  "web-sys",
 ]
 
