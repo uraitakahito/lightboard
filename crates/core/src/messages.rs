@@ -102,7 +102,7 @@ pub struct Change {
 
 impl Change {
     /// 読んである行に写す（その行が無いか、行の方が新しければ、何もしない）。
-    pub fn apply(self, rows: &mut [Message]) {
+    pub fn apply(&self, rows: &mut [Message]) {
         let Some(updated_at) = clock::parse(&self.updated_at) else {
             return;
         };
@@ -110,9 +110,9 @@ impl Change {
             .iter_mut()
             .find(|row| row.id == self.id && row.project == self.project);
         if let Some(row) = row.filter(|row| row.updated_at < updated_at) {
-            row.state = self.state;
+            row.state.clone_from(&self.state);
             row.delivered_at = self.delivered_at.as_deref().and_then(clock::parse);
-            row.via = self.via;
+            row.via.clone_from(&self.via);
             row.deliveries = self.deliveries;
             row.updated_at = updated_at;
         }

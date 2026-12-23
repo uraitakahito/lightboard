@@ -4,7 +4,9 @@ mod common;
 use common::note;
 use lightboard_core::exchanges::Holder;
 use lightboard_core::messages::Message;
-use lightboard_core::tasks::{Status, Task, Thread, Waiting, chips, line, shared_head, summarize};
+use lightboard_core::tasks::{
+    Status, Task, Thread, Waiting, chips, gist, line, shared_head, summarize,
+};
 
 fn keyed(key: &str, message: Message) -> Message {
     Message {
@@ -130,7 +132,7 @@ fn 答えは_json_で往復しても同じ() {
 }
 
 #[test]
-fn 本文の頭は_見出しと_url_を外して_1_行にする() {
+fn 本文の頭は_見出しを外し_url_を短くして_1_行にする() {
     let of = |text: &str| {
         line(&Message {
             text: text.to_owned(),
@@ -139,8 +141,35 @@ fn 本文の頭は_見出しと_url_を外して_1_行にする() {
     };
     assert_eq!(
         of("【merged】https://github.com/o/r/pull/7 段 1:\n入れた  http://a/b"),
-        "r#7 段 1: 入れた"
+        "r#7 段 1: 入れた a/…"
     );
+    // URL に空白なしで続く字と、字の途中の URL。前後の字は、みな残す。
+    let pull = "https://github.com/o/r/pull/4";
+    for (text, want) in [
+        (
+            format!("{pull}（まだ直さない）を見て"),
+            "r#4（まだ直さない）を見て",
+        ),
+        (format!("{pull}を見た"), "r#4を見た"),
+        (
+            "http://a/p/K/review-3.html、判定は保留".to_owned(),
+            "review-3、判定は保留",
+        ),
+        (
+            "結果: https://example.com/a（表）の 2 行目".to_owned(),
+            "結果: example.com/…（表）の 2 行目",
+        ),
+        (
+            format!("見た（{pull}）。[次]({pull}), 済"),
+            "見た（r#4）。[次](r#4), 済",
+        ),
+        (
+            "http://a と https:// と http".to_owned(),
+            "a と https:// と http",
+        ),
+    ] {
+        assert_eq!(of(&text), want);
+    }
     assert_eq!(of("【merged】http://a/p/K/brief-3.html"), "brief-3");
     assert_eq!(of(&"あ".repeat(120)), "あ".repeat(120));
     assert_eq!(of(&"あ".repeat(121)), "あ".repeat(120) + "…");
@@ -175,4 +204,29 @@ fn 本文の_url_は_ページと_pr_だけを短い名にする() {
         found("javascript:alert(1) httpx://a/b-1.html http://a/b.html http"),
         []
     );
+}
+
+#[test]
+fn 行に出す本文は_頭の_link_と_その後の字に分ける() {
+    let split = |text: &str| {
+        let mut message = note("m", "review", "a", "b", 0, None);
+        message.text = text.to_owned();
+        let (chips, rest) = gist(&message, 2);
+        let labels: Vec<_> = chips.into_iter().map(|chip| chip.label).collect();
+        (labels.join(","), rest)
+    };
+    let page = "http://shelf.example/p/T-1/review-3.html";
+    let pull = |n: u8| format!("https://github.com/o/repo/pull/{n}");
+    let pair = |labels: &str, rest: &str| (labels.to_owned(), rest.to_owned());
+    // 頭の link は、字の方には 2 度書かない。間に在る物は、読めるように字にも残す。
+    let text = format!("【review】{page} 判定: よい {} も", pull(4));
+    assert_eq!(
+        split(&text),
+        pair("review-3,repo#4", "判定: よい repo#4 も")
+    );
+    let text = format!("{}（まだ）、{}", pull(4), pull(40));
+    assert_eq!(split(&text), pair("repo#4,repo#40", "（まだ）、repo#40"));
+    let text = format!("{} {} {}", pull(1), pull(2), pull(3));
+    assert_eq!(split(&text), pair("repo#1,repo#2", "repo#3"));
+    assert_eq!(split("水を\nやる"), pair("", "水を やる"));
 }

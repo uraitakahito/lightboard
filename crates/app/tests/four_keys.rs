@@ -252,3 +252,23 @@ fn 無い物は_無いと出し_設定が無ければ_設定の名を出す() {
     let harness = opened("/four-keys/", "/api/four-keys", Ok(answer(false, None)));
     says(&harness, &["LIGHTBOARD_FOUR_KEYS_URL"]);
 }
+
+#[test]
+fn 広い画面では_週ごとと_repo_ごとを横に並べる() {
+    let mut harness = shown(Lang::Ja, Some(report()));
+    let top = |harness: &Harness<'_, App>, title: &str| {
+        let rect = harness.get_by_label(title).rect();
+        (rect.left(), rect.top())
+    };
+    let place = |harness: &Harness<'_, App>| {
+        let weeks = top(harness, "週ごと（すべての repo の合計）");
+        (weeks, top(harness, "repo ごと"))
+    };
+    let (weeks, repos) = place(&harness);
+    assert!((weeks.1 - repos.1).abs() < 1.0, "{weeks:?} {repos:?}");
+    assert!(weeks.0 < repos.0, "{weeks:?} {repos:?}");
+    harness.set_size(egui::vec2(900.0, 800.0));
+    harness.run();
+    let (weeks, repos) = place(&harness);
+    assert!(weeks.1 < repos.1, "{weeks:?} {repos:?}");
+}
