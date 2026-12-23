@@ -2,9 +2,14 @@
 //!
 //! ここには、native でも WebAssembly でも build できる物だけを置く（HTTP・時計・file には触れない）。
 
+pub mod clock;
 pub mod home;
 pub mod links;
+pub mod number;
+pub mod period;
 pub mod problem;
+pub mod query;
 pub mod screen;
 pub mod section;
 pub mod text;
+pub mod usage;
