@@ -2,8 +2,8 @@
 mod common;
 
 use common::{answer_fetch, harness};
-use egui::Key;
 use egui::accesskit::Role;
+use egui::{Event, Key, Modifiers, OutputCommand};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use lightboard_app::{App, Effect, Failure, Fetch, Lang};
@@ -338,4 +338,167 @@ fn 候補だけが読めない時は_一覧を出し_列に訳を出す() {
     let harness = open("", API, &failed);
     harness.get_by_label("本文 m-1");
     harness.get_by_label("つながりません");
+}
+
+const FIND: &str = "名と本文を探す";
+
+/// `/` を打つ。ブラウザでは、字と鍵が、この順で同じ 1 枚に届く。
+fn slash(harness: &mut Harness<'_, App>) {
+    let key = Event::Key {
+        key: Key::Slash,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    };
+    let events = [Event::Text("/".to_owned()), key];
+    harness.input_mut().events.extend(events);
+    harness.run();
+}
+
+/// 探す欄に打つ。
+fn find(harness: &mut Harness<'_, App>, text: &str) {
+    slash(harness);
+    harness.event(Event::Text(text.to_owned()));
+    harness.run();
+}
+
+#[test]
+fn 打つと_読んだ記録をその場で絞り_enter_で全部から探す() {
+    let mut other = message("m-2");
+    other.text = "Bulb の植え方".to_owned();
+    let mut sender = message("m-3");
+    sender.from = "bulb-1".to_owned();
+    let rows = vec![message("m-1"), other, sender];
+    let mut harness = open(
+        "?state=delivered&at=6d65",
+        "/api/messages?state=delivered&at=6d65",
+        &answer(rows, Some("n1")),
+    );
+    harness.state_mut().take_effects();
+    find(&mut harness, "bulb");
+    harness.get_by_label("本文 m-3");
+    assert_eq!(count(&harness, "本文 m-1"), 0);
+    // 大文字と小文字は、pagetray と同じく分ける（Enter の後で、見つけた行が消えない）。
+    assert_eq!(count(&harness, "Bulb の植え方"), 0);
+    harness.get_by_label("読んだ 3 件のうち 1 件。Enter で、すべての記録から探します。");
+    // 絞っている間は、足が見えても、続きを読まない。
+    assert_eq!(harness.state_mut().take_effects(), []);
+    harness.key_press(Key::Enter);
+    assert_eq!(
+        pushed(&mut harness).as_deref(),
+        Some("/messages?state=delivered&q=bulb")
+    );
+}
+
+#[test]
+fn ほかの絞りを押しても_打ちかけの字は残る() {
+    let mut harness = open("", API, &answer(vec![message("m-1")], None));
+    find(&mut harness, "m-1");
+    harness.state_mut().moved("/messages", "?state=delivered");
+    harness.run();
+    let field = harness.get_by_role_and_label(Role::TextInput, FIND);
+    assert_eq!(field.value().as_deref(), Some("m-1"));
+}
+
+#[test]
+fn 探した字は_欄に残り_消して_enter_で外れる() {
+    let mut harness = open(
+        "?q=m-1",
+        "/api/messages?q=m-1",
+        &answer(vec![message("m-1")], None),
+    );
+    let field = |harness: &Harness<'_, App>| {
+        let field = harness.get_by_role_and_label(Role::TextInput, FIND);
+        field.value().unwrap_or_default()
+    };
+    assert_eq!(field(&harness), "m-1");
+    // 探した後は、その場の絞りの注を出さない。
+    assert_eq!(harness.query_all_by_label_contains("のうち").count(), 0);
+    slash(&mut harness);
+    harness.key_press_modifiers(Modifiers::COMMAND, Key::A);
+    harness.key_press(Key::Backspace);
+    harness.run();
+    harness.key_press(Key::Enter);
+    assert_eq!(pushed(&mut harness).as_deref(), Some("/messages"));
+}
+
+#[test]
+fn 斜線と_cmd_f_で_探す欄に移り_斜線は打たれない() {
+    let one = answer(vec![message("m-1")], None);
+    let command_f = |harness: &mut Harness<'_, App>| {
+        harness.key_press_modifiers(Modifiers::COMMAND, Key::F);
+        harness.run();
+    };
+    for call in [slash, command_f] {
+        let mut harness = open("", API, &one);
+        call(&mut harness);
+        let field = harness.get_by_role_and_label(Role::TextInput, FIND);
+        assert!(field.is_focused());
+        assert_eq!(field.value().unwrap_or_default(), "");
+    }
+}
+
+#[test]
+fn 本文を写せる() {
+    let mut long = message("m-1");
+    long.text = format!("始まり\n{}", "x".repeat(300));
+    let whole = long.text.clone();
+    let mut harness = open("", API, &answer(vec![long], None));
+    harness.get_by_label("写す").click();
+    harness.step();
+    let copied = |harness: &Harness<'_, App>| {
+        let commands = &harness.output().platform_output.commands;
+        commands
+            .iter()
+            .any(|command| matches!(command, OutputCommand::CopyText(text) if *text == whole))
+    };
+    let mut seen = copied(&harness);
+    for _ in 0..3 {
+        harness.step();
+        seen |= copied(&harness);
+    }
+    assert!(seen);
+}
+
+#[test]
+fn 行を詰めて_1_行ずつ見て_開ける() {
+    let rows: Vec<_> = (0..40).map(|n| message(&format!("m-{n}"))).collect();
+    let mut harness = open("", API, &answer(rows, None));
+    let pitch = |harness: &Harness<'_, App>| {
+        let top = |id: &str| harness.get_by_label(id).rect().top();
+        top("本文 m-1") - top("本文 m-0")
+    };
+    let wide = pitch(&harness);
+    harness.get_by_label("詰める").click();
+    harness.run();
+    let dense = pitch(&harness);
+    assert!(dense < wide / 2.0, "{wide} → {dense}");
+    let saved = Effect::Save("density", "dense".to_owned());
+    assert!(harness.state_mut().take_effects().contains(&saved));
+
+    // 詰めた行も、開くと、みな出る。
+    assert_eq!(count(&harness, "herdr:rose"), 0);
+    harness
+        .get_all_by_label("全部を見る")
+        .next()
+        .unwrap()
+        .click();
+    harness.run();
+    assert_eq!(count(&harness, "herdr:rose"), 1);
+    harness.get_by_label("畳む").click();
+    harness.run();
+    assert_eq!(count(&harness, "herdr:rose"), 0);
+}
+
+#[test]
+fn 覚えた密度で始める() {
+    let mut app = App::new(Lang::Ja, "/messages", "");
+    app.restore("density", "dense");
+    app.restore("density", "知らない値");
+    app.restore("unknown", "dense");
+    answer_fetch(&mut app, API, json(&answer(vec![message("m-1")], None)));
+    let harness = harness(app);
+    assert_eq!(count(&harness, "herdr:rose"), 0);
+    harness.get_by_label("本文 m-1");
 }

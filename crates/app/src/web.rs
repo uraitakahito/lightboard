@@ -8,6 +8,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 
 use wasm_bindgen::prelude::*;
 
+use crate::app::SAVED;
 use crate::{App, Effect, Failure, Fetch, Lang, theme};
 
 /// 開いたページに、`window.opener` も referrer も渡さない。
@@ -74,6 +75,7 @@ impl Shell {
                 ctx.request_repaint();
             }
         });
+        keep_find_key();
         if let Some(window) = web_sys::window() {
             let listener = popstate.as_ref().unchecked_ref();
             if let Err(error) = window.add_event_listener_with_callback("popstate", listener) {
@@ -81,8 +83,14 @@ impl Shell {
             }
         }
         let (path, search) = here();
+        let mut app = App::new(lang(), &path, &search);
+        for name in SAVED {
+            if let Some(value) = saved(name) {
+                app.restore(name, &value);
+            }
+        }
         Self {
-            app: App::new(lang(), &path, &search),
+            app,
             answers: channel(),
             popped,
             _popstate: popstate,
@@ -121,6 +129,11 @@ impl Shell {
                 Ok(())
             }
             Effect::Lang(lang) => remember(lang),
+            Effect::Save(name, value) => match window.local_storage() {
+                Ok(Some(storage)) => storage.set_item(&stored(name), &value),
+                Ok(None) => Ok(()),
+                Err(error) => Err(error),
+            },
         };
         if let Err(error) = done {
             log::error!("ブラウザに頼めない: {error:?}");
@@ -184,8 +197,38 @@ impl eframe::App for Shell {
     }
 }
 
+/// Cmd-F（Ctrl-F）で、ブラウザの「ページ内を検索」を開かせない（canvas の中の字は、見つからない。画面の「探す」に渡す）。
+fn keep_find_key() {
+    let listener =
+        Closure::<dyn FnMut(web_sys::KeyboardEvent)>::new(|event: web_sys::KeyboardEvent| {
+            let command = event.meta_key() || event.ctrl_key();
+            if command && !event.alt_key() && event.key().eq_ignore_ascii_case("f") {
+                event.prevent_default();
+            }
+        });
+    if let Some(window) = web_sys::window() {
+        let function = listener.as_ref().unchecked_ref();
+        if let Err(error) = window.add_event_listener_with_callback("keydown", function) {
+            log::error!("鍵を聞けない: {error:?}");
+        }
+    }
+    // 画面が在る間、ずっと聞く。
+    listener.forget();
+}
+
 fn document() -> Option<web_sys::HtmlDocument> {
     web_sys::window()?.document()?.dyn_into().ok()
+}
+
+/// 覚えた見せ方の、localStorage の鍵。
+fn stored(name: &str) -> String {
+    format!("lightboard-{name}")
+}
+
+/// 覚えた見せ方。読めない時（置き場を断つ設定など）は、無いのと同じ。
+fn saved(name: &str) -> Option<String> {
+    let storage = web_sys::window()?.local_storage().ok()??;
+    storage.get_item(&stored(name)).ok()?
 }
 
 /// 今の URL の path と、`?…`。

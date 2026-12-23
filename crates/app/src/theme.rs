@@ -26,6 +26,8 @@ pub struct Colors {
     pub inferred: Color32,
     /// 推し量りを含む数の、升の地。
     pub inferred_ground: Color32,
+    /// 探した字の地。
+    pub found: Color32,
     /// 額の濃さの段（薄い・中ほど・濃い）。
     heat: [Color32; 3],
 }
@@ -52,6 +54,7 @@ const DARK: Colors = Colors {
     deploy: Color32::from_rgb(0, 168, 136),
     inferred: Color32::from_rgb(210, 142, 5),
     inferred_ground: Color32::from_rgb(70, 54, 14),
+    found: Color32::from_rgb(104, 78, 0),
     heat: [
         Color32::from_rgb(24, 38, 60),
         Color32::from_rgb(28, 58, 100),
@@ -74,6 +77,7 @@ const LIGHT: Colors = Colors {
     deploy: Color32::from_rgb(0, 184, 148),
     inferred: Color32::from_rgb(242, 166, 0),
     inferred_ground: Color32::from_rgb(255, 240, 200),
+    found: Color32::from_rgb(255, 206, 64),
     heat: [
         Color32::from_rgb(232, 241, 253),
         Color32::from_rgb(198, 221, 250),
@@ -159,6 +163,9 @@ mod tests {
             assert!(contrast(colors.cost, colors.panel) >= 3.0);
             // 推し量りを含む数の升。
             assert!(contrast(colors.fg, colors.inferred_ground) >= 4.5);
+            // 探した字と、その地が周りから見分けられること。
+            assert!(contrast(colors.fg, colors.found) >= 4.5);
+            assert!(contrast(colors.found, colors.panel) >= 1.25);
             // 濃さの段の上に出す字と、段どうしの見分け。
             for step in 1..=3 {
                 let ground = colors.heat(step);

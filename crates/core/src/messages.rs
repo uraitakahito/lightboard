@@ -3,6 +3,7 @@ use std::collections::HashSet;
 
 use serde::{Deserialize, Serialize};
 
+use crate::find::hits;
 use crate::screen::is_task_key;
 use crate::section::Section;
 
@@ -120,14 +121,30 @@ const TEXT_CHARS: usize = 200;
 const TEXT_LINES: usize = 5;
 const HEAD_CHARS: usize = 120;
 
-/// 長い本文の頭（改行は空白にする）。そのまま出せる長さなら無い。
-pub fn head_of(text: &str) -> Option<String> {
+/// 探す字の前に見せる字の数（探す字が、頭より後ろに在る時）。
+const BEFORE: usize = 40;
+
+/// 長い本文の頭（改行は空白にする）。探す字が頭に無くて後ろに在れば、その周り。そのまま出せる長さなら無い。
+pub fn head_of(text: &str, needle: &str) -> Option<String> {
     if text.chars().count() <= TEXT_CHARS && text.lines().count() <= TEXT_LINES {
         return None;
     }
     let line = text.lines().collect::<Vec<_>>().join(" ");
-    let mut head: String = line.chars().take(HEAD_CHARS).collect();
-    if head.len() < line.len() {
+    // 探す字の始まりと終わりが、何字目か。
+    let hit = hits(&line, needle).next().map(|hit| {
+        let from = line[..hit.start].chars().count();
+        (from, from + line[hit].chars().count())
+    });
+    let skip = match hit {
+        Some((from, to)) if to > HEAD_CHARS => from.saturating_sub(BEFORE),
+        _ => 0,
+    };
+    let mut rest = line.chars().skip(skip);
+    let mut head: String = rest.by_ref().take(HEAD_CHARS).collect();
+    if skip > 0 {
+        head.insert(0, '…');
+    }
+    if rest.next().is_some() {
         head.push('…');
     }
     Some(head)

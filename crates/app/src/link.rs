@@ -1,7 +1,7 @@
 //! link。ブラウザの link と同じ手で動かす: クリックで移り、中クリックと修飾つきのクリックで新しいタブに開き、右クリックの
 //! menu から URL を写せる。
 use egui::accesskit::Role;
-use egui::{Button, Response, RichText, Ui, WidgetInfo, vec2};
+use egui::{Button, Response, RichText, Ui, WidgetInfo, WidgetText, vec2};
 
 use crate::i18n::t;
 use crate::theme::colors;
@@ -46,7 +46,18 @@ pub fn choice(
 
 /// 字の link。
 pub fn link(ui: &mut Ui, label: &str, href: &str, follow: &mut Vec<Follow>) -> Response {
-    let response = ui.link(RichText::new(label).color(colors(ui).accent));
+    let label = RichText::new(label).color(colors(ui).accent);
+    link_as(ui, label, href, follow)
+}
+
+/// 色を付け終えた字の link。
+pub fn link_as(
+    ui: &mut Ui,
+    label: impl Into<WidgetText>,
+    href: &str,
+    follow: &mut Vec<Follow>,
+) -> Response {
+    let response = ui.link(label);
     act(&response, href, follow);
     response
 }

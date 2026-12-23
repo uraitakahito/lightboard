@@ -1,7 +1,11 @@
 //! メッセージの画面: 記録の一覧（新しい順）と、絞り込みの列。下へ送ると、続きを読む。
 use std::collections::HashSet;
 
-use egui::{Color32, Frame, Id, Label, Margin, Rect, RichText, Stroke, TextStyle, Ui, pos2};
+use egui::accesskit::Role;
+use egui::{
+    Color32, Frame, Id, Label, Margin, Rect, Response, RichText, Stroke, TextStyle, Ui, WidgetInfo,
+    pos2,
+};
 use lightboard_core::clock;
 use lightboard_core::messages::{Count, Counts, Message, Messages, WAITING};
 use lightboard_core::messages::{append, head_of, refresh};
@@ -12,11 +16,14 @@ use lightboard_core::section::Section;
 use lightboard_core::text::Text;
 
 use crate::i18n::{t, t_with, text};
-use crate::link::{Follow, choice, link};
+use crate::link::{Follow, choice, link, link_as};
 use crate::list::List;
-use crate::parts::{heading, remote, side};
+use crate::parts::{find, heading, marked, note, remote, side};
 use crate::remote::{Failure, Remote};
 use crate::theme::{Colors, colors};
+
+/// 行の密度を覚える時の名。
+pub const DENSITY: &str = "density";
 
 /// メッセージの画面の状態。
 #[derive(Default)]
@@ -25,7 +32,7 @@ pub struct Screen {
     pub first: Remote<Messages>,
     pub more: Remote<Messages>,
     view: View,
-    /// 読んだ記録と、その行の印。印の終わりに、一覧の足（続きの様子）の分が 1 つ在る。
+    /// 読んだ記録と、出す行の印。印の終わりに、一覧の足（続きの様子）の分が 1 つ在る。
     rows: Vec<Message>,
     ids: Vec<Id>,
     /// 続きの印。
@@ -34,6 +41,13 @@ pub struct Screen {
     counts: Option<Counts>,
     /// いちばん新しい読みで、候補だけが読めなかった訳。
     uncounted: Option<Text>,
+    /// 探す欄に打っている字。
+    typed: String,
+    /// 今の印（[`Self::ids`]）を組んだ時の、その場の絞りの字と、絞った後の行の番。
+    sifted: String,
+    shown: Vec<usize>,
+    /// 行を詰めて見る。
+    dense: bool,
     /// 本文を開いた行。
     open: HashSet<Id>,
     list: List,
@@ -124,9 +138,17 @@ impl Screen {
     pub fn moved(&mut self, query: &Pairs) {
         let view = View::read(query);
         if view != self.view {
+            // 探す字が替わらないなら（ほかの絞りを押した時など）、打ちかけの字を残す。
+            let typed = if view.get("q") == self.view.get("q") {
+                std::mem::take(&mut self.typed)
+            } else {
+                view.get("q").unwrap_or_default().to_owned()
+            };
             *self = Self {
+                typed,
                 view,
                 counts: self.counts.take(),
+                dense: self.dense,
                 ..Self::default()
             };
         }
@@ -174,10 +196,48 @@ impl Screen {
             self.next.clone_from(&more.next);
         }
         if read || more {
-            let ids = self.rows.iter().map(|row| Id::unique(row.name()));
-            self.ids = ids.chain([Id::unique("messages-foot")]).collect();
+            self.sift();
         }
         read
+    }
+
+    /// 打った字が、今の URL の探す字と違う（まだ全部からは探していない）なら、その字。
+    fn local(&self) -> &str {
+        let applied = self.view.get("q").unwrap_or_default();
+        if self.typed.trim() == applied {
+            ""
+        } else {
+            self.typed.trim()
+        }
+    }
+
+    /// 読んだ記録を、その場で絞り、出す行を決める（見る所は、pagetray の探し方と同じ、本文と送り手と受け手）。
+    fn sift(&mut self) {
+        let needle = self.local().to_owned();
+        let fits = |row: &Message| {
+            [&row.text, &row.from, &row.to]
+                .iter()
+                .any(|text| text.contains(&needle))
+        };
+        let rows = self.rows.iter().enumerate();
+        self.shown = rows.filter(|(_, row)| fits(row)).map(|(n, _)| n).collect();
+        let ids = self.shown.iter().map(|n| Id::unique(self.rows[*n].name()));
+        self.ids = ids.chain([Id::unique("messages-foot")]).collect();
+        self.sifted = needle;
+    }
+
+    /// 行の密度の、覚える時の字。
+    pub fn density(&self) -> &'static str {
+        if self.dense { "dense" } else { "wide" }
+    }
+
+    /// 覚えた密度に戻す。
+    pub fn restore(&mut self, density: &str) {
+        match density {
+            "dense" => self.dense = true,
+            "wide" => self.dense = false,
+            _ => {}
+        }
     }
 
     fn waiting(&self) -> i64 {
@@ -241,6 +301,19 @@ impl Screen {
     /// 描く。頭を読み直すなら `true`。
     pub fn show(&mut self, ui: &mut Ui, follow: &mut Vec<Follow>) -> bool {
         self.toolbar(ui, follow);
+        if self.local() != self.sifted {
+            self.sift();
+            self.list.to_top();
+        }
+        if !self.sifted.is_empty() {
+            let all = count(self.rows.len() as i64);
+            let shown = count(self.shown.len() as i64);
+            let text = t_with(
+                "messages-sifted",
+                [("all", all.into()), ("shown", shown.into())],
+            );
+            note(ui, text);
+        }
         self.at_foot = false;
         let Self {
             first,
@@ -249,11 +322,22 @@ impl Screen {
             rows,
             ids,
             next,
+            typed,
+            sifted,
+            shown,
+            dense,
             open,
             list,
             at_foot,
             ..
         } = self;
+        let mut table = Rows {
+            view,
+            needle: typed.trim(),
+            dense: *dense,
+            open,
+            follow,
+        };
         let mut again = false;
         let reload = remote(ui, first, |ui, _| {
             if rows.is_empty() {
@@ -261,9 +345,9 @@ impl Screen {
                 return;
             }
             list.show(ui, "messages", ids, |ui, n| {
-                if let Some(message) = rows.get(n) {
-                    row(ui, view, message, ids[n], open, follow);
-                } else {
+                if let Some(row) = shown.get(n) {
+                    table.row(ui, &rows[*row], ids[n]);
+                } else if sifted.is_empty() {
                     *at_foot = true;
                     again = foot(ui, more, next.is_some());
                 }
@@ -275,10 +359,16 @@ impl Screen {
         reload
     }
 
-    /// 上の帯: まだ届いていない数・課題の一覧への link・列に候補の無い絞り。
-    fn toolbar(&self, ui: &mut Ui, follow: &mut Vec<Follow>) {
-        let view = &self.view;
+    /// 上の帯: 探す欄・行の密度・まだ届いていない数・課題の一覧への link・列に候補の無い絞り。
+    fn toolbar(&mut self, ui: &mut Ui, follow: &mut Vec<Follow>) {
         ui.horizontal_wrapped(|ui| {
+            if find(ui, "find", t("messages-find"), &mut self.typed) {
+                let q = Some(self.typed.trim()).filter(|q| !q.is_empty());
+                follow.push(Follow::Go(self.view.with("q", q).href()));
+            }
+            ui.selectable_value(&mut self.dense, false, t("messages-wide"));
+            ui.selectable_value(&mut self.dense, true, t("messages-dense"));
+            let view = &self.view;
             let waiting = self.waiting();
             if waiting > 0 {
                 let label = t_with("messages-waiting", [("count", count(waiting).into())]);
@@ -336,55 +426,81 @@ fn foot(ui: &mut Ui, more: &Remote<Messages>, on: bool) -> bool {
     false
 }
 
-/// メッセージ 1 件。
-fn row(
-    ui: &mut Ui,
-    view: &View,
-    message: &Message,
-    id: Id,
-    open: &mut HashSet<Id>,
-    follow: &mut Vec<Follow>,
-) {
-    let colors = colors(ui);
-    let small = |text: String| RichText::new(text).small().color(colors.mute);
-    let color = alarm(colors, &message.state);
-    let margin = Margin {
-        left: 12,
-        right: 8,
-        top: 8,
-        bottom: 10,
-    };
-    let frame = Frame::new().inner_margin(margin).show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        // 押せる物の高さでなく、字の高さに詰める。
-        ui.spacing_mut().interact_size.y = ui.text_style_height(&TextStyle::Body);
-        ui.spacing_mut().item_spacing.y = 5.0;
-        ui.horizontal_wrapped(|ui| {
-            let sent = message.sent_at;
-            ui.label(small(clock::local(sent)))
-                .on_hover_text(clock::iso(sent));
-            match (&message.key, message.task()) {
-                (Some(key), Some(task)) => {
-                    let thread = PageScreen::Task(task.to_owned()).path();
-                    let pairs = [("project".to_owned(), message.project.clone())];
-                    link(ui, key, &query::url(&thread, &pairs), follow)
-                        .on_hover_text(t("messages-to-thread"));
-                }
-                (Some(key), None) => {
-                    ui.label(key);
-                }
-                (None, _) => {}
+/// 行を描く時に、どの行も使う物。
+struct Rows<'a> {
+    view: &'a View,
+    /// 色を付ける字。
+    needle: &'a str,
+    dense: bool,
+    open: &'a mut HashSet<Id>,
+    follow: &'a mut Vec<Follow>,
+}
+
+impl Rows<'_> {
+    /// メッセージ 1 件。
+    fn row(&mut self, ui: &mut Ui, message: &Message, id: Id) {
+        let colors = colors(ui);
+        let alarm = alarm(colors, &message.state);
+        let opened = self.open.contains(&id);
+        let line = self.dense && !opened;
+        let margin = Margin {
+            left: 12,
+            right: 8,
+            top: if line { 3 } else { 8 },
+            bottom: if line { 3 } else { 10 },
+        };
+        let frame = Frame::new().inner_margin(margin).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            // 押せる物の高さでなく、字の高さに詰める。
+            ui.spacing_mut().interact_size.y = ui.text_style_height(&TextStyle::Body);
+            ui.spacing_mut().item_spacing.y = 5.0;
+            if line {
+                self.line(ui, message, id);
+            } else {
+                self.full(ui, message, id, opened);
             }
+        });
+        let rect = frame.response.rect;
+        let border = Stroke::new(1.0, colors.line);
+        ui.painter().hline(rect.x_range(), rect.bottom(), border);
+        if let Some(color) = alarm {
+            let stripe = Rect::from_min_max(rect.min, pos2(rect.left() + 3.0, rect.bottom()));
+            ui.painter().rect_filled(stripe, 0.0, color);
+        }
+    }
+
+    /// 詰めた 1 行: 時刻・Key・種類・本文の頭。送り手などは、開くと出る。
+    fn line(&mut self, ui: &mut Ui, message: &Message, id: Id) {
+        ui.horizontal(|ui| {
+            self.toggle(ui, id, false);
+            self.time(ui, clock::short(message.sent_at), message.sent_at);
+            self.key(ui, message);
             ui.strong(&message.heading);
-            let state = small(state_name(&message.state));
-            ui.label(state.color(color.unwrap_or(colors.mute)));
+            if alarm(colors(ui), &message.state).is_some() {
+                state_label(ui, message);
+            }
+            let head = message.text.lines().collect::<Vec<_>>().join(" ");
+            let head = head_of(&message.text, self.needle).unwrap_or(head);
+            let head = marked(ui, &head, self.needle, colors(ui).fg);
+            ui.add(Label::new(head).truncate());
+        });
+    }
+
+    fn full(&mut self, ui: &mut Ui, message: &Message, id: Id, opened: bool) {
+        let mute = colors(ui).mute;
+        let small = |text: String| RichText::new(text).small().color(mute);
+        ui.horizontal_wrapped(|ui| {
+            self.time(ui, clock::local(message.sent_at), message.sent_at);
+            self.key(ui, message);
+            ui.strong(&message.heading);
+            state_label(ui, message);
         });
         ui.horizontal_wrapped(|ui| {
-            let from = view.with("from", Some(&message.from)).href();
-            link(ui, &message.from, &from, follow).on_hover_text(t("messages-by-sender"));
+            self.name(ui, "from", &message.from)
+                .on_hover_text(t("messages-by-sender"));
             ui.label("→");
-            let to = view.with("to", Some(&message.to)).href();
-            link(ui, &message.to, &to, follow).on_hover_text(t("messages-by-recipient"));
+            self.name(ui, "to", &message.to)
+                .on_hover_text(t("messages-by-recipient"));
             if let Some(at) = message.delivered_at {
                 let text = t_with("messages-delivered-at", [("at", clock::local(at).into())]);
                 ui.label(small(text)).on_hover_text(clock::iso(at));
@@ -397,31 +513,79 @@ fn row(
                 ui.label(small(t_with("messages-again", [("count", again.into())])));
             }
         });
-        let Some(head) = head_of(&message.text) else {
-            ui.add(Label::new(&message.text).wrap());
-            return;
-        };
-        let opened = open.contains(&id);
-        let shown = if opened { &message.text } else { &head };
-        ui.add(Label::new(shown).wrap());
-        let toggle = if opened {
+        let head = head_of(&message.text, self.needle);
+        let shown = head.as_ref().filter(|_| !opened).unwrap_or(&message.text);
+        let shown = marked(ui, shown, self.needle, colors(ui).fg);
+        let body = ui.add(Label::new(shown).wrap());
+        body.context_menu(|ui| {
+            if ui.button(t("messages-copy-text")).clicked() {
+                ui.ctx().copy_text(message.text.clone());
+                ui.close();
+            }
+        });
+        ui.horizontal(|ui| {
+            if head.is_some() || self.dense {
+                self.toggle(ui, id, opened);
+            }
+            let copy = ui.small_button(t("messages-copy"));
+            if copy.on_hover_text(t("messages-copy-text")).clicked() {
+                ui.ctx().copy_text(message.text.clone());
+            }
+        });
+    }
+
+    /// 開く・畳む釦。
+    fn toggle(&mut self, ui: &mut Ui, id: Id, opened: bool) {
+        let label = if opened {
             t("messages-fold")
         } else {
             t("messages-unfold")
         };
-        if ui.small_button(toggle).clicked() {
-            if opened {
-                open.remove(&id);
-            } else {
-                open.insert(id);
-            }
+        let clicked = if self.dense && !opened {
+            let button = ui.small_button("+").on_hover_text(&label);
+            let enabled = ui.is_enabled();
+            button.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, &label));
+            button.clicked()
+        } else {
+            ui.small_button(label).clicked()
+        };
+        if clicked && !self.open.remove(&id) {
+            self.open.insert(id);
         }
-    });
-    let rect = frame.response.rect;
-    let line = Stroke::new(1.0, colors.line);
-    ui.painter().hline(rect.x_range(), rect.bottom(), line);
-    if let Some(color) = color {
-        let stripe = Rect::from_min_max(rect.min, pos2(rect.left() + 3.0, rect.bottom()));
-        ui.painter().rect_filled(stripe, 0.0, color);
     }
+
+    fn time(&self, ui: &mut Ui, text: String, at: i64) {
+        let text = RichText::new(text).small().color(colors(ui).mute);
+        ui.label(text).on_hover_text(clock::iso(at));
+    }
+
+    /// Key。課題の Key なら、その課題のやりとりへの link。
+    fn key(&mut self, ui: &mut Ui, message: &Message) {
+        match (&message.key, message.task()) {
+            (Some(key), Some(task)) => {
+                let thread = PageScreen::Task(task.to_owned()).path();
+                let pairs = [("project".to_owned(), message.project.clone())];
+                link(ui, key, &query::url(&thread, &pairs), self.follow)
+                    .on_hover_text(t("messages-to-thread"));
+            }
+            (Some(key), None) => {
+                ui.label(key);
+            }
+            (None, _) => {}
+        }
+    }
+
+    /// 送り手・受け手の名。押すと、その名で絞る。
+    fn name(&mut self, ui: &mut Ui, param: &str, name: &str) -> Response {
+        let href = self.view.with(param, Some(name)).href();
+        let label = marked(ui, name, self.needle, colors(ui).accent);
+        link_as(ui, label, &href, self.follow)
+    }
+}
+
+fn state_label(ui: &mut Ui, message: &Message) {
+    let colors = colors(ui);
+    let color = alarm(colors, &message.state).unwrap_or(colors.mute);
+    let name = state_name(&message.state);
+    ui.label(RichText::new(name).small().color(color));
 }
