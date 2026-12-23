@@ -44,9 +44,26 @@ errors-too-slow = 時間がかかりすぎました（{ $seconds } 秒）。少�
 errors-too-slow-milliseconds = 時間がかかりすぎました（{ $milliseconds } ミリ秒）。少し待ってから読み直してください
 errors-too-large = 本文は { $mebibytes } MiB までです
 errors-unreadable-body = 本文を読めません
+errors-internal = lightboard の中で失敗しました
+
+# URL の引数の誤り
+params-unknown = 知らない引数: { $name }（使えるのは { $known }）
+params-once = { $name } は 1 つだけ付けます
+params-label = ラベルは「鍵:値」の形で書きます（{ $value }）
+params-time = { $name ->
+    [from] 「期間（から）」
+    [to] 「期間（まで）」
+   *[other] { $name }
+} の日時を読めません。2026-11-22 13:00 の形で書いてください
+period-not-after = 「期間（まで）」は、「期間（から）」より後にしてください
+period-too-long = 期間は { $days } 日までです
+period-starts-later = 「期間（から）」が、先の時刻です
 
 # 上流を読めない
 upstream-slow = 時間内に答えがありません
 upstream-unreachable = つながりません
 upstream-unreadable = 答えを読めません
 upstream-returned = { $status } が返りました
+upstream-next-page = 続きを断られました（{ $detail }）
+upstream-rejected = { $service } が断りました: { $detail }
+upstream-failed = { $service } に聞けません（{ $why }）。少し待ってから読み直してください

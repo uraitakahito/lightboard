@@ -98,7 +98,7 @@ pub fn sessions() -> Vec<Value> {
     .to_vec()
 }
 
-/// ListUsage の答えの 1 頁。`next` が在れば、次の頁の印を付ける。
+/// ListUsage の答えの 1 ページ。`next` が在れば、次のページの印を付ける。
 pub fn page(rows: Vec<Value>, sessions: Vec<Value>, next: Option<&str>) -> Value {
     let mut page = json!({"asOf": "2026-11-22T06:00:00Z", "usage": rows, "sessions": sessions});
     if let Some(next) = next {
@@ -159,7 +159,7 @@ pub fn refusal(status: StatusCode, kind: &'static str, message: &str) -> Respons
 }
 
 /// ListUsage の道: `pages[0]` は印の無い問いへ、`pages[n]` は `nextToken=p<n>` の問いへ返す（ほかの印は 400）。
-/// `slow` 頁目の問いには、`delay` 待ってから答える。
+/// `slow` ページ目の問いには、`delay` 待ってから答える。
 pub fn usage_route(pages: Vec<Value>, slow: Option<(usize, Duration)>) -> Router {
     Router::new().route(
         "/api/usage",
@@ -210,7 +210,7 @@ pub async fn start(pages: Vec<Value>) -> Fake {
     Fake::start(usage_route(pages, None).merge(sessions_route(active_page(), Duration::ZERO))).await
 }
 
-/// 見本の 1 頁を返す偽の castlist。
+/// 見本の 1 ページを返す偽の castlist。
 pub async fn sample() -> Fake {
     start(vec![page(rows(), sessions(), None)]).await
 }

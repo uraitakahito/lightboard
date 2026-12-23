@@ -1,5 +1,5 @@
 //! `GET /api/usage`: 使用量。まとめる計算の細かい決まりは core の試験（`usage_summary`）が見る。ここは、引数を castlist に
-//! どう渡すか（時の境に揃えた期間・頁をまたいで引く）・答えの形・誤りを見る。
+//! どう渡すか（時の境に揃えた期間・ページをまたいで引く）・答えの形・誤りを見る。
 mod common;
 
 use std::time::{Duration, Instant};
@@ -112,11 +112,11 @@ async fn 期間が無ければ_直近_7_日で集めて_そう書く() {
 }
 
 #[tokio::test]
-async fn 頁は印をたどってみな引き_セッションは頁をまたいで_1_つに数える() {
+async fn ページは印をたどってみな引き_セッションはページをまたいで_1_つに数える() {
     let (rows, sessions) = (rows(), sessions());
     let castlist = start(vec![
         page(rows[..2].to_vec(), sessions[..1].to_vec(), Some("p1")),
-        // 2 頁目にも se.1 の行が在り、セッションの並びにも、もう 1 度出る。
+        // 2 ページ目にも se.1 の行が在り、セッションの並びにも、もう 1 度出る。
         page(rows[2..4].to_vec(), sessions[..2].to_vec(), Some("p2")),
         page(rows[4..].to_vec(), sessions[2..].to_vec(), None),
     ])
@@ -136,7 +136,7 @@ async fn 頁は印をたどってみな引き_セッションは頁をまたい�
 }
 
 #[tokio::test]
-async fn 頁が多すぎれば_50_頁で止めて_読めた分を返す() {
+async fn ページが多すぎれば_50_ページで止めて_読めた分を返す() {
     let pages = (1..=60)
         .map(|n| {
             let row = row(
@@ -157,7 +157,7 @@ async fn 頁が多すぎれば_50_頁で止めて_読めた分を返す() {
 }
 
 #[tokio::test]
-async fn 途中の頁が遅ければ_時間内に読めた分を返し_初めの頁が遅ければ_503() {
+async fn 途中のページが遅ければ_時間内に読めた分を返し_初めのページが遅ければ_503() {
     let pages = || {
         vec![
             page(rows(), sessions(), Some("p1")),
@@ -272,7 +272,7 @@ async fn castlist_に聞けない訳を_いつも同じ形の誤りで返す() {
         unavailable(old.url()).await,
         failed(Text::new("upstream-returned").with("status", 404))
     );
-    // 2 頁目の印を断られた: 人の打った問いの誤りではないので、503。
+    // 2 ページ目の印を断られた: 人の打った問いの誤りではないので、503。
     let lost = start(vec![page(rows(), sessions(), Some("gone"))]).await;
     assert_eq!(
         unavailable(lost.url()).await,
