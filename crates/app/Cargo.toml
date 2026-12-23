@@ -1,0 +1,15 @@
+# lightboard の画面（egui）。WebAssembly にして、server（crates/server）が配る。
+# native でも build・test できる。ブラウザに出すのは wasm の時だけ。
+[package]
+name = "lightboard-app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+# cdylib は wasm（wasm-bindgen に渡す物）、rlib は native の試験。
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]

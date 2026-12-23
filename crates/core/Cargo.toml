@@ -1,0 +1,11 @@
+# 答えの型と、純な計算。server（crates/server）と画面（crates/app）の両方が使う。
+# native でも WebAssembly でも build できる物だけを置く（HTTP・時計・file には触れない）。
+[package]
+name = "lightboard-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]

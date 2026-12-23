@@ -1,0 +1,20 @@
+# lightboard の server。画面を配り、上流から読んだ物を画面に渡す。data は持たない。
+# binary は lightboard-server（src/main.rs）。
+[package]
+name = "lightboard"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+# server を起こす binary。
+name = "lightboard-server"
+path = "src/main.rs"
+
+[dependencies]
+
+[lints.clippy]
+await_holding_lock = "deny"
+disallowed_methods = "deny"
