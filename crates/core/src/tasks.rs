@@ -47,6 +47,11 @@ pub struct Task {
     pub ball: Vec<Span>,
 }
 
+/// メッセージの記録の project の名。送る側が、folder の path から、こう作る。
+pub fn folder_name(folder: &str) -> String {
+    folder.replace(|c: char| !c.is_ascii_alphanumeric(), "-")
+}
+
 /// 課題のメンバーがみな居なくなった時刻（ミリ秒）。project と、課題の Key ごと。
 ///
 /// 送る側は、いつも片付けの終わり（`end`）を送って閉じるとは限らない。セッションの記録（castlist）と照らして、もう誰も居ない
@@ -60,9 +65,7 @@ impl Left {
         // 1 人でも居れば、その Key は `None`。
         let mut last: HashMap<(String, String), Option<i64>> = HashMap::new();
         for (folder, key, left) in sessions {
-            // メッセージの記録の project の名は、folder の path から、送る側がこう作る。
-            let project = folder.replace(|c: char| !c.is_ascii_alphanumeric(), "-");
-            let name = (project, key.to_owned());
+            let name = (folder_name(folder), key.to_owned());
             let last = last.entry(name).or_insert(left);
             *last = last.zip(left).map(|(a, b)| a.max(b));
         }

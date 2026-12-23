@@ -172,7 +172,7 @@ async fn keys_of(pagetray: &Upstream<Client>, task: &str) -> (Vec<String>, bool)
 
 /// 記録を、新しい順に、`from`（無ければ終わり）まで読む。返すのは、記録と、読み切れなかったかの印。続きが時間の内に読めない・誤る
 /// 時は、読めた所まで。
-async fn read(
+pub(crate) async fn read(
     pagetray: &Upstream<Client>,
     search: Search,
     from: Option<i64>,

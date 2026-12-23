@@ -174,7 +174,7 @@ fn choices(counts: Vec<FacetCount>) -> Vec<Choice> {
     named.map(choice).collect()
 }
 
-fn page(record: Record) -> Page {
+pub(crate) fn page(record: Record) -> Page {
     let answered = record.answered_at.is_some();
     let asked = answered || record.asked_at.is_some();
     Page {

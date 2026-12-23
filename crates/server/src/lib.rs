@@ -1,6 +1,7 @@
 //! lightboard の server。画面を配り、上流から読んだ物を画面に渡す（data は持たない）。
 //!
 //! どの道の前にも、守りの層（`guard`）を掛ける。
+mod board;
 pub mod config;
 mod errors;
 mod events;
@@ -101,6 +102,7 @@ pub fn app_with(settings: &Settings, config: &Config) -> Router {
     let feeds = Feeds::new(settings, config.events_wait, config.closing.clone());
     let routes = Router::new()
         .route("/healthz", get(healthz))
+        .route("/api/board", get(board::board))
         .route("/api/four-keys", get(four_keys::four_keys))
         .route("/api/home", get(home))
         .route("/api/messages", get(messages::messages))

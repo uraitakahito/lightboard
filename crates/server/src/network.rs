@@ -202,7 +202,7 @@ async fn costs(
 }
 
 /// CI の記録。ラベルでは絞らない（run はラベルを持たない）。聞く先の設定が無ければ無い。
-async fn ci(upstreams: &Upstreams, window: Window) -> Option<Section<ci::Source>> {
+pub(crate) async fn ci(upstreams: &Upstreams, window: Window) -> Option<Section<ci::Source>> {
     let stopwatch = upstreams.actions_stopwatch.as_ref()?;
     let reading = stopwatch.read(window).await;
     let reading = match reading.map_err(|e| e.refusal(stopwatch.name).why) {
