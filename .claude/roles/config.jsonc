@@ -18,4 +18,20 @@
       },
     ],
   },
+  "infra": {
+    // 画面のサーバー（lightboard の container）。止めると、開いている画面が読み直せなくなる。data も volume も持たないので、
+    // 起こし直しても失う物は無い。起こす・止める・消すのは、DevOps Engineer メンバーだけ（guard: tpm）。
+    // 起こした後に、起こし直しの印（start）・healthz の URL・版（version）を足す（port が決まってから）。
+    "lightboard": {
+      "guard": "tpm",
+      "match": [
+        "--name lightboard",
+        "container start lightboard",
+        "container stop lightboard",
+        "container kill lightboard",
+        "container delete lightboard",
+        "container rm lightboard",
+      ],
+    },
+  },
 }
