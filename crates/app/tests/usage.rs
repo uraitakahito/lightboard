@@ -5,15 +5,18 @@ mod common;
 
 use std::collections::HashMap;
 
-use common::{answer_fetch, harness};
-use egui::OutputCommand;
-use egui_kittest::{Harness, kittest::Queryable as _};
+use common::{NOW, answer_fetch, harness};
+use egui::{Key, OutputCommand, accesskit::Role};
+use egui_kittest::{
+    Harness,
+    kittest::{NodeT as _, Queryable as _},
+};
 use lightboard_app::{App, Effect, Failure, Lang};
 use lightboard_core::clock;
 use lightboard_core::period::Window;
 use lightboard_core::problem::Problem;
 use lightboard_core::text::Text;
-use lightboard_core::usage::labels::Choices;
+use lightboard_core::usage::labels::{Choice, Choices};
 use lightboard_core::usage::summary::{Bucket, Row, Session, by_model, summarize};
 use lightboard_core::usage::{Cut, Efforts, Tables, Usage};
 
@@ -290,7 +293,7 @@ fn 升を右クリックすると_その升を写せる() {
 
 #[test]
 fn url_の絞りを_そのまま_server_に渡す() {
-    let search = "?label=tpm.role%3Agardener&from=2026-11-23T09:00";
+    let search = "?label=tpm.role:gardener&from=2026-11-23T09:00";
     let mut app = App::new(Lang::Ja, "/usage/", search);
     let url = format!("/api/usage{search}");
     // server が断った訳は、その場に出す。
@@ -333,4 +336,193 @@ fn 狭い幅では_表だけが横に送れて_画面ははみ出さない() {
     }
     let note = harness.get_by_label_contains("集めた期間").rect();
     assert!(note.max.x <= 375.0, "{note:?}");
+}
+
+fn choice(value: &str, sessions: usize) -> Choice {
+    Choice {
+        value: value.to_owned(),
+        name: value.split_once(':').unwrap().1.to_owned(),
+        sessions: Some(sessions),
+    }
+}
+
+/// 絞り込みの候補が在る答えで、`search` を開いた画面。
+fn filtered(search: &str) -> Harness<'static, App> {
+    let mut app = App::new(Lang::Ja, "/usage/", search);
+    let usage = Usage {
+        choices: Choices {
+            roles: vec![
+                choice("tpm.role:software-engineer", 12),
+                choice("tpm.role:gardener", 3),
+            ],
+            subjects: vec![choice("tpm.subject:t-1", 5)],
+            others: vec![choice("tpm.key:t-1", 5), choice("tpm.key:t-2", 1)],
+        },
+        ..usage()
+    };
+    let url = format!("/api/usage{search}");
+    answer_fetch(&mut app, &url, Ok(serde_json::to_vec(&usage).unwrap()));
+    harness(app)
+}
+
+/// 履歴に積んだ URL（無ければ `None`）。
+fn pushed(harness: &mut Harness<'_, App>) -> Option<String> {
+    harness.run();
+    harness
+        .state_mut()
+        .take_effects()
+        .into_iter()
+        .find_map(|effect| match effect {
+            Effect::Push(url) => Some(url),
+            _ => None,
+        })
+}
+
+fn field(harness: &Harness<'_, App>, label: &str) -> Option<String> {
+    harness
+        .get_by_role_and_label(Role::TextInput, label)
+        .accesskit_node()
+        .value()
+}
+
+#[test]
+fn 役割を選ぶと_すぐに絞る() {
+    let mut harness = filtered("");
+    harness
+        .get_by_role_and_label(Role::ComboBox, "役割")
+        .click();
+    harness.run();
+    harness.get_by_label("gardener（3 セッション）").click();
+    assert_eq!(
+        pushed(&mut harness).as_deref(),
+        Some("/usage/?label=tpm.role:gardener")
+    );
+    // 読み直している間も、候補は残る。
+    harness
+        .get_by_role_and_label(Role::ComboBox, "役割")
+        .click();
+    harness.run();
+    harness.get_by_label("software-engineer（12 セッション）");
+    harness.get_by_label("すべて").click();
+    assert_eq!(pushed(&mut harness).as_deref(), Some("/usage/"));
+}
+
+#[test]
+fn url_の絞りを_欄に出す() {
+    let harness = filtered(
+        "?label=tpm.role:retired&label=tpm.key:t-9&from=2026-11-20T09:00&to=2026-11-23T00:00:00Z",
+    );
+    // 期間は日本の時刻の字にする。
+    assert_eq!(
+        field(&harness, "期間（から）").as_deref(),
+        Some("2026-11-20 09:00")
+    );
+    assert_eq!(
+        field(&harness, "期間（まで）").as_deref(),
+        Some("2026-11-23 09:00")
+    );
+    // 候補に無い役割も、消えない。
+    let role = harness.get_by_role_and_label(Role::ComboBox, "役割");
+    assert_eq!(role.accesskit_node().value().as_deref(), Some("retired"));
+    // ほかのラベルは、今の値と、空の欄。
+    let others: Vec<_> = harness
+        .query_all_by_role_and_label(Role::TextInput, "ほかのラベル")
+        .map(|node| node.accesskit_node().value().unwrap_or_default())
+        .collect();
+    assert_eq!(others, ["tpm.key:t-9", ""]);
+}
+
+#[test]
+fn 期間を打って_enter_で絞る() {
+    let mut harness = filtered("?label=tpm.role:gardener");
+    let from = harness.get_by_role_and_label(Role::TextInput, "期間（から）");
+    from.focus();
+    from.type_text("2026-11-22 13:00");
+    harness.run();
+    harness.key_press(Key::Enter);
+    assert_eq!(
+        pushed(&mut harness).as_deref(),
+        Some("/usage/?label=tpm.role:gardener&from=2026-11-22T13:00")
+    );
+}
+
+#[test]
+fn 読めない日時も_打った字のまま_server_に聞く() {
+    let mut harness = filtered("");
+    let to = harness.get_by_role_and_label(Role::TextInput, "期間（まで）");
+    to.focus();
+    to.type_text("きのう");
+    harness.run();
+    harness.get_by_label("絞り込む").click();
+    let url = pushed(&mut harness).unwrap();
+    assert_eq!(url, "/usage/?to=%E3%81%8D%E3%81%AE%E3%81%86");
+    // 打った字は、欄に残る。
+    assert_eq!(field(&harness, "期間（まで）").as_deref(), Some("きのう"));
+}
+
+#[test]
+fn すぐ選べる期間は_ほかの絞りを残す() {
+    assert_eq!(clock::local(NOW), "2026-11-23 12:34:56");
+    let mut harness = filtered("?label=tpm.key:t-1&from=2026-11-20T09:00");
+    for (name, period) in [
+        ("今日", "from=2026-11-23T00:00&to=2026-11-24T00:00"),
+        ("昨日", "from=2026-11-22T00:00&to=2026-11-23T00:00"),
+        (
+            "直近 1 時間",
+            "from=2026-11-23T11:34:57&to=2026-11-23T12:34:57",
+        ),
+    ] {
+        harness.get_by_role_and_label(Role::Link, name).click();
+        assert_eq!(
+            pushed(&mut harness),
+            Some(format!("/usage/?label=tpm.key:t-1&{period}")),
+            "{name}"
+        );
+    }
+    harness
+        .get_by_role_and_label(Role::Link, "条件を消す")
+        .click();
+    assert_eq!(pushed(&mut harness).as_deref(), Some("/usage/"));
+}
+
+#[test]
+fn ほかのラベルは_候補からも選べる() {
+    let mut harness = filtered("");
+    harness.get_by_label("ラベルの候補").click();
+    harness.run();
+    harness.get_by_label("tpm.key:t-2（1 セッション）").click();
+    assert_eq!(
+        pushed(&mut harness).as_deref(),
+        Some("/usage/?label=tpm.key:t-2")
+    );
+}
+
+#[test]
+fn 日付は_暦からも選べる() {
+    let mut harness = filtered("?from=2026-11-20T09:30");
+    harness.get_by_label("期間（から）の日付を選ぶ").click();
+    harness.run();
+    harness.get_by_label("2026 年 11 月");
+    harness.get_by_label("前の月").click();
+    harness.run();
+    harness.get_by_label("2026 年 10 月");
+    harness.get_by_label("31").click();
+    harness.run();
+    // 時刻は残す。絞るのは、釦か Enter。
+    assert_eq!(
+        field(&harness, "期間（から）").as_deref(),
+        Some("2026-10-31 09:30")
+    );
+    assert_eq!(pushed(&mut harness), None);
+}
+
+#[test]
+fn 狭い幅では_絞り込みを畳んで_表の上に置く() {
+    let mut harness = filtered("");
+    harness.set_size(egui::vec2(375.0, 900.0));
+    harness.run();
+    assert_eq!(count(&harness, "絞り込む"), 0);
+    harness.get_by_label("絞り込み").click();
+    harness.run();
+    harness.get_by_label("絞り込む");
 }

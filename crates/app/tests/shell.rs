@@ -307,3 +307,18 @@ fn 外の画面の_url_を読めていなければ_読み直す時に一緒に�
     answer_fetch(&mut app, "/api/home", Ok(home()));
     assert!(!asked(&mut app));
 }
+
+#[test]
+fn 日本語の引数でも_今と同じ_url_を見分ける() {
+    // ブラウザは、開いた URL を % の形で返す。
+    let mut app = App::new(Lang::Ja, "/usage/", "?label=tpm.role:%E5%BA%AD%E5%B8%AB");
+    app.take_effects();
+    app.moved("/usage/", "?label=tpm.role:庭師");
+    let effects = app.take_effects();
+    assert!(
+        effects.iter().any(
+            |e| matches!(e, Effect::Fetch(f) if f.url == "/api/usage?label=tpm.role:%E5%BA%AD%E5%B8%AB")
+        ),
+        "{effects:?}"
+    );
+}
