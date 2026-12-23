@@ -20,6 +20,8 @@ pub struct SessionPanel {
     /// `ai` か `human`。
     pub kind: String,
     pub issuer: String,
+    /// セッションを動かす CLI の名（`claude`・`codex`）。分からなければ無い。
+    pub cli: Option<String>,
     /// 登録を受けた時刻。
     pub registered: i64,
     /// 乗る筋の課題の Key（軸のセッションと、課題の分からないセッションには無い）。

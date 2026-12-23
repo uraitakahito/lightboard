@@ -10,6 +10,7 @@ use std::sync::Arc;
 use axum::Json;
 use axum::extract::State;
 use axum::http::Uri;
+use castlist_client::operation::get_session::GetSessionOutput;
 use castlist_client::types::{GraphNode, SessionRow};
 use lightboard_core::clock;
 use lightboard_core::graph::lanes::{Costs, Edge, Row, events_from};
@@ -20,10 +21,11 @@ use lightboard_core::section::Section;
 use lightboard_core::text::Text;
 use lightboard_core::usage::Cut;
 use time::OffsetDateTime;
+use tokio::time::Instant;
 
 use crate::errors::Refusal;
 use crate::params::{Params, invalid};
-use crate::upstream::{Failure, Upstream, Upstreams, millis, slow};
+use crate::upstream::{Failure, Upstream, Upstreams, by, deadline, millis, slow};
 use crate::usage::misfit;
 
 /// 相関図の画面の引数。
@@ -35,14 +37,15 @@ pub async fn lanes(
     State(upstreams): State<Arc<Upstreams>>,
     uri: Uri,
 ) -> Result<Json<Graph>, Refusal> {
+    let deadline = deadline();
     let params = Params::read(&uri, &[], &PARAMS)?;
     let label = params.labels()?.pop();
     let label = label.as_deref();
     let castlist = &upstreams.castlist;
     let now = clock::millis(OffsetDateTime::now_utc());
-    let window = window(castlist, &params, now).await?;
+    let window = window(castlist, &params, now, deadline).await?;
     let (read, costs, ci) = tokio::join!(
-        read(castlist, window, label),
+        by(deadline, read(castlist, window, label)),
         costs(castlist, window, label, now),
         ci(&upstreams, window),
     );
@@ -59,18 +62,32 @@ pub async fn lanes(
     })))
 }
 
-async fn window(castlist: &Castlist, params: &Params, now: i64) -> Result<Window, Refusal> {
+async fn window(
+    castlist: &Castlist,
+    params: &Params,
+    now: i64,
+    deadline: Instant,
+) -> Result<Window, Refusal> {
     let (from, to) = (params.time("from")?, params.time("to")?);
     if let (None, None, Some(id)) = (from, to, params.text("session")) {
-        let session = castlist.session(&id).await;
+        let session = by(deadline, castlist.session(&id)).await;
         if let Some(session) = session.map_err(|e| e.refusal(castlist.name))? {
+            let start = entered(&session).unwrap_or(millis(session.received_at));
             let state = session.state;
-            let start = millis(state.entered_at.unwrap_or(session.received_at));
             let end = state.exited_at.filter(|_| !state.present).map(millis);
             return Ok(graph::window_of(start, end, now));
         }
     }
     period_of(params, now)
+}
+
+/// 最初の登場。castlist の `enteredAt` は、分身で始まったセッションには無いので、出来事から取る。
+pub(crate) fn entered(session: &GetSessionOutput) -> Option<i64> {
+    let first = session
+        .events
+        .iter()
+        .find(|event| Presence::of(&event.r#type, false) == Some(Presence::In));
+    first.map(|event| millis(event.received_at))
 }
 
 /// 引数の期間（無ければ、いつもの長さ）。

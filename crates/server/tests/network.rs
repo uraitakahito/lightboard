@@ -225,28 +225,30 @@ async fn 期間が無ければ_直近_24_時間() {
 
 #[tokio::test]
 async fn 期間が無く_セッションを名指したら_稼働した間から決める() {
-    let one = |id: &str, state: Value| {
+    let one = |id: &str, events: Value, state: Value| {
         let body = json!({
             "id": id, "name": "app-12-swe.1", "kind": "ai", "issuer": "test",
             "sentAt": "2026-12-01T00:00:00Z", "receivedAt": "2026-12-01T00:00:00Z", "clockSkew": false,
-            "labels": {}, "bindings": [], "currentBindings": [], "events": [], "settings": [],
+            "labels": {}, "bindings": [], "currentBindings": [], "events": events, "settings": [],
             "linksIn": [], "linksOut": [], "state": state, "asOf": "2026-12-03T12:00:00Z",
         });
         let answer = route(move || async move { ok(&body) });
         Router::new().route(&format!("/api/sessions/{id}"), answer)
     };
-    let stopped = json!({
-        "present": false, "inferred": false,
-        "enteredAt": "2026-12-01T01:00:00Z", "exitedAt": "2026-12-03T02:00:00Z",
-    });
+    // 分身で始まったので、`enteredAt` は無い。
+    let forked = json!([{
+        "id": "e-1", "sessionId": SWE, "type": "forked", "detail": {}, "clockSkew": false,
+        "sentAt": "2026-12-01T01:00:00Z", "receivedAt": "2026-12-01T01:00:00Z",
+    }]);
+    let stopped = json!({"present": false, "inferred": false, "exitedAt": "2026-12-03T02:00:00Z"});
     let bare = json!({"present": false, "inferred": false});
     let missing = Router::new().route(
         &format!("/api/sessions/{STRAY}"),
         route(|| async { refusal(StatusCode::NOT_FOUND, "NotFound", "x") }),
     );
     let routes = drawn()
-        .merge(one(SWE, stopped))
-        .merge(one(PM, bare))
+        .merge(one(SWE, forked, stopped))
+        .merge(one(PM, json!([]), bare))
         .merge(missing);
     let castlist = Fake::start(routes).await;
     let window = |id: &'static str| {
@@ -329,6 +331,19 @@ async fn セッションか線を読めなければ_503() {
         let problem = problem(&headers, &body, "Unavailable");
         assert_eq!(problem.why, why("castlist", expected));
     }
+}
+
+#[tokio::test]
+async fn 続けて聞く答えが_1_つずつは間に合っても_足して遅ければ_どこが遅いかを返す() {
+    let late = axum::middleware::from_fn(|request, next: axum::middleware::Next| async move {
+        tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+        next.run(request).await
+    });
+    let castlist = Fake::start(drawn().layer(late)).await;
+    let (status, headers, body) = send(&app(&castlist.url()), get(DAY)).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{body}");
+    let problem = problem(&headers, &body, "Unavailable");
+    assert_eq!(problem.why, why("castlist", Text::new("upstream-slow")));
 }
 
 /// actions-stopwatch の聞く先が `url` の時の、CI の節。
