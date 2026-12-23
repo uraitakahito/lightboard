@@ -1,7 +1,7 @@
 //! ページの画面。data は作り物。
 mod common;
 
-use common::{answer_fetch, harness};
+use common::{NOW, answer_fetch, harness};
 use egui::accesskit::Role;
 use egui::{Key, Modifiers};
 use egui_kittest::kittest::Queryable;
@@ -183,8 +183,29 @@ fn 題を押すと_絞りを保って開き_一覧は読み直した行のまま
     harness.get_by_label("別のタブで開く").click();
     let tab = Effect::Open("http://127.0.0.1:8801/garden/T-7/plan-1.html".to_owned());
     assert_eq!(effects(&mut harness), [tab]);
+    // 本文の枠: 一覧の横に空けた所と、置き場の URL。
+    let shelf = "http://127.0.0.1:8801/garden/T-7/plan-1.html";
+    let view = harness.state().page_view().unwrap();
+    assert_eq!(view.url, shelf);
+    let spots = &harness.output().platform_output.embedded_views;
+    let title = harness.get_by_label("花壇の plan 2").rect();
+    assert!(spots.len() == 1 && spots[0].visible.left() > title.right());
     let closed = press(&mut harness, "← 一覧だけにする");
     assert_eq!(closed.as_deref(), Some("/pages/?kind=plan&at=n"));
+    harness.run();
+    assert_eq!(harness.state().page_view(), None);
+    assert!(harness.output().platform_output.embedded_views.is_empty());
+}
+
+#[test]
+fn 本文の盤は_置き場の_url_を読む前から_同じ幅で出す() {
+    let app = App::new(Lang::Ja, "/pages/", "?open=/garden/T-7/plan-1.html");
+    let mut harness = harness(app);
+    let rows = answer(vec![page("plan", 1)], None);
+    answer_fetch(harness.state_mut(), API, json(&rows));
+    harness.run();
+    let spot = harness.output().platform_output.embedded_views[0].rect;
+    assert!(spot.width() > 550.0, "{spot:?}");
 }
 
 #[test]
@@ -435,6 +456,22 @@ fn 候補やレビューが読めなくても_一覧は出す() {
 }
 
 #[test]
+fn 続きの行のレビューが読めなかった訳は_次の続きが読めても残す() {
+    let mut harness = open("", API, &answer(vec![page("plan", 3)], Some("n1")));
+    let mut failed = answer(vec![page("plan", 2)], Some("n2"));
+    failed.reviews = Section::Failed(Text::new("upstream-slow"));
+    let last = answer(vec![page("plan", 1)], None);
+    for (at, more) in [("n1", failed), ("n2", last)] {
+        let url = format!("{API}?at={at}");
+        answer_fetch(harness.state_mut(), &url, json(&more));
+        harness.run();
+    }
+    assert_eq!(seen(&harness, "花壇の plan 1"), 1);
+    let why = harness.query_all_by_label_contains("レビューの印を読めませんでした");
+    assert_eq!(why.count(), 1);
+}
+
+#[test]
 fn 新着の印は_上に足された行だけを数える() {
     let many = |from: u32, to: u32| (from..=to).map(|n| page("plan", n)).collect::<Vec<_>>();
     let news = |search: &str, rows: Vec<Page>, fresh: Vec<Page>| {
@@ -454,4 +491,77 @@ fn 新着の印は_上に足された行だけを数える() {
     let newest = |to| many(1, to).into_iter().rev().collect::<Vec<_>>();
     assert_eq!(news("", newest(60), newest(61)), 1);
     assert_eq!(news("?sort=created_at", many(1, 60), many(1, 61)), 0);
+}
+
+#[test]
+fn 未読は_初めて開いた時より後のまだ開いていないページ_開くと消えて覚える() {
+    let at = |n, created_at| Page {
+        created_at,
+        ..page("plan", n)
+    };
+    let rows = answer(vec![at(3, NOW + 2), at(2, NOW + 1), at(1, NOW - 1)], None);
+    let mut harness = open("", API, &rows);
+    // 初めて開いた時を覚える。前から在った物は、未読にしない。
+    let since = Effect::Save(
+        "callboard.pages.since",
+        "2026-11-23T03:34:56.789Z".to_owned(),
+    );
+    assert!(effects(&mut harness).contains(&since));
+    assert_eq!(seen(&harness, "● 未読"), 2);
+    // 上から順に、次の未読を開く。
+    harness.get_by_label("次の未読を開く（2）").click();
+    let done = effects(&mut harness);
+    let opened = "/pages/?open=%2Fgarden%2FT-7%2Fplan-3.html".to_owned();
+    assert!(done.contains(&Effect::Push(opened)), "{done:?}");
+    let saved = Effect::Save(
+        "callboard.pages.seen",
+        r#"["/garden/T-7/plan-3.html"]"#.to_owned(),
+    );
+    assert!(done.contains(&saved), "{done:?}");
+    assert_eq!(seen(&harness, "● 未読"), 1);
+    // ほかのタブで開いた物も、読んだ物になる。
+    harness
+        .state_mut()
+        .restore("callboard.pages.seen", r#"["/garden/T-7/plan-2.html"]"#);
+    harness.run();
+    assert_eq!(seen(&harness, "● 未読"), 0);
+    assert_eq!(harness.query_all_by_label_contains("次の未読").count(), 0);
+}
+
+#[test]
+fn 次の未読は_その場の絞りで見えている行だけを数える() {
+    let at = |n| Page {
+        created_at: NOW + 1,
+        ..page("plan", n)
+    };
+    let mut harness = open("", API, &answer(vec![at(3), at(2)], None));
+    assert_eq!(seen(&harness, "次の未読を開く（2）"), 1);
+    harness.key_press(Key::Slash);
+    harness.run();
+    let field = harness.get_all_by_role(Role::TextInput).next().unwrap();
+    field.type_text("plan 2");
+    harness.run();
+    assert_eq!(seen(&harness, "次の未読を開く（1）"), 1);
+}
+
+#[test]
+fn 隠れたタブでも_1_分ごとに読み直し_その間に置かれた数を題に出す() {
+    let at = |n, created_at| Page {
+        created_at,
+        ..page("plan", n)
+    };
+    let mut harness = open("", API, &answer(vec![at(1, NOW - 1)], None));
+    let app = harness.state_mut();
+    app.take_effects();
+    app.away(true, NOW);
+    app.away(true, NOW + 59_000);
+    assert_eq!(app.take_effects(), []);
+    app.away(true, NOW + 60_000);
+    let fresh = answer(vec![at(3, NOW + 2), at(2, NOW + 1), at(1, NOW - 1)], None);
+    answer_fetch(app, API, json(&fresh));
+    let title = |title: &str| Effect::Title(format!("{title} · lightboard"));
+    assert_eq!(app.take_effects(), [title("(2) 返事待ち 2 件 ・ ページ")]);
+    // 見に戻ると、数は消える。
+    app.away(false, NOW + 61_000);
+    assert_eq!(app.take_effects(), [title("返事待ち 2 件 ・ ページ")]);
 }

@@ -18,13 +18,13 @@ use lightboard_core::tasks::{DAYS, DEFAULT_DAYS, Status, Task, Tasks, shared_hea
 use crate::i18n::{lasted, t, t_with};
 use crate::link::{Follow, act, choice, link, link_as};
 use crate::list::List;
-use crate::parts::{find, heading, marked, note, over, remote, side};
+use crate::parts::{check, find, heading, marked, note, over, remote, side};
 use crate::remote::Remote;
 use crate::theme::colors;
 use crate::tracks::{Track, Tracks, holder, ink, sums};
 
 /// 覚える、外した project の名。
-pub const HIDDEN: &str = "hidden-projects";
+pub const HIDDEN: &str = "lightboard-hidden-projects";
 
 /// 課題の一覧の状態。
 #[derive(Default)]
@@ -299,7 +299,7 @@ impl Screen {
                 ui.horizontal(|ui| {
                     let mut listed = !self.hidden.contains(project);
                     let label = t_with("tasks-listed", [("project", project.into())]);
-                    let check = ui.checkbox(&mut listed, ()).on_hover_text(&label);
+                    let check = check(ui, &mut listed, ()).on_hover_text(&label);
                     let enabled = ui.is_enabled();
                     check.widget_info(|| {
                         WidgetInfo::selected(Role::CheckBox, enabled, listed, &label)

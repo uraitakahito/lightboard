@@ -1,6 +1,6 @@
 // どの画面も、本物の上流から読んで、本物のブラウザで起きる。
 import { expect, test } from '@playwright/test';
-import { PROJECT, collectProblems, expectState, find, open, putMessage } from './helpers';
+import { ARTIFACT_SHELF, PROJECT, collectProblems, expectState, find, open, putMessage } from './helpers';
 
 // 画面と、その画面が読む API の答えに在るはずの物（seed.setup.ts が置いた記録）。画面の様子は「lightboard の答えが読めたか」だけを
 // 言う。節ごとに読む画面（入口・Four Keys）は、上流に届かなくても「読めた」になるので、中身も見る。
@@ -101,6 +101,18 @@ test('課題の一覧で Key を探して開き、戻る・進むで行き来で
   await expectState(page, 'screen', '/messages/tasks/EA-1');
 });
 
+test('開いたページの本文は、置き場から枠に出る。枠の中からは、画面に触れない', async ({ page }) => {
+  const problems = collectProblems(page);
+  await open(page, `/pages/?open=/${PROJECT}/EA-1/plan-1.html`, 'pages');
+  const frame = page.locator('iframe');
+  await expect(frame).toHaveAttribute('sandbox', 'allow-scripts');
+  await expect(frame).toHaveAttribute('src', `${ARTIFACT_SHELF}/${PROJECT}/EA-1/plan-1.html`);
+  await expect(frame.contentFrame().locator('p')).toHaveText('花壇の計画');
+  // 枠は、絞り込みの列と一覧の右に在る。
+  expect((await frame.boundingBox())!.x).toBeGreaterThan(500);
+  expect(problems).toEqual([]);
+});
+
 test('メッセージの一覧で探すと、server に聞き直し、URL に残る', async ({ page }) => {
   await open(page, '/messages', 'messages');
   const asked = page.waitForResponse((r) => new URL(r.url()).searchParams.get('q') === '水やり');
@@ -124,25 +136,26 @@ test('新しい記録が置かれると、押さなくても読み直す', async
   await again;
 });
 
-test('画面から上げた図は、置き場に置かれ、画面から読める。ほかのページからは上げられない', async ({ page, request }) => {
-  await open(page, '/messages/tasks', 'tasks');
-  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
-  const upload = `/api/artifact-shelf/projects/${PROJECT}/keys/EA-9/files?name=dot.png`;
-  const placed = await page.evaluate(
-    async ([url, png]) => {
-      const body = Uint8Array.from(atob(png), (c) => c.charCodeAt(0));
-      const answer = await fetch(url, { method: 'POST', headers: { 'content-type': 'image/png' }, body });
-      return { status: answer.status, file: await answer.json() };
-    },
-    [upload, png] as const,
-  );
-  expect(placed).toMatchObject({ status: 201, file: { path: `/${PROJECT}/EA-9/files/dot-1.png`, role: 'product-manager', sender: null } });
-  const image = await page.evaluate(async (url) => {
-    const bitmap = await createImageBitmap(await (await fetch(url)).blob());
-    return [bitmap.width, bitmap.height];
-  }, `/api/artifact-shelf/files/${PROJECT}/EA-9/dot-1.png`);
-  expect(image).toEqual([1, 1]);
-  const outside = await request.post(upload, { headers: { 'content-type': 'image/png' }, data: Buffer.from(png, 'base64') });
+test('画面で選んだ図は、見て印を付けて送ると、置き場に置かれ、並びに見本が出る。ほかの所からは上げられない', async ({ page, request }) => {
+  const problems = collectProblems(page);
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  await open(page, `/pages/?project=${PROJECT}&key=EA-1`, 'pages');
+  await page.locator('input[type=file]').setInputFiles({ name: '花壇 Dot.PNG', mimeType: 'image/png', buffer: png });
+  await expectState(page, 'upload', 'ready');
+  const upload = `/api/artifact-shelf/projects/${PROJECT}/keys/EA-1/files?name=dot.png`;
+  const placed = page.waitForResponse((r) => r.url().endsWith(upload));
+  const image = page.waitForResponse((r) => r.url().endsWith(`/api/artifact-shelf/files/${PROJECT}/EA-1/dot-1.png`));
+  // 焦点は、秘密が写っていないか見た印に在る。
+  await page.keyboard.press('Space');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  const answer = await placed;
+  expect(answer.status()).toBe(201);
+  expect(await answer.json()).toMatchObject({ path: `/${PROJECT}/EA-1/files/dot-1.png`, role: 'product-manager', sender: null });
+  await expectState(page, 'upload', 'placed');
+  expect((await image).status()).toBe(200);
+  expect(problems).toEqual([]);
+  const outside = await request.post(upload, { headers: { 'content-type': 'image/png' }, data: png });
   expect(outside.status()).toBe(403);
 });
 

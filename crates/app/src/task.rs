@@ -19,7 +19,7 @@ use lightboard_core::tasks::{Status, Thread, chips, gist};
 use crate::i18n::{lasted, t, t_with};
 use crate::link::{Follow, link};
 use crate::list::List;
-use crate::parts::{find, marked, note, over, remote};
+use crate::parts::{check, find, marked, note, over, remote};
 use crate::remote::{Failure, Remote};
 use crate::tasks::{dot, kind, status_name};
 use crate::theme::colors;
@@ -283,7 +283,7 @@ impl Screen {
                 }
             }
             find(ui, "task-find", t("task-find"), &mut self.typed);
-            ui.checkbox(&mut self.exchanges_only, t("task-exchanges-only"));
+            check(ui, &mut self.exchanges_only, t("task-exchanges-only"));
             if ui.small_button(t("task-open-all")).clicked() {
                 *open_all = Some(true);
             }

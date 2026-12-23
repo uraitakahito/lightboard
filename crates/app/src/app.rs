@@ -2,8 +2,9 @@
 //!
 //! HTTP・URL・ブラウザには触れない。頼みたいことは [`Effect`] で出し、外（ブラウザの入口 `web.rs` か、試験）が行う。
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
-use egui::{CentralPanel, Panel, RichText, ScrollArea, TextWrapMode, Ui};
+use egui::{CentralPanel, ColorImage, Panel, RichText, ScrollArea, TextWrapMode, Ui};
 use lightboard_core::four_keys::FourKeys;
 use lightboard_core::home::{Home, Service, Status};
 use lightboard_core::links::Links;
@@ -20,6 +21,7 @@ use crate::remote::{Failure, Fetch, Remote};
 use crate::task;
 use crate::tasks;
 use crate::theme::colors;
+use crate::unread;
 use crate::usage;
 
 /// 画面の外に頼むこと。
@@ -39,6 +41,25 @@ pub enum Effect {
     Lang(Lang),
     /// 選んだ見せ方（名と値）を覚える。次に開いた時に [`App::restore`] に渡す。
     Save(&'static str, String),
+    /// 手元の file を選ぶ窓を開く。値は、出す拡張子（`.png,.txt`）。選んだ物は [`App::chosen`] に渡す。
+    Choose(String),
+    /// この URL の図を読んで、見本の大きさに縮める。[`App::pictured`] に渡す。
+    Picture(String),
+    /// file を送る。答えは [`App::answered`] に渡す。
+    Upload {
+        id: u64,
+        url: String,
+        media: String,
+        body: Arc<Vec<u8>>,
+    },
+}
+
+/// 本文の枠に出すページ。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PageView {
+    pub url: String,
+    /// 枠の名（読み上げに使う）。
+    pub title: String,
 }
 
 /// 新着の知らせ（`GET /api/events`）の流れで起きた事。
@@ -56,14 +77,28 @@ pub enum Notice {
 const RECORDED: &str = "message-record";
 /// 聞く知らせの名。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-pub const EVENTS: [&str; 4] = [RECORDED, pages::PLACED, pages::MARKED[0], pages::MARKED[1]];
+pub const EVENTS: [&str; 5] = [
+    RECORDED,
+    pages::PLACED,
+    pages::MARKED[0],
+    pages::MARKED[1],
+    pages::FILED,
+];
 
 /// 画面（ブラウザに配る wasm）に入る、第三者の crate の許しの文。server が返す。
 const LICENSES: &str = "/static/licenses.txt";
 
 /// 覚える見せ方の名。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-pub const SAVED: [&str; 2] = [messages::DENSITY, tasks::HIDDEN];
+pub const SAVED: [&str; 4] = [
+    messages::DENSITY,
+    tasks::HIDDEN,
+    unread::SINCE,
+    unread::SEEN,
+];
+
+/// 隠れたタブで、題の数のために読み直す間（ミリ秒）。
+pub const AWAY: i64 = 60_000;
 
 /// 画面の全部。
 pub struct App {
@@ -90,6 +125,8 @@ pub struct App {
     renewed: Option<f64>,
     /// 新着の知らせの流れが切れている。
     cut: bool,
+    /// タブが隠れた時刻と、その後に読み直した時刻（UNIX のミリ秒）。
+    away: Option<(i64, i64)>,
 }
 
 impl App {
@@ -113,6 +150,7 @@ impl App {
             stale: false,
             renewed: None,
             cut: false,
+            away: None,
         };
         app.moved(path, search);
         app
@@ -122,6 +160,7 @@ impl App {
     pub fn restore(&mut self, name: &str, value: &str) {
         match name {
             messages::DENSITY => self.messages.restore(value),
+            unread::SINCE | unread::SEEN => self.pages.unread.restore(name, value),
             tasks::HIDDEN => self.tasks.restore(value),
             _ => {}
         }
@@ -169,10 +208,47 @@ impl App {
                 }
                 // 流れは 1 本なので、今の画面が使わない知らせも来る。
                 self.stale |= match self.screen {
-                    Some(Screen::Pages) => marked || name == pages::PLACED,
+                    Some(Screen::Pages) => {
+                        let filed = name == pages::FILED && self.pages.filed(&data);
+                        marked || filed || name == pages::PLACED
+                    }
                     _ => name == RECORDED,
                 };
             }
+        }
+    }
+
+    /// 今の画面が、本文の枠に出すページ（置き場の URL を、まだ読めていなければ無い）。
+    pub fn page_view(&self) -> Option<PageView> {
+        let path = match self.screen {
+            Some(Screen::Pages) => self.pages.open()?,
+            _ => return None,
+        };
+        i18n::set(self.lang);
+        Some(PageView {
+            url: format!("{}{path}", self.links.data()?.artifact_shelf),
+            title: t("pages-body"),
+        })
+    }
+
+    /// 題に、数を出す画面か（隠れたタブでも、時々読み直す）。
+    pub fn counted(&self) -> bool {
+        matches!(self.screen, Some(Screen::Messages | Screen::Pages))
+    }
+
+    /// タブが隠れているか（`away`）を伝える。隠れている間は知らせを聞かないので、題の数のために [`AWAY`] ごとに読み直す。
+    pub fn away(&mut self, away: bool, now: i64) {
+        match self.away {
+            Some(_) if !away => {
+                self.away = None;
+                self.title();
+            }
+            Some((since, read)) if self.counted() && now - read >= AWAY => {
+                self.away = Some((since, now));
+                self.reload();
+            }
+            None if away => self.away = Some((now, now)),
+            _ => {}
         }
     }
 
@@ -197,6 +273,25 @@ impl App {
             // 題に、返事待ちの数を出す。
             self.title();
         }
+        self.stale |= self.pages.shelf.answered(id, &answer);
+    }
+
+    /// 手元の file（名と、バイトの大きさ）を選んだ（落とした）。番号が返ったら、中身を読んで [`Self::taken`] に渡す。
+    pub fn chosen(&mut self, name: &str, size: i64) -> Option<u64> {
+        let id = self.next_id;
+        self.next_id += 1;
+        let on = self.screen == Some(Screen::Pages);
+        (on && self.pages.chosen(id, name, size)).then_some(id)
+    }
+
+    /// 選んだ file の中身（読めなければ無い）と、図ならその見本を受ける。
+    pub fn taken(&mut self, id: u64, body: Option<Vec<u8>>, picture: Option<ColorImage>) {
+        self.pages.shelf.taken(id, body, picture);
+    }
+
+    /// 図の見本を受ける（読めなければ無い）。
+    pub fn pictured(&mut self, url: &str, picture: Option<ColorImage>) {
+        self.pages.shelf.pictured(url, picture);
     }
 
     /// URL が替わった（開いた・移った・ブラウザの戻ると進む）。
@@ -271,7 +366,7 @@ impl App {
         let name = match &self.screen {
             Some(Screen::Task(key)) => key.clone(),
             Some(Screen::Messages) => self.messages.title(),
-            Some(Screen::Pages) => self.pages.title(),
+            Some(Screen::Pages) => self.pages.title(self.away.map(|(since, _)| since)),
             Some(screen) => name(screen),
             None => return,
         };
@@ -290,6 +385,7 @@ impl App {
             ("fourKeys", self.four_keys.state().to_owned()),
             ("messages", self.messages.feed.first.state().to_owned()),
             ("pages", self.pages.feed.first.state().to_owned()),
+            ("upload", self.pages.shelf.state().to_owned()),
             ("tasks", self.tasks.tasks.state().to_owned()),
             ("task", self.task.thread.state().to_owned()),
         ])
@@ -307,6 +403,9 @@ impl App {
             Some(Screen::Usage) => self.usage.filters(ui, now, &mut follow),
             Some(Screen::Messages) => self.messages.filters(ui, &mut follow),
             Some(Screen::Pages) => {
+                let saves = self.pages.remember(now).into_iter();
+                let saves = saves.map(|(name, value)| Effect::Save(name, value));
+                self.effects.extend(saves);
                 self.pages.filters(ui, &mut follow);
                 self.pages.beside(ui, self.links.data(), &mut follow);
             }
@@ -359,7 +458,8 @@ impl App {
             }
             Some(Screen::Pages) => {
                 let links = self.links.data();
-                reload = self.pages.show(ui, self.cut, links, &mut follow);
+                let effects = &mut self.effects;
+                reload = self.pages.show(ui, self.cut, links, &mut follow, effects);
                 more_pages = self.pages.more_url();
             }
             Some(Screen::Tasks) => reload = self.tasks.show(ui, now, self.cut, &mut follow),

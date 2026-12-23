@@ -105,7 +105,7 @@ impl<T: DeserializeOwned> Remote<T> {
 }
 
 impl Failure {
-    fn why(&self) -> Text {
+    pub fn why(&self) -> Text {
         match self {
             Self::Unreachable => Text::new("server-unreachable"),
             Self::Answered { status, body } => match serde_json::from_slice::<Problem>(body) {
