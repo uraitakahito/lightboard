@@ -1,0 +1,56 @@
+// 見本の記録を、上流の API で置く（ほかの試験より先に 1 度だけ。lightboard は書く道を持たない）。どれも作り物。
+//   使用量: セッション 1 つ・数の行 1 つ（2 リクエスト・$1.50）
+//   Four Keys: repo 1 つ・デプロイ 2 つ
+//   メッセージ: 課題 EA-1（依頼書 → 結果 → 片付け → 終わり）と EA-2（依頼書 → PM への確認。返事待ち）
+import { test as setup } from '@playwright/test';
+import { CASTLIST, FOUR_KEYS, ago, putMessage, send } from './helpers';
+
+setup('見本の記録を置く', async ({ request }) => {
+  const by = 'claude.session:s-e2e';
+  await send(request, 'post', `${CASTLIST}/api/sessions`, {
+    issuer: 'tpm',
+    kind: 'ai',
+    namePrefix: 'ea-1-swe',
+    labels: { project: 'e2e-garden', 'tpm.key': 'EA-1' },
+    bindings: [{ type: 'claude.session', value: 's-e2e' }],
+    settings: { model: 'claude-opus-5-5', effort: 'high' },
+    sentAt: ago(0),
+  });
+  const hour = new Date(Math.floor(Date.now() / 3_600_000) * 3_600_000).toISOString();
+  await send(request, 'put', `${CASTLIST}/api/usage/u-e2e`, {
+    issuer: 'tpm',
+    by,
+    model: 'claude-opus-5-5',
+    speed: 'standard',
+    serviceTier: 'standard',
+    fromAt: hour,
+    toAt: hour,
+    apiRequestCount: 2,
+    inputTokens: 10,
+    outputTokens: 20,
+    cacheReadTokens: 30,
+    cacheWrite5mTokens: 0,
+    cacheWrite1hTokens: 40,
+    webSearchRequests: 0,
+    webFetchRequests: 0,
+    costMicroUsd: 1_500_000,
+    peakTotalInputTokens: 30_000,
+    buckets: [{ bucket: 1, apiRequestCount: 2, costMicroUsd: 1_500_000 }],
+    sentAt: ago(0),
+  });
+
+  await send(request, 'put', `${FOUR_KEYS}/api/repos/e2e/demo`, { deployFrom: 'container', image: 'ghcr.io/e2e/demo' });
+  for (const [id, version, minutes] of [
+    ['e2e-1', 'v1.0.0', 2],
+    ['e2e-2', 'v1.1.0', 1],
+  ] as const) {
+    await send(request, 'put', `${FOUR_KEYS}/api/deployments/${id}`, { repo: 'e2e/demo', version, startedAt: ago(minutes), source: 'roster' });
+  }
+
+  await putMessage(request, 'b1', 'EA-1', 'brief', false, 180, '花壇の依頼書');
+  await putMessage(request, 'd1', 'EA-1', 'done', true, 120, '花壇に植えた', 'b1');
+  await putMessage(request, 'x1', 'EA-1', 'dismiss', false, 110, '続きは無い');
+  await putMessage(request, 'e1', 'EA-1', 'end', true, 100, '残り: なし', 'x1');
+  await putMessage(request, 'b2', 'EA-2', 'brief', false, 90, '水やりの依頼書');
+  await putMessage(request, 'q2', 'EA-2', 'ask-pm', true, 60, '朝と夕の、どちらにするか');
+});
