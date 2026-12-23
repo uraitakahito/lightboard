@@ -15,6 +15,7 @@ use crate::four_keys;
 use crate::i18n::{self, Lang, t, t_with, text};
 use crate::link::{self, Follow, link, tab};
 use crate::messages;
+use crate::network::{self, stage::Pick};
 use crate::pages;
 use crate::parts::remote;
 use crate::remote::{Failure, Fetch, Remote};
@@ -113,6 +114,7 @@ pub struct App {
     usage: usage::Screen,
     four_keys: Remote<FourKeys>,
     messages: messages::Screen,
+    network: network::Screen,
     pages: pages::Screen,
     tasks: tasks::Screen,
     task: task::Screen,
@@ -125,6 +127,8 @@ pub struct App {
     renewed: Option<f64>,
     /// 新着の知らせの流れが切れている。
     cut: bool,
+    /// 動きを減らす。
+    calm: bool,
     /// タブが隠れた時刻と、その後に読み直した時刻（UNIX のミリ秒）。
     away: Option<(i64, i64)>,
 }
@@ -142,6 +146,7 @@ impl App {
             usage: usage::Screen::default(),
             four_keys: Remote::default(),
             messages: messages::Screen::default(),
+            network: network::Screen::default(),
             pages: pages::Screen::default(),
             tasks: tasks::Screen::default(),
             task: task::Screen::default(),
@@ -150,6 +155,7 @@ impl App {
             stale: false,
             renewed: None,
             cut: false,
+            calm: false,
             away: None,
         };
         app.moved(path, search);
@@ -170,14 +176,26 @@ impl App {
     pub fn listening(&self) -> bool {
         match self.screen {
             Some(Screen::Messages) => self.messages.listening(),
+            Some(Screen::Network) => self.network.listening(),
             Some(Screen::Pages | Screen::Tasks | Screen::Task(_)) => true,
             _ => false,
         }
     }
 
+    /// 動きを減らすか（ブラウザの設定）を伝える。
+    pub fn calm(&mut self, calm: bool) {
+        self.calm = calm;
+    }
+
+    /// 3D の図を出す画面か（出さない間は、図の絵を手放してよい）。
+    pub fn drawing(&self) -> bool {
+        self.screen == Some(Screen::Network)
+    }
+
     /// 新着で読み直す間（秒）。知らせは、1 秒に何件も来る事が在る。課題の一覧は、期間の記録をみな読むので、長く空ける。
     fn pause(&self) -> f64 {
         match self.screen {
+            Some(Screen::Network) => self.network.pauses()[0],
             Some(Screen::Tasks) => 3.0,
             _ => 1.0,
         }
@@ -187,6 +205,7 @@ impl App {
     fn loading(&self) -> bool {
         match self.screen {
             Some(Screen::Messages) => self.messages.loading(),
+            Some(Screen::Network) => self.network.graph.state() == "loading",
             Some(Screen::Pages) => self.pages.loading(),
             Some(Screen::Tasks) => self.tasks.tasks.state() == "loading",
             Some(Screen::Task(_)) => self.task.thread.state() == "loading",
@@ -265,6 +284,7 @@ impl App {
         self.four_keys.answered(id, &answer);
         self.tasks.tasks.answered(id, &answer);
         self.task.answered(id, &answer);
+        self.network.answered(id, &answer);
         if self.messages.answered(id, &answer) && self.screen == Some(Screen::Messages) {
             // 題に、まだ届いていない数を出す。
             self.title();
@@ -303,6 +323,7 @@ impl App {
         match &self.screen {
             Some(Screen::Usage) => self.usage.moved(&self.query),
             Some(Screen::Messages) => self.messages.moved(&self.query),
+            Some(Screen::Network) => self.network.moved(&self.query),
             Some(Screen::Pages) => self.pages.moved(&self.query),
             Some(Screen::Tasks) => self.tasks.moved(&self.query),
             Some(Screen::Task(key)) => self.task.moved(key, &self.query),
@@ -334,6 +355,21 @@ impl App {
             Some(Screen::Messages) => {
                 let url = self.messages.url();
                 self.fetch(&url, |app| &mut app.messages.feed.first);
+            }
+            Some(Screen::Network) => {
+                if self.network.due() {
+                    let url = self.network.url();
+                    self.fetch(&url, |app| &mut app.network.graph);
+                }
+                match (self.network.panel_url(), self.network.pick()) {
+                    (Some(url), Some(Pick::Session(_))) => {
+                        self.fetch(&url, |app| &mut app.network.panel.session);
+                    }
+                    (Some(url), Some(Pick::Task(_))) => {
+                        self.fetch(&url, |app| &mut app.network.panel.task);
+                    }
+                    _ => {}
+                }
             }
             Some(Screen::Pages) => {
                 let url = self.pages.url();
@@ -385,6 +421,11 @@ impl App {
             ("usage", self.usage.usage.state().to_owned()),
             ("fourKeys", self.four_keys.state().to_owned()),
             ("messages", self.messages.feed.first.state().to_owned()),
+            ("network", self.network.graph.state().to_owned()),
+            (
+                "panel",
+                self.network.panel.state(self.network.pick()).to_owned(),
+            ),
             ("pages", self.pages.feed.first.state().to_owned()),
             ("upload", self.pages.shelf.state().to_owned()),
             ("tasks", self.tasks.tasks.state().to_owned()),
@@ -400,8 +441,14 @@ impl App {
         Panel::top("bar").show(ui, |ui| {
             ui.horizontal_wrapped(|ui| self.bar(ui, &mut follow, &mut chosen));
         });
+        let mut reload = false;
         match self.screen {
             Some(Screen::Usage) => self.usage.filters(ui, now, &mut follow),
+            Some(Screen::Network) => {
+                self.network.filters(ui, now, &mut follow);
+                reload = self.network.beside(ui, &mut follow);
+                self.renew(ui);
+            }
             Some(Screen::Messages) => self.messages.filters(ui, &mut follow),
             Some(Screen::Pages) => {
                 let saves = self.pages.remember(now).into_iter();
@@ -417,7 +464,6 @@ impl App {
             }
             _ => {}
         }
-        let mut reload = false;
         // 読んでいる間に来た知らせは、読み終えてから、まとめて 1 度読み直す。
         if self.stale && self.listening() && !self.loading() {
             let time = ui.input(|input| input.time);
@@ -442,6 +488,9 @@ impl App {
                 });
             }
             Some(Screen::Usage) => reload = remote(ui, &self.usage.usage, usage::show),
+            Some(Screen::Network) => {
+                reload |= self.network.show(ui, self.cut, self.calm, &mut follow);
+            }
             Some(Screen::FourKeys) => {
                 reload = remote(ui, &self.four_keys, |ui, data| {
                     four_keys::show(ui, data, self.links.data(), &mut follow);
@@ -487,6 +536,20 @@ impl App {
             self.title();
             // 上流が断った訳の字は、取った時の言語に固まっているので、取り直す。
             self.reload();
+        }
+    }
+
+    /// 知らせの来ない物（CI と額）のために、今までの図を時々読み直す。
+    fn renew(&mut self, ui: &Ui) {
+        if !self.listening() || self.stale {
+            return;
+        }
+        let time = ui.input(|input| input.time);
+        let wait = *self.renewed.get_or_insert(time) + self.network.pauses()[1] - time;
+        if wait > 0.0 {
+            ui.ctx().request_repaint_after_secs(wait as f32);
+        } else {
+            self.stale = true;
         }
     }
 

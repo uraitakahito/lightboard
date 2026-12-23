@@ -14,7 +14,7 @@ use crate::chooser::{self, Chooser};
 use crate::frame::PageFrame;
 use crate::live::{Live, hidden};
 use crate::unread::SEEN;
-use crate::{App, Effect, Failure, Fetch, Lang, picture, theme};
+use crate::{App, Effect, Failure, Fetch, Lang, picture, scene, theme};
 
 /// 開いたページに、`window.opener` も referrer も渡さない。
 const OPEN_FEATURES: &str = "noopener,noreferrer";
@@ -48,6 +48,9 @@ impl WebHandle {
                 eframe::WebOptions::default(),
                 Box::new(|cc| {
                     theme::apply(&cc.egui_ctx);
+                    if let Some(state) = &cc.wgpu_render_state {
+                        scene::paint::install(state);
+                    }
                     Ok(Box::new(Shell::new(cc)))
                 }),
             )
@@ -74,6 +77,10 @@ struct Shell {
     popped: Rc<Cell<bool>>,
     /// ほかのタブが覚えた物（名と値）。
     saved: Receiver<(String, String)>,
+    /// 「動きを減らす」の設定（聞けなければ無い）。
+    calm: Option<web_sys::MediaQueryList>,
+    /// 3D の図の絵を持っている。
+    drawn: bool,
     /// `popstate` の聞き手（落とすと外れるので、持っておく）。
     _popstate: Closure<dyn FnMut()>,
     /// `<body>` の `data-` に書いた様子。
@@ -116,6 +123,12 @@ impl Shell {
             answers: channel(),
             popped,
             saved: saved_elsewhere,
+            calm: web_sys::window().and_then(|window| {
+                window
+                    .match_media("(prefers-reduced-motion: reduce)")
+                    .ok()?
+            }),
+            drawn: false,
             _popstate: popstate,
             written: RefCell::default(),
         }
@@ -279,7 +292,7 @@ impl eframe::App for Shell {
         }
     }
 
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         for notice in self.live.take() {
             self.app.noticed(notice);
         }
@@ -297,7 +310,13 @@ impl eframe::App for Shell {
         if let Some(file) = self.chooser.as_ref().and_then(Chooser::take) {
             self.chosen(file, &ctx);
         }
+        self.app
+            .calm(self.calm.as_ref().is_some_and(|calm| calm.matches()));
         self.app.ui(ui, now());
+        if self.drawn && !self.app.drawing() {
+            frame.wgpu_render_state().map(scene::paint::release);
+        }
+        self.drawn = self.app.drawing();
         for effect in self.app.take_effects() {
             self.perform(effect, &ctx);
         }

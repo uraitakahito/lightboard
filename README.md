@@ -58,7 +58,7 @@ ci/smoke-image.sh lightboard:local                    # 本物の上流につな
 | `crates/*-client` | 上流の定義（Smithy の model）から作った client。`ci/gen.sh` が作り、手では直さない |
 | `e2e` | ブラウザの試験（Playwright）。出した版の上流を一時の DB で起こして、本物のブラウザで見る。流し方は `e2e/playwright.config.ts` の頭 |
 
-確かめは CI（`.github/workflows/ci.yml`）と同じ命令を手元でも流せる: `cargo fmt --all --check`・`cargo clippy --locked --all-targets -- -D warnings`・`cargo test --locked --workspace`。
+確かめは CI（`.github/workflows/ci.yml`）と同じ命令を手元でも流せる: `cargo fmt --all --check`・`cargo clippy --locked --all-targets -- -D warnings`・`cargo test --locked --workspace`。GPU の無い Linux では、図の試験に、CPU で描く Vulkan（`libvulkan1` と `mesa-vulkan-drivers`）が要る。
 
 ## 依存の弱点の知らせが出た日
 

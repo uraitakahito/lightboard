@@ -145,8 +145,9 @@ fn mark_vs(@builtin(vertex_index) v: u32, @location(0) at: vec4<f32>, @location(
     let world = at.xyz + u.right.xyz * p.x + u.up.xyz * p.y;
     var out: Mark;
     out.pos = u.clip * vec4<f32>(world, 1.0);
-    // 札は、同じ所の形より手前に。
-    out.pos.z -= 0.0002 * out.pos.w;
+    // 奥行きだけは、札の半径の分、手前に在る事にする（同じ所の形に隠れず、ほかの物の前には出ない）。
+    let front = u.clip * vec4<f32>(world + u.back.xyz * at.w * scale, 1.0);
+    out.pos.z = max(front.z / max(front.w, u.size.w), 0.0) * out.pos.w;
     out.at = c;
     out.ink = vec4<f32>(linear(color.rgb) * power, color.a);
     out.kind = vec3<f32>(kind, out.pos.w / max(u.size.z * at.w * scale, 1e-4));
