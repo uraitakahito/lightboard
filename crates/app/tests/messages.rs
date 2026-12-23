@@ -5,8 +5,8 @@ use common::{answer_fetch, harness};
 use egui::accesskit::Role;
 use egui::{Event, Key, Modifiers, OutputCommand};
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
-use lightboard_app::{App, Effect, Failure, Fetch, Lang};
+use egui_kittest::kittest::{NodeT, Queryable};
+use lightboard_app::{App, Effect, Failure, Fetch, Lang, Notice};
 use lightboard_core::messages::{Count, Counts, Message, Messages};
 use lightboard_core::section::Section;
 use lightboard_core::text::Text;
@@ -489,4 +489,111 @@ fn 覚えた密度で始める() {
     let harness = harness(app);
     assert_eq!(count(&harness, "herdr:rose"), 0);
     harness.get_by_label("本文 m-1");
+}
+
+/// 知らせを受けて読み直した答えに、`rows` を渡す。
+fn renew(harness: &mut Harness<'_, App>, rows: Vec<Message>) {
+    harness
+        .state_mut()
+        .noticed(Notice::Event("message-record".to_owned()));
+    harness.step();
+    let asked = fetched(harness);
+    assert_eq!(asked.len(), 1, "{asked:?}");
+    harness
+        .state_mut()
+        .answered(asked[0].id, json(&answer(rows, None)));
+    harness.step();
+}
+
+fn rows(ids: std::ops::Range<usize>) -> Vec<Message> {
+    ids.map(|n| message(&format!("m-{n}"))).collect()
+}
+
+#[test]
+fn 新着は_先頭に居ればそのまま出し_送っていれば数だけを知らせる() {
+    let mut harness = open("", API, &answer(rows(10..60), None));
+    harness.state_mut().take_effects();
+    renew(&mut harness, rows(9..60));
+    harness.get_by_label("本文 m-9");
+    assert_eq!(harness.query_all_by_label_contains("新着").count(), 0);
+
+    for _ in 0..3 {
+        harness.key_press(Key::PageDown);
+        harness.run();
+    }
+    let seen = |harness: &Harness<'_, App>| {
+        let rows = harness.query_all_by_label_contains("本文 m-");
+        let shown = rows.filter(|row| row.rect().top() > 100.0);
+        let first = shown.min_by(|a, b| a.rect().top().total_cmp(&b.rect().top()));
+        first
+            .map(|row| (row.accesskit_node().value(), row.rect().top()))
+            .unwrap()
+    };
+    harness.step();
+    let before = seen(&harness);
+    renew(&mut harness, rows(7..60));
+    assert_eq!(seen(&harness), before);
+    // 同じ記録の知らせがまた来ても、数は増えない。
+    renew(&mut harness, rows(7..60));
+    renew(&mut harness, rows(6..60));
+    harness.get_by_label("● 新着 3 件（上へ）").click();
+    harness.run();
+    harness.get_by_label("本文 m-6");
+    assert_eq!(harness.query_all_by_label_contains("新着").count(), 0);
+}
+
+#[test]
+fn 続けて来た知らせは_1_度の読み直しにまとめる() {
+    let one = answer(rows(0..1), None);
+    let mut harness = open("", API, &one);
+    harness.state_mut().take_effects();
+    let notice = || Notice::Event("message-record".to_owned());
+    for _ in 0..5 {
+        harness.state_mut().noticed(notice());
+    }
+    harness.step();
+    let asked = fetched(&mut harness);
+    assert_eq!(asked.len(), 1, "{asked:?}");
+    // 読んでいる間に来た物は、読み終えてから、もう 1 度だけ。
+    harness.state_mut().noticed(notice());
+    harness.state_mut().noticed(notice());
+    harness.step();
+    assert_eq!(fetched(&mut harness), []);
+    harness.state_mut().answered(asked[0].id, json(&one));
+    for _ in 0..3 {
+        harness.step();
+    }
+    assert!(fetched(&mut harness).len() <= 1);
+    // 知らない知らせでは、読み直さない。
+    let mut harness = open("", API, &one);
+    harness.state_mut().take_effects();
+    harness
+        .state_mut()
+        .noticed(Notice::Event("page".to_owned()));
+    harness.step();
+    assert_eq!(fetched(&mut harness), []);
+}
+
+#[test]
+fn 知らせを聞くのは_新着を出す画面だけ_つながるたびに読み直す() {
+    let one = answer(rows(0..1), None);
+    let mut harness = open("", API, &one);
+    assert!(harness.state().listening());
+    harness.state_mut().take_effects();
+    harness.state_mut().noticed(Notice::Opened);
+    harness.step();
+    assert_eq!(fetched(&mut harness).len(), 1);
+
+    harness.state_mut().noticed(Notice::Closed);
+    harness.run();
+    harness.get_by_label("新着の知らせが切れています。つなぎ直しています");
+    harness.state_mut().noticed(Notice::Opened);
+    harness.run();
+    assert_eq!(harness.query_all_by_label_contains("切れて").count(), 0);
+
+    // 途中から見ている時は、頭が動いても替わらないので、聞かない。
+    let middle = open("?at=6d65", "/api/messages?at=6d65", &one);
+    assert!(!middle.state().listening());
+    harness.state_mut().moved("/four-keys/", "");
+    assert!(!harness.state().listening());
 }
