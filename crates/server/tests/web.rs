@@ -60,7 +60,11 @@ async fn 画面の_path_には_どれも同じ_html_を返し_csp_を付ける()
         let (status, headers, body) = fetch(path, &[]).await;
         assert_eq!(status, StatusCode::OK, "{path}");
         assert_eq!(headers[header::CONTENT_TYPE], "text/html; charset=utf-8");
-        assert_eq!(headers[header::CONTENT_SECURITY_POLICY], lightboard::CSP);
+        // 画面は 1 枚の HTML の中で移るので、どの path で開いても、ページの本文の枠まで許す。
+        assert_eq!(
+            headers[header::CONTENT_SECURITY_POLICY],
+            lightboard::csp("http://127.0.0.1:8801").as_str()
+        );
         assert_eq!(body, home, "{path}");
     }
     let (status, headers, _) = fetch("/usage/no-such", &[]).await;
