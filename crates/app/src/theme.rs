@@ -74,8 +74,8 @@ const LIGHT: Colors = Colors {
     warn: Color32::from_rgb(138, 90, 0),
     bad: Color32::from_rgb(179, 38, 30),
     cost: Color32::from_rgb(37, 125, 224),
-    deploy: Color32::from_rgb(0, 184, 148),
-    inferred: Color32::from_rgb(242, 166, 0),
+    deploy: Color32::from_rgb(0, 149, 122),
+    inferred: Color32::from_rgb(192, 120, 0),
     inferred_ground: Color32::from_rgb(255, 240, 200),
     found: Color32::from_rgb(255, 206, 64),
     heat: [
@@ -159,8 +159,10 @@ mod tests {
                     assert!(ratio >= 4.5, "{name} と {ground:?}: {ratio:.2}");
                 }
             }
-            // 図の線は、字でない物の線（3:1）。
-            assert!(contrast(colors.cost, colors.panel) >= 3.0);
+            // 図の線と棒は、字でない物の線（3:1）。
+            for ink in [colors.cost, colors.deploy, colors.inferred] {
+                assert!(contrast(ink, colors.panel) >= 3.0, "{ink:?}");
+            }
             // 推し量りを含む数の升。
             assert!(contrast(colors.fg, colors.inferred_ground) >= 4.5);
             // 探した字と、その地が周りから見分けられること。
