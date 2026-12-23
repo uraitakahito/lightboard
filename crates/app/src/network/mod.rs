@@ -36,6 +36,7 @@ const RENEW: f64 = 60.0;
 /// 長い期間（読む物が多い）を、読み直す間（秒）。
 const LONG: f64 = 120.0;
 const DAY: i64 = 24 * 3_600_000;
+const MINUTE: i64 = 60_000;
 /// パネルの幅と、パネルを下に置く画面の幅。
 const PANEL: f32 = 400.0;
 const NARROW: f32 = 720.0;
@@ -53,6 +54,8 @@ pub struct Screen {
     viewer: Viewer,
     /// 図は、今の URL の物が在る（選んだ物だけが替わった）。
     same: bool,
+    /// 今の図の、もう 1 つの URL（選んだ時に期間を書き足す前の物。ブラウザの「戻る」で、読み直さない）。
+    twin: String,
 }
 
 /// 絞り（URL の引数）。
@@ -90,40 +93,47 @@ impl Form {
         query::url(&PageScreen::Network.path(), &pairs)
     }
 
-    /// 図 `window` を見たまま選ぶ時の絞り。始めが無ければ書く: 書かないと、開き直した時に、期間が選んだ物から決まって替わる。
-    /// 終わりは書かない（今までの図は、今に付いていく）。
-    fn kept(&self, window: Option<Window>) -> Self {
+    /// 図 `graph` を見たまま選ぶ時の絞り。始めが無ければ書く: 書かないと、開き直した時に、期間が選んだ物から決まって替わる。
+    /// 終わりは、今までの図なら書かない（今に付いていく）。もう終わったセッションから決まった期間なら、書く。
+    fn kept(&self, graph: Option<&Graph>) -> Self {
         let mut form = self.clone();
-        if let (true, Some(window)) = (form.period.from.is_empty(), window) {
-            form.period.from = span::field(window.from - window.from.rem_euclid(60_000));
+        if let (true, Some(graph)) = (form.period.from.is_empty(), graph) {
+            let Window { from, to } = graph.window;
+            form.period.from = span::field(from - from.rem_euclid(MINUTE));
+            if form.period.to.is_empty() && to < graph.now {
+                form.period.to = span::field(to + (-to).rem_euclid(MINUTE));
+            }
         }
         form
     }
 }
 
 impl Screen {
-    /// URL の引数が替わった。
-    pub fn moved(&mut self, query: &Pairs) {
+    /// URL の引数が替わった。`here` は、前もこの画面だった印（ほかの画面から来た時は、図も読み直す）。
+    pub fn moved(&mut self, query: &Pairs, here: bool) {
         let applied = Form::read(query);
         let session = query::one(query, "session").map(|id| Pick::Session(id.to_owned()));
         let task = || Some(Pick::Task(query::one(query, "task")?.to_owned()));
         let pick = session.or_else(task);
-        let window = self.graph.data().map(|graph| graph.window);
-        self.same = window.is_some()
-            && self.graph.failed().is_none()
-            && (applied == self.applied || applied == self.applied.kept(window));
-        if !self.same {
-            self.viewer.reset();
-        }
-        if pick != self.pick || !self.same {
-            self.viewer.seek();
-        }
+        let picked = pick != self.pick;
+        let (before, kept) = (self.url(), self.applied.kept(self.graph.data()));
         (self.applied, self.pick) = (applied, pick);
         self.form = self.applied.clone();
-        if self.same {
+        let url = self.url();
+        let read = self.graph.data().is_some() && self.graph.failed().is_none();
+        let same = read && (url == before || self.applied == kept || self.twin == url);
+        if !same {
+            self.viewer.reset();
+            self.twin.clear();
+        } else if url != before {
             // 見ている図は同じなので、答えを残して、次から新しい URL で読む。
-            self.graph.rename(&self.url());
+            self.graph.rename(&url);
+            self.twin = before;
         }
+        if picked || !same {
+            self.viewer.seek();
+        }
+        self.same = same && here;
     }
 
     /// 図の材料の URL。
@@ -135,6 +145,11 @@ impl Screen {
             pairs.push(("session".to_owned(), id.clone()));
         }
         query::url("/api/network/lanes", &pairs)
+    }
+
+    /// 移った先の図を、もう読んでいるか。
+    pub fn same(&self) -> bool {
+        self.same
     }
 
     /// 移った時に、図を読み直すか（選んだ物だけが替わったなら、読み直さない）。
@@ -195,6 +210,12 @@ impl Screen {
     fn form(&mut self, ui: &mut Ui, now: i64, follow: &mut Vec<Follow>) {
         let mut submit = self.form.period.ui(ui, now);
         let applied = self.applied.clone();
+        // セッションを選んでいる時に期間が無ければ、server が期間をそのセッションから決めるので、始めを書く。
+        let alone = matches!(self.pick, Some(Pick::Session(_)));
+        let mut day = Period::default();
+        if alone {
+            day.from = span::field((now - DAY).div_euclid(MINUTE) * MINUTE);
+        }
         let href = |period: &Period| {
             let form = Form {
                 period: period.clone(),
@@ -202,7 +223,7 @@ impl Screen {
             };
             form.url(self.pick.as_ref())
         };
-        link(ui, &t("network-day"), &href(&Period::default()), follow);
+        link(ui, &t("network-day"), &href(&day), follow);
         period::quick(ui, now, href, follow);
         let name = ui.label(
             RichText::new(t("network-label"))
@@ -219,7 +240,16 @@ impl Screen {
             link(ui, &t("filters-clear"), &Form::default().url(None), follow);
         });
         if submit {
-            follow.push(Follow::Go(self.form.url(self.pick.as_ref())));
+            let mut form = self.form.clone();
+            if alone && form.period == Period::default() {
+                form.period = if applied.period == Period::default() {
+                    // 期間には触れていない。見ている期間のまま。
+                    applied.kept(self.graph.data()).period
+                } else {
+                    day
+                };
+            }
+            follow.push(Follow::Go(form.url(self.pick.as_ref())));
         }
     }
 
@@ -258,7 +288,7 @@ impl Screen {
             return false;
         };
         let graph = self.graph.data();
-        let kept = self.applied.kept(graph.map(|graph| graph.window));
+        let kept = self.applied.kept(graph);
         let around = Around {
             graph,
             href: &|pick: Option<&Pick>| kept.url(pick),
@@ -293,7 +323,7 @@ impl Screen {
             viewer,
             ..
         } = self;
-        let kept = applied.kept(graph.data().map(|graph| graph.window));
+        let kept = applied.kept(graph.data());
         let href = |pick: Option<&Pick>| kept.url(pick);
         let escape = ui.memory(|memory| memory.focused().is_none())
             && ui.input(|input| input.key_pressed(Key::Escape));

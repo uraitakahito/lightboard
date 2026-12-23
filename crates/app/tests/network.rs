@@ -8,7 +8,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use lightboard_app::network::stage::{self, Label, Look, Pick, Role, What};
 use lightboard_app::scene::{Camera, View};
-use lightboard_app::{App, Effect, Lang};
+use lightboard_app::{App, Effect, Lang, Notice};
 use lightboard_core::graph::ci::{self, Attempt, Ci, State};
 use lightboard_core::graph::lanes::{Edge, Lane, Session, Span, Spend};
 use lightboard_core::graph::panel::{
@@ -736,4 +736,117 @@ fn 今までの図は_知らせが無くても_1_分ごとに読み直す() {
     };
     assert_eq!(later(30.0), 0);
     assert_eq!(later(31.0), 1);
+}
+
+/// 10 日前に終わったセッションの図。
+fn past() -> Graph {
+    let mut graph = graph();
+    let to = NOW - 240 * HOUR;
+    graph.window = Window {
+        from: to - 24 * HOUR,
+        to,
+    };
+    graph
+}
+
+#[test]
+fn 終わったセッションから決まった期間は_選びを外しても_終わりを保つ() {
+    let id = "id-app-12-swe.1";
+    let lanes = format!("{LANES}?session={id}");
+    let mut harness = opened(&format!("?session={id}"), &lanes, &past());
+    asked(&mut harness);
+    harness.get_by_label("閉じる").click();
+    harness.run();
+    let (read, moved) = asked(&mut harness);
+    // 秒の端数は、図を狭めないように、始めは前へ、終わりは後へ。
+    let url = "/graph/network?from=2026-11-12T12:34&to=2026-11-13T12:35";
+    assert_eq!((read, moved), (vec![], vec![url.to_owned()]));
+}
+
+#[test]
+fn セッションを選んだまま_直近_24_時間を押すと_始めを書く() {
+    let id = "id-app-12-swe.1";
+    let lanes = format!("{LANES}?session={id}");
+    let mut harness = opened(&format!("?session={id}"), &lanes, &past());
+    asked(&mut harness);
+    harness.get_by_label("直近 24 時間").click();
+    harness.run();
+    let (read, moved) = asked(&mut harness);
+    assert_eq!(moved, [format!("/graph/network?from={SINCE}&session={id}")]);
+    assert_eq!(read[0].1, format!("{LANES}?from={SINCE}"));
+}
+
+#[test]
+fn 選んだ後に_ブラウザで戻っても_図は読み直さない() {
+    let mut harness = opened("", LANES, &graph());
+    harness.get_by_role_and_label(Kind::Link, "APP-12").click();
+    harness.run();
+    asked(&mut harness);
+    for (search, panels) in [("", 0), (&*format!("?from={SINCE}&task=APP-12"), 1)] {
+        harness.state_mut().moved("/graph/network", search);
+        let (read, _) = asked(&mut harness);
+        assert_eq!(read.len(), panels, "{search}: {read:?}");
+        assert_eq!(harness.state().status()["network"], "ready");
+    }
+    // セッションだけの URL は、期間がそのセッションから決まるので、違う図。
+    harness
+        .state_mut()
+        .moved("/graph/network", "?session=id-app-12-swe.1");
+    assert_eq!(asked(&mut harness).0.len(), 2);
+}
+
+#[test]
+fn 読み直しを待つ間に選んでも_知らせの分の読み直しは残る() {
+    let mut harness = opened("", LANES, &graph());
+    asked(&mut harness);
+    let record = Notice::Event("message-record".to_owned(), "{}".to_owned());
+    harness.state_mut().noticed(record);
+    harness.run();
+    // 読んだばかりなので、待つ。
+    assert_eq!(asked(&mut harness).0, []);
+    harness.get_by_role_and_label(Kind::Link, "APP-12").click();
+    harness.run();
+    let (read, _) = asked(&mut harness);
+    assert_eq!(read.len(), 1, "{read:?}");
+    let time = harness.ctx.input(|input| input.time) + 11.0;
+    harness.input_mut().time = Some(time);
+    harness.run();
+    let (read, _) = asked(&mut harness);
+    assert_eq!(read[0].1, format!("{LANES}?from={SINCE}"));
+}
+
+#[test]
+fn 図の右のボタンのメニューは_指が離れても残り_押した物を開く() {
+    let mut harness = opened("", LANES, &graph());
+    let figure = harness.get_by_role_and_label(Kind::Canvas, "相関図").rect();
+    let view = stage::whole(figure.aspect_ratio()).view(figure);
+    let graph = graph();
+    let stage = stage::build(&graph, &Look::default(), None);
+    let on = (0..200).find_map(|n| {
+        let at = figure.min + figure.size() * vec2((n % 20) as f32 / 20.0, (n / 20) as f32 / 10.0);
+        match stage.hit(&view, at) {
+            Some(What::Span { session, .. }) => Some((at, session)),
+            _ => None,
+        }
+    });
+    let (at, session) = on.expect("管が、どこかに在る");
+    harness.event(egui::Event::PointerMoved(at));
+    harness.run();
+    for pressed in [true, false] {
+        harness.event(egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Secondary,
+            pressed,
+            modifiers: egui::Modifiers::default(),
+        });
+    }
+    harness.run();
+    harness.event(egui::Event::PointerMoved(at + vec2(25.0, 15.0)));
+    harness.run();
+    harness.get_by_label("新しいタブで開く").click();
+    harness.run();
+    let id = &graph.sessions[session].id;
+    let url = format!("/graph/network?from={SINCE}&session={id}");
+    let effects = harness.state_mut().take_effects();
+    assert!(effects.contains(&Effect::Open(url)), "{effects:?}");
 }

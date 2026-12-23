@@ -34,6 +34,8 @@ pub struct Viewer {
     flight: Option<f32>,
     /// 次に描く時に、目を寄せる先を決める。
     seek: Option<Seek>,
+    /// 右のボタンで押した物の URL（指が離れても、メニューはその物の物）。
+    menu: Option<String>,
 }
 
 #[derive(Clone, Copy)]
@@ -142,8 +144,19 @@ impl Viewer {
         }
         .paint(&painter);
         let on_tag = tags(ui, &painter, &view, stage, shown, follow);
-        if !on_tag {
-            pointed(ui, &painter, &response, &view, stage, shown, follow);
+        let under = if on_tag {
+            None
+        } else {
+            pointed(ui, &painter, &response, &view, stage, shown)
+        };
+        if response.secondary_clicked() {
+            self.menu.clone_from(&under);
+        }
+        if let Some(href) = &under {
+            link::press(&response, href, follow);
+        }
+        if let Some(href) = &self.menu {
+            link::menu(&response, href, follow);
         }
         let moving = !(stage.scene.sparks.is_empty() && stage.scene.marks.is_empty());
         if self.goal.is_some() || self.flight.is_some() || (moving && !shown.calm) {
@@ -349,7 +362,7 @@ fn tags(
     on
 }
 
-/// 指の下の物を明るく縁取り、説明を出す。押すと、選ぶ（CI は、GitHub の画面を開く）。
+/// 指の下の物を明るく縁取り、説明を出す。返すのは、押した時に移る URL（選ぶ。CI は、GitHub の画面）。
 fn pointed(
     ui: &Ui,
     painter: &Painter,
@@ -357,14 +370,9 @@ fn pointed(
     view: &View,
     stage: &Stage,
     shown: &Shown<'_>,
-    follow: &mut Vec<Follow>,
-) {
-    let Some(at) = response.hover_pos().filter(|_| !response.dragged()) else {
-        return;
-    };
-    let Some(what) = stage.hit(view, at) else {
-        return;
-    };
+) -> Option<String> {
+    let at = response.hover_pos().filter(|_| !response.dragged())?;
+    let what = stage.hit(view, at)?;
     ui.set_cursor_icon(egui::CursorIcon::PointingHand);
     for line in stage.outline(what) {
         if let Some([(from, _), (to, _)]) = view.line(line.0, line.1) {
@@ -373,20 +381,13 @@ fn pointed(
     }
     let graph = shown.graph;
     tooltip(ui, response.id, &describe::what(graph, what));
-    let href = match what {
+    match what {
         What::Session(n) | What::Span { session: n, .. } => {
             let pick = Pick::Session(graph.sessions[n].id.clone());
-            (shown.href)(Some(&pick))
+            Some((shown.href)(Some(&pick)))
         }
-        What::Attempt(n) => match describe::attempt_at(graph, n) {
-            Some(attempt) if response.clicked() => {
-                follow.push(Follow::Open(attempt.url.clone()));
-                return;
-            }
-            _ => return,
-        },
-    };
-    link::act(response, &href, follow);
+        What::Attempt(n) => Some(describe::attempt_at(graph, n)?.url.clone()),
+    }
 }
 
 fn mark(painter: &Painter, from: Pos2, to: Pos2) {

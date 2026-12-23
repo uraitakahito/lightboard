@@ -319,11 +319,12 @@ impl App {
     pub fn moved(&mut self, path: &str, search: &str) {
         path.clone_into(&mut self.path);
         self.query = query::parse(search);
-        self.screen = Screen::parse(path);
+        let before = std::mem::replace(&mut self.screen, Screen::parse(path));
+        let here = before == self.screen;
         match &self.screen {
             Some(Screen::Usage) => self.usage.moved(&self.query),
             Some(Screen::Messages) => self.messages.moved(&self.query),
-            Some(Screen::Network) => self.network.moved(&self.query),
+            Some(Screen::Network) => self.network.moved(&self.query, here),
             Some(Screen::Pages) => self.pages.moved(&self.query),
             Some(Screen::Tasks) => self.tasks.moved(&self.query),
             Some(Screen::Task(key)) => self.task.moved(key, &self.query),
@@ -331,7 +332,8 @@ impl App {
         }
         // 聞かない画面に移れば、つなぎは閉じる。次は、つながった所から始まる。
         self.cut &= self.listening();
-        self.stale = false;
+        // 移った先の物は、すぐ読む。相関図の、選んだ物だけが替わった時は図を読まないので、読み直しの待ちを残す。
+        self.stale &= self.screen == Some(Screen::Network) && self.network.same();
         self.title();
         self.reload();
     }
