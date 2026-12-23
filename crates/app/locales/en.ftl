@@ -254,6 +254,7 @@ days = { $n } d
 # Messages
 messages-waiting = Undelivered: { $count }
 messages-by-task = By task
+messages-from-middle = Showing from the middle. Go to the newest
 messages-reset = Remove filters
 messages-empty = No matching messages
 messages-end = No older records

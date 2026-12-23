@@ -179,6 +179,7 @@ impl App {
             _ => {}
         }
         let mut reload = false;
+        let mut more = None;
         CentralPanel::default().show(ui, |ui| match &self.screen {
             Some(Screen::Home) => {
                 reload = remote(ui, &self.home, |ui, home| {
@@ -193,7 +194,11 @@ impl App {
                     four_keys::show(ui, data, self.links.data(), &mut follow);
                 });
             }
-            Some(Screen::Messages) => reload = self.messages.show(ui, &mut follow),
+            Some(Screen::Messages) => {
+                reload = self.messages.show(ui, &mut follow);
+                // 続きは、足が見えた時だけ読む（足は、描いた時に分かる）。
+                more = self.messages.more_url();
+            }
             _ => {
                 ui.label(t("not-built"));
             }
@@ -201,7 +206,7 @@ impl App {
         if reload {
             self.reload();
         }
-        if let Some(url) = self.messages.more_url() {
+        if let Some(url) = more {
             self.fetch(&url, |app| &mut app.messages.more);
         }
         for follow in follow {
