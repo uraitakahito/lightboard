@@ -174,7 +174,8 @@ impl eframe::App for Shell {
             let (path, search) = here();
             self.app.moved(&path, &search);
         }
-        self.app.ui(ui);
+        // 1970 年からのミリ秒（小数）。i64 に収まる。
+        self.app.ui(ui, js_sys::Date::now() as i64);
         let ctx = ui.ctx().clone();
         for effect in self.app.take_effects() {
             self.perform(effect, &ctx);

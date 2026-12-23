@@ -7,6 +7,14 @@ loading = 読み込み中…
 reload = 読み直す
 not-built = この画面は、まだ作っていません
 
+no-record = 記録なし
+as-of = 表示した時刻: { $at }
+tokens-from = { $low }〜
+
+# 表
+copy-cell = この升を写す
+copy-table = TSV で写す
+
 # 上の帯
 nav-home = 入口
 nav-board = 盤面
@@ -55,7 +63,7 @@ params-time = { $name ->
     [from] 「期間（から）」
     [to] 「期間（まで）」
    *[other] { $name }
-} の日時を読めません。2026-11-22 13:00 の形で書いてください
+}の日時を読めません。2026-11-22 13:00 の形で書いてください
 period-not-after = 「期間（まで）」は、「期間（から）」より後にしてください
 period-too-long = 期間は { $days } 日までです
 period-starts-later = 「期間（から）」が、先の時刻です
@@ -68,3 +76,171 @@ upstream-returned = { $status } が返りました
 upstream-next-page = 続きを断られました（{ $detail }）
 upstream-rejected = { $service } が断りました: { $detail }
 upstream-failed = { $service } に聞けません（{ $why }）。少し待ってから読み直してください
+
+# 絞り込み
+filters = 絞り込み
+filters-all = すべて
+filters-apply = 絞り込む
+filters-clear = 条件を消す
+filters-other = ほかのラベル
+filters-other-choices = ラベルの候補
+filters-search = 名で絞る
+filters-choice = { $name }（{ $count } セッション）
+
+# 期間
+period-from = 期間（から）
+period-to = 期間（まで）
+period-from-day = 期間（から）の日付を選ぶ
+period-to-day = 期間（まで）の日付を選ぶ
+period-hour = 直近 1 時間
+period-today = 今日
+period-yesterday = 昨日
+period-week = 直近 7 日
+period-month = { $year } 年 { $month } 月
+period-month-before = 前の月
+period-month-after = 次の月
+period-weekdays = 日 月 火 水 木 金 土
+
+# 使用量
+usage-window = 集めた期間: { $from } から { $to } まで（日本時間。期間を時の境に揃えています）
+usage-window-defaulted = 。期間が無いので、直近 { $days } 日を表示しています
+usage-helper = { $requests }（額 { $cost }）
+usage-helper-share = { $requests }（額 { $cost }。全体の額の { $share }）
+usage-agent = subagent: { $name }
+usage-trend = 額の移り変わり（{ $hours ->
+    [24] 1 日
+   *[other] { $hours } 時間
+}ごと）
+usage-trend-value = { $cost }（{ $requests }）
+usage-trend-about = { $title }。いちばん大きいのは { $at } からの { $cost }
+usage-count-requests = { $count ->
+   *[other] { $shown } リクエスト
+}
+usage-per-request-of = 1 リクエストあたり { $cost }
+usage-effort-sessions = { $effort }（{ $count } セッション）
+usage-note-models = 地の色は、升の額の、全体の額に対する比です。升に重ねると、1 リクエストあたりの額を表示します。点線の下線の付いた名に重ねると、何をする物かの説明を表示します。
+usage-note-groups = 役割はラベル tpm.role、課題はラベル tpm.subject（無ければ tpm.key）で分けます。
+usage-empty = この期間に、数の記録はありません。
+usage-total = 全体
+usage-total-note = API リクエスト: Claude Code が AI（model）にリクエストを送り、返事（レスポンス）を 1 つ受け取った数です。指示 1 つの間に何度もリクエストを送るので、指示の数よりずっと多くなります。subagent のリクエストも 1 つずつ数えます。
+usage-models = model と役割ごと
+usage-roles = 役割ごと
+usage-contexts = 役割ごとの total input tokens（main）
+usage-subjects = 課題ごと
+usage-sessions = セッション
+usage-requests = API リクエスト
+usage-cost = 額
+usage-per-request-all = 1 リクエストあたりの額（main と subagent）
+usage-helper-requests = subagent のリクエスト
+usage-role-or-agent = 役割・agent type
+usage-sum = 計
+usage-share = 全体の額に対する比
+usage-per-request = 1 リクエストあたり
+usage-role = 役割
+usage-main-requests = リクエスト（main）
+usage-main-cost = 額（main）
+usage-main-per-request = 1 リクエストあたり（main）
+usage-helper-cost = subagent の額
+usage-median = total input tokens の中央
+usage-p90 = 上から 1 割
+usage-peak = 最大の total input tokens
+usage-over-requests = 200k 以上のリクエスト
+usage-over-requests-share = 200k 以上のリクエストの割合
+usage-over-cost = 200k 以上のリクエストの額
+usage-over-cost-share = 200k 以上のリクエストの額の割合
+usage-subject = 課題
+usage-all-requests = リクエスト（main と subagent）
+usage-all-cost = 額（main と subagent）
+usage-all-per-request = 1 リクエストあたり（main と subagent）
+usage-no-name = （無し）
+usage-no-about = 説明はまだありません
+usage-heat-high = 濃い: { $high }% 以上
+usage-heat-mid = 中ほど: { $low }% 以上 { $high }% 未満
+usage-heat-low = 薄い: { $low }% 未満
+usage-effort-unread = effort を引けませんでした（ほかの数は出しています）。
+usage-effort-partial = effort は、新しく登場した { $sessions } セッションの分だけです（期間に稼働したセッションが、それより多い）。
+usage-cut-rows = 記録が多すぎて、全部を読めませんでした（{ $read } 行まで読みました）。下の数は、読めた分だけの数です。期間を狭めてください。
+usage-cut-time = 時間内に、全部を読めませんでした（{ $read } 行まで読みました）。下の数は、読めた分だけの数です。期間を狭めてください。
+usage-note-effort = effort は、役割の行のセッションの今の値（最新）です。期間の内に effort を替えたセッションも、今の値で数えます。subagent の effort は記録にありません。
+usage-note-helper-model = subagent の model は、agent type の決まりで決まる物と、起こした main の model を受け継ぐ物があります。どの役割のセッションの subagent かは、役割で絞り込むと見られます。
+usage-note-context = total input tokens（中央・上から 1 割・最大・200k 以上のリクエスト）は、main の API リクエストだけで出します（subagent のリクエストは、自分の短い文脈で動くので混ぜません）。
+usage-note-bands = 中央と上から 1 割は、{ $width } 刻みの段から出した近い値です（そのリクエストが入る段の下の端。「225k〜」は、225k 以上 250k 未満）。
+usage-note-cost = 額は、使った量を API の値段に直した目安で、払う額ではありません。
+usage-note-delay = 稼働中のセッションの数は、長くて 1 時間ほど遅れて出ます。
+
+# 役割と agent type の説明
+role-tpm = Product Manager の相手。課題をメンバーに振り、メンバーからの知らせを受けて伝える。セッションは 1 つだが、ずっと起きていて知らせのたびに回るので、リクエストが多い。
+role-software-engineer = 課題 1 つを受け持ち、調べ・提案・計画・実装・試験をする。セッションがいちばん多く、長い文脈で実装と試験を回すので、額が大きくなりやすい。
+role-staff-engineer = 課題のメンバーが頼んだ計画・提案・PR をレビューし、判定を返す（直さない）。effort が高く、差分を深く読むので、1 リクエストの額が高めになりやすい。
+role-tech-lead = いくつもの repo に渡る課題をまとめる。計画と repo の境の取り決めを書き、repo ごとのセッションを起こして、その計画と PR をレビューする。
+role-devops-engineer = 共有の環境（container・ページの置き場・callboard など）のビルド・デプロイ・整備をする。頼まれた時だけ動く。
+role-sustaining-engineer = Dependabot の PR 1 本を受け持ち、公開からの時間の確かめと CI の直しをして、merge を頼む。
+role-auditor = メンバーの仕組みを証拠で調べ、Product Manager に勧告する（直さない・決めない）。Product Manager が起こした時だけ動く。
+agent-general-purpose = main が、調べ物や数段の作業をまとめて任せる何でも屋の subagent。任せた仕事が大きいと額も大きい。
+agent-explore = file や字を探して、在り処と抜き書きを返す、読むだけの subagent。探しを何度も繰り返すので、リクエストが多くなりやすい。
+agent-plan = 実装の計画を立てる、読むだけの subagent。
+agent-web-fetch = web のページを取って読み、答えをまとめて返す subagent。
+agent-claude-code-guide = Claude Code や Claude API の使い方の問いに、docs を読んで答える subagent。
+agent-statusline-setup = Claude Code の状態の行の設定をする subagent。
+agent-audit-reader = Auditor が件の証拠を集める時（audit-evidence の skill）だけ使う、読むだけの subagent。
+agent-figure-fixer = 文書の図を書き手の下書きから描き、Archify の visual-check の写しを見て位置だけを直す subagent（figure-fix の skill。Haiku）。
+
+# Four Keys
+four-keys-unset = four-keys に聞く先（{ $name }）を設定すると、ここに 4 つの数を出します。
+four-keys-window = { $first }〜{ $last }: { $from } から { $to } まで（日本時間。UTC の月曜 0 時から 4 週。今の週は途中）
+four-keys-mode-all = 推し量りも含めて出しています。
+four-keys-mode-recorded = 記した物だけを出しています。
+four-keys-to-all = 推し量りも含めて出す
+four-keys-to-recorded = 記した物だけを出す
+four-keys-to-heptascope = heptascope で課題ごとに調べる
+four-keys-weeks = 週ごと（すべての repo の合計）
+four-keys-repos = repo ごと
+four-keys-incidents = 開いた障害
+four-keys-gaps = 記し忘れの候補
+four-keys-synced = 取り込み
+four-keys-none = ありません
+four-keys-chart = 週ごとのデプロイの数。いちばん多いのは { $week } の { $deployments }
+four-keys-key-recorded = 記したデプロイ
+four-keys-key-inferred = 推し量りのデプロイ
+four-keys-week = 週
+four-keys-week-current = { $week } 途中
+four-keys-week-from = { $week }（{ $monday } から）
+four-keys-repo = repo
+four-keys-deployments = デプロイ
+four-keys-deployments-of = デプロイ { $deployments }
+four-keys-failure-rate = 変更障害率
+four-keys-lead-time = リードタイム（中央）
+four-keys-recovery = 復元（中央）
+four-keys-title = 題
+four-keys-started = 始まり
+four-keys-gap = 種類
+four-keys-version = 版か digest
+four-keys-at = 時刻
+four-keys-inferred = { $count }（推し量り { $inferred }）
+four-keys-inferred-short = { $count }（推 { $inferred }）
+four-keys-elite = エリート
+four-keys-high = 高
+four-keys-medium = 中
+four-keys-low = 低
+four-keys-gap-fix = 直しの版のデプロイで、障害の記録が無い
+four-keys-gap-open = 7 日を過ぎても閉じていない障害
+four-keys-gap-version = 版の読めないデプロイ
+four-keys-synced-at = { $at }（{ $repo }）
+four-keys-never = 取り込みの記録の無い repo: { $repos }
+four-keys-inferred-unread = 推し量りの分を出せません: { $why }
+four-keys-lead-time-unread = 週のリードタイムを出せません: { $why }
+four-keys-cost-unread = 週の額を出せません: { $why }
+four-keys-cost-rows = 使用量の行が多すぎて、全部を読めませんでした（読んだ { $read } 行の額です）
+four-keys-cost-time = 時間内に、使用量の行を全部読めませんでした（読んだ { $read } 行の額です）
+four-keys-note-sum = 週の数は repo の和です。変更障害率は、足した障害を足したデプロイで割り直した値です。復元時間は中央を足せないので、repo ごとの表だけに出します。
+four-keys-note-lead-time = 週のリードタイムは、その週にデプロイした変更（bot を除く）のリードタイムの中央です。
+four-keys-note-cost = 額は、使用量の行の額（使った量を API の値段に直した目安）を、行の終わりの時刻の週（UTC）に足した物です。
+four-keys-note-inferred = 推し量り: 起こし直しの記録が無い release のデプロイと、記し始める前の直しの版の障害です。推し量りのデプロイは、既定の数と記した物だけの数の差です。
+four-keys-note-levels = repo ごとの数の下は、窓の全体の段（DORA 2023）です。
+four-keys-note-synced = 取り込みは、repo ごとの変更の取り込みの終わりの時刻のうち、いちばん古い物です（数は、この時刻までの物です）。
+
+# 長さ
+under-minute = 1 分未満
+minutes = { $n } 分
+hours = { $n } 時間
+days = { $n } 日

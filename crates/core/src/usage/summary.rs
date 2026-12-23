@@ -9,6 +9,9 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use serde::{Deserialize, Serialize};
 
+use crate::clock::OFFSET;
+use crate::period::Window;
+
 /// 役割と課題を読むラベルの鍵。課題は `tpm.subject` を先に見て、無ければ `tpm.key`。
 pub const ROLE: &str = "tpm.role";
 const SUBJECT: &str = "tpm.subject";
@@ -315,6 +318,47 @@ pub fn by_hour(rows: &[Row]) -> Vec<Hour> {
         .collect()
 }
 
+/// 図の区切り 1 つ（`from <= 時刻 < to`）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Span {
+    pub from: i64,
+    pub to: i64,
+    pub total: Cell,
+}
+
+/// 期間を図の区切りに分け、時ごとの数を足す。区切りは、3 日までは 1 時間、14 日までは 6 時間、それより長ければ 1 日で、
+/// 日本の日の境に揃える。行の無い区切りも、0 で入れる。
+pub fn spans(window: Window, hours: &[Hour]) -> Vec<Span> {
+    let step = span_hours(window) * HOUR;
+    let shift = i64::from(OFFSET.whole_seconds()) * 1000;
+    let mut hours = hours.iter().peekable();
+    let mut spans = Vec::new();
+    let mut from = window.from;
+    while from < window.to {
+        let next = from + step - (from + shift).rem_euclid(step);
+        let mut span = Span {
+            from,
+            to: next.min(window.to),
+            total: Cell::default(),
+        };
+        while let Some(hour) = hours.next_if(|hour| hour.at < span.to) {
+            span.total.join(hour.total);
+        }
+        from = span.to;
+        spans.push(span);
+    }
+    spans
+}
+
+/// 図の区切りの長さ（時間）。
+pub fn span_hours(window: Window) -> i64 {
+    match window.to - window.from {
+        length if length <= 3 * 24 * HOUR => 1,
+        length if length <= 14 * 24 * HOUR => 6,
+        _ => 24,
+    }
+}
+
 /// 時（`to_at` を時の初めに切り下げた時刻）ごとの、main の API リクエストの最大の total input tokens（時の順）。main の API リクエストの無い時は入れない。
 pub fn context_by_hour(rows: &[Row]) -> Vec<(i64, i64)> {
     let mut hours: BTreeMap<i64, i64> = BTreeMap::new();
@@ -470,8 +514,17 @@ pub fn by_model(rows: &[Row], sessions: &[Session], efforts: &HashMap<String, St
 
 impl Cell {
     fn add(&mut self, row: &Row) {
-        self.api_request_count = self.api_request_count.saturating_add(row.api_request_count);
-        self.cost = self.cost.saturating_add(row.cost);
+        self.join(Self {
+            api_request_count: row.api_request_count,
+            cost: row.cost,
+        });
+    }
+
+    fn join(&mut self, other: Self) {
+        self.api_request_count = self
+            .api_request_count
+            .saturating_add(other.api_request_count);
+        self.cost = self.cost.saturating_add(other.cost);
     }
 }
 

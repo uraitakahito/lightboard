@@ -106,6 +106,8 @@ fn 上の帯を押すと_画面を替えて_url_を履歴に積む() {
     );
     assert_eq!(harness.state().status()["screen"], "/usage/");
     // まだ作っていない画面は、そう書く。
+    harness.get_by_role_and_label(Role::Link, "盤面").click();
+    harness.run();
     harness.get_by_label("この画面は、まだ作っていません");
 }
 
@@ -304,4 +306,19 @@ fn 外の画面の_url_を読めていなければ_読み直す時に一緒に�
     app.reload();
     answer_fetch(&mut app, "/api/home", Ok(home()));
     assert!(!asked(&mut app));
+}
+
+#[test]
+fn 日本語の引数でも_今と同じ_url_を見分ける() {
+    // ブラウザは、開いた URL を % の形で返す。
+    let mut app = App::new(Lang::Ja, "/usage/", "?label=tpm.role:%E5%BA%AD%E5%B8%AB");
+    app.take_effects();
+    app.moved("/usage/", "?label=tpm.role:庭師");
+    let effects = app.take_effects();
+    assert!(
+        effects.iter().any(
+            |e| matches!(e, Effect::Fetch(f) if f.url == "/api/usage?label=tpm.role:%E5%BA%AD%E5%B8%AB")
+        ),
+        "{effects:?}"
+    );
 }

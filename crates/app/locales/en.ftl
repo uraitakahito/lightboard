@@ -5,6 +5,13 @@ title = { $screen } · lightboard
 loading = Loading…
 reload = Reload
 not-built = This screen is not built yet
+no-record = No record
+as-of = Shown at: { $at }
+tokens-from = { $low }–
+
+# Tables
+copy-cell = Copy this cell
+copy-table = Copy as TSV
 
 # The top bar
 nav-home = Home
@@ -67,3 +74,179 @@ upstream-returned = returned { $status }
 upstream-next-page = refused the next page ({ $detail })
 upstream-rejected = { $service } refused: { $detail }
 upstream-failed = Cannot ask { $service } ({ $why }). Wait a little and reload
+
+# Filters
+filters = Filters
+filters-all = All
+filters-apply = Apply
+filters-clear = Clear filters
+filters-other = Other labels
+filters-other-choices = Known labels
+filters-search = Filter by name
+filters-choice = { $name } ({ $count ->
+    [one] { $count } session
+   *[other] { $count } sessions
+})
+
+# Period
+period-from = Period (from)
+period-to = Period (to)
+period-from-day = Choose the day of "Period (from)"
+period-to-day = Choose the day of "Period (to)"
+period-hour = Last hour
+period-today = Today
+period-yesterday = Yesterday
+period-week = Last 7 days
+period-month = { $year }-{ $month }
+period-month-before = Previous month
+period-month-after = Next month
+period-weekdays = Su Mo Tu We Th Fr Sa
+
+# Usage
+usage-window = Collected period: { $from } to { $to } (Japan time; the period is aligned to the hour)
+usage-window-defaulted = . No period was set, so this shows the last { $days } days
+usage-helper = { $requests } (cost { $cost })
+usage-helper-share = { $requests } (cost { $cost }; { $share } of the total cost)
+usage-agent = Subagent: { $name }
+usage-trend = Cost over time ({ $hours ->
+    [1] per hour
+    [24] per day
+   *[other] per { $hours } hours
+})
+usage-trend-value = { $cost } ({ $requests })
+usage-trend-about = { $title }. The largest is { $cost }, from { $at }
+usage-count-requests = { $count ->
+    [one] { $shown } request
+   *[other] { $shown } requests
+}
+usage-per-request-of = { $cost } per request
+usage-effort-sessions = { $effort } ({ $count ->
+    [one] { $count } session
+   *[other] { $count } sessions
+})
+usage-note-models = Cell shading shows the cell's share of the total cost. Hover over a cell to see the cost per request. Hover over a name with a dotted underline to see what it does.
+usage-note-groups = Roles are grouped by the label tpm.role, issues by the label tpm.subject (or tpm.key if missing).
+usage-empty = No usage records in this period.
+usage-total = Overall
+usage-total-note = API requests: the number of requests Claude Code sent to the AI model, each getting one response back. Claude Code sends many requests for one instruction, so this is far more than the number of instructions. Requests from subagents count too.
+usage-models = By model and role
+usage-roles = By role
+usage-contexts = total input tokens by role (main agent)
+usage-subjects = By issue
+usage-sessions = Sessions
+usage-requests = API requests
+usage-cost = Cost
+usage-per-request-all = Cost per request (main + subagents)
+usage-helper-requests = Subagent requests
+usage-role-or-agent = Role / agent type
+usage-sum = Total
+usage-share = Share of total cost
+usage-per-request = Per request
+usage-role = Role
+usage-main-requests = Requests (main)
+usage-main-cost = Cost (main)
+usage-main-per-request = Per request (main)
+usage-helper-cost = Subagent cost
+usage-median = Median total input tokens
+usage-p90 = Top 10%
+usage-peak = Max total input tokens
+usage-over-requests = Requests ≥ 200k
+usage-over-requests-share = Share of requests ≥ 200k
+usage-over-cost = Cost of requests ≥ 200k
+usage-over-cost-share = Share of cost of requests ≥ 200k
+usage-subject = Issue
+usage-all-requests = Requests (main + subagents)
+usage-all-cost = Cost (main + subagents)
+usage-all-per-request = Per request (main + subagents)
+usage-no-name = (none)
+usage-no-about = No description yet
+usage-heat-high = Dark: { $high }% or more
+usage-heat-mid = Medium: { $low }% to under { $high }%
+usage-heat-low = Light: under { $low }%
+usage-effort-unread = Could not read effort (the other numbers are shown).
+usage-effort-partial = Effort covers only the { $sessions } most recently entered sessions (more sessions were active in the period).
+usage-cut-rows = There were too many records to read them all (read { $read } rows). The numbers below cover only what was read. Narrow the period.
+usage-cut-time = Could not read all records in time (read { $read } rows). The numbers below cover only what was read. Narrow the period.
+usage-note-effort = Effort is the current (latest) value of the sessions in the role's row. Sessions that changed effort during the period are counted with their current value. Subagent effort is not recorded.
+usage-note-helper-model = A subagent's model is set either by the agent type's own setting or inherited from the main agent that started it. Filter by role to see which role's sessions the subagents belong to.
+usage-note-context = total input tokens (median, top 10%, max, requests ≥ 200k) count the main agent's API requests only (subagent requests run in their own short contexts, so they are left out).
+usage-note-bands = The median and top 10% are approximations from bands of { $width } (the lower edge of the band the request falls in; "225k–" means at least 225k and under 250k).
+usage-note-cost = Cost is an estimate of usage at API prices, not an amount paid.
+usage-note-delay = Numbers for running sessions can lag by up to about an hour.
+
+# What the roles and the agent types do
+role-tpm = Works with the Product Manager: assigns issues to sessions and relays their messages. There is only one session, but it stays up and runs on every message, so it has many requests.
+role-software-engineer = Owns one issue: investigates, proposes, plans, implements and tests. It has the most sessions and runs implementation and tests over long contexts, so its cost tends to be large.
+role-staff-engineer = Reviews the plans, proposals and PRs the issue's session asks for and returns a verdict (does not fix). Its effort is high and it reads diffs deeply, so each request tends to cost more.
+role-tech-lead = Coordinates an issue that spans several repositories: writes the plan and the agreements between repositories, starts a session per repository, and reviews their plans and PRs.
+role-devops-engineer = Builds, deploys and maintains the shared environments (containers, the page store, callboard and so on). Runs only when asked.
+role-sustaining-engineer = Owns one Dependabot PR: checks the time since the release, fixes CI, and asks for the merge.
+role-auditor = Examines how the sessions work, with evidence, and makes recommendations to the Product Manager (does not fix or decide). Runs only when the Product Manager starts it.
+agent-general-purpose = A catch-all subagent the main agent hands research or multi-step work to. The bigger the task handed over, the bigger the cost.
+agent-explore = A read-only subagent that searches files and text and returns where things are, with excerpts. It repeats searches many times, so its requests tend to be many.
+agent-plan = A read-only subagent that drafts implementation plans.
+agent-web-fetch = A subagent that fetches and reads web pages and returns a summarized answer.
+agent-claude-code-guide = A subagent that answers questions about using Claude Code and the Claude API by reading the docs.
+agent-statusline-setup = A subagent that configures Claude Code's status line.
+agent-audit-reader = A read-only subagent used only when the Auditor collects evidence for a case (the audit-evidence skill).
+agent-figure-fixer = A subagent that draws a document figure from the writer's draft and, looking at Archify visual-check captures, adjusts positions only (the figure-fix skill; Haiku).
+
+# Four Keys
+four-keys-unset = Set { $name } (where to ask four-keys) to show the four metrics here.
+four-keys-window = { $first }–{ $last }: { $from } to { $to } (Japan time; 4 weeks from Monday 00:00 UTC; the current week is in progress)
+four-keys-mode-all = Including inferred records.
+four-keys-mode-recorded = Showing recorded records only.
+four-keys-to-all = Include inferred
+four-keys-to-recorded = Show recorded only
+four-keys-to-heptascope = Explore by issue in heptascope
+four-keys-weeks = Weekly (all repos combined)
+four-keys-repos = By repo
+four-keys-incidents = Open incidents
+four-keys-gaps = Possibly unrecorded
+four-keys-synced = Last sync
+four-keys-none = None
+four-keys-chart = Deployments per week. The largest is { $deployments }, in { $week }
+four-keys-key-recorded = Recorded deployments
+four-keys-key-inferred = Inferred deployments
+four-keys-week = Week
+four-keys-week-current = { $week } (in progress)
+four-keys-week-from = { $week } (from { $monday })
+four-keys-repo = Repo
+four-keys-deployments = Deployments
+four-keys-deployments-of = { $deployments } deployments
+four-keys-failure-rate = Change failure rate
+four-keys-lead-time = Lead time (median)
+four-keys-recovery = Time to restore (median)
+four-keys-title = Title
+four-keys-started = Started
+four-keys-gap = Kind
+four-keys-version = Version or digest
+four-keys-at = Time
+four-keys-inferred = { $count } (inferred { $inferred })
+four-keys-inferred-short = { $count } (inf. { $inferred })
+four-keys-elite = Elite
+four-keys-high = High
+four-keys-medium = Medium
+four-keys-low = Low
+four-keys-gap-fix = Fix release deployed without a recorded incident
+four-keys-gap-open = Incident open for more than 7 days
+four-keys-gap-version = Deployment with an unreadable version
+four-keys-synced-at = { $at } ({ $repo })
+four-keys-never = Never synced: { $repos }
+four-keys-inferred-unread = Cannot show the inferred part: { $why }
+four-keys-lead-time-unread = Cannot show the weekly lead time: { $why }
+four-keys-cost-unread = Cannot show the weekly cost: { $why }
+four-keys-cost-rows = Too many usage rows to read them all (cost of the { $read } rows read)
+four-keys-cost-time = Could not read all usage rows in time (cost of the { $read } rows read)
+four-keys-note-sum = Weekly numbers are summed over repos. The change failure rate is recomputed as summed failures divided by summed deployments. Time to restore is shown only per repo, because medians cannot be summed.
+four-keys-note-lead-time = The weekly lead time is the median lead time of the changes deployed that week (excluding bots).
+four-keys-note-cost = Cost is the cost of the usage rows (an estimate at API prices), added to the UTC week of each row’s end time.
+four-keys-note-inferred = Inferred: deployments of releases without a restart record, and incidents of fix releases from before recording started. Inferred deployments are the default count minus the recorded-only count.
+four-keys-note-levels = Below each per-repo number is the level over the whole window (DORA 2023).
+four-keys-note-synced = Last sync is the oldest end time of each repo’s latest change sync (the numbers cover up to this time).
+
+# Durations
+under-minute = under 1 min
+minutes = { $n } min
+hours = { $n } h
+days = { $n } d
