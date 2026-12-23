@@ -20,6 +20,7 @@ use crate::remote::{Failure, Fetch, Remote};
 use crate::task;
 use crate::tasks;
 use crate::theme::colors;
+use crate::unread;
 use crate::usage;
 
 /// 画面の外に頼むこと。
@@ -71,7 +72,7 @@ const LICENSES: &str = "/static/licenses.txt";
 
 /// 覚える見せ方の名。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-pub const SAVED: [&str; 1] = [messages::DENSITY];
+pub const SAVED: [&str; 3] = [messages::DENSITY, unread::SINCE, unread::SEEN];
 
 /// 画面の全部。
 pub struct App {
@@ -128,8 +129,10 @@ impl App {
 
     /// 覚えた見せ方を戻す。知らない名と値は、何もしない。
     pub fn restore(&mut self, name: &str, value: &str) {
-        if name == messages::DENSITY {
-            self.messages.restore(value);
+        match name {
+            messages::DENSITY => self.messages.restore(value),
+            unread::SINCE | unread::SEEN => self.pages.unread.restore(name, value),
+            _ => {}
         }
     }
 
@@ -326,6 +329,9 @@ impl App {
             Some(Screen::Usage) => self.usage.filters(ui, now, &mut follow),
             Some(Screen::Messages) => self.messages.filters(ui, &mut follow),
             Some(Screen::Pages) => {
+                let saves = self.pages.remember(now).into_iter();
+                let saves = saves.map(|(name, value)| Effect::Save(name, value));
+                self.effects.extend(saves);
                 self.pages.filters(ui, &mut follow);
                 self.pages.beside(ui, self.links.data(), &mut follow);
             }

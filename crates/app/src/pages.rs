@@ -22,6 +22,7 @@ use crate::link::{Follow, act, choice, link, link_as};
 use crate::parts::{find, heading, marked, note, side};
 use crate::remote::Failure;
 use crate::theme::{Colors, colors};
+use crate::unread::{SEEN, SINCE, Unread};
 
 /// 候補がこれより多い組は、頭の [`HEAD`] 件だけを出して、残りを畳む。
 const FOLD: usize = 10;
@@ -43,6 +44,7 @@ pub const MARKED: [&str; 2] = ["reply", "review"];
 #[derive(Default)]
 pub struct Screen {
     pub feed: Feed<Pages>,
+    pub unread: Unread,
     view: View,
     /// 絞り込みの候補と待ちの数。絞りを替えて読み直している間も、選べるように残す。
     counts: Option<Counts>,
@@ -219,6 +221,7 @@ impl Screen {
             view,
             counts: self.counts.take(),
             unfolded: std::mem::take(&mut self.unfolded),
+            unread: std::mem::take(&mut self.unread),
             ..Self::default()
         };
     }
@@ -311,6 +314,15 @@ impl Screen {
                 format!("{waiting} ・ {name}")
             }
         }
+    }
+
+    /// 開いたページを、読んだ物にする。返すのは、ブラウザに覚えさせる名と値。
+    pub fn remember(&mut self, now: i64) -> Vec<(&'static str, String)> {
+        let since = self.unread.begin(now).map(|since| (SINCE, since));
+        let opened = self.view.get("open");
+        let new = opened.is_some_and(|path| self.unread.see(path));
+        let seen = new.then(|| (SEEN, self.unread.seen()));
+        since.into_iter().chain(seen).collect()
     }
 
     /// 絞り込みの列。
@@ -429,6 +441,7 @@ impl Screen {
             view: &self.view,
             needle: self.typed.trim(),
             reviews: &self.reviews,
+            unread: &self.unread,
             follow,
         };
         let draw = |ui: &mut Ui, page: &Page, _: Id| rows.row(ui, page);
@@ -455,6 +468,14 @@ impl Screen {
                 let label = format!("{} {}", reply_name(reply), count(n));
                 let ink = alarm(colors(ui), Some(reply)).unwrap_or(colors(ui).accent);
                 link_as(ui, RichText::new(label).color(ink), &only.href(), follow);
+            }
+            let rows = self.feed.rows().iter();
+            let mut unread = rows.filter(|page| self.unread.is(&page.path, page.created_at));
+            if let Some(next) = unread.next() {
+                let left = count(1 + unread.count() as i64);
+                let label = t_with("pages-next-unread", [("count", left.into())]);
+                let next = view.opening(Some(&next.path)).href();
+                link(ui, &label, &next, follow);
             }
             if let Some(q) = view.get("q") {
                 let label = t_with("messages-q", [("value", q.into())]);
@@ -648,6 +669,7 @@ struct Rows<'a> {
     /// 色を付ける字。
     needle: &'a str,
     reviews: &'a HashMap<String, Vec<Review>>,
+    unread: &'a Unread,
     follow: &'a mut Vec<Follow>,
 }
 
@@ -698,6 +720,13 @@ impl Rows<'_> {
     fn head(&mut self, ui: &mut Ui, page: &Page) {
         let colors = colors(ui);
         ui.horizontal_wrapped(|ui| {
+            if self.unread.is(&page.path, page.created_at) {
+                ui.label(
+                    RichText::new(t("pages-unread"))
+                        .small()
+                        .color(colors.accent),
+                );
+            }
             let time = RichText::new(clock::local(page.created_at)).small();
             ui.label(time.color(colors.mute))
                 .on_hover_text(clock::iso(page.created_at));

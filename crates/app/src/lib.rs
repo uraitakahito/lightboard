@@ -20,6 +20,7 @@ mod task;
 mod tasks;
 pub mod theme;
 mod tracks;
+mod unread;
 mod usage;
 #[cfg(target_arch = "wasm32")]
 mod web;

@@ -11,6 +11,7 @@ use wasm_bindgen::prelude::*;
 use crate::app::SAVED;
 use crate::frame::PageFrame;
 use crate::live::Live;
+use crate::unread::SEEN;
 use crate::{App, Effect, Failure, Fetch, Lang, theme};
 
 /// 開いたページに、`window.opener` も referrer も渡さない。
@@ -63,6 +64,8 @@ struct Shell {
     answers: (Sender<Answer>, Receiver<Answer>),
     /// ブラウザの戻る・進むが起きた印。
     popped: Rc<Cell<bool>>,
+    /// ほかのタブが覚えた物（名と値）。
+    saved: Receiver<(String, String)>,
     /// `popstate` の聞き手（落とすと外れるので、持っておく）。
     _popstate: Closure<dyn FnMut()>,
     /// `<body>` の `data-` に書いた様子。
@@ -81,6 +84,7 @@ impl Shell {
             }
         });
         keep_find_key();
+        let saved_elsewhere = hear_saved(ctx);
         if let Some(window) = web_sys::window() {
             let listener = popstate.as_ref().unchecked_ref();
             if let Err(error) = window.add_event_listener_with_callback("popstate", listener) {
@@ -100,6 +104,7 @@ impl Shell {
             frame: PageFrame::new(cc.embedded_views().clone()),
             answers: channel(),
             popped,
+            saved: saved_elsewhere,
             _popstate: popstate,
             written: RefCell::default(),
         }
@@ -193,6 +198,12 @@ impl eframe::App for Shell {
         for notice in self.live.take() {
             self.app.noticed(notice);
         }
+        for (name, value) in self.saved.try_iter() {
+            // 見せ方は、選んだタブだけの物。開いたページは、どのタブで開いても、読んだ物。
+            if name == SEEN {
+                self.app.restore(&name, &value);
+            }
+        }
         if self.popped.take() {
             let (path, search) = here();
             self.app.moved(&path, &search);
@@ -211,6 +222,31 @@ impl eframe::App for Shell {
         let views = &output.platform_output.embedded_views;
         self.frame.place(ctx, self.app.page_view(), views);
     }
+}
+
+/// ほかのタブが、覚える所（localStorage）に書いた物を聞く。
+fn hear_saved(ctx: &egui::Context) -> Receiver<(String, String)> {
+    let (tell, saved) = channel();
+    let ctx = ctx.clone();
+    let listener =
+        Closure::<dyn FnMut(web_sys::StorageEvent)>::new(move |event: web_sys::StorageEvent| {
+            let name = event
+                .key()
+                .and_then(|key| Some(key.strip_prefix(STORED)?.to_owned()));
+            if let (Some(name), Some(value)) = (name, event.new_value()) {
+                tell.send((name, value)).ok();
+                ctx.request_repaint();
+            }
+        });
+    if let Some(window) = web_sys::window() {
+        let function = listener.as_ref().unchecked_ref();
+        if let Err(error) = window.add_event_listener_with_callback("storage", function) {
+            log::error!("ほかのタブの覚えを聞けない: {error:?}");
+        }
+    }
+    // 画面が在る間、ずっと聞く。
+    listener.forget();
+    saved
 }
 
 /// Cmd-F（Ctrl-F）で、ブラウザの「ページ内を検索」を開かせない（canvas の中の字は、見つからない。画面の「探す」に渡す）。
@@ -236,9 +272,11 @@ fn document() -> Option<web_sys::HtmlDocument> {
     web_sys::window()?.document()?.dyn_into().ok()
 }
 
-/// 覚えた見せ方の、localStorage の鍵。
+/// 覚えた物の、localStorage の鍵の頭。
+const STORED: &str = "lightboard-";
+
 fn stored(name: &str) -> String {
-    format!("lightboard-{name}")
+    format!("{STORED}{name}")
 }
 
 /// 覚えた見せ方。読めない時（置き場を断つ設定など）は、無いのと同じ。

@@ -1,7 +1,7 @@
 //! ページの画面。data は作り物。
 mod common;
 
-use common::{answer_fetch, harness};
+use common::{NOW, answer_fetch, harness};
 use egui::accesskit::Role;
 use egui::{Key, Modifiers};
 use egui_kittest::kittest::Queryable;
@@ -427,4 +427,33 @@ fn 新着の印は_上に足された行だけを数える() {
     let newest = |to| many(1, to).into_iter().rev().collect::<Vec<_>>();
     assert_eq!(news("", newest(60), newest(61)), 1);
     assert_eq!(news("?sort=created_at", many(1, 60), many(1, 61)), 0);
+}
+
+#[test]
+fn 未読は_初めて開いた時より後のまだ開いていないページ_開くと消えて覚える() {
+    let at = |n, created_at| Page {
+        created_at,
+        ..page("plan", n)
+    };
+    let rows = answer(vec![at(3, NOW + 2), at(2, NOW + 1), at(1, NOW - 1)], None);
+    let mut harness = open("", API, &rows);
+    // 初めて開いた時を覚える。前から在った物は、未読にしない。
+    let since = Effect::Save("pages-since", NOW.to_string());
+    assert!(effects(&mut harness).contains(&since));
+    assert_eq!(seen(&harness, "● 未読"), 2);
+    // 上から順に、次の未読を開く。
+    harness.get_by_label("次の未読を開く（2）").click();
+    let done = effects(&mut harness);
+    let opened = "/pages/?open=%2Fgarden%2FT-7%2Fplan-3.html".to_owned();
+    assert!(done.contains(&Effect::Push(opened)), "{done:?}");
+    let saved = Effect::Save("pages-seen", "/garden/T-7/plan-3.html".to_owned());
+    assert!(done.contains(&saved), "{done:?}");
+    assert_eq!(seen(&harness, "● 未読"), 1);
+    // ほかのタブで開いた物も、読んだ物になる。
+    harness
+        .state_mut()
+        .restore("pages-seen", "/garden/T-7/plan-2.html");
+    harness.run();
+    assert_eq!(seen(&harness, "● 未読"), 0);
+    assert_eq!(harness.query_all_by_label_contains("次の未読").count(), 0);
 }
