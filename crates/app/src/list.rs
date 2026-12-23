@@ -1,8 +1,9 @@
 //! 高さの違う行の一覧。見えている所と、その前後の少しの行だけを描く。
 //!
 //! - 行の高さは、描いて初めて分かる（本文の折り返しで決まる）。描いた行の高さを覚え、まだ描いていない行は見込みで置く。
-//! - 送った所は、px でなく「頭に見えている行と、その中のどこか」で覚える。上の行の高さが見込みと違っても、上に新しい行が
-//!   足されても、見ている行は動かない。先頭に居る時だけは、先頭に留まる（足された行が見える）。
+//! - 送った所は、px でなく「見えている行が、どの高さに居るか」で覚える。上の行の高さが見込みと違っても、上に新しい行が足されて
+//!   も、見ている行は動かない（頭の行が無くなれば、次に見えていた行で合わせる）。先頭に居る時だけは、先頭に留まる（足された行
+//!   が見える）。
 use std::collections::HashMap;
 
 use egui::{Id, Key, Modifiers, Rect, ScrollArea, Ui, UiBuilder, pos2, vec2};
@@ -22,6 +23,8 @@ pub struct List {
     /// 高さを測った時の幅。
     width: f32,
     at: At,
+    /// 見えている行（上から順）と、その頭の、見えている所の頭からの高さ。
+    seen: Vec<(Id, f32)>,
 }
 
 /// 送った所。
@@ -29,8 +32,8 @@ pub struct List {
 enum At {
     #[default]
     Top,
-    /// 頭に見えている行と、その行の頭から送った高さ。
-    Row(Id, f32),
+    /// 途中（[`List::seen`] の行で合わせる）。
+    Middle,
     End,
 }
 
@@ -56,18 +59,18 @@ impl List {
         let page = ui.available_height();
         let pushed = self.keys(ui, page);
         let tops = self.tops(rows);
-        // 送った所の行（無くなっていれば先頭）と、その px。
+        // 送った所の行（見えていた行がみな無くなっていれば先頭）と、その px。
         let (anchor, offset) = match self.at {
             At::Top => (0, 0.0),
-            At::Row(row, sent) => rows.iter().position(|id| *id == row).map_or((0, 0.0), |n| {
-                // 畳んで低くなった行は、頭から見せる。
-                let sent = if sent < tops[n + 1] - tops[n] {
-                    sent
-                } else {
-                    0.0
-                };
-                (n, tops[n] + sent)
-            }),
+            At::Middle => {
+                let mut left = self.seen.iter().filter_map(|(row, top)| {
+                    let n = rows.iter().position(|id| id == row)?;
+                    // 畳んで低くなった行は、頭から見せる。
+                    let folded = -top >= tops[n + 1] - tops[n];
+                    Some((n, tops[n] - if folded { 0.0 } else { *top }))
+                });
+                left.next().unwrap_or((0, 0.0))
+            }
             At::End => (rows.len(), tops[rows.len()]),
         };
         let offset = (offset + pushed).clamp(0.0, (tops[rows.len()] - page).max(0.0));
@@ -124,12 +127,12 @@ impl List {
         self.at = if offset <= SAME || rows.is_empty() {
             At::Top
         } else {
-            let n = tops
-                .partition_point(|top| *top <= offset)
-                .clamp(1, rows.len())
-                - 1;
-            At::Row(rows[n], offset - tops[n])
+            At::Middle
         };
+        let first = tops.partition_point(|top| *top <= offset);
+        let tops = rows.iter().zip(&tops).skip(first.saturating_sub(1));
+        let seen = tops.take_while(|(_, top)| **top < offset + page);
+        self.seen = seen.map(|(id, top)| (*id, top - offset)).collect();
     }
 
     /// 行の頭の高さ（終わりに、全部の高さ）。

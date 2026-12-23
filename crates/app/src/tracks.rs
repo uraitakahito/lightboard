@@ -1,6 +1,6 @@
 //! 時間の軸の上の帯: 行の右の列に置き、どの行も同じ軸で見比べる。
 //!
-//! 軸は、その場で広げてずらせる（Ctrl か Cmd を押して送る・指を広げる・つかんで動かす・横に送る・釦）。二度押すと、全体に戻る。
+//! 軸は、その場で広げてずらせる（Ctrl か Cmd を押して送る・指を広げる・つかんで動かす・横に送る・釦）。
 use egui::{
     Align2, Color32, CursorIcon, Rangef, Rect, Response, Sense, Stroke, StrokeKind, TextStyle, Ui,
     UiBuilder, pos2, vec2,
@@ -49,11 +49,18 @@ pub fn ink(colors: &Colors, holder: Holder) -> Color32 {
     }]
 }
 
+/// 初めに見せる長さ（全体が長いと、今の動きがつぶれる）。
+const RECENT: i64 = 24 * 60 * 60 * 1000;
+
 /// 軸の、見ている所。
-#[derive(Default)]
-pub struct Tracks {
-    /// 広げて見ている範囲（無ければ全体）。
-    view: Option<Axis>,
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Tracks {
+    /// 直近の 24 時間。
+    #[default]
+    Recent,
+    Whole,
+    /// 選んだ所。
+    At(Axis),
 }
 
 /// 描く間の、列の所と軸。
@@ -83,11 +90,11 @@ impl Tracks {
 
         let bottom = ui.max_rect().bottom();
         let area = Rect::from_x_y_ranges(x, rect.top()..=bottom);
-        let response = ui.interact(area, ui.scope_id().with("tracks"), Sense::click_and_drag());
+        let response = ui.interact(area, ui.scope_id().with("tracks"), Sense::drag());
         self.steer(ui, &response, x, whole);
 
         let track = Track {
-            axis: self.view.map_or(whole, |view| view.within(whole)),
+            axis: self.axis(whole),
             x,
             now,
         };
@@ -95,30 +102,42 @@ impl Tracks {
         Some(track)
     }
 
+    fn axis(self, whole: Axis) -> Axis {
+        match self {
+            Self::Recent => Axis::new(whole.to - RECENT, whole.to).within(whole),
+            Self::Whole => whole,
+            Self::At(axis) => axis.within(whole),
+        }
+    }
+
     fn controls(&mut self, ui: &mut Ui, whole: Axis) {
         let colors = colors(ui);
         let keys = Holder::ALL.map(|each| (ink(colors, each), holder(each)));
         legend(ui, keys);
-        let axis = self.view.unwrap_or(whole);
+        if whole.span() > RECENT {
+            ui.selectable_value(self, Self::Recent, t("tracks-recent"));
+        }
+        ui.selectable_value(self, Self::Whole, t("tracks-whole"));
+        let axis = self.axis(whole);
         let wider = ui.small_button("－").on_hover_text(t("tracks-out"));
         let closer = ui.small_button("＋").on_hover_text(t("tracks-in"));
         if wider.clicked() {
-            self.view = Some(axis.zoomed(0.5, 1.0 / STEP, whole));
+            *self = Self::At(axis.zoomed(0.5, 1.0 / STEP, whole));
         }
         if closer.clicked() {
-            // 今に近い方を残す。
-            self.view = Some(axis.zoomed(1.0, STEP, whole));
+            *self = Self::At(axis.zoomed(0.5, STEP, whole));
         }
-        if self.view.is_some_and(|view| view != whole) && ui.small_button(t("tracks-all")).clicked()
-        {
-            self.view = None;
+        // 端まで縮めたら、全体（「今」が進むのに付いていく）。
+        if *self == Self::At(whole) {
+            *self = Self::Whole;
         }
     }
 
-    /// つかむ・送る・指を広げる・二度押す。
+    /// つかむ・送る・指を広げる。押すのは、行に任せる。
     fn steer(&mut self, ui: &Ui, response: &Response, x: Rangef, whole: Axis) {
         let width = f64::from(x.span());
-        let mut axis = self.view.map_or(whole, |view| view.within(whole));
+        let before = self.axis(whole);
+        let mut axis = before;
         if response.contains_pointer()
             && let Some(at) = response.hover_pos()
         {
@@ -132,9 +151,6 @@ impl Tracks {
         if response.dragged() {
             axis = axis.moved(f64::from(-response.drag_delta().x) / width, whole);
         }
-        if response.double_clicked() {
-            axis = whole;
-        }
         if axis != whole {
             let icon = if response.dragged() {
                 CursorIcon::Grabbing
@@ -143,8 +159,11 @@ impl Tracks {
             };
             response.clone().on_hover_cursor(icon);
         }
-        // 全体を見ている間は、「今」が進むのに付いていく。
-        self.view = Some(axis).filter(|axis| *axis != whole);
+        if axis == whole {
+            *self = Self::Whole;
+        } else if axis != before {
+            *self = Self::At(axis);
+        }
     }
 }
 
@@ -183,7 +202,8 @@ impl Track {
         let right = right.clamp(left + LEAST, self.x.max);
         let rect = Rect::from_x_y_ranges(left..=right, y);
         ui.painter().rect_filled(rect, 2.0, color);
-        if to.is_none() {
+        // 狭い棒は、縁だけになって色が見えない。
+        if to.is_none() && rect.width() > 6.0 {
             let line = Stroke::new(1.5, colors(ui).fg);
             ui.painter()
                 .rect_stroke(rect, 2.0, line, StrokeKind::Inside);
@@ -195,6 +215,22 @@ impl Track {
         let colors = colors(ui);
         for span in spans {
             self.bar(ui, y, span.from, span.to, ink(colors, span.holder));
+        }
+        // 見えている範囲の外にも在る事の印。
+        let before = spans.iter().any(|span| span.from < self.axis.from);
+        let after = spans.iter().any(|span| {
+            let to = span.to.unwrap_or(self.now);
+            to > self.axis.to
+        });
+        for (on, x, anchor, mark) in [
+            (before, self.x.min - 4.0, Align2::RIGHT_CENTER, "‹"),
+            (after, self.x.max + 4.0, Align2::LEFT_CENTER, "›"),
+        ] {
+            if on {
+                let font = TextStyle::Body.resolve(ui.style());
+                let at = pos2(x, y.center());
+                ui.painter().text(at, anchor, mark, font, colors.mute);
+            }
         }
         let rect = Rect::from_x_y_ranges(self.x, y).expand2(vec2(0.0, 4.0));
         let response = ui.interact(rect, ui.scope_id().with("ball"), Sense::hover());

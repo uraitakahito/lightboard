@@ -399,6 +399,11 @@ fn ほかの絞りを押しても_打ちかけの字は残る() {
     harness.run();
     let field = harness.get_by_role_and_label(Role::TextInput, FIND);
     assert_eq!(field.value().as_deref(), Some("m-1"));
+    // 外す時は、打ちかけの字も消す。
+    harness.get_by_label("絞り込みを外す").click();
+    harness.run();
+    let field = harness.get_by_role_and_label(Role::TextInput, FIND);
+    assert_eq!(field.value().unwrap_or_default(), "");
 }
 
 #[test]
@@ -503,17 +508,45 @@ fn 覚えた密度で始める() {
     harness.get_by_label("本文 m-1");
 }
 
-/// 知らせを受けて読み直した答えに、`rows` を渡す。
-fn renew(harness: &mut Harness<'_, App>, rows: Vec<Message>) {
+/// 知らせを受けて読み直した頼みに、`answer` を渡す。
+fn renew(harness: &mut Harness<'_, App>, answer: Messages) {
     harness
         .state_mut()
         .noticed(Notice::Event("message-record".to_owned()));
+    let asked = wait(harness);
+    harness.state_mut().answered(asked.id, json(&answer));
     harness.step();
-    let asked = fetched(harness);
-    assert_eq!(asked.len(), 1, "{asked:?}");
-    harness
-        .state_mut()
-        .answered(asked[0].id, json(&answer(rows, None)));
+}
+
+/// 次の読みを頼むまで進める（読み直しは、間を空けてする）。
+fn wait(harness: &mut Harness<'_, App>) -> Fetch {
+    for _ in 0..200 {
+        harness.step();
+        let mut asked = fetched(harness);
+        if let Some(fetch) = asked.pop() {
+            assert_eq!(asked, []);
+            return fetch;
+        }
+    }
+    panic!("読み直さない");
+}
+
+/// 頭に見えている行の、本文と高さ。
+fn seen(harness: &Harness<'_, App>) -> (Option<String>, f32) {
+    let rows = harness.query_all_by_label_contains("本文 m-");
+    let shown = rows.filter(|row| row.rect().top() > 100.0);
+    let first = shown.min_by(|a, b| a.rect().top().total_cmp(&b.rect().top()));
+    first
+        .map(|row| (row.accesskit_node().value(), row.rect().top()))
+        .unwrap()
+}
+
+/// 下へ送って、頭の行の途中で止める。
+fn down(harness: &mut Harness<'_, App>) {
+    for _ in 0..3 {
+        harness.key_press(Key::PageDown);
+        harness.run();
+    }
     harness.step();
 }
 
@@ -525,33 +558,81 @@ fn rows(ids: std::ops::Range<usize>) -> Vec<Message> {
 fn 新着は_先頭に居ればそのまま出し_送っていれば数だけを知らせる() {
     let mut harness = open("", API, &answer(rows(10..60), None));
     harness.state_mut().take_effects();
-    renew(&mut harness, rows(9..60));
+    renew(&mut harness, answer(rows(9..60), None));
     harness.get_by_label("本文 m-9");
     assert_eq!(harness.query_all_by_label_contains("新着").count(), 0);
 
-    for _ in 0..3 {
-        harness.key_press(Key::PageDown);
-        harness.run();
-    }
-    let seen = |harness: &Harness<'_, App>| {
-        let rows = harness.query_all_by_label_contains("本文 m-");
-        let shown = rows.filter(|row| row.rect().top() > 100.0);
-        let first = shown.min_by(|a, b| a.rect().top().total_cmp(&b.rect().top()));
-        first
-            .map(|row| (row.accesskit_node().value(), row.rect().top()))
-            .unwrap()
-    };
-    harness.step();
+    down(&mut harness);
     let before = seen(&harness);
-    renew(&mut harness, rows(7..60));
+    renew(&mut harness, answer(rows(7..60), None));
     assert_eq!(seen(&harness), before);
     // 同じ記録の知らせがまた来ても、数は増えない。
-    renew(&mut harness, rows(7..60));
-    renew(&mut harness, rows(6..60));
+    renew(&mut harness, answer(rows(7..60), None));
+    renew(&mut harness, answer(rows(6..60), None));
     harness.get_by_label("● 新着 3 件（上へ）").click();
     harness.run();
     harness.get_by_label("本文 m-6");
     assert_eq!(harness.query_all_by_label_contains("新着").count(), 0);
+}
+
+#[test]
+fn 見ている行が絞りから外れても_先頭へ飛ばない() {
+    let mut harness = open("", API, &answer(rows(0..60), None));
+    harness.state_mut().take_effects();
+    down(&mut harness);
+    let (first, _) = seen(&harness);
+    let gone: usize = first
+        .unwrap()
+        .trim_start_matches("本文 m-")
+        .parse()
+        .unwrap();
+    // 頭に見えている行と、その前後が無くなった。残った行のうち、いちばん上に見えていた物は動かない。
+    let next = format!("本文 m-{}", gone + 2);
+    let before = harness.get_by_label(&next).rect().top();
+    let left = rows(0..gone - 1).into_iter().chain(rows(gone + 2..60));
+    renew(&mut harness, answer(left.collect(), None));
+    assert_eq!(harness.get_by_label(&next).rect().top(), before);
+}
+
+#[test]
+fn 間を読んでいない新着は_押すまで差し替えない() {
+    let mut harness = open("", API, &answer(rows(300..360), Some("6d65")));
+    harness.state_mut().take_effects();
+    down(&mut harness);
+    let before = seen(&harness);
+    for _ in 0..2 {
+        renew(&mut harness, answer(rows(0..50), Some("6e")));
+        assert_eq!(seen(&harness), before);
+    }
+    harness.get_by_label("● 新着 50 件より多く（上へ）").click();
+    harness.run();
+    harness.get_by_label("本文 m-0");
+    assert_eq!(harness.query_all_by_label_contains("新着").count(), 0);
+
+    // 先頭に居れば、そのまま差し替える。
+    renew(&mut harness, answer(rows(400..450), Some("6f")));
+    harness.get_by_label("本文 m-400");
+}
+
+#[test]
+fn 新着の印と_切れた時の字は_帯の高さを変えない() {
+    for width in (600..1100).step_by(20) {
+        let mut harness = open(
+            "?to=tulip&key=T-7",
+            "/api/messages?key=T-7&to=tulip",
+            &answer(rows(10..60), None),
+        );
+        harness.set_size(egui::vec2(width as f32, 800.0));
+        harness.run();
+        harness.state_mut().take_effects();
+        down(&mut harness);
+        let before = seen(&harness);
+        renew(&mut harness, answer(rows(9..60), None));
+        harness.state_mut().noticed(Notice::Closed);
+        harness.step();
+        harness.get_by_label("● 新着 1 件（上へ）");
+        assert_eq!(seen(&harness), before, "幅 {width}");
+    }
 }
 
 #[test]
@@ -563,19 +644,21 @@ fn 続けて来た知らせは_1_度の読み直しにまとめる() {
     for _ in 0..5 {
         harness.state_mut().noticed(notice());
     }
-    harness.step();
-    let asked = fetched(&mut harness);
-    assert_eq!(asked.len(), 1, "{asked:?}");
-    // 読んでいる間に来た物は、読み終えてから、もう 1 度だけ。
+    let asked = wait(&mut harness);
+    // 読んでいる間に来た物は、読み終えて、間を空けてから、もう 1 度だけ。
     harness.state_mut().noticed(notice());
     harness.state_mut().noticed(notice());
     harness.step();
     assert_eq!(fetched(&mut harness), []);
-    harness.state_mut().answered(asked[0].id, json(&one));
-    for _ in 0..3 {
+    harness.state_mut().answered(asked.id, json(&one));
+    harness.step();
+    assert_eq!(fetched(&mut harness), [], "間を空ける");
+    let asked = wait(&mut harness);
+    harness.state_mut().answered(asked.id, json(&one));
+    for _ in 0..200 {
         harness.step();
     }
-    assert!(fetched(&mut harness).len() <= 1);
+    assert_eq!(fetched(&mut harness), []);
     // 知らない知らせでは、読み直さない。
     let mut harness = open("", API, &one);
     harness.state_mut().take_effects();

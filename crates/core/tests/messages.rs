@@ -1,5 +1,5 @@
 //! メッセージの記録 1 件から引く物。
-use lightboard_core::messages::{Message, append, head_of, refresh, task_of};
+use lightboard_core::messages::{Message, Messages, append, gap, head_of, refresh, task_of};
 
 fn message(key: Option<&str>, deliveries: Option<i32>) -> Message {
     Message {
@@ -76,6 +76,25 @@ fn 読み直した頭を_読んであった続きにつなぐ() {
     other[0].project = "q".to_owned();
     let (joined, kept) = refresh(rows(&["a", "b", "c"]), other);
     assert_eq!((ids(&joined), kept), (vec!["b"], false));
+}
+
+#[test]
+fn 間が空いたのは_同じ記録が_1_つも無く_続きが在る時だけ() {
+    let is_gap = |old: &[&str], fresh: &[&str], next: Option<&str>| {
+        let fresh = Messages {
+            messages: rows(fresh),
+            next: next.map(str::to_owned),
+            counts: None,
+        };
+        gap(&rows(old), &fresh)
+    };
+    assert!(is_gap(&["c", "d"], &["a", "b"], Some("n")));
+    assert!(!is_gap(&["c", "d"], &["a", "b", "c"], Some("n")));
+    // 絞りから行が外れて、答えが古い方へ伸びた。
+    assert!(!is_gap(&["b", "c"], &["c", "d"], Some("n")));
+    // 終わりまで読めている・まだ何も読んでいない。
+    assert!(!is_gap(&["c", "d"], &["a", "b"], None));
+    assert!(!is_gap(&[], &["a", "b"], Some("n")));
 }
 
 #[test]

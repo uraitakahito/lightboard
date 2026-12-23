@@ -189,18 +189,44 @@ impl Thread {
     }
 }
 
+/// project の名に共通の頭（`-` の所まで）。`-` で始まる名は、folder の path から作った物で、頭がみな同じで長い。
+pub fn shared_head<'a>(names: &[&'a str]) -> &'a str {
+    let mut names = names.iter().filter(|name| name.starts_with('-'));
+    let (Some(first), Some(_)) = (names.next(), names.clone().next()) else {
+        return "";
+    };
+    let ends = first.match_indices('-').map(|(at, _)| at + 1);
+    let mut heads = ends.map(|end| &first[..end]).rev();
+    let fits = |head: &&str| {
+        names
+            .clone()
+            .all(|name| name.starts_with(head) && name != head)
+    };
+    heads.find(fits).unwrap_or_default()
+}
+
 /// 1 行にした本文の、字の数。
 const LINE_CHARS: usize = 120;
 
-/// 本文を 1 行にした頭（見出しの【…】と URL を外す。URL は長く、要る物は [`chips`] で出す）。
+/// 本文を 1 行にした頭（見出しの【…】を外す。URL は長いので、[`chips`] の短い名に替え、名の無い物は外す）。
 pub fn line(message: &Message) -> String {
     let marked = format!("【{}】", message.heading);
     let body = message.text.strip_prefix(&marked);
     let words = body.unwrap_or(&message.text).split_whitespace();
-    let words: Vec<&str> = words
-        .filter(|word| !(word.starts_with("http://") || word.starts_with("https://")))
-        .collect();
-    let body = words.join(" ");
+    let mut body = String::new();
+    for word in words {
+        let mut push = |word: &str| {
+            if !body.is_empty() {
+                body.push(' ');
+            }
+            body.push_str(word);
+        };
+        if word.starts_with("http://") || word.starts_with("https://") {
+            chips(word).iter().for_each(|chip| push(&chip.label));
+        } else {
+            push(word);
+        }
+    }
     let mut chars = body.chars();
     let mut line: String = chars.by_ref().take(LINE_CHARS).collect();
     if chars.next().is_some() {

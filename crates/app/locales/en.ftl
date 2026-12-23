@@ -259,6 +259,7 @@ messages-by-task = By task
 messages-from-middle = Showing from the middle. Go to the newest
 messages-reset = Remove filters
 messages-news = ● { $count } new (go to top)
+messages-news-many = ● More than { $count } new (to the top)
 messages-empty = No matching messages
 messages-end = No older records
 messages-key = Key: { $value }
@@ -304,12 +305,16 @@ status-idle = Waiting for the next brief
 status-done = Done
 lasted-days = { $days } d { $hours } h
 lasted-hours = { $hours } h { $minutes } min
-lasted-minutes = { $minutes } min
+lasted-minutes = { $minutes ->
+    [0] under 1 min
+   *[other] { $minutes } min
+}
 
 # Time axis
 tracks-in = Zoom the time axis in (or scroll with Ctrl or Cmd, or pinch)
 tracks-out = Zoom the time axis out
-tracks-all = All
+tracks-recent = 24 h
+tracks-whole = All
 tracks-now = now
 
 # Tasks

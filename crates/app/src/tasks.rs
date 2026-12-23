@@ -7,12 +7,12 @@ use lightboard_core::exchanges::Holder;
 use lightboard_core::number::count;
 use lightboard_core::query::{self, Pairs};
 use lightboard_core::screen::{Screen as PageScreen, is_task_key};
-use lightboard_core::tasks::{DAYS, DEFAULT_DAYS, Status, Task, Tasks};
+use lightboard_core::tasks::{DAYS, DEFAULT_DAYS, Status, Task, Tasks, shared_head};
 
 use crate::i18n::{lasted, t, t_with};
 use crate::link::{Follow, act, choice, link, link_as};
 use crate::list::List;
-use crate::parts::{find, heading, marked, note, remote, side};
+use crate::parts::{find, heading, marked, note, over, remote, side};
 use crate::remote::Remote;
 use crate::theme::colors;
 use crate::tracks::{Track, Tracks, holder, ink, sums};
@@ -256,6 +256,7 @@ impl Screen {
             projects.extend(self.view.project.as_deref());
             projects.sort_unstable();
             projects.dedup();
+            let shared = shared_head(&projects);
             heading(ui, t("tasks-project"));
             for project in projects {
                 let own = tasks.iter().filter(|task| task.project == project);
@@ -266,14 +267,16 @@ impl Screen {
                     ..self.view.clone()
                 };
                 let n = count(n as i64);
-                choice(ui, project, &n, selected, &next.href(), follow);
+                let name = project.strip_prefix(shared).unwrap_or(project);
+                choice(ui, name, &n, selected, &next.href(), follow);
             }
         });
     }
 
     /// 描く。読み直すなら `true`。
     pub fn show(&mut self, ui: &mut Ui, now: i64, cut: bool, follow: &mut Vec<Follow>) -> bool {
-        let entered = self.toolbar(ui, cut, follow);
+        let entered = self.toolbar(ui, follow);
+        over(ui, None, cut);
         let Self {
             tasks,
             view,
@@ -302,14 +305,15 @@ impl Screen {
             let track = tracks.head(ui, Axis::new(data.from, now), now);
             let rows = rows(&shown);
             let ids: Vec<Id> = rows.iter().map(Row::id).collect();
-            let mut many = data.tasks.iter().map(|task| &task.project);
-            let first = many.next();
+            let mut projects: Vec<&str> = data.tasks.iter().map(|t| t.project.as_str()).collect();
+            projects.dedup();
+            // project が 1 つだけなら、行ごとに書かない。
+            let many = view.project.is_none() && projects.iter().any(|p| *p != projects[0]);
             let table = Table {
                 needle,
                 now,
                 track,
-                // project が 1 つだけなら、行ごとに書かない。
-                project: view.project.is_none() && many.any(|p| Some(p) != first),
+                project: many.then(|| shared_head(&projects)),
             };
             list.show(ui, "tasks", &ids, |ui, n| match rows[n] {
                 Row::Head(group, n) => head(ui, group, n),
@@ -319,7 +323,7 @@ impl Screen {
     }
 
     /// 上の帯: 探す欄・期間・メッセージの一覧への link。Enter を押したら `true`。
-    fn toolbar(&mut self, ui: &mut Ui, cut: bool, follow: &mut Vec<Follow>) -> bool {
+    fn toolbar(&mut self, ui: &mut Ui, follow: &mut Vec<Follow>) -> bool {
         let line = ui.horizontal_wrapped(|ui| {
             let entered = find(ui, "tasks-find", t("tasks-find"), &mut self.typed);
             for days in DAYS {
@@ -334,9 +338,6 @@ impl Screen {
             }
             let messages = PageScreen::Messages.path();
             link(ui, &t("tasks-messages"), &messages, follow);
-            if cut {
-                note(ui, t("events-cut"));
-            }
             entered
         });
         ui.add_space(4.0);
@@ -376,7 +377,8 @@ struct Table<'a> {
     needle: &'a str,
     now: i64,
     track: Option<Track>,
-    project: bool,
+    /// project の名を書くなら、省く頭。
+    project: Option<&'a str>,
 }
 
 impl Table<'_> {
@@ -391,6 +393,8 @@ impl Table<'_> {
                 ui.painter()
                     .rect_filled(rect, CornerRadius::same(4), colors.card);
             }
+            // 字を選ぶ手より、行を押す手を先にする。
+            ui.style_mut().interaction.selectable_labels = false;
             let margin = Margin::symmetric(10, 7);
             let inside = egui::Frame::new().inner_margin(margin).show(ui, |ui| {
                 let right = self
@@ -417,8 +421,10 @@ impl Table<'_> {
         ui.horizontal(|ui| {
             let key = marked(ui, &task.key, self.needle, colors.accent);
             link_as(ui, key, &thread(task), follow);
-            if self.project {
-                ui.label(small(task.project.clone()));
+            if let Some(shared) = self.project {
+                let name = task.project.strip_prefix(shared).unwrap_or(&task.project);
+                ui.label(small(name.to_owned()))
+                    .on_hover_text(&task.project);
             }
             if let Status::Waiting(waiting) = task.status {
                 let since = lasted(self.now - waiting.since);

@@ -4,7 +4,7 @@ mod common;
 use common::note;
 use lightboard_core::exchanges::Holder;
 use lightboard_core::messages::Message;
-use lightboard_core::tasks::{Status, Task, Thread, Waiting, chips, line, summarize};
+use lightboard_core::tasks::{Status, Task, Thread, Waiting, chips, line, shared_head, summarize};
 
 fn keyed(key: &str, message: Message) -> Message {
     Message {
@@ -106,6 +106,18 @@ fn 同じ_key_でも_project_が違えば別の課題() {
 }
 
 #[test]
+fn project_の名に共通の頭は_区切りの所まで() {
+    assert_eq!(
+        shared_head(&["-home-ann-rose", "garden", "-home-ann-rose-bed"]),
+        "-home-ann-"
+    );
+    assert_eq!(shared_head(&["-home-ann-rose", "garden"]), "");
+    assert_eq!(shared_head(&["-a-b", "-c-d"]), "-");
+    assert_eq!(shared_head(&["rose-a", "rose-b"]), "");
+    assert_eq!(shared_head(&[]), "");
+}
+
+#[test]
 fn 答えは_json_で往復しても同じ() {
     let messages = vec![
         note("b", "brief", "tpm", "K", 10, None),
@@ -127,8 +139,9 @@ fn 本文の頭は_見出しと_url_を外して_1_行にする() {
     };
     assert_eq!(
         of("【merged】https://github.com/o/r/pull/7 段 1:\n入れた  http://a/b"),
-        "段 1: 入れた"
+        "r#7 段 1: 入れた"
     );
+    assert_eq!(of("【merged】http://a/p/K/brief-3.html"), "brief-3");
     assert_eq!(of(&"あ".repeat(120)), "あ".repeat(120));
     assert_eq!(of(&"あ".repeat(121)), "あ".repeat(120) + "…");
 }

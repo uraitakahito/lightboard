@@ -1,5 +1,7 @@
 //! 画面の色と、egui の見た目の決まり。明るい組と暗い組を持ち、OS の設定に合わせる。
-use egui::{Color32, Context, Stroke, Style, Theme, ThemePreference, Ui, Vec2, vec2};
+use egui::{
+    Color32, Context, FontId, Stroke, Style, TextStyle, Theme, ThemePreference, Ui, Vec2, vec2,
+};
 
 /// 色の組。
 #[derive(Clone, Copy, Debug)]
@@ -130,6 +132,9 @@ fn paint(style: &mut Style, colors: &Colors) {
     visuals.widgets.inactive.weak_bg_fill = colors.card;
     visuals.widgets.inactive.bg_fill = colors.card;
     visuals.selection.bg_fill = colors.accent.gamma_multiply(0.35);
+    // 既定は 9 px で、控えめな字（時刻・数・注）が読みにくい。
+    let small = FontId::proportional(11.0);
+    style.text_styles.insert(TextStyle::Small, small);
     style.spacing.item_spacing = Vec2::splat(8.0);
     style.spacing.button_padding = vec2(8.0, 4.0);
 }

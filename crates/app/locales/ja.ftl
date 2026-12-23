@@ -253,6 +253,7 @@ messages-by-task = 課題ごと
 messages-from-middle = 途中から表示しています。新しい記録から見る
 messages-reset = 絞り込みを外す
 messages-news = ● 新着 { $count } 件（上へ）
+messages-news-many = ● 新着 { $count } 件より多く（上へ）
 messages-empty = 合うメッセージはありません
 messages-end = これより古い記録はありません
 messages-key = Key: { $value }
@@ -293,17 +294,21 @@ holder-pm = PM
 holder-staff = Staff（レビュー）
 holder-tpm = TPM
 holder-member = メンバー
-status-waiting = { $who } の返事待ち
+status-waiting = { $who }の返事待ち
 status-idle = 次の依頼待ち
 status-done = 済み
 lasted-days = { $days } 日 { $hours } 時間
 lasted-hours = { $hours } 時間 { $minutes } 分
-lasted-minutes = { $minutes } 分
+lasted-minutes = { $minutes ->
+    [0] 1 分未満
+   *[other] { $minutes } 分
+}
 
 # 時間の軸
 tracks-in = 時間の軸を広げる（Ctrl か Cmd を押しながら送っても、指を広げても）
 tracks-out = 時間の軸を縮める
-tracks-all = 全体
+tracks-recent = 24 時間
+tracks-whole = 全体
 tracks-now = 今も
 
 # 課題
