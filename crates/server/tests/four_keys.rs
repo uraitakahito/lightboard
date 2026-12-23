@@ -13,6 +13,7 @@ use lightboard_core::four_keys::{
 };
 use lightboard_core::period::parse;
 use lightboard_core::query::one;
+use lightboard_core::section::Section;
 use lightboard_core::text::Text;
 use time::OffsetDateTime;
 
@@ -61,7 +62,7 @@ async fn 週ごとと_repo_ごとの数と_今の状態を返す() {
         ),
         (&None, &None, &None)
     );
-    let metrics = report.metrics.unwrap();
+    let metrics = report.metrics.ready().unwrap();
     let weeks = &metrics.weeks;
     let deployments: Vec<_> = weeks.iter().map(|w| (w.deployments, w.inferred)).collect();
     assert_eq!(
@@ -81,7 +82,7 @@ async fn 週ごとと_repo_ごとの数と_今の状態を返す() {
     assert_eq!(repos[1].levels.lead_time.as_deref(), Some("high"));
     assert_eq!(
         report.incidents,
-        Ok(vec![Incident {
+        Section::Ready(vec![Incident {
             repo: FEW.to_owned(),
             title: "壊れた版".to_owned(),
             started_at: at("2026-12-02T00:00:00Z"),
@@ -89,7 +90,7 @@ async fn 週ごとと_repo_ごとの数と_今の状態を返す() {
     );
     assert_eq!(
         report.gaps,
-        Ok(vec![Gap {
+        Section::Ready(vec![Gap {
             repo: MANY.to_owned(),
             kind: "fix-without-incident".to_owned(),
             what: Some("v3.0.1".to_owned()),
@@ -97,7 +98,7 @@ async fn 週ごとと_repo_ごとの数と_今の状態を返す() {
         }])
     );
     // いちばん古い取り込み。変更でない回は見ない。
-    let oldest = report.synced.unwrap().oldest;
+    let oldest = report.synced.ready().unwrap().oldest.clone();
     assert_eq!(oldest, Some((at("2026-12-03T20:35:02Z"), FEW.to_owned())));
 }
 
@@ -140,7 +141,8 @@ async fn 記した物だけなら_その答えの数を出し_推し量りの数
     let app = app(&castlist.url(), &four_keys.url());
     let answer: FourKeys = read(&app, "/api/four-keys?recorded=true").await;
     assert!(answer.recorded);
-    let metrics = answer.report.unwrap().metrics.unwrap();
+    let report = answer.report.unwrap();
+    let metrics = report.metrics.ready().unwrap();
     assert_eq!(
         (metrics.weeks[0].deployments, metrics.weeks[0].inferred),
         (11, None)
@@ -182,12 +184,12 @@ async fn four_keys_に聞けなければ_所ごとに訳を返し_設定が無�
     let castlist = Fake::start(costs()).await;
     let report = report(&app(&castlist.url(), NOWHERE), PATH).await;
     let why = unread("four-keys", Text::new("upstream-unreachable"));
-    assert_eq!(report.metrics, Err(why.clone()));
+    assert_eq!(report.metrics, Section::Failed(why.clone()));
     assert_eq!(report.inferred_unread, Some(why.clone()));
     assert_eq!(report.lead_time_unread, Some(why.clone()));
-    assert_eq!(report.incidents, Err(why.clone()));
-    assert_eq!(report.gaps, Err(why.clone()));
-    assert_eq!(report.synced, Err(why));
+    assert_eq!(report.incidents, Section::Failed(why.clone()));
+    assert_eq!(report.gaps, Section::Failed(why.clone()));
+    assert_eq!(report.synced, Section::Failed(why));
 
     let castlist = Fake::start(costs()).await;
     let app = lightboard::app(&settings_with(&[(
@@ -205,7 +207,7 @@ async fn 一部に聞けなくても_ほかの数は返す() {
     let got = report(&app(NOWHERE, &four_keys.url()), PATH).await;
     let why = unread("castlist", Text::new("upstream-unreachable"));
     assert_eq!(got.cost_gap, Some(CostGap::Unread(why)));
-    let weeks = got.metrics.unwrap().weeks;
+    let weeks = &got.metrics.ready().unwrap().weeks;
     assert!(weeks.iter().all(|w| w.cost.is_none()));
     assert_eq!(weeks[0].deployments, 13);
 
@@ -216,8 +218,8 @@ async fn 一部に聞けなくても_ほかの数は返す() {
     let why = Text::new("upstream-rejected")
         .with("service", "four-keys")
         .with("detail", "断った訳");
-    assert_eq!(got.metrics, Err(why));
-    assert_eq!(got.gaps.unwrap().len(), 1);
+    assert_eq!(got.metrics, Section::Failed(why));
+    assert_eq!(got.gaps.ready().unwrap().len(), 1);
 
     // 数だけが読めない（道が無い）: 取り込みは出す。
     let four_keys = Fake::start(others()).await;
@@ -226,6 +228,6 @@ async fn 一部に聞けなくても_ほかの数は返す() {
         "four-keys",
         Text::new("upstream-returned").with("status", 404),
     );
-    assert_eq!(got.metrics, Err(why));
-    assert!(got.synced.is_ok());
+    assert_eq!(got.metrics, Section::Failed(why));
+    assert!(got.synced.ready().is_some());
 }

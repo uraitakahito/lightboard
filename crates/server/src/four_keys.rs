@@ -15,6 +15,7 @@ use lightboard_core::four_keys::{
     self, Change, Cost, CostGap, FourKeys, Gap, Incident, Levels, Metrics, Numbers, Repo, Report,
 };
 use lightboard_core::period::Window;
+use lightboard_core::section::Section;
 use lightboard_core::text::Text;
 use time::OffsetDateTime;
 
@@ -94,7 +95,7 @@ async fn read(
     });
     let costs = usage.map(costs);
     Report {
-        metrics: shown.map_err(why).map(|shown| {
+        metrics: Section::from(shown.map_err(why)).map(|shown| {
             let shown = repos(shown);
             Metrics {
                 weeks: four_keys::weeks(
@@ -111,7 +112,7 @@ async fn read(
         inferred_unread,
         lead_time_unread,
         cost_gap,
-        incidents: incidents.map_err(why).map(|out| {
+        incidents: Section::from(incidents.map_err(why)).map(|out| {
             let incident = |i: four_keys_client::types::Incident| Incident {
                 repo: i.repo,
                 title: i.title,
@@ -119,7 +120,7 @@ async fn read(
             };
             out.incidents.into_iter().map(incident).collect()
         }),
-        gaps: gaps.map_err(why).map(|out| {
+        gaps: Section::from(gaps.map_err(why)).map(|out| {
             let gap = |g: four_keys_client::types::Gap| Gap {
                 repo: g.repo,
                 kind: g.kind,
@@ -128,7 +129,7 @@ async fn read(
             };
             out.gaps.into_iter().map(gap).collect()
         }),
-        synced: states.map_err(why).map(|states| four_keys::synced(&states)),
+        synced: Section::from(states.map_err(why)).map(|states| four_keys::synced(&states)),
     }
 }
 

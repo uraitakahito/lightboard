@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::clock;
 use crate::period::Window;
+use crate::section::Section;
 use crate::text::Text;
 use crate::usage::Cut;
 
@@ -62,16 +63,16 @@ pub struct FourKeys {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Report {
-    pub metrics: Result<Metrics, Text>,
+    pub metrics: Section<Metrics>,
     /// 推し量りのデプロイの数を出せない訳。
     pub inferred_unread: Option<Text>,
     /// 週のリードタイムを出せない訳。
     pub lead_time_unread: Option<Text>,
     /// 週の額を出せないか、一部しか足していない訳。
     pub cost_gap: Option<CostGap>,
-    pub incidents: Result<Vec<Incident>, Text>,
-    pub gaps: Result<Vec<Gap>, Text>,
-    pub synced: Result<Synced, Text>,
+    pub incidents: Section<Vec<Incident>>,
+    pub gaps: Section<Vec<Gap>>,
+    pub synced: Section<Synced>,
 }
 
 /// 週ごとの数と、repo ごとの数。
