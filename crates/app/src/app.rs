@@ -63,7 +63,7 @@ const LICENSES: &str = "/static/licenses.txt";
 
 /// 覚える見せ方の名。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-pub const SAVED: [&str; 1] = [messages::DENSITY];
+pub const SAVED: [&str; 2] = [messages::DENSITY, tasks::HIDDEN];
 
 /// 画面の全部。
 pub struct App {
@@ -120,8 +120,10 @@ impl App {
 
     /// 覚えた見せ方を戻す。知らない名と値は、何もしない。
     pub fn restore(&mut self, name: &str, value: &str) {
-        if name == messages::DENSITY {
-            self.messages.restore(value);
+        match name {
+            messages::DENSITY => self.messages.restore(value),
+            tasks::HIDDEN => self.tasks.restore(value),
+            _ => {}
         }
     }
 
@@ -308,7 +310,11 @@ impl App {
                 self.pages.filters(ui, &mut follow);
                 self.pages.beside(ui, self.links.data(), &mut follow);
             }
-            Some(Screen::Tasks) => self.tasks.filters(ui, &mut follow),
+            Some(Screen::Tasks) => {
+                let hidden = self.tasks.filters(ui, &mut follow);
+                let save = hidden.map(|names| Effect::Save(tasks::HIDDEN, names));
+                self.effects.extend(save);
+            }
             _ => {}
         }
         let mut reload = false;
