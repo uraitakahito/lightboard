@@ -1,6 +1,7 @@
 //! 使用量をまとめる計算（全体・役割ごと・課題ごと・model と役割ごとの行列・時ごと）。
 use std::collections::HashMap;
 
+use lightboard_core::period::Window;
 use lightboard_core::usage::summary::*;
 
 fn session(id: &str, labels: &[(&str, &str)]) -> Session {
@@ -562,4 +563,50 @@ fn 額が_0_でも_リクエストの在る升は出す() {
             cost: 0
         }
     );
+}
+
+#[test]
+fn 図の区切りは_期間の長さで選び_日本の日の境に揃え_行の無い所は_0_にする() {
+    const H: i64 = 3_600_000;
+    // 日本の時刻の 2026-11-23 0 時。
+    let midnight = 1_795_359_600_000;
+    let hour = |at, cost| Hour {
+        at,
+        total: Cell {
+            api_request_count: 1,
+            cost,
+        },
+    };
+    let spans = |from: i64, to: i64, hours: &[Hour]| -> Vec<(i64, i64, i64)> {
+        spans(Window { from, to }, hours)
+            .iter()
+            .map(|s| ((s.from - midnight) / H, (s.to - midnight) / H, s.total.cost))
+            .collect()
+    };
+    // 3 日までは、時ごと。
+    assert_eq!(
+        spans(midnight, midnight + 3 * H, &[hour(midnight + H, 7)]),
+        [(0, 1, 0), (1, 2, 7), (2, 3, 0)]
+    );
+    // 14 日までは、6 時間ごと。端の区切りは、期間で切る。
+    let week = spans(
+        midnight - 2 * H,
+        midnight + 7 * 24 * H,
+        &[
+            hour(midnight - H, 1),
+            hour(midnight, 2),
+            hour(midnight + 5 * H, 3),
+            hour(midnight + 6 * H, 4),
+        ],
+    );
+    assert_eq!(week.len(), 29);
+    assert_eq!(week[..3], [(-2, 0, 1), (0, 6, 5), (6, 12, 4)]);
+    // それより長ければ、日ごと。
+    let month = spans(
+        midnight,
+        midnight + 31 * 24 * H,
+        &[hour(midnight + 25 * H, 9)],
+    );
+    assert_eq!(month.len(), 31);
+    assert_eq!(month[1], (24, 48, 9));
 }

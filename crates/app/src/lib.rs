@@ -1,9 +1,13 @@
 //! lightboard の画面（egui）。WebAssembly にして、server が配る。
 mod app;
+mod chart;
 pub mod i18n;
 mod link;
+mod period;
 mod remote;
+mod table;
 pub mod theme;
+mod usage;
 #[cfg(target_arch = "wasm32")]
 mod web;
 

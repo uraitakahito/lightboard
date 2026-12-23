@@ -1,4 +1,7 @@
 //! 画面の試験に共通の道具。
+// 試験の file ごとに、使う物が違う。
+#![allow(dead_code)]
+
 use egui_kittest::Harness;
 use lightboard_app::{App, Effect, Failure, Lang};
 
@@ -8,12 +11,15 @@ const LINKS: &str = r#"{
     "authzdesk": "http://127.0.0.1:8805"
 }"#;
 
+/// 試験の「今」: 2026-11-23 12:34:56.789（日本の時刻）。
+pub const NOW: i64 = 1_795_404_896_789;
+
 /// 画面を、試験の枠に載せる。日本語の字は試験の font に無いので、幅は見ない。
 pub fn harness(app: App) -> Harness<'static, App> {
     let mut harness = Harness::builder()
         .with_size(egui::vec2(1280.0, 800.0))
         .allow_missing_glyphs()
-        .build_ui_state(|ui, app: &mut App| app.ui(ui), app);
+        .build_ui_state(|ui, app: &mut App| app.ui(ui, NOW), app);
     harness.run();
     harness
 }

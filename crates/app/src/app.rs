@@ -6,12 +6,14 @@ use std::collections::BTreeMap;
 use egui::{CentralPanel, Panel, RichText, ScrollArea, TextWrapMode, Ui};
 use lightboard_core::home::{Home, Service, Status};
 use lightboard_core::links::Links;
+use lightboard_core::query::{self, Pairs};
 use lightboard_core::screen::Screen;
 
 use crate::i18n::{self, Lang, t, t_with, text};
 use crate::link::{Follow, link, tab};
 use crate::remote::{Failure, Fetch, Remote};
 use crate::theme::colors;
+use crate::usage;
 
 /// 画面の外に頼むこと。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -33,13 +35,14 @@ pub enum Effect {
 /// 画面の全部。
 pub struct App {
     lang: Lang,
-    /// 今の URL（path と、頭の `?` を除いた引数）。
+    /// 今の URL の path と引数。
     path: String,
-    search: String,
+    query: Pairs,
     /// 今の画面（知らない path なら `None`）。
     screen: Option<Screen>,
     home: Remote<Home>,
     links: Remote<Links>,
+    usage: usage::Screen,
     effects: Vec<Effect>,
     /// 次の読みの頼みの番号。
     next_id: u64,
@@ -51,10 +54,11 @@ impl App {
         let mut app = Self {
             lang,
             path: String::new(),
-            search: String::new(),
+            query: Pairs::new(),
             screen: None,
             home: Remote::default(),
             links: Remote::default(),
+            usage: usage::Screen::default(),
             effects: Vec::new(),
             next_id: 0,
         };
@@ -71,16 +75,17 @@ impl App {
     pub fn answered(&mut self, id: u64, answer: Result<Vec<u8>, Failure>) {
         self.home.answered(id, &answer);
         self.links.answered(id, &answer);
+        self.usage.answered(id, &answer);
     }
 
     /// URL が替わった（開いた・移った・ブラウザの戻ると進む）。
     pub fn moved(&mut self, path: &str, search: &str) {
         path.clone_into(&mut self.path);
-        search
-            .strip_prefix('?')
-            .unwrap_or(search)
-            .clone_into(&mut self.search);
+        self.query = query::parse(search);
         self.screen = Screen::parse(path);
+        if self.screen == Some(Screen::Usage) {
+            self.usage.moved(&self.query);
+        }
         self.title();
         self.reload();
     }
@@ -90,8 +95,14 @@ impl App {
         if self.links.data().is_none() {
             self.fetch("/api/links", |app| &mut app.links);
         }
-        if self.screen == Some(Screen::Home) {
-            self.fetch("/api/home", |app| &mut app.home);
+        match self.screen {
+            Some(Screen::Home) => self.fetch("/api/home", |app| &mut app.home),
+            // 絞りの引数は、そのまま server に渡す（確かめるのは server）。
+            Some(Screen::Usage) => {
+                let url = query::url("/api/usage", &self.query);
+                self.fetch(&url, |app| &mut app.usage.usage);
+            }
+            _ => {}
         }
     }
 
@@ -124,17 +135,21 @@ impl App {
             ("screen", screen),
             ("lang", self.lang.id().to_owned()),
             ("home", self.home.state().to_owned()),
+            ("usage", self.usage.usage.state().to_owned()),
         ])
     }
 
-    /// 描く。
-    pub fn ui(&mut self, ui: &mut Ui) {
+    /// 描く。`now` は今の時刻（UNIX のミリ秒）。
+    pub fn ui(&mut self, ui: &mut Ui, now: i64) {
         i18n::set(self.lang);
         let mut follow = Vec::new();
         let mut chosen = self.lang;
         Panel::top("bar").show(ui, |ui| {
             ui.horizontal_wrapped(|ui| self.bar(ui, &mut follow, &mut chosen));
         });
+        if self.screen == Some(Screen::Usage) {
+            self.usage.filters(ui, now, &mut follow);
+        }
         let mut reload = false;
         CentralPanel::default().show(ui, |ui| match &self.screen {
             Some(Screen::Home) => {
@@ -144,6 +159,7 @@ impl App {
                         .show(ui, |ui| home.services.iter().for_each(|s| service(ui, s)));
                 });
             }
+            Some(Screen::Usage) => reload = remote(ui, &self.usage.usage, usage::show),
             _ => {
                 ui.label(t("not-built"));
             }
@@ -210,17 +226,21 @@ impl App {
         let (path, search) = href.split_once('?').unwrap_or((&href, ""));
         if Screen::parse(path).is_none() {
             self.open(href);
-        } else if (path, search) == (&self.path, &self.search) {
+            return;
+        }
+        // 引数は、いつも同じ形に組み直す（ブラウザが返す URL とは、% で包む字が違うことが在る）。
+        let query = query::parse(search);
+        if (path, &query) == (&self.path, &self.query) {
             // 今と同じ URL は、ブラウザの link と同じく、履歴に積まずに読み直す。
             self.reload();
         } else {
-            let (path, search) = (path.to_owned(), search.to_owned());
-            self.effects.push(Effect::Push(href));
-            self.moved(&path, &search);
+            let (path, url) = (path.to_owned(), query::url(path, &query));
+            self.moved(&path, url.split_once('?').map_or("", |(_, search)| search));
+            self.effects.insert(0, Effect::Push(url));
         }
     }
 
-    /// 新しいタブで開く。開くのは `http://`・`https://` の URL と、この server の path だけ（本文の中の `javascript:` などの
+    /// 新しいタブで開く。開くのは `http://`・`https://` の URL と、`/` で始まる path だけ（本文の中の `javascript:` などの
     /// 字を、画面ごとに気を付けなくても開かない）。
     fn open(&mut self, href: String) {
         if ["http://", "https://", "/"]

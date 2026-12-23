@@ -121,9 +121,13 @@ fn calls(source: &str, call: &str) -> Vec<(String, BTreeSet<String>)> {
             panic!("{call} の鍵が字でない: {shown}")
         });
         let mut names: BTreeSet<String> = arguments
-            .match_indices("(\"")
-            .filter_map(|(i, _)| quoted(&arguments[i + 1..]))
-            .filter(|name| arguments.contains(&format!("(\"{name}\",")))
+            .match_indices('(')
+            .filter_map(|(i, _)| {
+                // 組の初めの字（後ろに `,` が続く）。行に分けた組も拾う。
+                let name = quoted(&arguments[i + 1..])?;
+                let rest = arguments[i + 1..].trim_start();
+                rest[name.len() + 2..].starts_with(',').then_some(name)
+            })
             .map(str::to_owned)
             .collect();
         let mut end = start + arguments.len() + 1;
