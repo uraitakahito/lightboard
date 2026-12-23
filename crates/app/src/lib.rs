@@ -13,6 +13,7 @@ mod pages;
 mod parts;
 mod period;
 mod remote;
+pub mod scene;
 mod table;
 mod task;
 mod tasks;
