@@ -1,4 +1,6 @@
-//! 3D の図を、窓なしで GPU に描いて見る。GPU の無い機械では、CPU で動く Vulkan（Mesa の lavapipe）で流れる。
+//! 3D の図を、窓なしで GPU に描いて見る。GPU の無い機械では、CPU で動く Vulkan（Mesa の lavapipe）で流れる。`SCENE_OUT` に path を渡すと、描いた絵を PPM で書く。
+// 試験の道具なので、file を同期で書く。
+#![allow(clippy::disallowed_methods)]
 use std::pin::pin;
 use std::task::{Context, Poll, Waker};
 
