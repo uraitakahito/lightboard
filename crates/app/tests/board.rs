@@ -342,6 +342,6 @@ fn 知らせが無くても_時々読み直す() {
         let board = |effect: &&Effect| matches!(effect, Effect::Fetch(f) if f.url == BOARD);
         effects.iter().filter(board).count()
     };
-    assert_eq!(later(8.0), 0);
-    assert_eq!(later(8.0), 1);
+    assert_eq!(later(20.0), 0);
+    assert_eq!(later(20.0), 1);
 }
