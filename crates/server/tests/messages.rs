@@ -1,0 +1,165 @@
+//! `GET /api/messages`: メッセージの一覧。絞りの中身（どの記録が当たるか・候補の数え方）は pagetray が決める。ここは、引数を
+//! pagetray にどう渡すか・答えの形・誤りを見る。
+mod common;
+
+use axum::Router;
+use axum::http::StatusCode;
+use common::castlist::{asked, refusal};
+use common::pagetray::{FACETS, facets, fixed, list, message};
+use common::{Fake, NOWHERE, get, problem, read, send, settings_with};
+use lightboard_core::messages::{Count, Message, Messages};
+use lightboard_core::period::parse;
+use lightboard_core::query::one;
+use lightboard_core::section::Section;
+use lightboard_core::text::Text;
+use serde_json::json;
+
+fn app(url: &str) -> Router {
+    lightboard::app(&settings_with(&[("LIGHTBOARD_PAGETRAY_URL", url)]))
+}
+
+fn at(text: &str) -> i64 {
+    parse(text).unwrap()
+}
+
+#[tokio::test]
+async fn 記録と_続きの印と_絞り込みの候補を返す() {
+    let full = message(
+        "p",
+        "m-2",
+        json!({
+            "key": "t-9.staff", "state": "delivered", "deliveredAt": "2026-11-24T00:01:00.5Z", "via": "wake",
+            "deliveries": 3, "replyTo": "m-1", "updatedAt": "2026-11-24T00:01:01Z",
+        }),
+    );
+    let found = json!({"messages": [full, message("q", "m-1", json!({}))], "nextToken": "6d65"});
+    let pagetray = Fake::start(list(found).merge(fixed(FACETS, StatusCode::OK, facets()))).await;
+    let answer: Messages = read(&app(&pagetray.url()), "/api/messages").await;
+    let bare = Message {
+        project: "q".to_owned(),
+        id: "m-1".to_owned(),
+        key: None,
+        heading: "request".to_owned(),
+        from: "t-1.swe.1".to_owned(),
+        to: "tpm".to_owned(),
+        text: "本文".to_owned(),
+        sent_at: at("2026-11-24T00:00:00Z"),
+        state: "waiting".to_owned(),
+        delivered_at: None,
+        via: None,
+        deliveries: None,
+        reply_to: None,
+        updated_at: at("2026-11-24T00:00:01Z"),
+    };
+    let full = Message {
+        project: "p".to_owned(),
+        id: "m-2".to_owned(),
+        key: Some("t-9.staff".to_owned()),
+        state: "delivered".to_owned(),
+        delivered_at: Some(at("2026-11-24T00:01:00.5Z")),
+        via: Some("wake".to_owned()),
+        deliveries: Some(3),
+        reply_to: Some("m-1".to_owned()),
+        updated_at: at("2026-11-24T00:01:01Z"),
+        ..bare.clone()
+    };
+    assert_eq!(answer.messages, [full, bare]);
+    assert_eq!(answer.next.as_deref(), Some("6d65"));
+    let counts = answer.counts.as_ref().and_then(Section::ready).unwrap();
+    assert_eq!(counts.waiting(), 2);
+    let count = |value: &str, count| Count {
+        value: value.to_owned(),
+        count,
+    };
+    assert_eq!(counts.states, [count("waiting", 2), count("delivered", 1)]);
+    assert_eq!(counts.projects, [count("p", 4), count("q", 2)]);
+}
+
+#[tokio::test]
+async fn 絞りは_そのまま_pagetray_に渡し_候補は絞らずに聞く() {
+    let found = json!({"messages": []});
+    let pagetray = Fake::start(list(found).merge(fixed(FACETS, StatusCode::OK, facets()))).await;
+    let app = app(&pagetray.url());
+    let path = "/api/messages?project=p&key=t-1&to=tpm&from=pm.1&state=waiting&q=%20%E5%9B%B3%20a%26b&empty=";
+    let answer: Messages = read(&app, path).await;
+    assert_eq!((answer.messages.len(), answer.next), (0, None));
+    let query = &asked(&pagetray, "/api/messages")[0];
+    for (name, value) in [
+        ("project", "p"),
+        ("key", "t-1"),
+        ("to", "tpm"),
+        ("from", "pm.1"),
+        ("state", "waiting"),
+        // 探す字は、前後の空白を落とす。
+        ("q", "図 a&b"),
+        ("maxResults", "200"),
+    ] {
+        assert_eq!(one(query, name), Some(value), "{name}");
+    }
+    assert_eq!(one(query, "nextToken"), None);
+    assert_eq!(asked(&pagetray, FACETS), [vec![]]);
+
+    // 続きを聞く時は、候補をもう 1 度は聞かない。空白だけの探す字は、探さないのと同じ。
+    let answer: Messages = read(&app, "/api/messages?q=%20&at=6d65").await;
+    assert_eq!(answer.counts, None);
+    let query = &asked(&pagetray, "/api/messages")[1];
+    assert_eq!(one(query, "nextToken"), Some("6d65"));
+    assert_eq!(one(query, "q"), None);
+    assert_eq!(asked(&pagetray, FACETS).len(), 1);
+}
+
+#[tokio::test]
+async fn 候補だけが読めなければ_一覧は返し_そこに訳を入れる() {
+    let found = json!({"messages": [message("p", "m-1", json!({}))]});
+    let broken = fixed(FACETS, StatusCode::INTERNAL_SERVER_ERROR, json!({}));
+    let pagetray = Fake::start(list(found).merge(broken)).await;
+    let answer: Messages = read(&app(&pagetray.url()), "/api/messages").await;
+    assert_eq!(answer.messages.len(), 1);
+    let why = Text::new("upstream-returned").with("status", 500);
+    let why = Text::new("upstream-failed")
+        .with("service", "pagetray")
+        .with("why", why);
+    assert_eq!(answer.counts, Some(Section::Failed(why)));
+}
+
+#[tokio::test]
+async fn 引数の誤りと_聞けない時は_訳を返す() {
+    for (query, why) in [
+        (
+            "nope=1",
+            Text::new("params-unknown").with("name", "nope").with(
+                "known",
+                ["project", "key", "to", "from", "state", "q", "at"],
+            ),
+        ),
+        ("to=a&to=b", Text::new("params-once").with("name", "to")),
+    ] {
+        let path = format!("/api/messages?{query}");
+        let (status, headers, body) = send(&app(NOWHERE), get(&path)).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{query}: {body}");
+        assert_eq!(problem(&headers, &body, "ValidationException").why, why);
+    }
+    let (status, headers, body) = send(&app(NOWHERE), get("/api/messages")).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    let why = Text::new("upstream-failed")
+        .with("service", "pagetray")
+        .with("why", Text::new("upstream-unreachable"));
+    assert_eq!(problem(&headers, &body, "Unavailable").why, why);
+
+    // pagetray が断った引数は、pagetray の訳を添えて 400。
+    let refusing = axum::routing::get(|| async {
+        refusal(
+            StatusCode::BAD_REQUEST,
+            "ValidationException",
+            "state が違う",
+        )
+    });
+    let pagetray = Fake::start(Router::new().route("/api/messages", refusing)).await;
+    let request = get("/api/messages?state=done");
+    let (status, headers, body) = send(&app(&pagetray.url()), request).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let why = Text::new("upstream-rejected")
+        .with("service", "pagetray")
+        .with("detail", "state が違う");
+    assert_eq!(problem(&headers, &body, "ValidationException").why, why);
+}

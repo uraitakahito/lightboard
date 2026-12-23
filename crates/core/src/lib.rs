@@ -6,6 +6,7 @@ pub mod clock;
 pub mod four_keys;
 pub mod home;
 pub mod links;
+pub mod messages;
 pub mod number;
 pub mod period;
 pub mod problem;

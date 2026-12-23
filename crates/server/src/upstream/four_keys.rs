@@ -8,7 +8,7 @@ use four_keys_client::operation::list_incidents::ListIncidentsOutput;
 use futures_util::future::try_join_all;
 use lightboard_core::period::Window;
 
-use super::{Failure, TIMEOUT, Upstream, ask, slow};
+use super::{Failure, TIMEOUT, Upstream, ask, millis, slow};
 
 /// repo の名と、その取り込みの回（種類と、終わりの時刻）。
 pub type SyncStates = Vec<(String, Vec<(String, i64)>)>;
@@ -105,7 +105,7 @@ impl Upstream<Client> {
             .await
             .map_err(|e| self.failure(&e))?;
         let runs = state.runs.into_iter();
-        let runs = runs.map(|run| (run.kind, run.finished_at.to_millis().unwrap_or_default()));
+        let runs = runs.map(|run| (run.kind, millis(run.finished_at)));
         Ok((repo, runs.collect()))
     }
 }

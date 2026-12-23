@@ -5,7 +5,6 @@
 //! 無ければ、どこにも聞かない。
 use std::sync::Arc;
 
-use aws_smithy_types::DateTime;
 use axum::Json;
 use axum::extract::State;
 use axum::http::Uri;
@@ -22,7 +21,7 @@ use time::OffsetDateTime;
 use crate::errors::Refusal;
 use crate::params::Params;
 use crate::upstream::castlist::UsageRows;
-use crate::upstream::{Failure, Upstream, Upstreams};
+use crate::upstream::{Failure, Upstream, Upstreams, millis};
 
 pub async fn four_keys(
     State(upstreams): State<Arc<Upstreams>>,
@@ -139,10 +138,6 @@ fn split<T>(answer: Result<Option<T>, Text>) -> (Option<T>, Option<Text>) {
         Ok(answer) => (answer, None),
         Err(why) => (None, Some(why)),
     }
-}
-
-fn millis(at: DateTime) -> i64 {
-    at.to_millis().unwrap_or_default()
 }
 
 fn costs(usage: UsageRows) -> Vec<Cost> {

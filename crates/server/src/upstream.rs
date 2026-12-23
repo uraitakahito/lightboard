@@ -11,6 +11,7 @@
 //!   入りうる）は、記録に出さない。画面には、決まった訳だけを返す（聞く先の URL と、中の誤りの字は出さない）。
 pub mod castlist;
 pub mod four_keys;
+pub mod pagetray;
 
 use std::time::Duration;
 
@@ -18,6 +19,7 @@ use aws_smithy_http_client::Builder;
 use aws_smithy_runtime_api::client::http::SharedHttpClient;
 use aws_smithy_runtime_api::client::orchestrator::{HttpRequest, HttpResponse};
 use aws_smithy_runtime_api::client::result::SdkError;
+use aws_smithy_types::DateTime;
 use aws_smithy_types::error::metadata::ProvideErrorMetadata;
 use axum::http::StatusCode;
 use lightboard_core::home::Status;
@@ -303,6 +305,11 @@ where
         source = e.source();
     }
     out
+}
+
+/// 上流の時刻を、UNIX のミリ秒にする。
+pub fn millis(at: DateTime) -> i64 {
+    at.to_millis().unwrap_or_default()
 }
 
 fn slow() -> Text {

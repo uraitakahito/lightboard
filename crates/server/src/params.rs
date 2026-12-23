@@ -44,6 +44,12 @@ impl Params {
         Ok(Self(pairs))
     }
 
+    /// 字の引数（前後の空白を落とす）。空白だけなら、付けなかったのと同じ。
+    pub fn text(&self, name: &str) -> Option<String> {
+        let value = query::one(&self.0, name)?.trim();
+        (!value.is_empty()).then(|| value.to_owned())
+    }
+
     /// 時刻の引数（UNIX のミリ秒）。
     pub fn time(&self, name: &str) -> Result<Option<i64>, Refusal> {
         let Some(value) = query::one(&self.0, name) else {

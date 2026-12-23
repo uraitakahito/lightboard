@@ -19,8 +19,8 @@ use time::OffsetDateTime;
 
 use crate::errors::Refusal;
 use crate::params::{Params, invalid};
-use crate::upstream::Upstreams;
 use crate::upstream::castlist::UsageRows;
+use crate::upstream::{Upstreams, millis};
 
 /// 絞り込みの候補を待つ長さ。使用量の数は候補が無くても決まるので、短く切る。
 const CANDIDATE_TIMEOUT: Duration = Duration::from_secs(1);
@@ -44,7 +44,7 @@ pub async fn usage(
     let answer = tokio::task::spawn_blocking(move || Usage {
         window,
         defaulted: from.is_none() && to.is_none(),
-        as_of: rows.as_of.to_millis().unwrap_or_default(),
+        as_of: millis(rows.as_of),
         read: rows.rows.len(),
         cut: rows.cut,
         tables: tables(rows, &by_session),
@@ -108,8 +108,8 @@ fn tables(read: UsageRows, efforts: &HashMap<String, String>) -> Option<Tables> 
         .into_iter()
         .map(|(session_id, row)| summary::Row {
             session_id,
-            from_at: row.from_at.to_millis().unwrap_or_default(),
-            to_at: row.to_at.to_millis().unwrap_or_default(),
+            from_at: millis(row.from_at),
+            to_at: millis(row.to_at),
             model: row.model,
             agent: row.agent,
             api_request_count: row.api_request_count,
