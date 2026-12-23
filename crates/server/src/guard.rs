@@ -17,12 +17,14 @@ use axum::response::Response;
 use http_body_util::{BodyExt, LengthLimitError, Limited};
 use lightboard_core::text::Text;
 
-use crate::BODY_LIMIT;
 use crate::errors::reply;
+use crate::files::is_upload;
+use crate::{BODY_LIMIT, UPLOAD_LIMIT};
 
 /// host（lightboard を動かす環境）の中からの要求だけを受ける。
 /// - `Host` が 127.0.0.1・localhost でなければ断る（外の site が名前を付け替えて届ける要求を防ぐ）。
-/// - `GET`・`HEAD` のほかの要求に `Origin` が付いていれば断る（ブラウザの中のページからは書かせない）。
+/// - `GET`・`HEAD` のほかの要求に `Origin` が付いていれば断る（ブラウザの中のページからは書かせない）。例外は、file を
+///   上げる道（[`is_upload`]）だけ: この画面からの要求（[`from_screen`]）を通し、ほかは `Origin` が無くても断る。
 ///
 /// `HEAD` は `GET` にして通し、答えの本文を捨てる（状態と header は `GET` と同じ）。
 pub async fn guard(mut request: Request, next: Next) -> Response {
@@ -35,7 +37,11 @@ pub async fn guard(mut request: Request, next: Next) -> Response {
         return refuse("host", &request, Text::new("errors-host"));
     }
     let reads = matches!(*request.method(), Method::GET | Method::HEAD);
-    if !reads && request.headers().contains_key(header::ORIGIN) {
+    if *request.method() == Method::POST && is_upload(request.uri().path()) {
+        if !from_screen(&request) {
+            return refuse("screen", &request, Text::new("errors-screen-only"));
+        }
+    } else if !reads && request.headers().contains_key(header::ORIGIN) {
         return refuse("origin", &request, Text::new("errors-origin"));
     }
     if request.method() != Method::HEAD {
@@ -52,6 +58,17 @@ pub async fn guard(mut request: Request, next: Next) -> Response {
             .insert(header::CONTENT_LENGTH, HeaderValue::from(len));
     }
     Response::from_parts(parts, Body::empty())
+}
+
+/// この lightboard の画面からの要求か: `Origin` が `http://<Host（port も）>` で、`Sec-Fetch-Site` が無いか `same-origin`。
+/// ほかの site・本文の枠の中のページ（`Origin` が置き場の物か `null`）・ブラウザでない要求は、当たらない。
+fn from_screen(request: &Request) -> bool {
+    let text = |name: &str| request.headers().get(name).and_then(|v| v.to_str().ok());
+    let same = match (text("origin"), text("host")) {
+        (Some(origin), Some(host)) => origin.strip_prefix("http://") == Some(host),
+        _ => false,
+    };
+    same && matches!(text("sec-fetch-site"), None | Some("same-origin"))
 }
 
 /// 要求を断り、記録に 1 行残す。「画面が 403 になる」時に訳を引けるのは、この行だけ。
@@ -96,10 +113,14 @@ fn too_slow(limit: Duration) -> Text {
     }
 }
 
-/// 本文を [`BODY_LIMIT`] まで読んでから通す。超えれば 413 で断る（`Content-Length` の有る無しを問わない）。
+/// 本文を [`BODY_LIMIT`]（file を上げる道は [`UPLOAD_LIMIT`]）まで読んでから通す。超えれば 413 で断る（`Content-Length` の有る無しを問わない）。
 pub async fn limit(request: Request, next: Next) -> Response {
     let (parts, body) = request.into_parts();
-    match Limited::new(body, BODY_LIMIT).collect().await {
+    let most = match parts.method == Method::POST && is_upload(parts.uri.path()) {
+        true => UPLOAD_LIMIT,
+        false => BODY_LIMIT,
+    };
+    match Limited::new(body, most).collect().await {
         Ok(body) => {
             let body = Body::from(body.to_bytes());
             next.run(Request::from_parts(parts, body)).await
@@ -107,7 +128,7 @@ pub async fn limit(request: Request, next: Next) -> Response {
         Err(e) if e.is::<LengthLimitError>() => reply(
             StatusCode::PAYLOAD_TOO_LARGE,
             "PayloadTooLarge",
-            Text::new("errors-too-large").with("mebibytes", BODY_LIMIT / (1024 * 1024)),
+            Text::new("errors-too-large").with("mebibytes", most / (1024 * 1024)),
         ),
         // 送り手が途中で切った、など。上流が読めない本文に返すのと同じ型にする。
         Err(e) => {

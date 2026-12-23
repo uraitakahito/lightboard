@@ -22,7 +22,11 @@ use aws_smithy_runtime_api::client::orchestrator::{HttpRequest, HttpResponse};
 use aws_smithy_runtime_api::client::result::SdkError;
 use aws_smithy_types::DateTime;
 use aws_smithy_types::error::metadata::ProvideErrorMetadata;
-use axum::http::StatusCode;
+use axum::body::Body;
+use axum::http::{Request, StatusCode, header};
+use hyper_util::client::legacy::Client;
+use hyper_util::client::legacy::connect::HttpConnector;
+use hyper_util::rt::TokioExecutor;
 use lightboard_core::home::Status;
 use lightboard_core::text::Text;
 
@@ -90,6 +94,24 @@ pub struct Upstreams {
     pub actions_stopwatch: Option<Upstream<actions_stopwatch_client::Client>>,
     /// メッセージを送る側が、返事の先を付け始めた時刻（設定）。
     pub exchanges_since: Option<i64>,
+    raw: RawClient,
+}
+
+/// 生成した client に無い道（新着の知らせ・file の中身）を呼ぶ、生の HTTP の client。
+pub(crate) type RawClient = Client<HttpConnector, Body>;
+
+pub(crate) fn raw_client() -> RawClient {
+    Client::builder(TokioExecutor::new())
+        .pool_max_idle_per_host(0)
+        .build_http()
+}
+
+/// 生の HTTP で読んだ答え。
+pub struct Fetched {
+    pub status: StatusCode,
+    /// `Content-Type`。
+    pub media: String,
+    pub body: Body,
 }
 
 /// 生成した crate の client を作る。設定の型は crate ごとに別なので、関数でなく macro にする。
@@ -134,7 +156,31 @@ impl Upstreams {
                 .as_deref()
                 .map(|api| connect!(actions_stopwatch_client, "actions-stopwatch", api)),
             exchanges_since: settings.exchanges_since,
+            raw: raw_client(),
         }
+    }
+
+    /// `upstream` の `path` を読む（答えの頭まで。本文は、呼ぶ側が読む）。待つ長さは、呼ぶ側が決める。
+    pub async fn fetch<C>(&self, upstream: &Upstream<C>, path: &str) -> Result<Fetched, Text> {
+        let unreachable = |error: &dyn std::fmt::Display| {
+            upstream.log("fetch", error);
+            Text::new("upstream-unreachable")
+        };
+        let request = Request::get(format!("{}{path}", upstream.api))
+            .header(header::HOST, "127.0.0.1")
+            .body(Body::empty())
+            .map_err(|e| unreachable(&e))?;
+        let answer = self.raw.request(request).await;
+        let (parts, body) = answer.map_err(|e| unreachable(&chain(&e)))?.into_parts();
+        let media = parts.headers.get(header::CONTENT_TYPE);
+        Ok(Fetched {
+            status: parts.status,
+            media: media
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or_default()
+                .to_owned(),
+            body: Body::new(body),
+        })
     }
 }
 

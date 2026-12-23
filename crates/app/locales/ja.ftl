@@ -49,6 +49,7 @@ server-unreadable = 答えを読めません。画面を読み直してくださ
 # server が断った
 errors-host = Host は 127.0.0.1 か localhost だけを受けます
 errors-origin = ブラウザの中のページからは書けません
+errors-screen-only = file を上げられるのは、この画面からだけです
 errors-not-found = { $path } はありません
 errors-too-slow = 時間がかかりすぎました（{ $seconds } 秒）。少し待ってから読み直してください
 errors-too-slow-milliseconds = 時間がかかりすぎました（{ $milliseconds } ミリ秒）。少し待ってから読み直してください
@@ -71,8 +72,14 @@ period-not-after = 「期間（まで）」は、「期間（から）」より�
 period-too-long = 期間は { $days } 日までです
 period-starts-later = 「期間（から）」が、先の時刻です
 
+files-folder = この project と Key には、file を置けません
+files-name = file の名がありません
+files-missing = この file はありません
+files-not-image = 図ではない file です
+
 # 上流を読めない
 upstream-slow = 時間内に答えがありません
+upstream-slow-maybe-placed = 時間内に答えがありません。置き終えているかもしれないので、file の一覧を見てください
 upstream-unreachable = つながりません
 upstream-unreadable = 答えを読めません
 upstream-returned = { $status } が返りました

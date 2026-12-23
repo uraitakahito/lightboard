@@ -1,12 +1,29 @@
 //! artifact-shelf（ページと file の置き場）を呼ぶ所（決まりは [`super`]）。
 use artifact_shelf_client::Client;
+use artifact_shelf_client::operation::create_file::{CreateFileError, CreateFileOutput};
 use artifact_shelf_client::operation::get_file_rules::GetFileRulesOutput;
 use artifact_shelf_client::operation::get_page_facets::GetPageFacetsOutput;
 use artifact_shelf_client::operation::list_files::ListFilesOutput;
 use artifact_shelf_client::operation::list_pages::ListPagesOutput;
 use artifact_shelf_client::types::ReviewOf;
+use aws_smithy_runtime_api::client::orchestrator::HttpResponse;
+use aws_smithy_runtime_api::client::result::SdkError;
+use aws_smithy_types::Blob;
 
 use super::{Failure, Upstream, ask};
+
+/// 画面から上げる file に書く、置いた人の役割（この画面を使うのは Product Manager だけ）。
+const UPLOAD_ROLE: &str = "product-manager";
+
+/// 上げる file（CreateFile の引数）。
+pub struct Upload {
+    pub project: String,
+    pub key: String,
+    /// `<語>.<拡張子>`。番号は、置き場が付ける。
+    pub name: String,
+    pub media: Option<String>,
+    pub body: Vec<u8>,
+}
 
 /// ページを探す条件（ListPages の引数）。
 #[derive(Clone, Debug, Default)]
@@ -79,6 +96,25 @@ impl Upstream<Client> {
             .await
             .map(|output| output.reviews)
             .map_err(|e| self.failure(&e))
+    }
+
+    /// file を置く。断った訳の型は、呼ぶ側が見る。
+    pub async fn upload(
+        &self,
+        upload: Upload,
+    ) -> Result<CreateFileOutput, SdkError<CreateFileError, HttpResponse>> {
+        self.client
+            .create_file()
+            .project(upload.project)
+            .key(upload.key)
+            .name(upload.name)
+            .role(UPLOAD_ROLE)
+            .set_content_type(upload.media)
+            .body(Blob::new(upload.body))
+            .customize()
+            .mutate_request(ask())
+            .send()
+            .await
     }
 
     /// Key の file（新しい順に `limit` まで）。

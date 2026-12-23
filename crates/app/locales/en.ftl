@@ -47,6 +47,7 @@ server-unreadable = Cannot read the answer. Reload the page
 # The server refused
 errors-host = Only Host 127.0.0.1 or localhost is accepted
 errors-origin = Pages in the browser cannot write
+errors-screen-only = Files can be uploaded only from this screen
 errors-not-found = There is no { $path }
 errors-too-slow = Took too long ({ $seconds } s). Wait a moment and reload
 errors-too-slow-milliseconds = Took too long ({ $milliseconds } ms). Wait a moment and reload
@@ -69,8 +70,14 @@ period-not-after = “To” must be later than “From”
 period-too-long = The period can be up to { $days } days
 period-starts-later = “From” is in the future
 
+files-folder = Files cannot be placed under this project and key
+files-name = The file has no name
+files-missing = There is no such file
+files-not-image = This file is not a picture
+
 # An upstream cannot be read
 upstream-slow = no answer in time
+upstream-slow-maybe-placed = no answer in time. The file may have been placed, so check the list of files
 upstream-unreachable = cannot connect
 upstream-unreadable = unreadable answer
 upstream-returned = returned { $status }
