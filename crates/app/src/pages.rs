@@ -2,8 +2,8 @@
 use std::collections::{BTreeMap, HashMap};
 
 use egui::{
-    Color32, Frame, Id, Margin, Panel, Rect, RichText, Sense, Stroke, TextStyle, Ui, UiBuilder,
-    pos2,
+    Color32, EmbeddedView, Frame, Id, Margin, Panel, Rect, RichText, Sense, Stroke, TextStyle, Ui,
+    UiBuilder, pos2,
 };
 use lightboard_core::clock;
 use lightboard_core::links::Links;
@@ -30,6 +30,9 @@ const HEAD: usize = 5;
 const BESIDE: f32 = 700.0;
 /// 横に並べた時の、一覧の幅の下限。
 const LIST: f32 = 320.0;
+
+/// 本文の枠の所の印（枠の中身は、ブラウザが描く。`frame.rs`）。
+pub const BODY: &str = "page-body";
 
 /// 聞く知らせの名。`message` は、名の無い知らせ（ページが置かれた）に、ブラウザが付ける名。後の 2 つは、返事の状態と、レビューの
 /// 印が書かれた時の物。
@@ -380,6 +383,14 @@ impl Screen {
             }
             ui.label(path);
         });
+        if links.is_some() {
+            ui.add(EmbeddedView::new(Id::unique(BODY)));
+        }
+    }
+
+    /// 開いたページの path。
+    pub fn open(&self) -> Option<&str> {
+        self.view.get("open")
     }
 
     /// 描く。`cut` は、新着の知らせが切れているか。頭を読み直すなら `true`。

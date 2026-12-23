@@ -391,6 +391,7 @@ pages-key = Key
 pages-find-choice = Search the choices
 pages-unfold = Show { $count } more
 pages-fold = Fold
+pages-body = The selected page
 pages-close = ← Only the list
 pages-open-tab = Open in a new tab
 pages-by-key = Filter by this key

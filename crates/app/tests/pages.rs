@@ -183,8 +183,18 @@ fn 題を押すと_絞りを保って開き_一覧は読み直した行のまま
     harness.get_by_label("別のタブで開く").click();
     let tab = Effect::Open("http://127.0.0.1:8801/garden/T-7/plan-1.html".to_owned());
     assert_eq!(effects(&mut harness), [tab]);
+    // 本文の枠: 一覧の横に空けた所と、置き場の URL。
+    let shelf = "http://127.0.0.1:8801/garden/T-7/plan-1.html";
+    let view = harness.state().page_view().unwrap();
+    assert_eq!(view.url, shelf);
+    let spots = &harness.output().platform_output.embedded_views;
+    let title = harness.get_by_label("花壇の plan 2").rect();
+    assert!(spots.len() == 1 && spots[0].visible.left() > title.right());
     let closed = press(&mut harness, "← 一覧だけにする");
     assert_eq!(closed.as_deref(), Some("/pages/?kind=plan&at=n"));
+    harness.run();
+    assert_eq!(harness.state().page_view(), None);
+    assert!(harness.output().platform_output.embedded_views.is_empty());
 }
 
 #[test]

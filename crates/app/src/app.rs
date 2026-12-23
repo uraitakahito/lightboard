@@ -41,6 +41,14 @@ pub enum Effect {
     Save(&'static str, String),
 }
 
+/// 本文の枠に出すページ。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PageView {
+    pub url: String,
+    /// 枠の名（読み上げに使う）。
+    pub title: String,
+}
+
 /// 新着の知らせ（`GET /api/events`）の流れで起きた事。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Notice {
@@ -172,6 +180,19 @@ impl App {
                 };
             }
         }
+    }
+
+    /// 今の画面が、本文の枠に出すページ（置き場の URL を、まだ読めていなければ無い）。
+    pub fn page_view(&self) -> Option<PageView> {
+        let path = match self.screen {
+            Some(Screen::Pages) => self.pages.open()?,
+            _ => return None,
+        };
+        i18n::set(self.lang);
+        Some(PageView {
+            url: format!("{}{path}", self.links.data()?.artifact_shelf),
+            title: t("pages-body"),
+        })
     }
 
     /// 頼みたいことを取り出す。

@@ -9,6 +9,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use wasm_bindgen::prelude::*;
 
 use crate::app::SAVED;
+use crate::frame::PageFrame;
 use crate::live::Live;
 use crate::{App, Effect, Failure, Fetch, Lang, theme};
 
@@ -44,7 +45,7 @@ impl WebHandle {
                 eframe::WebOptions::default(),
                 Box::new(|cc| {
                     theme::apply(&cc.egui_ctx);
-                    Ok(Box::new(Shell::new(&cc.egui_ctx)))
+                    Ok(Box::new(Shell::new(cc)))
                 }),
             )
             .await
@@ -58,6 +59,7 @@ type Answer = (u64, Result<Vec<u8>, Failure>);
 struct Shell {
     app: App,
     live: Live,
+    frame: PageFrame,
     answers: (Sender<Answer>, Receiver<Answer>),
     /// ブラウザの戻る・進むが起きた印。
     popped: Rc<Cell<bool>>,
@@ -68,7 +70,8 @@ struct Shell {
 }
 
 impl Shell {
-    fn new(ctx: &egui::Context) -> Self {
+    fn new(cc: &eframe::CreationContext<'_>) -> Self {
+        let ctx = &cc.egui_ctx;
         let popped = Rc::new(Cell::new(false));
         let popstate = Closure::new({
             let (popped, ctx) = (popped.clone(), ctx.clone());
@@ -94,6 +97,7 @@ impl Shell {
         Self {
             app,
             live: Live::new(ctx),
+            frame: PageFrame::new(cc.embedded_views().clone()),
             answers: channel(),
             popped,
             _popstate: popstate,
@@ -201,6 +205,11 @@ impl eframe::App for Shell {
         }
         self.live.keep(self.app.listening(), &ctx);
         self.report();
+    }
+
+    fn output_hook(&mut self, ctx: &egui::Context, output: &mut egui::FullOutput) {
+        let views = &output.platform_output.embedded_views;
+        self.frame.place(ctx, self.app.page_view(), views);
     }
 }
 

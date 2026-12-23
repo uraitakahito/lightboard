@@ -385,6 +385,7 @@ pages-key = Key
 pages-find-choice = 候補から探す
 pages-unfold = ほか { $count } 件を表示
 pages-fold = 畳む
+pages-body = 選んだページの本文
 pages-close = ← 一覧だけにする
 pages-open-tab = 別のタブで開く
 pages-by-key = この Key のページに絞る

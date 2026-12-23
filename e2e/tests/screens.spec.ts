@@ -1,6 +1,6 @@
 // どの画面も、本物の上流から読んで、本物のブラウザで起きる。
 import { expect, test } from '@playwright/test';
-import { collectProblems, expectState, find, open, putMessage } from './helpers';
+import { ARTIFACT_SHELF, PROJECT, collectProblems, expectState, find, open, putMessage } from './helpers';
 
 // 画面と、その画面が読む API の答えに在るはずの物（seed.setup.ts が置いた記録）。画面の様子は「lightboard の答えが読めたか」だけを
 // 言う。節ごとに読む画面（入口・Four Keys）は、上流に届かなくても「読めた」になるので、中身も見る。
@@ -99,6 +99,18 @@ test('課題の一覧で Key を探して開き、戻る・進むで行き来で
   await expectState(page, 'screen', '/messages/tasks');
   await page.goForward();
   await expectState(page, 'screen', '/messages/tasks/EA-1');
+});
+
+test('開いたページの本文は、置き場から枠に出る。枠の中からは、画面に触れない', async ({ page }) => {
+  const problems = collectProblems(page);
+  await open(page, `/pages/?open=/${PROJECT}/EA-1/plan-1.html`, 'pages');
+  const frame = page.locator('iframe');
+  await expect(frame).toHaveAttribute('sandbox', 'allow-scripts');
+  await expect(frame).toHaveAttribute('src', `${ARTIFACT_SHELF}/${PROJECT}/EA-1/plan-1.html`);
+  await expect(frame.contentFrame().locator('p')).toHaveText('花壇の計画');
+  // 枠は、絞り込みの列と一覧の右に在る。
+  expect((await frame.boundingBox())!.x).toBeGreaterThan(500);
+  expect(problems).toEqual([]);
 });
 
 test('メッセージの一覧で探すと、server に聞き直し、URL に残る', async ({ page }) => {
