@@ -9,6 +9,7 @@
 //!   `Host: 127.0.0.1` で送り、`Origin` は付けない。ブラウザの header は渡さない。
 //! - 聞けなかった時は、どの上流か・聞く先・誤りの訳を記録（stdout）に 1 行残す。答えの本文の字（メッセージの全文が
 //!   入りうる）は、記録に出さない。画面には、決まった訳だけを返す（聞く先の URL と、中の誤りの字は出さない）。
+pub mod actions_stopwatch;
 pub mod artifact_shelf;
 pub mod castlist;
 pub mod four_keys;
@@ -29,11 +30,13 @@ use hyper_util::client::legacy::connect::HttpConnector;
 use hyper_util::rt::TokioExecutor;
 use lightboard_core::home::Status;
 use lightboard_core::text::Text;
+use tokio::time::{Instant, timeout_at};
 
+use crate::REQUEST_TIMEOUT;
 use crate::config::Settings;
 use crate::errors::Refusal;
 
-/// 1 度に待つ長さ。server 自身の時間切れ（[`crate::REQUEST_TIMEOUT`]）より短くする（上流が答えない時に、守りの層の
+/// 1 度に待つ長さ。server 自身の時間切れ（[`REQUEST_TIMEOUT`]）より短くする（上流が答えない時に、守りの層の
 /// 時間切れより先に、どこが答えないかを返すため）。
 pub const TIMEOUT: Duration = Duration::from_secs(4);
 
@@ -260,6 +263,24 @@ fn status(version: Result<String, Text>) -> Status {
         Ok(version) => Status::Up { version },
         Err(why) => Status::Down { why },
     }
+}
+
+/// 守りの層の時間切れ（[`REQUEST_TIMEOUT`]）より、これだけ先に、上流を待つのをやめる。
+const ANSWER_MARGIN: Duration = Duration::from_millis(500);
+
+/// 上流に続けて聞く道の、合わせた期限。1 つずつが [`TIMEOUT`] の内でも、足すと守りの層の時間切れを越え、どこが遅いかを
+/// 返せなくなるため。
+pub fn deadline() -> Instant {
+    Instant::now() + REQUEST_TIMEOUT - ANSWER_MARGIN
+}
+
+/// `deadline` までに聞く。過ぎれば、遅い訳。
+pub async fn by<T>(
+    deadline: Instant,
+    call: impl Future<Output = Result<T, Failure>>,
+) -> Result<T, Failure> {
+    let answer = timeout_at(deadline, call).await;
+    answer.unwrap_or_else(|_| Err(Failure::Unavailable(slow())))
 }
 
 /// [`HEALTH_TIMEOUT`] の内に聞く。過ぎれば、遅い訳。

@@ -201,6 +201,10 @@ agent-statusline-setup = A subagent that configures Claude Code's status line.
 agent-audit-reader = A read-only subagent used only when the Auditor collects evidence for a case (the audit-evidence skill).
 agent-figure-fixer = A subagent that draws a document figure from the writer's draft and, looking at Archify visual-check captures, adjusts positions only (the figure-fix skill; Haiku).
 
+# Network
+network-cost-rows = Too many usage rows to read them all
+network-session-none = There is no session { $id }
+
 # Four Keys
 four-keys-unset = Set { $name } (where to ask four-keys) to show the four metrics here.
 four-keys-window = { $first }–{ $last }: { $from } to { $to } (Japan time; 4 weeks from Monday 00:00 UTC; the current week is in progress)

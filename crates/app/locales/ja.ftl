@@ -195,6 +195,10 @@ agent-statusline-setup = Claude Code の状態の行の設定をする subagent�
 agent-audit-reader = Auditor が件の証拠を集める時（audit-evidence の skill）だけ使う、読むだけの subagent。
 agent-figure-fixer = 文書の図を書き手の下書きから描き、Archify の visual-check の写しを見て位置だけを直す subagent（figure-fix の skill。Haiku）。
 
+# 相関図
+network-cost-rows = 使用量の行が多すぎて、全部を読めません
+network-session-none = セッション { $id } はありません
+
 # Four Keys
 four-keys-unset = four-keys に聞く先（{ $name }）を設定すると、ここに 4 つの数を出します。
 four-keys-window = { $first }〜{ $last }: { $from } から { $to } まで（日本時間。UTC の月曜 0 時から 4 週。今の週は途中）

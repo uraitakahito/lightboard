@@ -75,17 +75,21 @@ pub async fn tasks(
     }))
 }
 
+/// 課題の Key の形でないか、記録の無い課題（404）。
+pub(crate) fn none(key: &str) -> Refusal {
+    Refusal {
+        status: StatusCode::NOT_FOUND,
+        kind: "NotFound",
+        why: Text::new("tasks-none").with("key", key),
+    }
+}
+
 pub async fn thread(
     State(upstreams): State<Arc<Upstreams>>,
     key: Result<Path<String>, PathRejection>,
     uri: Uri,
 ) -> Result<Json<Thread>, Refusal> {
     let project = Params::read(&uri, &[], &["project"])?.text("project");
-    let none = |key: &str| Refusal {
-        status: StatusCode::NOT_FOUND,
-        kind: "NotFound",
-        why: Text::new("tasks-none").with("key", key),
-    };
     let Ok(Path(key)) = key else {
         // 字に戻せない path。
         let (_, raw) = uri.path().rsplit_once('/').unwrap_or_default();
@@ -94,8 +98,19 @@ pub async fn thread(
     if !is_task_key(&key) {
         return Err(none(&key));
     }
+    let found = find(&upstreams, &key, project.as_deref()).await;
+    let found = found.map_err(|e| e.refusal(upstreams.pagetray.name))?;
+    Ok(Json(found.ok_or_else(|| none(&key))?))
+}
+
+/// 課題 1 つのやりとり。記録が無ければ無い。
+pub(crate) async fn find(
+    upstreams: &Upstreams,
+    key: &str,
+    project: Option<&str>,
+) -> Result<Option<Thread>, Failure> {
     let pagetray = &upstreams.pagetray;
-    let (keys, unsure) = keys_of(pagetray, &key).await;
+    let (keys, unsure) = keys_of(pagetray, key).await;
     let reads = keys.into_iter().map(|key| {
         // project では絞らない（同じ Key の在るほかの project も、答えに挙げる）。
         let search = Search {
@@ -104,15 +119,14 @@ pub async fn thread(
         };
         read(pagetray, search, None)
     });
-    let members = Sessions::Key(&key);
+    let members = Sessions::Key(key);
     let (found, left) = tokio::join!(try_join_all(reads), left(&upstreams.castlist, members));
-    let found = found.map_err(|e| e.refusal(pagetray.name))?;
+    let found = found?;
     let partial = found.iter().any(|(_, partial)| *partial);
     let messages = found.into_iter().flat_map(|(messages, _)| messages);
     let since = upstreams.exchanges_since;
-    let thread = Thread::new(&key, project.as_deref(), messages.collect(), since, &left);
-    let thread = thread.ok_or_else(|| none(&key))?;
-    Ok(Json(Thread {
+    let thread = Thread::new(key, project, messages.collect(), since, &left);
+    Ok(thread.map(|thread| Thread {
         partial,
         unsure,
         ..thread

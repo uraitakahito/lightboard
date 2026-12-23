@@ -610,3 +610,19 @@ fn 図の区切りは_期間の長さで選び_日本の日の境に揃え_行�
     assert_eq!(month.len(), 31);
     assert_eq!(month[1], (24, 48, 9));
 }
+
+#[test]
+fn 時ごとの最大の_total_input_tokens_は_main_のリクエストの大きい方() {
+    const H: i64 = 3_600_000;
+    let at = |row: Row, to_at| Row { to_at, ..row };
+    let rows = [
+        at(main("a", 120_000, &[]), 3 * H + 1),
+        at(main("a", 61_000, &[]), H + 10),
+        at(main("a", 230_000, &[]), 2 * H - 1),
+        // subagent のリクエストは数えない。
+        at(helper("a", 900_000, &[]), H + 5),
+        at(helper("a", 900_000, &[]), 2 * H + 5),
+    ];
+    let peaks: Vec<_> = peaks(&rows).iter().map(|p| (p.at / H, p.tokens)).collect();
+    assert_eq!(peaks, [(1, 230_000), (3, 120_000)]);
+}
