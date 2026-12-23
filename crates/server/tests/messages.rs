@@ -2,6 +2,8 @@
 //! pagetray にどう渡すか・答えの形・誤りを見る。
 mod common;
 
+use std::time::{Duration, Instant};
+
 use axum::Router;
 use axum::http::StatusCode;
 use common::castlist::{asked, refusal};
@@ -119,6 +121,24 @@ async fn 候補だけが読めなければ_一覧は返し_そこに訳を入れ
     let why = Text::new("upstream-failed")
         .with("service", "pagetray")
         .with("why", why);
+    assert_eq!(answer.counts, Some(Section::Failed(why)));
+}
+
+#[tokio::test]
+async fn 候補だけが遅ければ_一覧を待たせずに返す() {
+    let found = json!({"messages": [message("p", "m-1", json!({}))]});
+    let slow = axum::routing::get(|| async {
+        tokio::time::sleep(Duration::from_secs(30)).await;
+        StatusCode::OK
+    });
+    let pagetray = Fake::start(list(found).route(FACETS, slow)).await;
+    let started = Instant::now();
+    let answer: Messages = read(&app(&pagetray.url()), "/api/messages").await;
+    assert!(started.elapsed() < Duration::from_secs(2));
+    assert_eq!(answer.messages.len(), 1);
+    let why = Text::new("upstream-failed")
+        .with("service", "pagetray")
+        .with("why", Text::new("upstream-slow"));
     assert_eq!(answer.counts, Some(Section::Failed(why)));
 }
 

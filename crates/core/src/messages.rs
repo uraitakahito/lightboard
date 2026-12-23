@@ -1,6 +1,7 @@
 //! `GET /api/messages` の答え: メッセージの記録の一覧（pagetray が持つ物。新しい順）。時刻は UNIX のミリ秒。
 use serde::{Deserialize, Serialize};
 
+use crate::screen::is_task_key;
 use crate::section::Section;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -77,12 +78,8 @@ impl Message {
     }
 }
 
-/// 記録の Key（`t-9.staff`）の、課題の Key（点の前の `t-9`）。課題の Key の形（英数字と `-`・`_` で 128 字まで）でなければ無い。
+/// 記録の Key（`t-9.staff`）の、課題の Key（点の前の `t-9`）。課題の Key の形でなければ無い。
 pub fn task_of(key: &str) -> Option<&str> {
     let task = key.split('.').next()?;
-    let fits = (1..=128).contains(&task.len())
-        && task
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'));
-    fits.then_some(task)
+    is_task_key(task).then_some(task)
 }

@@ -13,7 +13,7 @@ use pagetray_client::types::{FacetCount, Message as Record};
 use crate::errors::Refusal;
 use crate::params::Params;
 use crate::upstream::pagetray::Search;
-use crate::upstream::{Upstreams, millis};
+use crate::upstream::{CANDIDATE_TIMEOUT, Failure, Upstreams, millis, slow};
 
 /// 1 度に返す数。
 const PAGE_SIZE: i32 = 200;
@@ -38,7 +38,13 @@ pub async fn messages(
     let facets = async {
         match search.at {
             Some(_) => None,
-            None => Some(pagetray.message_facets().await),
+            None => {
+                let asked = tokio::time::timeout(CANDIDATE_TIMEOUT, pagetray.message_facets());
+                Some(asked.await.unwrap_or_else(|_| {
+                    tracing::warn!("メッセージの絞り込みの候補を、時間内に引けない");
+                    Err(Failure::Unavailable(slow()))
+                }))
+            }
         }
     };
     let (found, facets) = tokio::join!(pagetray.messages(search.clone()), facets);

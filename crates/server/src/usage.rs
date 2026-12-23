@@ -5,7 +5,6 @@
 //!   候補が減らないように）。使用量の行と並べて聞き、引けなくても使用量は返す。
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::time::Duration;
 
 use axum::Json;
 use axum::extract::State;
@@ -20,10 +19,7 @@ use time::OffsetDateTime;
 use crate::errors::Refusal;
 use crate::params::{Params, invalid};
 use crate::upstream::castlist::UsageRows;
-use crate::upstream::{Upstreams, millis};
-
-/// 絞り込みの候補を待つ長さ。使用量の数は候補が無くても決まるので、短く切る。
-const CANDIDATE_TIMEOUT: Duration = Duration::from_secs(1);
+use crate::upstream::{CANDIDATE_TIMEOUT, Upstreams, millis};
 
 pub async fn usage(
     State(upstreams): State<Arc<Upstreams>>,
