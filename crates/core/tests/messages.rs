@@ -17,6 +17,7 @@ fn message(key: Option<&str>, deliveries: Option<i32>) -> Message {
         via: None,
         deliveries,
         reply_to: None,
+        sender: None,
         updated_at: 0,
     }
 }

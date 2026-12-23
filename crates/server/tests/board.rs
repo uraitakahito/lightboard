@@ -57,7 +57,7 @@ fn frame() -> Value {
     })
 }
 
-fn work() -> Value {
+fn work(query: &HashMap<String, String>) -> Value {
     let row = |id: &str, kind: &str, minutes: i64| {
         json!({
             "id": id, "sessionId": MAKER, "issuer": "test", "kind": kind, "occurredAt": ago(minutes), "key": "T-1",
@@ -65,16 +65,43 @@ fn work() -> Value {
             "receivedAt": ago(minutes), "clockSkew": false,
         })
     };
+    let rows = [
+        row("w-1", "merged", 20 * 60),
+        row("w-2", "merged", 9),
+        row("w-3", "done", 3),
+    ];
+    let time = |name: &str| OffsetDateTime::parse(&query[name], &Rfc3339).unwrap();
+    let (from, to) = (time("from"), time("to"));
+    let inside = |row: &Value| {
+        let at = OffsetDateTime::parse(row["occurredAt"].as_str().unwrap(), &Rfc3339).unwrap();
+        from <= at && at < to
+    };
+    let rows: Vec<Value> = rows.into_iter().filter(inside).collect();
     json!({
-        "asOf": ago(0), "work": [row("w-1", "merged", 9), row("w-2", "done", 3)],
+        "asOf": ago(0), "work": rows,
         "sessions": [{ "id": MAKER, "name": "t-1-swe.1", "labels": {} }],
     })
 }
 
-fn castlist() -> Router {
+/// 期間の仕事の記録を返す道。`slow` は、終わりが今から何分より前の問いを、待たせるか。
+fn work_route(slow: Option<i64>) -> Router {
+    let route = on_get(
+        move |Query(query): Query<HashMap<String, String>>| async move {
+            let to = OffsetDateTime::parse(&query["to"], &Rfc3339).unwrap();
+            let old = |minutes| to < OffsetDateTime::now_utc() - Duration::minutes(minutes);
+            if slow.is_some_and(old) {
+                tokio::time::sleep(std::time::Duration::from_secs(30)).await;
+            }
+            common::json(StatusCode::OK, &work(&query).to_string())
+        },
+    );
+    Router::new().route("/api/work", route)
+}
+
+fn castlist(work: Router) -> Router {
     fixed("/api/sessions", StatusCode::OK, sessions())
         .merge(fixed("/api/frames/tool-use", StatusCode::OK, frame()))
-        .merge(fixed("/api/work", StatusCode::OK, work()))
+        .merge(work)
 }
 
 fn record(id: &str, heading: &str, [from, to]: [&str; 2], minutes: i64, state: &str) -> Value {
@@ -122,8 +149,9 @@ fn app(castlist: &str, pagetray: &str, shelf: &str) -> Router {
 #[tokio::test]
 async fn 今居るメンバーと_流れと_待つ物と_片付いた物を_1_度に返す() {
     let asking = record("m-2", "ask-tpm", ["T-1", "tpm"], 2, "waiting");
-    let brief = record("m-1", "brief", ["tpm", "T-1"], 30, "delivered");
-    let castlist = Fake::start(castlist()).await;
+    // 何日も待っている頼みも、返事待ちに数える。
+    let brief = record("m-1", "ask-tpm", ["T-1", "tpm"], 3 * 24 * 60, "delivered");
+    let castlist = Fake::start(castlist(work_route(None))).await;
     let pagetray = Fake::start(pagetray(vec![asking.clone(), brief], vec![asking])).await;
     let shelf = Fake::start(shelf()).await;
     let app = app(&castlist.url(), &pagetray.url(), &shelf.url());
@@ -140,9 +168,11 @@ async fn 今居るメンバーと_流れと_待つ物と_片付いた物を_1_�
         (hop.from_id.as_deref(), hop.to_id.as_deref())
     };
     assert_eq!(ends(0), (Some(MAKER), Some(LEAD)));
-    assert_eq!(ends(1), (Some(LEAD), Some(MAKER)));
     assert_eq!((flow.undelivered.len(), flow.cut), (1, false));
-    assert!(matches!(flow.tasks[0].status, Status::Waiting(_)));
+    let Status::Waiting(waiting) = flow.tasks[0].status else {
+        panic!("{:?}", flow.tasks);
+    };
+    assert_eq!(waiting.count, 2);
 
     let pages = board.pages.ready().unwrap();
     let first = |pages: &[lightboard_core::pages::Page]| pages[0].n.clone();
@@ -155,13 +185,15 @@ async fn 今居るメンバーと_流れと_待つ物と_片付いた物を_1_�
     assert_eq!(on.map(|pages| first(pages)), ["1", "2", "3", "4"]);
 
     let done = board.work.ready().unwrap();
-    assert_eq!((done.merged, done.done, done.cut), (1, 1, false));
+    assert_eq!((done.merged, done.done, done.cut), (2, 1, false));
     assert_eq!(done.recent[0].by.as_deref(), Some("t-1-swe.1"));
     // 聞く先の設定が無い。
     assert_eq!(board.ci, None);
 
-    let present = asked(&castlist, "/api/sessions");
-    assert_eq!(one(&present[0], "active"), Some("true"));
+    // 今居る物と、課題の一覧と同じ期間に居た物。
+    let sessions = asked(&castlist, "/api/sessions");
+    let with = |name: &str| sessions.iter().filter(|q| one(q, name).is_some()).count();
+    assert_eq!((with("active"), with("activeFrom")), (1, 1));
 }
 
 #[tokio::test]
@@ -183,6 +215,33 @@ async fn 読めない節にだけ_訳を入れる() {
         .with("why", Text::new("upstream-unreachable"));
     assert!(matches!(&board.messages, Section::Failed(why) if *why == pagetray));
     assert!(board.pages.failed().is_some() && board.work.failed().is_some());
+}
+
+#[tokio::test]
+async fn 仕事の記録の古い方が遅ければ_新しい方だけを_印を付けて返す() {
+    let castlist = Fake::start(castlist(work_route(Some(60)))).await;
+    let board: Board = read(&app(&castlist.url(), NOWHERE, NOWHERE_TOO), "/api/board").await;
+    let done = board.work.ready().unwrap();
+    assert_eq!((done.merged, done.done, done.cut), (1, 1, true));
+    assert!(board.members.ready().is_some());
+}
+
+#[tokio::test]
+async fn 仕事の記録の続きが_足して遅くても_ほかの節は返す() {
+    // 1 つずつは間に合うが、続きが在り続ける。
+    let route = on_get(|| async {
+        tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+        let page = json!({ "asOf": ago(0), "work": [], "sessions": [], "nextToken": "more" });
+        common::json(StatusCode::OK, &page.to_string())
+    });
+    let castlist = castlist(Router::new().route("/api/work", route));
+    let castlist = Fake::start(castlist).await;
+    let board: Board = read(&app(&castlist.url(), NOWHERE, NOWHERE_TOO), "/api/board").await;
+    let slow = Text::new("upstream-failed")
+        .with("service", "castlist")
+        .with("why", Text::new("upstream-slow"));
+    assert_eq!(board.work.failed(), Some(&slow));
+    assert!(board.members.ready().is_some());
 }
 
 #[tokio::test]

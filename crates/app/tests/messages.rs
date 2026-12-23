@@ -28,6 +28,7 @@ fn message(id: &str) -> Message {
         via: None,
         deliveries: None,
         reply_to: None,
+        sender: None,
         updated_at: 1_795_300_000_000,
     }
 }

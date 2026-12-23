@@ -29,9 +29,8 @@ const USAGE_MAX_PAGES: usize = 50;
 /// ListSessions の 1 ページの行の数（castlist の上限）。
 const SESSIONS_PAGE_SIZE: i32 = 1000;
 
-/// ListWork の 1 ページの行の数（castlist の上限）と、引くページの上限。
+/// ListWork の 1 ページの行の数（castlist の上限）。
 const WORK_PAGE_SIZE: i32 = 1000;
-const WORK_MAX_PAGES: usize = 5;
 
 /// 相関図のセッションを引くページの上限。
 const LANES_MAX_PAGES: usize = 10;
@@ -67,12 +66,11 @@ pub struct Active {
 }
 
 /// 期間の仕事の記録（受けた順）。
+#[derive(Default)]
 pub struct WorkRows {
     pub rows: Vec<Work>,
     /// 行に出てきたセッションの id と、その名。
     pub names: HashMap<String, String>,
-    /// 多すぎて、途中で止めた。
-    pub truncated: bool,
 }
 
 /// 期間に登録されたセッションの、線と出来事（GetTimeline）。
@@ -265,15 +263,11 @@ impl Upstream<Client> {
         Ok(calls)
     }
 
-    /// 期間の仕事の記録を、[`WORK_MAX_PAGES`] ページまで。
+    /// 期間の仕事の記録を、みな引く。
     pub async fn work(&self, window: Window) -> Result<WorkRows, Failure> {
-        let mut out = WorkRows {
-            rows: Vec::new(),
-            names: HashMap::new(),
-            truncated: false,
-        };
+        let mut out = WorkRows::default();
         let mut token = None;
-        for _ in 0..WORK_MAX_PAGES {
+        loop {
             let asked = self
                 .client
                 .list_work()
@@ -291,8 +285,6 @@ impl Upstream<Client> {
                 return Ok(out);
             }
         }
-        out.truncated = true;
-        Ok(out)
     }
 
     /// 期間に稼働したセッションを、最初の登場の順に、[`LANES_MAX_PAGES`] ページまで。

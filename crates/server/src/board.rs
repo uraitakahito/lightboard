@@ -14,23 +14,28 @@ use lightboard_core::graph::lanes::Row;
 use lightboard_core::messages::WAITING;
 use lightboard_core::period::Window;
 use lightboard_core::section::Section;
-use lightboard_core::tasks::DAY_MS;
+use lightboard_core::tasks::{DAY_MS, DEFAULT_DAYS};
 use lightboard_core::text::Text;
 use lightboard_core::{clock, pages};
 use time::OffsetDateTime;
+use tokio::time::{Instant, timeout_at};
 
 use crate::errors::Refusal;
 use crate::messages::message;
 use crate::network;
 use crate::pages::page;
 use crate::params::Params;
-use crate::tasks::read;
-use crate::upstream::{Failure, Upstream, Upstreams, millis, pagetray};
+use crate::tasks::{READING, left, read};
+use crate::upstream::castlist::{Sessions, WorkRows};
+use crate::upstream::{Failure, Upstream, Upstreams, by, deadline, millis, pagetray};
 
 const HOUR_MS: i64 = 60 * 60 * 1000;
 
 /// CI を見る長さ。
 const CI_MS: i64 = 3 * HOUR_MS;
+
+/// 仕事の記録を、1 度に引く長さ。ListWork は古い順に返すので、短く区切って新しい方から引く（読み切れない時に、古い方が落ちる）。
+const WORK_MS: i64 = 6 * HOUR_MS;
 
 /// 届いていない物・返事を待つページ・新しいページの、読む数。
 const UNDELIVERED: i32 = 100;
@@ -43,10 +48,13 @@ pub async fn board(
 ) -> Result<Json<Board>, Refusal> {
     Params::read(&uri, &[], &[])?;
     let now = clock::millis(OffsetDateTime::now_utc());
-    let (sessions, calls, messages, pages, ci, work) = tokio::join!(
+    // 返事待ちは、課題の一覧の初めの期間と同じだけ読む（短いと、いちばん長く待っている物が落ちる）。
+    let days = since(now, DEFAULT_DAYS * DAY_MS);
+    let (sessions, calls, messages, left, pages, ci, work) = tokio::join!(
         sessions(&upstreams),
         calls(&upstreams, now),
-        messages(&upstreams, now),
+        messages(&upstreams, days.from),
+        left(&upstreams.castlist, Sessions::Active(days)),
         shelf(&upstreams),
         network::ci(&upstreams, since(now, CI_MS)),
         work(&upstreams, now),
@@ -60,6 +68,7 @@ pub async fn board(
         calls,
         messages,
         since: upstreams.exchanges_since,
+        left,
         pages,
         ci,
         work,
@@ -98,9 +107,8 @@ async fn calls(upstreams: &Upstreams, now: i64) -> Option<std::collections::Hash
     upstreams.castlist.tool_calls(window).await.ok()
 }
 
-async fn messages(upstreams: &Upstreams, now: i64) -> Section<Messages> {
+async fn messages(upstreams: &Upstreams, from: i64) -> Section<Messages> {
     let pagetray = &upstreams.pagetray;
-    let from = now - DAY_MS;
     let undelivered = pagetray.messages(pagetray::Search {
         state: Some(WAITING.to_owned()),
         limit: UNDELIVERED,
@@ -152,22 +160,40 @@ async fn shelf(upstreams: &Upstreams) -> Section<Shelf> {
     })
 }
 
+/// 直近 1 日の仕事の記録と、読み切れなかったかの印。
 async fn work(upstreams: &Upstreams, now: i64) -> Section<(Vec<Work>, bool)> {
     let castlist = &upstreams.castlist;
-    let work = castlist.work(since(now, DAY_MS)).await;
-    section(castlist, work).map(|read| {
-        let record = |record: Record| Work {
-            by: record
-                .session_id
-                .and_then(|id| read.names.get(&id).cloned()),
-            id: record.id,
-            kind: record.kind,
-            key: record.key,
-            at: millis(record.occurred_at),
-            verdict: record.verdict,
-            target: record.target,
+    section(castlist, recent_work(castlist, now).await)
+}
+
+/// 新しい方から、区切りごとに引く。初めの区切りが読めなければ誤り、後の区切りなら、読めた所まで。
+async fn recent_work(
+    castlist: &Upstream<castlist_client::Client>,
+    now: i64,
+) -> Result<(Vec<Work>, bool), Failure> {
+    let (limit, until) = (deadline(), Instant::now() + READING);
+    let part = |n: i64| castlist.work(since(now - n * WORK_MS, WORK_MS));
+    let mut out = works(by(limit, part(0)).await?);
+    for n in 1..DAY_MS / WORK_MS {
+        let Ok(Ok(read)) = timeout_at(until, part(n)).await else {
+            tracing::warn!("仕事の記録の古い方が読めず、{} 件で止めた", out.len());
+            return Ok((out, true));
         };
-        let work = read.rows.into_iter().map(record).collect();
-        (work, read.truncated)
-    })
+        out.extend(works(read));
+    }
+    Ok((out, false))
+}
+
+fn works(read: WorkRows) -> Vec<Work> {
+    let WorkRows { rows, names } = read;
+    let work = |record: Record| Work {
+        by: record.session_id.and_then(|id| names.get(&id).cloned()),
+        id: record.id,
+        kind: record.kind,
+        key: record.key,
+        at: millis(record.occurred_at),
+        verdict: record.verdict,
+        target: record.target,
+    };
+    rows.into_iter().map(work).collect()
 }

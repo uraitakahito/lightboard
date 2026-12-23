@@ -31,7 +31,7 @@ use crate::upstream::{CANDIDATE_TIMEOUT, Failure, Upstream, Upstreams};
 const PAGE_SIZE: i32 = 1000;
 
 /// 続きを読む長さ（初めの頼みから）。過ぎたら、読めた所までで答える（守りの層の時間切れで、みな失うより良い）。
-const READING: Duration = Duration::from_secs(2);
+pub(crate) const READING: Duration = Duration::from_secs(2);
 
 pub async fn tasks(
     State(upstreams): State<Arc<Upstreams>>,
@@ -134,7 +134,10 @@ pub(crate) async fn find(
 }
 
 /// メンバーがみな居なくなった課題。セッションを時間内に引き切れなければ、無し（みな居る事にする）。
-async fn left(castlist: &Upstream<castlist_client::Client>, which: Sessions<'_>) -> Left {
+pub(crate) async fn left(
+    castlist: &Upstream<castlist_client::Client>,
+    which: Sessions<'_>,
+) -> Left {
     let Ok(Ok(sessions)) = timeout(CANDIDATE_TIMEOUT, castlist.sessions(which)).await else {
         tracing::warn!("セッションの終わりを引けない。閉じた課題を見分けずにまとめる");
         return Left::default();
