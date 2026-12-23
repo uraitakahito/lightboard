@@ -4,5 +4,6 @@
 
 pub mod home;
 pub mod problem;
+pub mod screen;
 pub mod section;
 pub mod text;

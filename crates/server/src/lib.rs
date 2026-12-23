@@ -6,12 +6,13 @@ mod errors;
 mod guard;
 mod lang;
 pub mod upstream;
+mod web;
 
 use std::sync::Arc;
 use std::time::Duration;
 
 use axum::extract::State;
-use axum::http::{StatusCode, Uri, header};
+use axum::http::{HeaderMap, Method, StatusCode, Uri, header};
 use axum::middleware;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
@@ -20,6 +21,7 @@ use lightboard_core::home::{Home, Service};
 use lightboard_core::text::Text;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
+use tower_http::compression::CompressionLayer;
 
 use crate::config::Settings;
 use crate::upstream::Upstreams;
@@ -64,7 +66,7 @@ pub fn app_with(settings: &Settings, config: &Config) -> Router {
     let routes = Router::new()
         .route("/healthz", get(healthz))
         .route("/api/home", get(home))
-        .fallback(not_found)
+        .fallback(page)
         .with_state(Arc::new(Upstreams::new(settings)))
         // 画面の言語を決めて、上流への頼みに付けられるようにする（道のすぐ外）。
         .layer(middleware::from_fn(lang::scope));
@@ -74,6 +76,8 @@ pub fn app_with(settings: &Settings, config: &Config) -> Router {
 /// `routes` に、守りの層を掛ける。
 pub fn protect(routes: Router, config: &Config) -> Router {
     routes
+        // `Accept-Encoding: gzip` の問いに gzip で返す。守りの層より内に置く（守りの層が断る答えは縮めない）。
+        .layer(CompressionLayer::new())
         .layer(middleware::from_fn(guard::limit))
         .layer(middleware::from_fn_with_state(
             config.timeout,
@@ -89,6 +93,7 @@ async fn healthz() -> Response {
     let body = serde_json::json!({
         "status": "ok",
         "version": VERSION,
+        "web": web::KIND,
         "now": OffsetDateTime::now_utc().format(&Rfc3339).unwrap_or_default(),
     });
     (
@@ -112,8 +117,13 @@ async fn home(State(upstreams): State<Arc<Upstreams>>) -> Json<Home> {
     })
 }
 
-/// 無い道。
-async fn not_found(uri: Uri) -> Response {
+/// API でない道: 画面と、画面が読む物。どちらでもなければ 404。
+async fn page(method: Method, uri: Uri, headers: HeaderMap) -> Response {
+    if method == Method::GET
+        && let Some(response) = web::serve(uri.path(), &headers)
+    {
+        return response;
+    }
     errors::reply(
         StatusCode::NOT_FOUND,
         "NotFound",

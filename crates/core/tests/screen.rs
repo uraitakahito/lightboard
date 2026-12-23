@@ -13,7 +13,10 @@ fn path_から画面を決め_同じ_path_に戻る() {
         ("/messages", Screen::Messages),
         ("/messages/tasks", Screen::Tasks),
         ("/messages/tasks/AI-82", Screen::Task("AI-82".to_owned())),
-        ("/messages/tasks/roster_330", Screen::Task("roster_330".to_owned())),
+        (
+            "/messages/tasks/roster_330",
+            Screen::Task("roster_330".to_owned()),
+        ),
         ("/pages/", Screen::Pages),
     ] {
         assert_eq!(Screen::parse(path), Some(screen.clone()), "{path}");

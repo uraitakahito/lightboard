@@ -139,8 +139,14 @@ async fn head_は_get_と同じ大きさを言う() {
     let (status, head, empty) =
         common::send(&app(), with_host("HEAD", "/static/app.css", HOST)).await;
     assert_eq!((status, empty.as_str()), (StatusCode::OK, ""));
-    assert_eq!(head[header::CONTENT_LENGTH], headers[header::CONTENT_LENGTH]);
-    assert_eq!(head[header::CONTENT_LENGTH], body.len().to_string().as_str());
+    assert_eq!(
+        head[header::CONTENT_LENGTH],
+        headers[header::CONTENT_LENGTH]
+    );
+    assert_eq!(
+        head[header::CONTENT_LENGTH],
+        body.len().to_string().as_str()
+    );
 }
 
 #[tokio::test]
