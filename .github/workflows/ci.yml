@@ -57,6 +57,64 @@ jobs:
       - run: cargo test --locked -p lightboard
         env:
           LIGHTBOARD_EXPECT_WEB: built
+      # ブラウザの試験（job e2e）が、同じ画面を使う。
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web
+          path: crates/server/web/
+          retention-days: 1
+          if-no-files-found: error
+  e2e:
+    if: github.event_name != 'schedule'
+    # 本物のブラウザ（Chromium）で、出した版の上流を相手に見る（e2e/ の Playwright の試験）。
+    needs: web
+    # 上流は、出した版の image（arm64）から取り出した binary なので、同じ種類の runner で流す。
+    runs-on: ubuntu-24.04-arm
+    # image の取り直し（ci/pull-image.sh。8 分まで）が入っても切れない長さにする。
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web
+          path: crates/server/web/
+      - name: 試験が起こす lightboard を作る（job web の画面を埋め込む）
+        run: cargo build --locked -p lightboard
+      - name: 上流の image を先に取る（registry との通信が切れたら、取りだけをやり直す）
+        run: ci/pull-image.sh ci/upstream.env
+      - run: ci/upstream-binaries.sh "$RUNNER_TEMP/upstream"
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: e2e/package.json
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: e2e/.node-version
+          cache: pnpm
+          cache-dependency-path: e2e/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+        working-directory: e2e
+      - name: Chromium の cache（版は lock の Playwright の版で決まる）
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('e2e/pnpm-lock.yaml') }}
+      - name: Chromium と、それが要る library を入れる
+        run: pnpm exec playwright install --with-deps --only-shell chromium
+        working-directory: e2e
+      - run: pnpm test
+        working-directory: e2e
+        env:
+          LIGHTBOARD_E2E_UPSTREAM: ${{ runner.temp }}/upstream
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-report
+          path: |
+            e2e/playwright-report/
+            e2e/test-results/
+          retention-days: 7
+          if-no-files-found: ignore
   model:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
