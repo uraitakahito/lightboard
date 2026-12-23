@@ -14,6 +14,19 @@ const SCREENS: { path: string; state: string; title: string; api: string; saw: (
     want: { castlist: 'up', 'artifact-shelf': 'up', pagetray: 'up', 'four-keys': 'up', 'actions-stopwatch': 'unset' },
   },
   {
+    path: '/board',
+    state: 'board',
+    title: '盤面',
+    api: '/api/board',
+    saw: ({ members, messages, pages, ci }) => [
+      members.data.map((member: any) => member.task),
+      messages.data.recent.map((hop: any) => [hop.id, hop.fromId !== null]),
+      pages.data.waiting.length,
+      ci,
+    ],
+    want: [['EA-1'], [['q2', false], ['b2', false], ['e1', true], ['x1', false], ['d1', true], ['b1', false]], 1, null],
+  },
+  {
     path: '/usage/',
     state: 'usage',
     title: '使用量',
@@ -164,6 +177,25 @@ test('新しい記録が置かれると、押さなくても読み直す', async
   });
   await putMessage(request, 'b3', 'EA-3', 'brief', false, 0, '新しい依頼書');
   await again;
+});
+
+test('メッセージを 1 通送ると、盤面で飛び、流れと待ちの数が替わる。開いた時に在った物は飛ばない', async ({ page, request }) => {
+  const problems = collectProblems(page);
+  const live = page.waitForResponse((r) => r.url().endsWith('/api/events') && r.status() === 200);
+  await open(page, '/board', 'board');
+  await live;
+  await expectState(page, 'flown', '0');
+  const again = page.waitForResponse(async (r) => {
+    if (new URL(r.url()).pathname !== '/api/board') return false;
+    const { messages } = await r.json();
+    return messages.data.recent[0].id === 'q4';
+  });
+  await putMessage(request, 'q4', 'EA-1', 'ask-tpm', true, 0, '種が足りない');
+  const { messages } = await (await again).json();
+  expect(messages.data.recent[0]).toMatchObject({ from: 'EA-1', to: 'tpm', heading: 'ask-tpm' });
+  expect(messages.data.tasks).toMatchObject([{ key: 'EA-1', status: { waiting: { holder: 'tpm', count: 1 } } }]);
+  await expectState(page, 'flown', '1');
+  expect(problems).toEqual([]);
 });
 
 test('画面で選んだ図は、見て印を付けて送ると、置き場に置かれ、並びに見本が出る。ほかの所からは上げられない', async ({ page, request }) => {

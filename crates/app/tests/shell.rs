@@ -115,10 +115,10 @@ fn 上の帯を押すと_画面を替えて_url_を履歴に積む() {
         "{effects:?}"
     );
     assert_eq!(harness.state().status()["screen"], "/usage/");
-    // まだ作っていない画面は、そう書く。
-    harness.get_by_role_and_label(Role::Link, "盤面").click();
+    // 無い画面の URL は、そう書く。
+    harness.state_mut().moved("/nowhere", "");
     harness.run();
-    harness.get_by_label("この画面は、まだ作っていません");
+    harness.get_by_label("この URL の画面はありません");
 }
 
 #[test]

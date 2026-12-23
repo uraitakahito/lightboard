@@ -538,7 +538,7 @@ impl App {
             Some(Screen::Tasks) => reload = self.tasks.show(ui, now, self.cut, &mut follow),
             Some(Screen::Task(_)) => reload = self.task.show(ui, now, self.cut, &mut follow),
             _ => {
-                ui.label(t("not-built"));
+                ui.label(t("no-screen"));
             }
         });
         if reload {

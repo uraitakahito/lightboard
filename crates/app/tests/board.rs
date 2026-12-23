@@ -1,0 +1,297 @@
+//! 盤面の画面: 置き方・新しいメッセージだけを飛ばす事・まわりの一覧と、押した先。data は作り物。
+mod common;
+
+use common::{NOW, answer_fetch};
+use egui::accesskit::Role as Kind;
+use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable;
+use lightboard_app::board::plan::plan;
+use lightboard_app::{App, Effect, Lang, Notice};
+use lightboard_core::board::{Board, Done, Flow, Hop, Member, Shelf, Task, Work};
+use lightboard_core::exchanges::Holder;
+use lightboard_core::pages::Page;
+use lightboard_core::section::Section;
+use lightboard_core::tasks::{Status, Waiting};
+use lightboard_core::text::Text;
+
+const MINUTE: i64 = 60_000;
+const BOARD: &str = "/api/board";
+
+fn member(id: &str, role: &str, task: Option<&str>, lead: Option<&str>) -> Member {
+    let address = match (role, task) {
+        ("tpm", _) => "tpm".to_owned(),
+        ("staff-engineer", Some(task)) => format!("{task}.staff"),
+        (_, Some(task)) => task.to_owned(),
+        _ => id.to_owned(),
+    };
+    Member {
+        id: id.to_owned(),
+        name: format!("{id}.1"),
+        role: Some(role.to_owned()),
+        project: Some("w-garden".to_owned()),
+        task: task.map(str::to_owned),
+        address: Some(address),
+        lead: lead.map(str::to_owned),
+        model: Some("claude-opus-5-6".to_owned()),
+        effort: Some("high".to_owned()),
+        since: NOW - 90 * MINUTE,
+        calls: Some(10),
+        wait: None,
+    }
+}
+
+fn hop(id: &str, heading: &str, [from, to]: [&str; 2], sent_at: i64) -> Hop {
+    Hop {
+        project: "w-garden".to_owned(),
+        id: id.to_owned(),
+        task: Some("APP-12".to_owned()),
+        heading: heading.to_owned(),
+        from: from.to_owned(),
+        to: to.to_owned(),
+        from_id: Some("swe".to_owned()),
+        to_id: Some("tpm".to_owned()),
+        head: format!("{id} の本文"),
+        sent_at,
+        waiting: false,
+    }
+}
+
+fn page(name: &str, key: &str, title: &str) -> Page {
+    let (kind, n) = name.split_once('-').unwrap();
+    Page {
+        path: format!("/w-garden/{key}/{name}.html"),
+        project: "w-garden".to_owned(),
+        key: key.to_owned(),
+        kind: kind.to_owned(),
+        n: n.to_owned(),
+        title: title.to_owned(),
+        role: "software-engineer".to_owned(),
+        workspace: String::new(),
+        created_at: NOW - 12 * MINUTE,
+        sender: None,
+        reply: None,
+        verdict: None,
+        targets: Vec::new(),
+    }
+}
+
+fn board() -> Board {
+    let waiting = Waiting {
+        holder: Holder::Tpm,
+        since: NOW - 5 * MINUTE,
+        count: 1,
+    };
+    Board {
+        now: NOW,
+        members: Section::Ready(vec![
+            member("tpm", "tpm", None, None),
+            member("swe", "software-engineer", Some("APP-12"), Some("tpm")),
+            member("staff", "staff-engineer", Some("APP-12"), Some("swe")),
+            member("ops", "devops-engineer", None, Some("tpm")),
+        ]),
+        messages: Section::Ready(Flow {
+            from: NOW - 24 * 60 * MINUTE,
+            recent: vec![hop("m-1", "ask-tpm", ["APP-12", "tpm"], NOW - 5 * MINUTE)],
+            undelivered: vec![hop("m-0", "notify", ["tpm", "APP-9"], NOW - 700 * MINUTE)],
+            cut: false,
+            tasks: vec![Task {
+                project: "w-garden".to_owned(),
+                key: "APP-12".to_owned(),
+                status: Status::Waiting(waiting),
+            }],
+        }),
+        pages: Section::Ready(Shelf {
+            waiting: vec![page("confirm-2", "APP-12", "花壇の案を選ぶ")],
+            reviews: Vec::new(),
+            escalated: Vec::new(),
+            recent: vec![page("plan-1", "APP-12", "花壇の計画")],
+        }),
+        ci: None,
+        work: Section::Ready(Done {
+            merged: 3,
+            done: 2,
+            reviews: 4,
+            incidents: 1,
+            cut: false,
+            recent: vec![Work {
+                id: "w-1".to_owned(),
+                kind: "merged".to_owned(),
+                key: "APP-12".to_owned(),
+                by: None,
+                at: NOW - 3 * MINUTE,
+                verdict: None,
+                target: Some("https://github.com/example/garden/pull/7".to_owned()),
+            }],
+        }),
+    }
+}
+
+fn json(board: &Board) -> Result<Vec<u8>, lightboard_app::Failure> {
+    Ok(serde_json::to_vec(board).unwrap())
+}
+
+fn opened(board: &Board) -> Harness<'static, App> {
+    let mut app = App::new(Lang::Ja, "/board", "");
+    app.calm(true);
+    answer_fetch(&mut app, BOARD, json(board));
+    common::harness(app)
+}
+
+fn has(harness: &Harness<'_, App>, label: &str) -> bool {
+    harness.query_all_by_label_contains(label).count() > 0
+}
+
+/// 移る URL と、新しいタブで開く URL。
+fn left(harness: &mut Harness<'_, App>) -> Vec<String> {
+    let effects = harness.state_mut().take_effects().into_iter();
+    let urls = effects.filter_map(|effect| match effect {
+        Effect::Push(url) | Effect::Open(url) => Some(url),
+        _ => None,
+    });
+    urls.collect()
+}
+
+/// 知らせを受け、読み直しに `board` を返す。
+fn noticed(harness: &mut Harness<'_, App>, board: &Board) {
+    let record = Notice::Event("message-record".to_owned(), "{}".to_owned());
+    harness.state_mut().noticed(record);
+    let time = harness.ctx.input(|input| input.time) + 3.0;
+    harness.input_mut().time = Some(time);
+    harness.run();
+    answer_fetch(harness.state_mut(), BOARD, json(board));
+    harness.run();
+}
+
+fn flown(harness: &Harness<'_, App>) -> String {
+    harness.state().status()["flown"].clone()
+}
+
+#[test]
+fn 置き方は_project_の輪の真ん中が_tpm_で_課題のメンバーは近くに集まる() {
+    let mut members = board().members.ready().unwrap().clone();
+    let mut other = member("tpm-2", "tpm", None, None);
+    other.project = Some("w-pond".to_owned());
+    members.push(other);
+    let plan = plan(&members);
+    assert_eq!(plan.hubs.len(), 2);
+    let garden = &plan.hubs[0];
+    assert_eq!(plan.spots[0], garden.at);
+    let islands: Vec<(&str, &[usize])> = garden
+        .islands
+        .iter()
+        .map(|island| (&*island.name, &*island.members))
+        .collect();
+    assert_eq!(islands, [("APP-12", &[1, 2][..]), ("ops", &[3][..])]);
+    let far = |a: usize, b: usize| {
+        let of = |i: usize| (plan.spots[a][i] - plan.spots[b][i]).powi(2);
+        (of(0) + of(1) + of(2)).sqrt()
+    };
+    assert!(far(1, 2) < far(1, 0) && far(1, 2) < far(1, 3));
+    // だれの置き場も重ならない。
+    for a in 0..members.len() {
+        for b in 0..a {
+            assert!(far(a, b) > 30.0, "{a} {b}");
+        }
+    }
+    // Product Manager は、2 つの輪の間の上。
+    let [x, y, _] = plan.person;
+    assert!(garden.at[0] < x && x < plan.hubs[1].at[0] && y > 100.0);
+}
+
+#[test]
+fn 待っている物と_流れと_片付いた物を出す() {
+    let harness = opened(&board());
+    for text in [
+        "花壇の案を選ぶ",
+        "m-0 の本文",
+        "m-1 の本文",
+        "plan-1 を置いた",
+        "actions-stopwatch の設定がありません",
+        "merge した PR 3・成果 2・判定 4・出来事 1",
+        "garden#7",
+    ] {
+        assert!(has(&harness, text), "{text}");
+    }
+}
+
+#[test]
+fn 飛ばすのは_前の答えに無かった_今のメッセージだけ() {
+    let mut harness = opened(&board());
+    // 開いた時に在った物は、飛ばさない。
+    assert_eq!(flown(&harness), "0");
+    let mut next = board();
+    let Section::Ready(flow) = &mut next.messages else {
+        unreachable!()
+    };
+    // 切れていた間に来た、古い物は、流れに出すだけ。
+    let old = hop("m-2", "notify", ["tpm", "APP-12"], NOW - 2 * MINUTE);
+    let new = hop("m-3", "done", ["APP-12", "tpm"], NOW - 1_000);
+    flow.recent.splice(0..0, [new, old]);
+    noticed(&mut harness, &next);
+    assert_eq!(flown(&harness), "1");
+    assert!(has(&harness, "m-2 の本文") && has(&harness, "m-3 の本文"));
+    noticed(&mut harness, &next);
+    assert_eq!(flown(&harness), "1");
+}
+
+#[test]
+fn 行を押すと_その物へ移る() {
+    let mut harness = opened(&board());
+    for (label, url) in [
+        (
+            "m-1 の本文",
+            "/messages/tasks/APP-12?project=w-garden&at=m-1",
+        ),
+        (
+            "花壇の案を選ぶ",
+            "/pages/?open=%2Fw-garden%2FAPP-12%2Fconfirm-2.html",
+        ),
+        ("garden#7", "https://github.com/example/garden/pull/7"),
+    ] {
+        harness.state_mut().moved("/board", "");
+        answer_fetch(harness.state_mut(), BOARD, json(&board()));
+        harness.run();
+        harness.get_by_label(label).click();
+        harness.run();
+        assert_eq!(left(&mut harness), [url], "{label}");
+    }
+}
+
+#[test]
+fn 図の課題の名を押すと_その課題のやりとりへ移る() {
+    let mut harness = opened(&board());
+    left(&mut harness);
+    harness.get_by_role_and_label(Kind::Link, "APP-12").click();
+    harness.run();
+    assert_eq!(
+        left(&mut harness),
+        ["/messages/tasks/APP-12?project=w-garden"]
+    );
+}
+
+#[test]
+fn 読めない上流が在っても_ほかの節は出す() {
+    let mut board = board();
+    let why = || Text::new("upstream-slow");
+    board.members = Section::Failed(why());
+    board.messages = Section::Failed(why());
+    board.work = Section::Failed(why());
+    let harness = opened(&board);
+    assert!(has(&harness, "花壇の案を選ぶ"));
+    assert!(has(&harness, "メッセージを読めません"));
+}
+
+#[test]
+fn 知らせが無くても_時々読み直す() {
+    let mut harness = opened(&board());
+    let mut later = |seconds: f64| {
+        let time = harness.ctx.input(|input| input.time) + seconds;
+        harness.input_mut().time = Some(time);
+        harness.run();
+        let effects = harness.state_mut().take_effects();
+        let board = |effect: &&Effect| matches!(effect, Effect::Fetch(f) if f.url == BOARD);
+        effects.iter().filter(board).count()
+    };
+    assert_eq!(later(8.0), 0);
+    assert_eq!(later(8.0), 1);
+}

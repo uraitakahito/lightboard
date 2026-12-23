@@ -6,7 +6,7 @@ title = { $screen } · lightboard
 loading = 読み込み中…
 reload = 読み直す
 events-cut = 新着の知らせが切れています。つなぎ直しています
-not-built = この画面は、まだ作っていません
+no-screen = この URL の画面はありません
 
 no-record = 記録なし
 as-of = 表示した時刻: { $at }
@@ -608,4 +608,7 @@ board-ci-unset = actions-stopwatch の設定がありません
 board-ci-numbers = 走っている { $live }・落ちた { $failed }・みなで { $all }
 board-done = 片付いた物（直近 24 時間）
 board-done-numbers = merge した PR { $merged }・成果 { $done }・判定 { $reviews }・出来事 { $incidents }
-board-unread = { $name } を読めません: { $why }
+board-unread = { $name }を読めません: { $why }
+board-keys = 飛ぶ光: メッセージ・色の付いた線: 返事待ち（頼んだ側から、持ち手へ流れる）・緑の輪: この 2 分に手を動かした・上の点: まだ届いていない
+board-nobody = 今居るメンバーはいません
+board-members-unread = メンバーを読めません（{ $why }）

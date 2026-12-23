@@ -10,12 +10,13 @@ use lightboard_core::board::{Board, Flow, Hop, Member};
 use lightboard_core::clock;
 use lightboard_core::exchanges::Holder;
 use lightboard_core::screen::Screen as PageScreen;
+use lightboard_core::section::Section;
 use lightboard_core::tasks::Status;
 
 use super::href;
 use super::lists::Lists;
 use super::plan::{Island, Plan, plan, role};
-use crate::i18n::{lasted, t, t_with};
+use crate::i18n::{lasted, t, t_with, text};
 use crate::link::{self, Follow};
 use crate::network::describe;
 use crate::network::stage::{LIVE, Role};
@@ -35,7 +36,7 @@ const BUSY: f64 = 120.0;
 /// 置き場と目が、行き先へ寄る速さ（1 秒あたり）。
 const EASE: f32 = 4.0;
 /// 目の、見下ろす角。
-const PITCH: f32 = 0.72;
+const PITCH: f32 = 0.86;
 /// 粒の尾の数。
 const TAIL: usize = 9;
 
@@ -66,6 +67,8 @@ pub struct Map {
     moved: Vec<String>,
     /// 手を動かしたのを見た時刻。
     busy: HashMap<String, f64>,
+    /// 右のボタンで押したメンバーの URL（指が離れても、メニューはその物の物）。
+    menu: Option<String>,
 }
 
 /// 図の上の字。
@@ -134,16 +137,23 @@ impl Map {
         .paint(&painter);
         #[cfg(not(target_arch = "wasm32"))]
         drop(Arc::new(scene));
+        words(&painter, rect, board);
         let tags = self.tags(members, flow, board, now);
         let on_tag = self.write(ui, &painter, &view, tags, follow);
         self.headings(&painter, &view, members, time);
         let under = response.hover_pos().filter(|_| !response.dragged());
         let hit = under.and_then(|at| self.hit(&view, members, at));
-        if let Some(n) = hit.filter(|_| !on_tag) {
-            let member = &members[n];
+        let hit = hit.filter(|_| !on_tag).map(|n| &members[n]);
+        if response.secondary_clicked() {
+            self.menu = hit.map(|member| session_href(&member.id));
+        }
+        if let Some(member) = hit {
             ui.set_cursor_icon(CursorIcon::PointingHand);
             tooltip(ui, response.id, &about(member, flow));
-            link::act(&response, &session_href(&member.id), follow);
+            link::press(&response, &session_href(&member.id), follow);
+        }
+        if let Some(href) = &self.menu {
+            link::menu(&response, href, follow);
         }
         if calm {
             // 動きは止めるが、経った時間の字は進める。
@@ -209,26 +219,38 @@ impl Map {
         }
     }
 
-    /// みなが入る目。
+    /// みなが、枠の真ん中に入る目。
     fn fitted(&self, aspect: f32) -> Camera {
         let person = self.plan.person;
         let ends = self.plan.hubs.iter().flat_map(|hub| {
-            let ([x, _, z], r) = (hub.at, hub.radius + 60.0);
+            let ([x, _, z], r) = (hub.at, hub.radius + 70.0);
             [
                 [x - r, 0.0, z],
                 [x + r, 0.0, z],
                 [x, 0.0, z - r],
-                [x, -30.0, z + r],
+                [x, 0.0, z + r],
             ]
         });
-        let top = [person[0], person[1] + 45.0, person[2]];
-        Camera {
-            target: [person[0], 25.0, 0.0],
+        let top = [person[0], person[1] + 40.0, person[2]];
+        let ends: Vec<Point> = ends.chain([top]).collect();
+        let square = Rect::from_center_size(Pos2::ZERO, vec2(aspect, 1.0) * 1000.0);
+        let mut camera = Camera {
+            target: [person[0], 0.0, 0.0],
             yaw: 0.0,
             pitch: PITCH,
             distance: 0.0,
+        };
+        // 奥と手前で縮みが違うので、上下の余りが揃うまで、少しずつ寄せる。
+        for _ in 0..4 {
+            camera = camera.fit(ends.iter().copied(), aspect);
+            let view = camera.view(square);
+            let spots = ends.iter().filter_map(|at| Some(view.place(*at)?.y));
+            let (top, bottom) = spots.fold((f32::MAX, f32::MIN), |(top, bottom), y| {
+                (top.min(y), bottom.max(y))
+            });
+            camera.shift(vec2(0.0, -(top + bottom) / 2.0), square);
         }
-        .fit(ends.chain([top]), aspect)
+        camera.fit(ends, aspect)
     }
 
     fn spot(&self, id: &str) -> Option<Point> {
@@ -368,7 +390,7 @@ impl Map {
         scene.solids.push((Role::Human.form(), solid));
         if waiting {
             let glow = Ink::new(color, 0.35, 1.0);
-            scene.marks.push(Mark::new(Sign::Glow, at, 60.0, glow));
+            scene.marks.push(Mark::new(Sign::Glow, at, 44.0, glow));
         }
     }
 
@@ -422,6 +444,8 @@ impl Map {
             let font = FontId::proportional(12.0);
             let text = painter.layout_no_wrap(kind(&flight.hop.heading), font, INK);
             let rect = Align2::LEFT_CENTER.anchor_size(at + vec2(16.0, -14.0), text.size());
+            let over = (rect.right() + 8.0 - view.rect.right()).max(0.0);
+            let rect = rect.translate(vec2(-over, 0.0));
             painter.rect_filled(
                 rect.expand2(vec2(5.0, 2.0)),
                 4.0,
@@ -510,7 +534,13 @@ impl Map {
             let below = Rect::from_min_size(at + vec2(-size.x / 2.0, drop), size);
             let above = Rect::from_min_size(at - vec2(size.x / 2.0, drop + size.y), size);
             let lower = below.translate(vec2(0.0, size.y + 6.0));
-            let spots = [below, above, lower].map(|rect| rect.expand2(vec2(5.0, 2.0)));
+            let spots = [below, above, lower].map(|rect| {
+                // 端では、内へ寄せる。
+                let rect = rect.expand2(vec2(5.0, 2.0));
+                let over = (rect.right() - view.rect.right()).max(0.0);
+                let under = (view.rect.left() - rect.left()).max(0.0);
+                rect.translate(vec2(under - over, 0.0))
+            });
             let Some(ground) = spots.into_iter().find(free) else {
                 continue;
             };
@@ -555,6 +585,22 @@ impl Map {
         });
         near.min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, n)| n)
     }
+}
+
+/// 図の見方（下の端）と、メンバーが居ない・読めない時の訳（真ん中）。
+fn words(painter: &Painter, rect: Rect, board: &Board) {
+    let font = FontId::proportional(11.0);
+    let wide = rect.width() - 24.0;
+    let keys = painter.layout(t("board-keys"), font.clone(), MUTE, wide);
+    let at = rect.left_bottom() + vec2(12.0, -keys.size().y - 8.0);
+    painter.galley(at, keys, MUTE);
+    let why = match &board.members {
+        Section::Ready(members) if members.is_empty() => t("board-nobody"),
+        Section::Ready(_) => return,
+        Section::Failed(why) => t_with("board-members-unread", [("why", text(why).into())]),
+    };
+    let why = painter.layout(why, FontId::proportional(13.0), INK, wide);
+    painter.galley(rect.center() - why.size() / 2.0, why, INK);
 }
 
 /// メンバーの立体の半径。

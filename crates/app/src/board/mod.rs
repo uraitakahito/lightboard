@@ -40,6 +40,8 @@ pub struct Screen {
     flown: usize,
     /// 新しく来た行（メッセージとページ）と、初めて描いた時刻。
     lit: HashMap<String, Option<f64>>,
+    /// 一覧の行の高さ。
+    highs: [f32; 2],
 }
 
 impl Screen {
@@ -106,7 +108,11 @@ impl Screen {
         self.lit
             .retain(|_, lit| lit.is_none_or(|lit| time - lit < lists::GLOW));
         let Self {
-            board, map, lit, ..
+            board,
+            map,
+            lit,
+            highs,
+            ..
         } = self;
         remote(ui, board, |ui, board| {
             let mut lists = Lists {
@@ -116,6 +122,7 @@ impl Screen {
                 links: around.links,
                 lit,
                 time,
+                highs,
                 follow,
             };
             if ui.available_width() < WIDE {

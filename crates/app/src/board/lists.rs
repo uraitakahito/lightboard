@@ -1,7 +1,9 @@
 //! 盤面のまわりの一覧: 人を待っている物・今の流れ・CI・片付いた物。どの行も、押すとその物へ移る。
 use std::collections::HashMap;
 
-use egui::{CornerRadius, Label, Margin, RichText, Sense, Ui, UiBuilder};
+use egui::{
+    CornerRadius, Label, Margin, Rect, Response, RichText, Sense, TextWrapMode, Ui, UiBuilder, vec2,
+};
 use lightboard_core::board::{Board, Hop, Work};
 use lightboard_core::clock;
 use lightboard_core::exchanges::Holder;
@@ -35,6 +37,8 @@ pub struct Lists<'a> {
     pub links: Option<&'a Links>,
     pub lit: &'a HashMap<String, Option<f64>>,
     pub time: f64,
+    /// 1 行の行と、2 行の行の高さ（まだ描いていなければ 0）。
+    pub highs: &'a mut [f32; 2],
     pub follow: &'a mut Vec<Follow>,
 }
 
@@ -63,7 +67,7 @@ impl Lists<'_> {
         if let Some(shelf) = unread(ui, t("nav-pages"), &board.pages) {
             head(ui, Some(Holder::Pm), t("board-pm"), shelf.waiting.len());
             for page in &shelf.waiting {
-                self.page(ui, page, page.created_at);
+                self.page(ui, page);
             }
             head(
                 ui,
@@ -72,7 +76,7 @@ impl Lists<'_> {
                 shelf.reviews.len(),
             );
             for page in &shelf.reviews {
-                self.page(ui, page, page.created_at);
+                self.page(ui, page);
             }
             head(
                 ui,
@@ -81,16 +85,16 @@ impl Lists<'_> {
                 shelf.escalated.len() + tpm.len(),
             );
             for page in &shelf.escalated {
-                self.page(ui, page, page.created_at);
+                self.page(ui, page);
             }
         }
         for (task, since) in tpm {
             let since = lasted(self.now - since);
             let href = task::href(&task.key, &task.project, None);
-            self.row(ui, "", &href, |ui| {
+            self.row(ui, ("task", &task.project), 1, &href, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(&task.key);
-                    note(ui, since);
+                    faint(ui, since);
                 });
             });
         }
@@ -100,7 +104,7 @@ impl Lists<'_> {
                 note(ui, t("board-cut"));
             }
             for hop in &flow.undelivered {
-                self.hop(ui, hop);
+                self.hop(ui, "late", hop);
             }
         }
     }
@@ -120,7 +124,7 @@ impl Lists<'_> {
         items.sort_by_key(|(at, _)| -at);
         for (_, item) in items {
             match item {
-                Item::Hop(hop) => self.hop(ui, hop),
+                Item::Hop(hop) => self.hop(ui, "sent", hop),
                 Item::Page(page) => self.placed(ui, page),
             }
         }
@@ -139,16 +143,17 @@ impl Lists<'_> {
         };
         let live = |attempt: &&Attempt| attempt.live;
         let failed = |attempt: &&Attempt| attempt.failed_at.is_some();
-        let numbers = [
-            ("live", ci.attempts.iter().filter(live).count()),
-            ("failed", ci.attempts.iter().filter(failed).count()),
-            ("all", ci.attempts.len()),
-        ];
+        let live = ci.attempts.iter().filter(live).count();
+        let failed = ci.attempts.iter().filter(failed).count();
         note(
             ui,
             t_with(
                 "board-ci-numbers",
-                numbers.map(|(name, n)| (name, n.into())),
+                [
+                    ("live", live.into()),
+                    ("failed", failed.into()),
+                    ("all", ci.attempts.len().into()),
+                ],
             ),
         );
         records(ui, ci);
@@ -169,17 +174,16 @@ impl Lists<'_> {
         let Some(done) = unread(ui, t("board-done"), &board.work) else {
             return;
         };
-        let numbers = [
-            ("merged", done.merged),
-            ("done", done.done),
-            ("reviews", done.reviews),
-            ("incidents", done.incidents),
-        ];
         note(
             ui,
             t_with(
                 "board-done-numbers",
-                numbers.map(|(name, n)| (name, n.into())),
+                [
+                    ("merged", done.merged.into()),
+                    ("done", done.done.into()),
+                    ("reviews", done.reviews.into()),
+                    ("incidents", done.incidents.into()),
+                ],
             ),
         );
         if done.cut {
@@ -190,20 +194,41 @@ impl Lists<'_> {
         }
     }
 
-    /// 押すと `href` へ移る行。`id` が新しく来た物なら、しばらく地を光らせる。
-    fn row(&mut self, ui: &mut Ui, id: &str, href: &str, show: impl FnOnce(&mut Ui)) {
+    /// 押すと `href` へ移る行。どの字も折らないので、高さは `lines`（1 か 2）で決まる。`id` が新しく来た物なら、しばらく地を
+    /// 光らせる。
+    fn row(
+        &mut self,
+        ui: &mut Ui,
+        (part, id): (&str, &str),
+        lines: usize,
+        href: &str,
+        show: impl FnOnce(&mut Ui),
+    ) {
+        let high = self.highs[lines - 1];
+        let room = vec2(ui.available_width(), high);
+        if high > 0.0 && !ui.is_rect_visible(Rect::from_min_size(ui.cursor().min, room)) {
+            // 見えない行は、組まずに場所だけを空ける。
+            ui.allocate_space(room);
+            return;
+        }
         let glow = self.lit.get(id).copied().flatten();
         let left = glow.map_or(0.0, |lit| 1.0 - (self.time - lit) / GLOW);
-        let row = ui.scope_builder(UiBuilder::new().sense(Sense::click()), |ui| {
+        // 読み直して行が増えても、開いたメニューや指の下の行が、ほかの行に移らないように、名を付ける。
+        let sense = UiBuilder::new()
+            .id_salt((part, id, href))
+            .sense(Sense::click());
+        let row = ui.scope_builder(sense, |ui| {
             let colors = colors(ui);
             let ground = if ui.response().contains_pointer() {
                 Some(colors.card)
             } else {
                 (left > 0.0).then(|| colors.accent.gamma_multiply(0.25 * left as f32))
             };
-            // 字の大きさは、描いてみるまで分からないので、地は後から敷く。
+            // 高さは描いてみるまで分からないので、地は後から敷く。
             let under = ui.painter().add(egui::Shape::Noop);
-            ui.style_mut().interaction.selectable_labels = false;
+            let style = ui.style_mut();
+            style.interaction.selectable_labels = false;
+            style.wrap_mode = Some(TextWrapMode::Truncate);
             ui.spacing_mut().item_spacing.y = 1.0;
             let margin = Margin::symmetric(6, 4);
             let inside = egui::Frame::new().inner_margin(margin).show(ui, |ui| {
@@ -216,16 +241,18 @@ impl Lists<'_> {
                 ui.painter().set(under, shape);
             }
         });
+        self.highs[lines - 1] = row.response.rect.height();
         act(&row.response, href, self.follow);
     }
 
     /// 返事を待つページ。
-    fn page(&mut self, ui: &mut Ui, page: &Page, since: i64) {
-        let since = lasted(self.now - since);
-        self.row(ui, "", &page_href(&page.path), |ui| {
+    fn page(&mut self, ui: &mut Ui, page: &Page) {
+        let since = lasted(self.now - page.created_at);
+        let id = ("waiting", &*page.path);
+        self.row(ui, id, 2, &page_href(&page.path), |ui| {
             ui.horizontal(|ui| {
                 ui.label(&page.key);
-                note(ui, since).on_hover_text(clock::local(page.created_at));
+                faint(ui, since).on_hover_text(clock::local(page.created_at));
             });
             under(ui, title(page));
         });
@@ -233,22 +260,29 @@ impl Lists<'_> {
 
     /// 置かれたページ。
     fn placed(&mut self, ui: &mut Ui, page: &Page) {
-        self.row(ui, &page.path, &page_href(&page.path), |ui| {
-            ui.horizontal(|ui| {
-                note(ui, clock::short(page.created_at));
-                ui.label(&page.key);
-                let name = t_with("board-placed", [("page", name(page).into())]);
-                ui.label(RichText::new(name).small().strong());
-                if let Some(verdict) = &page.verdict {
-                    let ink = verdict_color(colors(ui), verdict);
-                    ui.label(RichText::new(verdict_name(verdict)).small().color(ink));
-                }
-            });
-            under(ui, title(page));
-        });
+        let now = self.now;
+        self.row(
+            ui,
+            ("placed", &page.path),
+            2,
+            &page_href(&page.path),
+            |ui| {
+                ui.horizontal(|ui| {
+                    when(ui, now, page.created_at);
+                    ui.label(&page.key);
+                    let name = t_with("board-placed", [("page", name(page).into())]);
+                    ui.label(RichText::new(name).small().strong());
+                    if let Some(verdict) = &page.verdict {
+                        let ink = verdict_color(colors(ui), verdict);
+                        ui.label(RichText::new(verdict_name(verdict)).small().color(ink));
+                    }
+                });
+                under(ui, title(page));
+            },
+        );
     }
 
-    fn hop(&mut self, ui: &mut Ui, hop: &Hop) {
+    fn hop(&mut self, ui: &mut Ui, part: &str, hop: &Hop) {
         let href = match &hop.task {
             Some(key) => task::href(key, &hop.project, Some(&hop.id)),
             None => PageScreen::Messages.path(),
@@ -257,9 +291,10 @@ impl Lists<'_> {
         let from = members.into_iter().flatten();
         let mut from = from.filter(|member| Some(&member.id) == hop.from_id.as_ref());
         let from = from.next().map(|member| role(member).color());
-        self.row(ui, &hop.id, &href, |ui| {
+        let now = self.now;
+        self.row(ui, (part, &hop.id), 2, &href, |ui| {
             ui.horizontal(|ui| {
-                note(ui, clock::short(hop.sent_at));
+                when(ui, now, hop.sent_at);
                 let way = RichText::new(format!("{} → {}", hop.from, hop.to));
                 let way = ui.label(way).on_hover_text(&hop.project);
                 if let Some(color) = from {
@@ -269,7 +304,7 @@ impl Lists<'_> {
                     ui.painter().hline(way.rect.x_range(), y, line);
                 }
                 ui.label(RichText::new(kind(&hop.heading)).small().strong());
-                if hop.waiting {
+                if hop.waiting && part != "late" {
                     let waiting = RichText::new(t("state-waiting")).small();
                     ui.label(waiting.color(colors(ui).warn));
                 }
@@ -290,14 +325,17 @@ impl Lists<'_> {
         } else {
             (describe::outcome(attempt), colors(ui).mute)
         };
-        self.row(ui, "", &attempt.url, |ui| {
+        let now = self.now;
+        let again = attempt.attempt.to_string();
+        self.row(ui, ("ci", &again), 1, &attempt.url, |ui| {
             let line = ui.horizontal(|ui| {
-                note(ui, clock::short(until));
-                ui.label(name);
+                when(ui, now, until);
+                // 持ち主の名は、どれも同じ。
+                ui.label(name.split_once('/').map_or(&*name, |(_, repo)| repo));
                 if let Some(state) = state {
                     ui.label(RichText::new(state).small().color(ink));
                 }
-                note(ui, lasted(until - attempt.start));
+                faint(ui, lasted(until - attempt.start));
             });
             line.response.on_hover_text(about);
         });
@@ -315,9 +353,10 @@ impl Lists<'_> {
         let url = page.map(page_href);
         let url = url.or_else(|| target.map(str::to_owned));
         let url = url.unwrap_or_else(|| href(&PageScreen::Messages, "key", &work.key));
-        self.row(ui, "", &url, |ui| {
+        let now = self.now;
+        self.row(ui, ("work", &work.id), 1, &url, |ui| {
             ui.horizontal(|ui| {
-                note(ui, clock::short(work.at));
+                when(ui, now, work.at);
                 ui.label(&work.key);
                 ui.label(RichText::new(kind(&work.kind)).small().strong());
                 if let Some(verdict) = &work.verdict {
@@ -325,7 +364,7 @@ impl Lists<'_> {
                     ui.label(RichText::new(verdict_name(verdict)).small().color(ink));
                 }
                 if let Some(target) = target {
-                    note(ui, link_label(target, "", &work.key));
+                    faint(ui, link_label(target, "", &work.key));
                 }
             });
         });
@@ -366,12 +405,27 @@ fn head(ui: &mut Ui, holder: Option<Holder>, name: String, n: usize) {
     });
 }
 
-/// 2 行目（1 行に収める）。
+/// 控えめな小さい字（折らない）。
+fn faint(ui: &mut Ui, text: String) -> Response {
+    let ink = colors(ui).mute;
+    ui.label(RichText::new(text).small().color(ink))
+}
+
+/// 2 行目。空でも、高さは同じにする。
 fn under(ui: &mut Ui, text: &str) {
-    if !text.is_empty() {
-        let text = RichText::new(text).small().color(colors(ui).mute);
-        ui.add(Label::new(text).truncate());
-    }
+    let text = if text.is_empty() { " " } else { text };
+    faint(ui, text.to_owned());
+}
+
+/// 時刻の字: 今日の物は時刻だけ、ほかは日付も。
+fn when(ui: &mut Ui, now: i64, at: i64) {
+    let text = clock::short(at);
+    let day = |at: i64| clock::japan(at).date();
+    let text = match text.split_once(' ') {
+        Some((_, time)) if day(at) == day(now) => time.to_owned(),
+        _ => text,
+    };
+    faint(ui, text).on_hover_text(clock::local(at));
 }
 
 fn name(page: &Page) -> String {
