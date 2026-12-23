@@ -723,6 +723,8 @@ fn 行の頭には_url_でなく_短い名の_link_を出す() {
     review.text = format!("【review】{page} 判定: よい");
     let whole = review.text.clone();
     let mut harness = open("", API, &answer(vec![review], None));
+    // 見出しも、課題の画面と同じ名で。
+    harness.get_by_label("判定");
     harness.get_by_label("判定: よい");
     assert_eq!(count(&harness, &whole), 0);
     harness.get_by_label("review-3").click();

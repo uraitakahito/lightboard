@@ -21,6 +21,7 @@ use crate::link::{Follow, choice, link, link_as};
 use crate::list::List;
 use crate::parts::{find, heading, marked, note, over, remote, side};
 use crate::remote::{Failure, Remote};
+use crate::tasks::kind;
 use crate::theme::{Colors, colors};
 
 /// 行に出す、本文の中の link の数。
@@ -548,7 +549,8 @@ impl Rows<'_> {
             self.toggle(ui, id, false);
             self.time(ui, clock::short(message.sent_at), message.sent_at);
             self.key(ui, message);
-            ui.strong(&message.heading);
+            ui.strong(kind(&message.heading))
+                .on_hover_text(&message.heading);
             if alarm(colors(ui), &message.state).is_some() {
                 state_label(ui, message);
             }
@@ -586,7 +588,8 @@ impl Rows<'_> {
         ui.horizontal(|ui| {
             self.time(ui, clock::local(message.sent_at), message.sent_at);
             self.key(ui, message);
-            ui.strong(&message.heading);
+            ui.strong(kind(&message.heading))
+                .on_hover_text(&message.heading);
             state_label(ui, message);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let copy = ui.small_button(t("messages-copy"));
