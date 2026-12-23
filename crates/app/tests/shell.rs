@@ -3,13 +3,13 @@
 
 mod common;
 
+use common::{answer_fetch, harness, opened};
 use egui::{
     Modifiers, PointerButton,
     accesskit::{Role, Toggled},
 };
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use lightboard_app::{App, Effect, Failure, Lang};
-use common::{answer_fetch, harness, opened};
 use lightboard_core::home::{Home, Service, Status};
 use lightboard_core::problem::Problem;
 use lightboard_core::text::Text;
@@ -253,4 +253,55 @@ fn 狭い幅でも_上の帯の項目がみな在る() {
             "{label}: {rect:?}"
         );
     }
+}
+
+#[test]
+fn 今と同じ_url_の_link_は_履歴に積まずに読み直す() {
+    let mut harness = opened("/", "/api/home", Ok(home()));
+    harness.get_by_role_and_label(Role::Link, "入口").click();
+    harness.run();
+    let effects = harness.state_mut().take_effects();
+    assert!(
+        !effects.iter().any(|e| matches!(e, Effect::Push(_))),
+        "{effects:?}"
+    );
+    assert!(
+        effects
+            .iter()
+            .any(|e| matches!(e, Effect::Fetch(f) if f.url == "/api/home")),
+        "{effects:?}"
+    );
+}
+
+#[test]
+fn 読み直しに失敗しても_前の答えを残して_訳を添える() {
+    let mut harness = opened("/", "/api/home", Ok(home()));
+    harness.state_mut().reload();
+    assert_eq!(harness.state().status()["home"], "loading");
+    answer_fetch(harness.state_mut(), "/api/home", Err(Failure::Unreachable));
+    harness.run();
+    harness.get_by_label("castlist");
+    harness.get_by_label("lightboard に届きません");
+    assert_eq!(harness.state().status()["home"], "failed");
+}
+
+#[test]
+fn 外の画面の_url_を読めていなければ_読み直す時に一緒に読む() {
+    let mut app = App::new(Lang::Ja, "/", "");
+    for effect in app.take_effects() {
+        if let Effect::Fetch(fetch) = effect {
+            app.answered(fetch.id, Err(Failure::Unreachable));
+        }
+    }
+    let asked = |app: &mut App| {
+        app.reload();
+        app.take_effects()
+            .iter()
+            .any(|e| matches!(e, Effect::Fetch(f) if f.url == "/api/links"))
+    };
+    assert!(asked(&mut app));
+    // 読めた後は、読み直さない。
+    app.reload();
+    answer_fetch(&mut app, "/api/home", Ok(home()));
+    assert!(!asked(&mut app));
 }

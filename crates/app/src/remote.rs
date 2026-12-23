@@ -24,28 +24,41 @@ pub enum Failure {
 /// 読む物 1 つ。
 #[derive(Clone, Debug)]
 pub struct Remote<T> {
+    /// 読んでいる（読んだ）URL。
     url: String,
     /// 待っている頼みの番号。
     waiting: Option<u64>,
-    /// いちばん新しい答え。読み直している間も、前の答えを出し続ける。
-    answer: Option<Result<T, Text>>,
+    /// この URL の、いちばん新しい読めた答え。読み直している間も、読み直しに失敗しても、残す。
+    data: Option<T>,
+    /// いちばん新しい読みに失敗した訳。
+    failed: Option<Text>,
+}
+
+impl<T> Default for Remote<T> {
+    fn default() -> Self {
+        Self {
+            url: String::new(),
+            waiting: None,
+            data: None,
+            failed: None,
+        }
+    }
 }
 
 impl<T: DeserializeOwned> Remote<T> {
-    pub fn new(url: impl Into<String>) -> Self {
-        Self {
-            url: url.into(),
-            waiting: None,
-            answer: None,
+    /// `url` を読む（読み直す）。待っていた頼みの答えは、もう使わない。前と違う URL なら、前の答えを消す（ほかの物の答えを、
+    /// 新しい題の下に出さない）。
+    pub fn fetch(&mut self, id: u64, url: &str) -> Fetch {
+        if self.url != url {
+            *self = Self {
+                url: url.to_owned(),
+                ..Self::default()
+            };
         }
-    }
-
-    /// 読む（読み直す）。待っていた頼みの答えは、もう使わない。
-    pub fn fetch(&mut self, id: u64) -> Fetch {
         self.waiting = Some(id);
         Fetch {
             id,
-            url: self.url.clone(),
+            url: url.to_owned(),
         }
     }
 
@@ -55,23 +68,37 @@ impl<T: DeserializeOwned> Remote<T> {
             return;
         }
         self.waiting = None;
-        self.answer = Some(match answer {
+        let read = match answer {
             Ok(body) => serde_json::from_slice(body).map_err(|_| Text::new("server-unreadable")),
             Err(failure) => Err(failure.why()),
-        });
+        };
+        match read {
+            Ok(data) => (self.data, self.failed) = (Some(data), None),
+            Err(why) => self.failed = Some(why),
+        }
     }
 
-    /// いちばん新しい答え（まだ無ければ `None`）。
-    pub fn answer(&self) -> Option<&Result<T, Text>> {
-        self.answer.as_ref()
+    /// 読めた答え。
+    pub fn data(&self) -> Option<&T> {
+        self.data.as_ref()
     }
 
-    /// 様子の名（`loading`・`ready`・`failed`）。
+    /// いちばん新しい読みに失敗した訳。
+    pub fn failed(&self) -> Option<&Text> {
+        self.failed.as_ref()
+    }
+
+    /// 様子の名（`loading`・`ready`・`failed`。まだ頼んでいなければ空）。
     pub fn state(&self) -> &'static str {
-        match self.answer {
-            None => "loading",
-            Some(Ok(_)) => "ready",
-            Some(Err(_)) => "failed",
+        match self {
+            Self {
+                waiting: Some(_), ..
+            } => "loading",
+            Self {
+                failed: Some(_), ..
+            } => "failed",
+            Self { data: Some(_), .. } => "ready",
+            _ => "",
         }
     }
 }
@@ -85,5 +112,34 @@ impl Failure {
                 Err(_) => Text::new("server-returned").with("status", *status),
             },
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn 読む先が替わったら_前の答えを消し_同じなら残す() {
+        let mut remote = Remote::<u32>::default();
+        assert_eq!(remote.state(), "");
+        remote.fetch(1, "/api/a");
+        remote.answered(1, &Ok(b"7".to_vec()));
+        remote.fetch(2, "/api/a");
+        assert_eq!((remote.data(), remote.state()), (Some(&7), "loading"));
+        remote.answered(2, &Err(Failure::Unreachable));
+        assert_eq!((remote.data(), remote.state()), (Some(&7), "failed"));
+
+        remote.fetch(3, "/api/b");
+        assert_eq!((remote.data(), remote.failed()), (None, None));
+        // 前の読む先の答えが、遅れて届いた。
+        remote.answered(2, &Ok(b"8".to_vec()));
+        assert_eq!((remote.data(), remote.state()), (None, "loading"));
+        remote.answered(3, &Err(Failure::Unreachable));
+        assert_eq!((remote.data(), remote.state()), (None, "failed"));
+        // 読めたら、訳は消える。
+        remote.fetch(4, "/api/b");
+        remote.answered(4, &Ok(b"9".to_vec()));
+        assert_eq!((remote.data(), remote.failed()), (Some(&9), None));
     }
 }
