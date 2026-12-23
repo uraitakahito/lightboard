@@ -99,10 +99,10 @@ fn 同じ_key_でも_project_が違えば別の課題() {
     assert_eq!(tasks[1].status, Status::Idle);
 
     // 課題 1 つは、最新の記録の在る project だけを出し、ほかの project の名も渡す。
-    let thread = Thread::new("K", messages, None, false).unwrap();
+    let thread = Thread::new("K", None, messages, None).unwrap();
     assert_eq!((thread.project.as_str(), thread.messages.len()), ("q", 1));
     assert_eq!(thread.projects, ["p", "q"]);
-    assert_eq!(Thread::new("K", Vec::new(), None, false), None);
+    assert_eq!(Thread::new("K", None, Vec::new(), None), None);
 }
 
 #[test]
@@ -124,7 +124,7 @@ fn 答えは_json_で往復しても同じ() {
         note("q", "ask-pm", "K", "tpm", 20, None),
         note("a", "answer", "tpm", "K", 30, Some("q")),
     ];
-    let thread = Thread::new("K", messages, None, true).unwrap();
+    let thread = Thread::new("K", None, messages, None).unwrap();
     let json = serde_json::to_string(&thread).unwrap();
     assert_eq!(serde_json::from_str::<Thread>(&json).unwrap(), thread);
 }
