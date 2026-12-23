@@ -6,6 +6,7 @@ mod errors;
 mod four_keys;
 mod guard;
 mod lang;
+mod messages;
 mod params;
 pub mod upstream;
 mod usage;
@@ -84,6 +85,7 @@ pub fn app_with(settings: &Settings, config: &Config) -> Router {
         .route("/healthz", get(healthz))
         .route("/api/four-keys", get(four_keys::four_keys))
         .route("/api/home", get(home))
+        .route("/api/messages", get(messages::messages))
         .route("/api/usage", get(usage::usage))
         .fallback(page)
         .with_state(Arc::new(Upstreams::new(settings)))

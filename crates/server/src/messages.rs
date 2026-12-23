@@ -1,0 +1,85 @@
+//! `GET /api/messages?project=…&key=…&to=…&from=…&state=…&q=…&at=…`: メッセージの一覧。pagetray の記録を、そのまま渡す。
+//!
+//! 値の形は pagetray が確かめる（断られたら、その訳を添えて 400）。続きは、答えの `next` を `at` に入れて聞く。
+use std::sync::Arc;
+
+use axum::Json;
+use axum::extract::State;
+use axum::http::Uri;
+use lightboard_core::messages::{Count, Counts, Message, Messages};
+use lightboard_core::section::Section;
+use pagetray_client::types::{FacetCount, Message as Record};
+
+use crate::errors::Refusal;
+use crate::params::Params;
+use crate::upstream::pagetray::Search;
+use crate::upstream::{Upstreams, millis};
+
+/// 1 度に返す数。
+const PAGE_SIZE: i32 = 200;
+
+pub async fn messages(
+    State(upstreams): State<Arc<Upstreams>>,
+    uri: Uri,
+) -> Result<Json<Messages>, Refusal> {
+    let known = ["project", "key", "to", "from", "state", "q", "at"];
+    let params = Params::read(&uri, &[], &known)?;
+    let search = Search {
+        project: params.text("project"),
+        key: params.text("key"),
+        to: params.text("to"),
+        from: params.text("from"),
+        state: params.text("state"),
+        q: params.text("q"),
+        at: params.text("at"),
+        limit: PAGE_SIZE,
+    };
+    let pagetray = &upstreams.pagetray;
+    let facets = async {
+        match search.at {
+            Some(_) => None,
+            None => Some(pagetray.message_facets().await),
+        }
+    };
+    let (found, facets) = tokio::join!(pagetray.messages(search.clone()), facets);
+    let found = found.map_err(|e| e.refusal(pagetray.name))?;
+    let counts = facets.map(|facets| {
+        let facets = Section::from(facets.map_err(|e| e.refusal(pagetray.name).why));
+        facets.map(|facets| Counts {
+            states: counts(facets.states),
+            projects: counts(facets.projects),
+        })
+    });
+    Ok(Json(Messages {
+        messages: found.messages.into_iter().map(message).collect(),
+        next: found.next_token,
+        counts,
+    }))
+}
+
+fn counts(counts: Vec<FacetCount>) -> Vec<Count> {
+    let count = |c: FacetCount| Count {
+        value: c.value,
+        count: c.count,
+    };
+    counts.into_iter().map(count).collect()
+}
+
+fn message(record: Record) -> Message {
+    Message {
+        project: record.project,
+        id: record.id,
+        key: record.key,
+        heading: record.heading,
+        from: record.from,
+        to: record.to,
+        text: record.text,
+        sent_at: millis(record.sent_at),
+        state: record.state,
+        delivered_at: record.delivered_at.map(millis),
+        via: record.via,
+        deliveries: record.deliveries,
+        reply_to: record.reply_to,
+        updated_at: millis(record.updated_at),
+    }
+}
