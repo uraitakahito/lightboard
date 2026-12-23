@@ -1,4 +1,6 @@
 //! `GET /api/messages` の答え: メッセージの記録の一覧（pagetray が持つ物。新しい順）。時刻は UNIX のミリ秒。
+use std::collections::HashSet;
+
 use serde::{Deserialize, Serialize};
 
 use crate::screen::is_task_key;
@@ -72,6 +74,11 @@ impl Message {
         task_of(self.key.as_deref()?)
     }
 
+    /// 1 つに決まる名（project と id）。
+    pub fn name(&self) -> (&str, &str) {
+        (&self.project, &self.id)
+    }
+
     /// 渡し直した数。
     pub fn again(&self) -> i32 {
         (self.deliveries.unwrap_or_default() - 1).max(0)
@@ -82,4 +89,46 @@ impl Message {
 pub fn task_of(key: &str) -> Option<&str> {
     let task = key.split('.').next()?;
     is_task_key(task).then_some(task)
+}
+
+/// 読み直した頭 `fresh` を、前に読んだ `old` の続きにつなぐ。つなげた続きが在れば `true`。
+///
+/// `fresh` の終わりの物が `old` に無ければ、間を読んでいないかもしれないので、`old` は捨てる。
+pub fn refresh(mut old: Vec<Message>, mut fresh: Vec<Message>) -> (Vec<Message>, bool) {
+    let last = fresh.last().map(Message::name);
+    let Some(at) = old.iter().position(|row| Some(row.name()) == last) else {
+        return (fresh, false);
+    };
+    let read = fresh.len();
+    append(&mut fresh, old.split_off(at + 1));
+    let kept = fresh.len() > read;
+    (fresh, kept)
+}
+
+/// 続き `more` を足す（もう在る物は飛ばす。読む間に新しい記録が入ると、続きの頭が重なる）。
+pub fn append(rows: &mut Vec<Message>, more: Vec<Message>) {
+    let read: HashSet<(String, String)> = rows
+        .iter()
+        .map(|row| (row.project.clone(), row.id.clone()))
+        .collect();
+    let new = |row: &Message| !read.contains(&(row.project.clone(), row.id.clone()));
+    rows.extend(more.into_iter().filter(new));
+}
+
+/// 本文をそのまま出す長さ（字の数と行の数）と、長い本文の頭として見せる字の数。
+const TEXT_CHARS: usize = 200;
+const TEXT_LINES: usize = 5;
+const HEAD_CHARS: usize = 120;
+
+/// 長い本文の頭（改行は空白にする）。そのまま出せる長さなら無い。
+pub fn head_of(text: &str) -> Option<String> {
+    if text.chars().count() <= TEXT_CHARS && text.lines().count() <= TEXT_LINES {
+        return None;
+    }
+    let line = text.lines().collect::<Vec<_>>().join(" ");
+    let mut head: String = line.chars().take(HEAD_CHARS).collect();
+    if head.len() < line.len() {
+        head.push('…');
+    }
+    Some(head)
 }

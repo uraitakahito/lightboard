@@ -1,10 +1,58 @@
 //! どの画面も使う、小さい部品。
-use egui::{Color32, Label, Response, RichText, Sense, Ui, vec2};
+use egui::{
+    CollapsingHeader, Color32, Label, Panel, Response, RichText, ScrollArea, Sense, Ui, vec2,
+};
 use lightboard_core::clock;
+use serde::de::DeserializeOwned;
 
-use crate::i18n::t;
+use crate::i18n::{t, text};
+use crate::remote::Remote;
 use crate::table::Table;
 use crate::theme::colors;
+
+/// 絞り込みの列の幅と、列を畳む画面の幅。
+const SIDE: f32 = 250.0;
+const NARROW: f32 = 720.0;
+
+/// 絞り込みの列（狭い画面では、畳んで上に置く）。
+pub fn side(ui: &mut Ui, id: &'static str, show: impl FnOnce(&mut Ui)) {
+    if ui.available_width() < NARROW {
+        Panel::top(id).show(ui, |ui| {
+            CollapsingHeader::new(t("filters")).show(ui, show);
+        });
+    } else {
+        Panel::left(id).default_size(SIDE).show(ui, |ui| {
+            ScrollArea::vertical().show(ui, |ui| {
+                // 中身がまだ無い時に、列が縮んだままにならないようにする。
+                ui.set_min_width(ui.available_width());
+                ui.add_space(4.0);
+                show(ui);
+            });
+        });
+    }
+}
+
+/// 読んだ物を出す。まだ無ければ「読み込み中」。読めなければ、訳と「読み直す」（前の答えが在れば、その上に添える）。
+/// 読み直すを押したら `true`。
+pub fn remote<T: DeserializeOwned>(
+    ui: &mut Ui,
+    remote: &Remote<T>,
+    show: impl FnOnce(&mut Ui, &T),
+) -> bool {
+    let mut reload = false;
+    if let Some(why) = remote.failed() {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new(text(why)).color(colors(ui).bad));
+            reload = ui.button(t("reload")).clicked();
+        });
+    }
+    if let Some(data) = remote.data() {
+        show(ui, data);
+    } else if remote.failed().is_none() {
+        ui.label(RichText::new(t("loading")).color(colors(ui).mute));
+    }
+    reload
+}
 
 /// 節の見出し。
 pub fn heading(ui: &mut Ui, text: String) {

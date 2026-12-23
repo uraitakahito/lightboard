@@ -1,8 +1,7 @@
 //! 使用量の画面: セッションごとの、トークンの数と額。全体・model と役割の行列・役割ごと・課題ごとの表。
 use egui::{
-    Align, CollapsingHeader, ComboBox, Id, Key, Label, Layout, Panel, PopupCloseBehavior, RichText,
-    ScrollArea, Sense, TextEdit, TextStyle, TextWrapMode, Ui, UiBuilder, Vec2, WidgetInfo,
-    WidgetText, vec2,
+    Align, ComboBox, Id, Key, Label, Layout, PopupCloseBehavior, RichText, ScrollArea, Sense,
+    TextEdit, TextStyle, TextWrapMode, Ui, UiBuilder, Vec2, WidgetInfo, WidgetText, vec2,
 };
 use lightboard_core::clock;
 use lightboard_core::number::{count, dollars, kilo, per_request, percent};
@@ -19,15 +18,12 @@ use lightboard_core::usage::{CANDIDATE_LIMIT, Cut, Efforts, Tables, Usage};
 use crate::chart::{Line, Point};
 use crate::i18n::{t, t_with};
 use crate::link::{Follow, link};
-use crate::parts::{heading, legend, note, section, span};
+use crate::parts::{heading, legend, note, section, side, span};
 use crate::period::{self, Period};
 use crate::remote::{Failure, Remote};
 use crate::table::{Cell, Column, Table};
 use crate::theme::colors;
 
-/// 絞り込みの列の幅と、列を畳む画面の幅。
-const FILTERS_WIDTH: f32 = 250.0;
-const NARROW: f32 = 720.0;
 /// 候補がこれより多ければ、名で絞る欄を出す。
 const SEARCHABLE: usize = 10;
 
@@ -98,20 +94,7 @@ impl Screen {
 
     /// 絞り込みの列（狭い画面では、畳んで上に置く）。
     pub fn filters(&mut self, ui: &mut Ui, now: i64, follow: &mut Vec<Follow>) {
-        if ui.available_width() < NARROW {
-            Panel::top("usage-filters").show(ui, |ui| {
-                CollapsingHeader::new(t("filters")).show(ui, |ui| self.form(ui, now, follow));
-            });
-        } else {
-            Panel::left("usage-filters")
-                .default_size(FILTERS_WIDTH)
-                .show(ui, |ui| {
-                    ScrollArea::vertical().show(ui, |ui| {
-                        ui.add_space(4.0);
-                        self.form(ui, now, follow);
-                    });
-                });
-        }
+        side(ui, "usage-filters", |ui| self.form(ui, now, follow));
     }
 
     fn form(&mut self, ui: &mut Ui, now: i64, follow: &mut Vec<Follow>) {

@@ -1,7 +1,7 @@
 //! link。ブラウザの link と同じ手で動かす: クリックで移り、中クリックと修飾つきのクリックで新しいタブに開き、右クリックの
 //! menu から URL を写せる。
 use egui::accesskit::Role;
-use egui::{Button, Response, RichText, Ui, WidgetInfo};
+use egui::{Button, Response, RichText, Ui, WidgetInfo, vec2};
 
 use crate::i18n::t;
 use crate::theme::colors;
@@ -21,6 +21,26 @@ pub enum Follow {
 pub fn tab(ui: &mut Ui, label: &str, selected: bool, href: &str, follow: &mut Vec<Follow>) {
     let response = ui.add(Button::selectable(selected, label));
     response.widget_info(|| WidgetInfo::selected(Role::Link, ui.is_enabled(), selected, label));
+    act(&response, href, follow);
+}
+
+/// 絞り込みの候補（右に件数。今の絞りなら `selected`）。
+pub fn choice(
+    ui: &mut Ui,
+    label: &str,
+    count: &str,
+    selected: bool,
+    href: &str,
+    follow: &mut Vec<Follow>,
+) {
+    let number = RichText::new(count).small().color(colors(ui).mute);
+    let button = Button::selectable(selected, label)
+        .right_text(number)
+        .truncate()
+        .min_size(vec2(ui.available_width(), 0.0));
+    let response = ui.add(button).on_hover_text(label);
+    let name = format!("{label} {count}");
+    response.widget_info(|| WidgetInfo::selected(Role::Link, ui.is_enabled(), selected, &name));
     act(&response, href, follow);
 }
 
