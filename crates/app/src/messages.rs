@@ -8,7 +8,7 @@ use egui::{
 };
 use lightboard_core::clock;
 use lightboard_core::messages::{Count, Counts, Message, Messages, WAITING};
-use lightboard_core::messages::{append, head_of, refresh};
+use lightboard_core::messages::{append, gap, head_of, refresh};
 use lightboard_core::number::count;
 use lightboard_core::query::{self, Pairs};
 use lightboard_core::screen::Screen as PageScreen;
@@ -18,7 +18,7 @@ use lightboard_core::text::Text;
 use crate::i18n::{t, t_with, text};
 use crate::link::{Follow, choice, link, link_as};
 use crate::list::List;
-use crate::parts::{find, heading, marked, note, remote, side};
+use crate::parts::{find, heading, marked, note, over, remote, side};
 use crate::remote::{Failure, Remote};
 use crate::theme::{Colors, colors};
 
@@ -48,6 +48,10 @@ pub struct Screen {
     shown: Vec<usize>,
     /// 行を詰めて見る。
     dense: bool,
+    /// 下へ送っている間に、頭に足された行の数。
+    news: usize,
+    /// 読み直した頭と、読んである行の間が空いた。下へ送っている間は差し替えず、押すまで待つ。
+    held: bool,
     /// 本文を開いた行。
     open: HashSet<Id>,
     list: List,
@@ -174,12 +178,6 @@ impl Screen {
     pub fn answered(&mut self, id: u64, answer: &Result<Vec<u8>, Failure>) -> bool {
         let read = self.first.answered(id, answer);
         if read && let Some(fresh) = self.first.data() {
-            let (rows, kept) = refresh(std::mem::take(&mut self.rows), fresh.messages.clone());
-            self.rows = rows;
-            if !kept {
-                self.next.clone_from(&fresh.next);
-                self.more = Remote::default();
-            }
             // 読めなかった時は、前の候補を残す（消すと、「まだ届いていない」が 0 件に見える）。
             match &fresh.counts {
                 Some(Section::Ready(counts)) => {
@@ -189,16 +187,50 @@ impl Screen {
                 Some(Section::Failed(why)) => self.uncounted = Some(why.clone()),
                 None => {}
             }
+            self.held = !self.list.at_top() && gap(&self.rows, fresh);
+            if !self.held {
+                self.renew();
+            }
         }
-        let more = self.more.answered(id, answer);
-        if more && let Some(more) = self.more.data() {
+        if self.more.answered(id, answer)
+            && let Some(more) = self.more.data()
+        {
             append(&mut self.rows, more.messages.clone());
             self.next.clone_from(&more.next);
-        }
-        if read || more {
             self.sift();
         }
         read
+    }
+
+    /// 読み直した頭を、一覧に入れる。
+    fn renew(&mut self) {
+        self.held = false;
+        let Some(fresh) = self.first.data() else {
+            return;
+        };
+        let (rows, kept) = refresh(std::mem::take(&mut self.rows), fresh.messages.clone());
+        self.rows = rows;
+        if !kept {
+            self.next.clone_from(&fresh.next);
+            self.more = Remote::default();
+        }
+        let before = std::mem::take(&mut self.ids);
+        self.sift();
+        if !before.is_empty() && !self.list.at_top() {
+            // 同じ記録の知らせは何度も来るので、知らせの数でなく、足された行を数える。
+            let before: HashSet<Id> = before.into_iter().collect();
+            self.news += self.ids.iter().filter(|id| !before.contains(id)).count();
+        }
+    }
+
+    /// 頭を読んでいるか。
+    pub fn loading(&self) -> bool {
+        self.first.state() == "loading"
+    }
+
+    /// 新着の知らせを聞くか。途中から見ている時は、頭に足されても替わらないので、聞かない。
+    pub fn listening(&self) -> bool {
+        self.view.get("at").is_none()
     }
 
     /// 打った字が、今の URL の探す字と違う（まだ全部からは探していない）なら、その字。
@@ -298,8 +330,14 @@ impl Screen {
         }
     }
 
-    /// 描く。頭を読み直すなら `true`。
-    pub fn show(&mut self, ui: &mut Ui, follow: &mut Vec<Follow>) -> bool {
+    /// 描く。`cut` は、新着の知らせが切れているか。頭を読み直すなら `true`。
+    pub fn show(&mut self, ui: &mut Ui, cut: bool, follow: &mut Vec<Follow>) -> bool {
+        if self.list.at_top() {
+            self.news = 0;
+            if self.held {
+                self.renew();
+            }
+        }
         self.toolbar(ui, follow);
         if self.local() != self.sifted {
             self.sift();
@@ -314,6 +352,7 @@ impl Screen {
             );
             note(ui, text);
         }
+        self.news(ui, cut);
         self.at_foot = false;
         let Self {
             first,
@@ -359,6 +398,21 @@ impl Screen {
         reload
     }
 
+    /// 新着の印（押すと先頭へ）と、知らせが切れている事。一覧の右上に重ねて出す（場所を取ると、読んでいる行が下がる）。
+    fn news(&mut self, ui: &Ui, cut: bool) {
+        let label = if self.held {
+            let read = self.first.data().map_or(0, |fresh| fresh.messages.len());
+            let read = count(read as i64);
+            Some(t_with("messages-news-many", [("count", read.into())]))
+        } else {
+            let news = count(self.news as i64);
+            (self.news > 0).then(|| t_with("messages-news", [("count", news.into())]))
+        };
+        if over(ui, label, cut) {
+            self.list.to_top();
+        }
+    }
+
     /// 上の帯: 探す欄・行の密度・まだ届いていない数・課題の一覧への link・列に候補の無い絞り。
     fn toolbar(&mut self, ui: &mut Ui, follow: &mut Vec<Follow>) {
         ui.horizontal_wrapped(|ui| {
@@ -400,8 +454,10 @@ impl Screen {
                 let head = view.with("at", None).href();
                 link(ui, &t("messages-from-middle"), &head, follow);
             }
-            if *view != View::default() {
-                link(ui, &t("messages-reset"), &View::default().href(), follow);
+            if (*view != View::default() || !self.typed.is_empty())
+                && link(ui, &t("messages-reset"), &View::default().href(), follow).clicked()
+            {
+                self.typed.clear();
             }
         });
         ui.add_space(4.0);

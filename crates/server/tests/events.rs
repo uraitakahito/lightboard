@@ -10,6 +10,7 @@ use axum::body::{Body, Bytes};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::routing::get as route;
 use common::{Fake, NOWHERE, get, json, problem, send, settings_with};
+use futures_util::StreamExt;
 use http_body_util::BodyExt;
 use lightboard::Config;
 use lightboard_core::text::Text;
@@ -142,6 +143,35 @@ async fn 止める合図で_流れを閉じる() {
     assert_eq!(chunk(&mut body).await.as_deref(), Some(": hello\n\n"));
     closing.cancel();
     assert_eq!(chunk(&mut body).await, None);
+}
+
+#[tokio::test]
+async fn 上流が途中で壊れたら_読めた所まで流して_誤りで終わる() {
+    let broken = Router::new().route(
+        PATH,
+        route(|| async {
+            let chunks = [
+                Ok(": hello\n\ndata: 途"),
+                Err(std::io::Error::other("boom")),
+            ];
+            // 頭の答えと初めの塊が出てから、壊れるように、1 つずつ渡す。
+            let stream = futures_util::stream::iter(chunks).then(|chunk| async {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+                chunk
+            });
+            let kind = [(header::CONTENT_TYPE, "text/event-stream")];
+            (kind, Body::from_stream(stream))
+        }),
+    );
+    let pagetray = Fake::start(broken).await;
+    let (shelf, _pages) = feed().await;
+    let app = app(&pagetray.url(), &shelf.url(), |_| {});
+    let (status, _, mut body) = listen(&app).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(chunk(&mut body).await.as_deref(), Some(": hello\n\n"));
+    // 途中までの知らせは流さず、誤りで終わる（ブラウザは、つなぎ直す）。
+    let frame = tokio::time::timeout(Duration::from_secs(1), body.frame());
+    assert!(frame.await.unwrap().unwrap().is_err());
 }
 
 #[tokio::test]

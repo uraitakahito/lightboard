@@ -1,8 +1,8 @@
 //! どの画面も使う、小さい部品。
 use egui::text::{LayoutJob, TextFormat};
 use egui::{
-    CollapsingHeader, Color32, Event, Key, Label, Modifiers, Panel, Response, RichText, ScrollArea,
-    Sense, TextEdit, TextStyle, Ui, vec2,
+    Align2, Area, CollapsingHeader, Color32, Event, Frame, Key, Label, Modifiers, Order, Panel,
+    Response, RichText, ScrollArea, Sense, TextEdit, TextStyle, Ui, vec2,
 };
 use lightboard_core::clock;
 use lightboard_core::find::hits;
@@ -57,6 +57,30 @@ pub fn remote<T: DeserializeOwned>(
         ui.label(RichText::new(t("loading")).color(colors(ui).mute));
     }
     reload
+}
+
+/// 一覧の右上に重ねて出す物: 新着の釦 `news` と、新着の知らせが切れている事。釦を押したら `true`。
+pub fn over(ui: &Ui, news: Option<String>, cut: bool) -> bool {
+    if news.is_none() && !cut {
+        return false;
+    }
+    let corner = ui.available_rect_before_wrap().right_top() + vec2(-20.0, 8.0);
+    let area = Area::new(ui.scope_id().with("over"))
+        .order(Order::Middle)
+        .pivot(Align2::RIGHT_TOP)
+        .fixed_pos(corner);
+    let shown = area.show(ui.ctx(), |ui| {
+        Frame::popup(ui.style()).show(ui, |ui| {
+            if cut {
+                ui.label(RichText::new(t("events-cut")).small());
+            }
+            news.is_some_and(|news| {
+                let news = RichText::new(news).color(colors(ui).accent);
+                ui.button(news).clicked()
+            })
+        })
+    });
+    shown.inner.inner
 }
 
 /// 節の見出し。
