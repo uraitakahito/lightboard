@@ -14,6 +14,7 @@ use lightboard_core::number::count;
 use lightboard_core::query::{self, Pairs};
 use lightboard_core::screen::Screen as PageScreen;
 use lightboard_core::section::Section;
+use lightboard_core::text::Text;
 
 use crate::i18n::{t, t_with, text};
 use crate::link::{Follow, choice, link, link_as};
@@ -38,7 +39,9 @@ pub struct Screen {
     /// 続きの印。
     next: Option<String>,
     /// 絞り込みの候補。絞りを替えて読み直している間も、選べるように残す。
-    counts: Option<Section<Counts>>,
+    counts: Option<Counts>,
+    /// いちばん新しい読みで、候補だけが読めなかった訳。
+    uncounted: Option<Text>,
     /// 探す欄に打っている字。
     typed: String,
     /// 今の印（[`Self::ids`]）を組んだ時の、その場の絞りの字と、絞った後の行の番。
@@ -172,8 +175,14 @@ impl Screen {
                 self.next.clone_from(&fresh.next);
                 self.more = Remote::default();
             }
-            if fresh.counts.is_some() {
-                self.counts.clone_from(&fresh.counts);
+            // 読めなかった時は、前の候補を残す（消すと、「まだ届いていない」が 0 件に見える）。
+            match &fresh.counts {
+                Some(Section::Ready(counts)) => {
+                    self.counts = Some(counts.clone());
+                    self.uncounted = None;
+                }
+                Some(Section::Failed(why)) => self.uncounted = Some(why.clone()),
+                None => {}
             }
         }
         let more = self.more.answered(id, answer);
@@ -226,12 +235,8 @@ impl Screen {
         }
     }
 
-    fn counts(&self) -> Option<&Counts> {
-        self.counts.as_ref().and_then(Section::ready)
-    }
-
     fn waiting(&self) -> i64 {
-        self.counts().map_or(0, Counts::waiting)
+        self.counts.as_ref().map_or(0, Counts::waiting)
     }
 
     /// tab の題。まだ届いていない物が在れば、その数を頭に出す。
@@ -249,11 +254,11 @@ impl Screen {
     /// 絞り込みの列: 状態と project の候補。受け手・送り手・Key は数百あり、並べても選べないので、行の名を押して絞る。
     pub fn filters(&self, ui: &mut Ui, follow: &mut Vec<Follow>) {
         side(ui, "messages-filters", |ui| {
-            if let Some(Section::Failed(why)) = &self.counts {
+            if let Some(why) = &self.uncounted {
                 ui.label(RichText::new(text(why)).color(colors(ui).bad));
             }
             let none = Vec::new();
-            let counts = self.counts();
+            let counts = self.counts.as_ref();
             let states = counts.map_or(&none, |counts| &counts.states);
             self.group(ui, t("messages-state"), "state", states, state_name, follow);
             let projects = counts.map_or(&none, |counts| &counts.projects);
@@ -385,6 +390,10 @@ impl Screen {
                 let without = view.with(name, None).href();
                 link(ui, &format!("{label} ×"), &without, follow)
                     .on_hover_text(t("messages-tag-remove"));
+            }
+            if view.get("at").is_some() {
+                let head = view.with("at", None).href();
+                link(ui, &t("messages-from-middle"), &head, follow);
             }
             if *view != View::default() {
                 link(ui, &t("messages-reset"), &View::default().href(), follow);

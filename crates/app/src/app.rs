@@ -192,6 +192,7 @@ impl App {
             _ => {}
         }
         let mut reload = false;
+        let mut more = None;
         CentralPanel::default().show(ui, |ui| match &self.screen {
             Some(Screen::Home) => {
                 reload = remote(ui, &self.home, |ui, home| {
@@ -209,6 +210,8 @@ impl App {
             Some(Screen::Messages) => {
                 let density = self.messages.density();
                 reload = self.messages.show(ui, &mut follow);
+                // 続きは、足が見えた時だけ読む（足は、描いた時に分かる）。
+                more = self.messages.more_url();
                 if self.messages.density() != density {
                     let density = self.messages.density().to_owned();
                     self.effects.push(Effect::Save(messages::DENSITY, density));
@@ -221,7 +224,7 @@ impl App {
         if reload {
             self.reload();
         }
-        if let Some(url) = self.messages.more_url() {
+        if let Some(url) = more {
             self.fetch(&url, |app| &mut app.messages.more);
         }
         for follow in follow {
