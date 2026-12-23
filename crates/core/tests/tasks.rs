@@ -4,7 +4,9 @@ mod common;
 use common::note;
 use lightboard_core::exchanges::Holder;
 use lightboard_core::messages::Message;
-use lightboard_core::tasks::{Status, Task, Thread, Waiting, chips, line, shared_head, summarize};
+use lightboard_core::tasks::{
+    Status, Task, Thread, Waiting, chips, gist, line, shared_head, summarize,
+};
 
 fn keyed(key: &str, message: Message) -> Message {
     Message {
@@ -175,4 +177,27 @@ fn 本文の_url_は_ページと_pr_だけを短い名にする() {
         found("javascript:alert(1) httpx://a/b-1.html http://a/b.html http"),
         []
     );
+}
+
+#[test]
+fn 行に出す本文は_頭の_link_と_その後の字に分ける() {
+    let split = |text: &str| {
+        let mut message = note("m", "review", "a", "b", 0, None);
+        message.text = text.to_owned();
+        let (chips, rest) = gist(&message, 2);
+        let labels: Vec<_> = chips.into_iter().map(|chip| chip.label).collect();
+        (labels.join(","), rest)
+    };
+    let page = "http://shelf.example/p/T-1/review-3.html";
+    let pull = |n: u8| format!("https://github.com/o/repo/pull/{n}");
+    let pair = |labels: &str, rest: &str| (labels.to_owned(), rest.to_owned());
+    // 頭の link は、字の方には 2 度書かない。間に在る物は、読めるように字にも残す。
+    let text = format!("【review】{page} 判定: よい {} も", pull(4));
+    assert_eq!(
+        split(&text),
+        pair("review-3,repo#4", "判定: よい repo#4 も")
+    );
+    let text = format!("{} {} {}", pull(1), pull(2), pull(3));
+    assert_eq!(split(&text), pair("repo#1,repo#2", "repo#3"));
+    assert_eq!(split("水を\nやる"), pair("", "水を やる"));
 }

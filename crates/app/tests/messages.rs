@@ -714,3 +714,58 @@ fn 読み直す頭より古い行も_知らせの中身で状態が替わる() {
     }
     assert_eq!(gone(&harness), before + 1);
 }
+
+#[test]
+fn 行の頭には_url_でなく_短い名の_link_を出す() {
+    let mut review = message("m-1");
+    review.heading = "review".to_owned();
+    let page = "http://shelf.example/p/T-7/review-3.html";
+    review.text = format!("【review】{page} 判定: よい");
+    let whole = review.text.clone();
+    let mut harness = open("", API, &answer(vec![review], None));
+    harness.get_by_label("判定: よい");
+    assert_eq!(count(&harness, &whole), 0);
+    harness.get_by_label("review-3").click();
+    harness.run();
+    let opened = Effect::Open(page.to_owned());
+    assert!(harness.state_mut().take_effects().contains(&opened));
+    // 省いた字が在るので、短い本文でも開ける。
+    harness.get_by_label("全部を見る").click();
+    harness.run();
+    harness.get_by_label(&whole);
+    assert_eq!(count(&harness, "判定: よい"), 0);
+}
+
+#[test]
+fn 写す釦と開く釦は_行の頭と同じ高さに置く() {
+    let mut long = message("m-1");
+    long.text = "x".repeat(300);
+    let harness = open("", API, &answer(vec![long, message("m-2")], None));
+    // みな見えている短い本文には、開く釦を出さない。
+    let unfold = harness.get_by_label("全部を見る").rect().center();
+    let head = harness.get_all_by_label("T-7.review").next().unwrap();
+    let copy = harness.get_all_by_label("写す").next().unwrap();
+    for (name, rect) in [("Key", head.rect()), ("写す", copy.rect())] {
+        assert!((rect.center().y - unfold.y).abs() < 4.0, "{name}: {rect:?}");
+    }
+    assert!(copy.rect().right() > harness.ctx.content_rect().right() - 40.0);
+}
+
+#[test]
+fn project_の候補は_共通の頭を省いて出す() {
+    let mut one = answer(vec![message("m-1")], None);
+    let count = |value: &str| Count {
+        value: value.to_owned(),
+        count: 3,
+    };
+    if let Some(Section::Ready(counts)) = &mut one.counts {
+        counts.projects = vec![count("-srv-work-garden"), count("-srv-work-orchard")];
+    }
+    let mut harness = open("", API, &one);
+    harness.get_by_label("garden 3");
+    harness.get_by_label("orchard 3").click();
+    assert_eq!(
+        pushed(&mut harness).as_deref(),
+        Some("/messages?project=-srv-work-orchard")
+    );
+}
