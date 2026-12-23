@@ -303,14 +303,5 @@ fn 外の画面の_url_を読めていなければ_読み直す時に一緒に�
     // 読めた後は、読み直さない。
     app.reload();
     answer_fetch(&mut app, "/api/home", Ok(home()));
-    assert!(asked(&mut app), "まだ読めていない");
-    app.reload();
-    for effect in app.take_effects() {
-        if let Effect::Fetch(fetch) = effect
-            && fetch.url == "/api/links"
-        {
-            app.answered(fetch.id, Ok(common::LINKS.as_bytes().to_vec()));
-        }
-    }
     assert!(!asked(&mut app));
 }

@@ -2,8 +2,7 @@
 use egui_kittest::Harness;
 use lightboard_app::{App, Effect, Failure, Lang};
 
-/// 外の画面の URL（`GET /api/links` の答え）。
-pub const LINKS: &str = r#"{
+const LINKS: &str = r#"{
     "artifactShelf": "http://127.0.0.1:8801",
     "heptascope": "http://127.0.0.1:8804",
     "authzdesk": "http://127.0.0.1:8805"
