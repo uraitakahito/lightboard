@@ -2,6 +2,10 @@
 
 版ごとに、画面と、上流（castlist・artifact-shelf・pagetray・four-keys・actions-stopwatch）の要る版と、動かし方（設定・image）が変わったかを書く。release の workflow は、tag の版の節（`## <版>`）が無いと何も出さない（`ci/check-release-version.sh`）。出す前の変更は `## Unreleased` の節に書き、出す時にその節を版の節にする。
 
+## Unreleased
+
+- 課題の一覧: 左の列の project のチェックで、見ない project を外せる（ブラウザに覚える。件数にも数えない。名指した時は出す）
+
 ## 0.2.0
 
 出来た画面を見直した版。上流の要る版と動かし方は、0.1.0 と同じ。

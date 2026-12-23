@@ -316,6 +316,7 @@ tracks-now = 今も
 # 課題
 tasks-status = 様子
 tasks-project = project
+tasks-listed = { $project } を一覧に出す
 tasks-waiting = 返事待ちの全部
 tasks-find = Key・本文の頭から探す（/）
 tasks-days = { $days } 日

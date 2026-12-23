@@ -266,3 +266,58 @@ fn 新着で読み直し_読み切れない時と空の時は_訳を出す() {
     let harness = open("?project=other", &tasks());
     harness.get_by_label("合う課題はありません");
 }
+
+/// 覚えるように頼んだ、外した project。
+fn saved(harness: &mut Harness<'_, App>) -> Vec<String> {
+    let effects = harness.state_mut().take_effects().into_iter();
+    effects
+        .filter_map(|effect| match effect {
+            Effect::Save("hidden-projects", names) => Some(names),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn project_を一覧から外して覚え_名指せば出し_戻せる() {
+    let mut harness = open("", &tasks());
+    assert_eq!(saved(&mut harness), [""; 0]);
+    let toggle = |harness: &mut Harness<'_, App>| {
+        let name = "-home-ann-rose を一覧に出す";
+        harness.get_by_role_and_label(Role::CheckBox, name).click();
+        harness.run();
+    };
+    toggle(&mut harness);
+    assert_eq!(saved(&mut harness), [r#"["-home-ann-rose"]"#]);
+    assert_eq!(keys(&harness), ["B-1", "G-1"]);
+    // 様子の件数にも数えない。外した project の行は、件数ごと残る。
+    harness.get_by_label("返事待ちの全部 1");
+    harness.get_by_label("rose 3");
+    // 名指した時は、外していても出す。
+    harness.get_by_label("rose 3").click();
+    harness.run();
+    assert_eq!(keys(&harness), ["R-3", "R-2", "R-1"]);
+    harness.get_by_label("PMの返事待ち 1");
+    harness.get_by_label("rose 3").click();
+    harness.run();
+    assert_eq!(keys(&harness), ["B-1", "G-1"]);
+    toggle(&mut harness);
+    assert_eq!(saved(&mut harness), ["[]"]);
+    assert_eq!(keys(&harness).len(), 5);
+}
+
+#[test]
+fn 外した_project_を覚えていて_みな外れていれば訳を出す() {
+    let start = |names: &str| {
+        let mut app = App::new(Lang::Ja, "/messages/tasks", "");
+        app.restore("hidden-projects", names);
+        answer_fetch(&mut app, API, json(&tasks()));
+        harness(app)
+    };
+    assert_eq!(keys(&start(r#"["garden","gone"]"#)).len(), 4);
+    // 読めない値は、無いのと同じ。
+    assert_eq!(keys(&start("garden")).len(), 5);
+    let all = start(r#"["garden","-home-ann-rose","-home-ann-bed"]"#);
+    assert_eq!(keys(&all), [""; 0]);
+    all.get_by_label("合う課題はありません");
+}
