@@ -1,0 +1,79 @@
+// 画面のブラウザの試験の設定。出した版の上流 4 つと、同じ commit の lightboard を、それぞれが自分で取った port（127.0.0.1:0）で
+// 起こして向ける。
+//   LIGHTBOARD_E2E_UPSTREAM  上流の binary（castlist-server・artifact-shelf-server・pagetray-server・four-keys-server）を置いた
+//                            folder（必ず書く。ci/upstream-binaries.sh が、出した版の image から取り出す）
+//   LIGHTBOARD_E2E_SERVER    起こす lightboard-server の binary（既定は ../target/debug/lightboard-server）。画面（wasm）を
+//                            埋め込んだ物でなければならない（ci/build-web.sh の後に build する）
+// 上流は一時の DB で起こし、記録は、試験が上流の API で置く。actions-stopwatch は、設定に無い時の姿を見るため、起こさない。
+import { defineConfig } from '@playwright/test';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+
+const folder = process.env.LIGHTBOARD_E2E_UPSTREAM;
+if (!folder) throw new Error('LIGHTBOARD_E2E_UPSTREAM に、上流の binary を置いた folder を書く（e2e/playwright.config.ts の頭）');
+const server = resolve(process.env.LIGHTBOARD_E2E_SERVER ?? '../target/debug/lightboard-server');
+
+// port は、server が 127.0.0.1:0 で待ち受けて自分で取り、起きた行（listen=127.0.0.1:<port>）で知らせる。webServer の wait が
+// その行から port を読み、環境変数（名は wait の組の名を大文字にした物）に置く。後に起こす server と、試験を流す worker は、
+// その環境変数を読む（webServer は並びの順に 1 つずつ起き、worker はみな起きた後に起きる）。
+// 試験の側で空いた port を取って放してから渡すと、渡すまでの間に、ほかの物に同じ port が渡ることがある。
+// port の後に、空白か行の終わりが要る（届きかけの行の頭の数字だけを port と読まないため）。
+const listening = (name: string) => ({ stdout: new RegExp(` listen=127\\.0\\.0\\.1:(?<${name}>[1-9][0-9]*)\\s`) });
+
+/** 上流 1 つ。DB は、起こすたびに新しい folder に作る（設定は worker の中でも読み直されるが、起こすのは初めの 1 度だけ）。 */
+function upstream(name: string) {
+  const id = name.replaceAll('-', '_');
+  const env = id.toUpperCase();
+  return {
+    command: `exec "${join(resolve(folder!), `${name}-server`)}"`,
+    env: { [`${env}_LISTEN`]: '127.0.0.1:0', [`${env}_DB`]: join(mkdtempSync(join(tmpdir(), `lightboard-e2e-${name}-`)), 'e2e.db') },
+    wait: listening(`e2e_${id}_port`),
+    timeout: 60_000,
+    reuseExistingServer: false,
+  };
+}
+// 先に起きた上流の port（wait が置いた環境変数）は、起こす時の shell が読む。
+const urls = [
+  'LIGHTBOARD_CASTLIST_URL="http://127.0.0.1:$E2E_CASTLIST_PORT"',
+  'LIGHTBOARD_ARTIFACT_SHELF_URL="http://127.0.0.1:$E2E_ARTIFACT_SHELF_PORT"',
+  'LIGHTBOARD_PAGETRAY_URL="http://127.0.0.1:$E2E_PAGETRAY_PORT"',
+  'LIGHTBOARD_FOUR_KEYS_URL="http://127.0.0.1:$E2E_FOUR_KEYS_PORT"',
+].join(' ');
+
+export default defineConfig({
+  testDir: 'tests',
+  // 上流の記録は、どの試験も同じ物を見るので、1 本ずつ順に流す。
+  fullyParallel: false,
+  workers: 1,
+  // やり直さない（時々落ちる試験を隠さない）。
+  retries: 0,
+  forbidOnly: !!process.env.CI,
+  outputDir: 'test-results',
+  reporter: process.env.CI ? [['list'], ['html', { open: 'never', outputFolder: 'playwright-report' }]] : 'list',
+  use: {
+    // main の process で読む時は、まだ port が無い（使うのは、port を受けた後に起きる worker）。
+    baseURL: `http://127.0.0.1:${process.env.E2E_LIGHTBOARD_PORT}`,
+    viewport: { width: 1280, height: 800 },
+    timezoneId: 'Asia/Tokyo',
+    locale: 'ja-JP',
+    trace: 'retain-on-failure',
+    screenshot: 'only-on-failure',
+    // 画面は WebGPU か WebGL2 で描く。GPU の無い runner でも描けるよう、WebGL をソフト（SwiftShader）で描かせる。
+    launchOptions: { args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--ignore-gpu-blocklist'] },
+  },
+  projects: [
+    { name: 'seed', testMatch: /seed\.setup\.ts/ },
+    { name: 'chromium', testMatch: /\.spec\.ts/, dependencies: ['seed'] },
+  ],
+  webServer: [
+    ...['castlist', 'artifact-shelf', 'pagetray', 'four-keys'].map(upstream),
+    {
+      command: `${urls} exec "${server}"`,
+      env: { LIGHTBOARD_LISTEN: '127.0.0.1:0' },
+      wait: listening('e2e_lightboard_port'),
+      timeout: 60_000,
+      reuseExistingServer: false,
+    },
+  ],
+});
