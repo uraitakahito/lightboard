@@ -2027,8 +2027,10 @@ dependencies = [
 name = "lightboard-core"
 version = "0.1.0"
 dependencies = [
+ "form_urlencoded",
  "serde",
  "serde_json",
+ "time",
 ]
 
 [[package]]

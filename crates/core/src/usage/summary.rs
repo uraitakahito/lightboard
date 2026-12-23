@@ -1,0 +1,475 @@
+//! 使用量（トークンの数と額）の行を、全体・役割ごと・課題ごとにまとめる計算。外に触らない純な計算（DB も HTTP も触らない）。
+//!
+//! - 行は、castlist の `ListUsage` の行（セッション 1 人の、同じ種類の API リクエストのまとめ。区間は UTC の時の内で、長さは送り手が決める:
+//!   roster は UTC の 10 分の枠ごと。前の行は 1 時間の枠ごと）。同じセッション・同じ枠・同じ種類の行は 2 つ以上在りうるので、数は足し、最大の total input tokens は大きい方を取り、段は番号ごとに足す。
+//! - main の API リクエスト（`agent` が無い）と、subagent のリクエスト（`agent` が agent type）を分ける。total input tokens の数（中央・上から 1 割・最大の total input tokens・
+//!   200k 以上のリクエスト）は、main の API リクエストだけで出す（subagent は自分の短い文脈で動くので、混ぜると中央が下がる）。
+//! - 中央と上から 1 割は、段（25k 刻み）から出す近い値: リクエストを total input tokens の小さい順に並べた時の、その順位のリクエストが入る段の下の端。
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+
+use serde::{Deserialize, Serialize};
+
+/// 役割と課題を読むラベルの鍵。課題は `tpm.subject` を先に見て、無ければ `tpm.key`。
+pub const ROLE: &str = "tpm.role";
+const SUBJECT: &str = "tpm.subject";
+const KEY: &str = "tpm.key";
+
+/// 段の幅（トークン）。段 n は、total input tokens が n×25,000 以上 (n+1)×25,000 未満（40 は 1,000,000 以上）。
+pub const BUCKET_WIDTH: i64 = 25_000;
+
+/// 最後の段（1,000,000 以上）。
+pub const LAST_BUCKET: i32 = 40;
+
+/// 200k 以上のリクエストの、初めの段（8×25,000 = 200,000）。
+pub const OVER_BUCKET: i32 = 8;
+
+/// total input tokens の段 1 つの、リクエストの数と額（100 万分の 1 ドル）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Bucket {
+    pub bucket: i32,
+    pub api_request_count: i64,
+    pub cost: i64,
+}
+
+/// 数の 1 行。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Row {
+    pub session_id: String,
+    /// 区間の始めの時刻（castlist の `fromAt`。行にまとめたリクエストの、初めのリクエストの時刻。UNIX の時からの秒。秒より下は切り捨て）。
+    pub from_at: i64,
+    /// 区間の終わりの時刻（castlist の `toAt`。行にまとめたリクエストの、終わりのリクエストの時刻。UNIX の時からの秒。秒より下は切り捨て）。
+    pub to_at: i64,
+    /// model の名（castlist の行の `model`）。
+    pub model: String,
+    /// agent type の名（castlist の行の `agent`）。main の API リクエストなら無い。subagent かは [`Row::helper`] で見る。
+    pub agent: Option<String>,
+    pub api_request_count: i64,
+    /// 額（100 万分の 1 ドル）。
+    pub cost: i64,
+    /// 最大の total input tokens（トークン）。
+    pub peak_total_input_tokens: i64,
+    pub buckets: Vec<Bucket>,
+}
+
+impl Row {
+    /// subagent のリクエストか（castlist の行に `agent` が在る）。
+    pub fn helper(&self) -> bool {
+        self.agent.is_some()
+    }
+}
+
+/// 行に出てきたセッション（役割と課題は、ラベルから読む）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Session {
+    pub id: String,
+    pub labels: HashMap<String, String>,
+}
+
+/// まとめた物。
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Summary {
+    pub total: Total,
+    /// 役割ごと（main の額の大きい順）。
+    pub roles: Vec<Role>,
+    /// 課題ごと（額の大きい順）。
+    pub subjects: Vec<Subject>,
+}
+
+/// 全体。
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Total {
+    /// 行のあるセッションの数。
+    pub sessions: usize,
+    /// リクエストの数と額（main と subagent の計）。
+    pub api_request_count: i64,
+    pub cost: i64,
+    pub helper_requests: i64,
+    pub helper_cost: i64,
+}
+
+/// 役割（ラベル `tpm.role`）ごと。
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Role {
+    /// 役割の名。ラベルが無ければ無い。
+    pub name: Option<String>,
+    pub sessions: usize,
+    /// main の API リクエストの数と額。
+    pub api_request_count: i64,
+    pub cost: i64,
+    /// total input tokens の中央と、上から 1 割（そのリクエストが入る段の下の端。トークン）。main の API リクエストが無ければ無い。
+    pub median: Option<i64>,
+    pub p90: Option<i64>,
+    /// main の API リクエストの、最大の total input tokens。
+    pub peak_total_input_tokens: i64,
+    /// main の API リクエストの、段のリクエストの数と額の計と、そのうち 200k 以上の段（[`OVER_BUCKET`] から）の分。
+    pub bucket_requests: i64,
+    pub bucket_cost: i64,
+    pub over_requests: i64,
+    pub over_cost: i64,
+    /// subagent のリクエストの額。
+    pub helper_cost: i64,
+}
+
+/// 課題（ラベル `tpm.subject`、無ければ `tpm.key`）ごと。
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Subject {
+    /// 課題の名。どちらのラベルも無ければ無い。
+    pub name: Option<String>,
+    pub sessions: usize,
+    /// リクエストの数と額（main と subagent の計）。
+    pub api_request_count: i64,
+    pub cost: i64,
+    /// main の API リクエストの、最大の total input tokens。
+    pub peak_total_input_tokens: i64,
+}
+
+/// 段ごとのリクエストの数と額（段の番号の順）。
+type Buckets = BTreeMap<i32, (i64, i64)>;
+
+/// 役割ごとに足していく物。
+#[derive(Default)]
+struct RoleSum<'a> {
+    sessions: BTreeSet<&'a str>,
+    api_request_count: i64,
+    cost: i64,
+    peak_total_input_tokens: i64,
+    helper_cost: i64,
+    /// main の API リクエストの段。
+    buckets: Buckets,
+}
+
+/// 課題ごとに足していく物。
+#[derive(Default)]
+struct SubjectSum<'a> {
+    sessions: BTreeSet<&'a str>,
+    api_request_count: i64,
+    cost: i64,
+    peak_total_input_tokens: i64,
+}
+
+/// リクエストを total input tokens の小さい順に並べた時の、下から `num / den` の所のリクエスト（順位は切り上げ）が入る段の、下の端（トークン）。リクエストが 0 なら無い。
+fn quantile(buckets: &Buckets, num: i64, den: i64) -> Option<i64> {
+    let total = buckets.values().fold(0i64, |sum, (api_request_count, _)| {
+        sum.saturating_add(*api_request_count)
+    });
+    if total <= 0 {
+        return None;
+    }
+    let rank = (total.saturating_mul(num).saturating_add(den - 1) / den).max(1);
+    let mut seen = 0i64;
+    for (bucket, (api_request_count, _)) in buckets {
+        seen = seen.saturating_add(*api_request_count);
+        if seen >= rank {
+            return Some(i64::from(*bucket) * BUCKET_WIDTH);
+        }
+    }
+    None
+}
+
+/// 額の大きい順。同じ額なら名の順で、名の無い物（「無し」）を後ろに。
+fn by_cost<T>(items: &mut [T], cost: impl Fn(&T) -> i64, name: impl Fn(&T) -> &Option<String>) {
+    items.sort_by(|a, b| {
+        cost(b)
+            .cmp(&cost(a))
+            .then_with(|| (name(a).is_none(), name(a)).cmp(&(name(b).is_none(), name(b))))
+    });
+}
+
+/// 行とセッションから、全体・役割ごと・課題ごとの数を出す。`sessions` に無いセッションの行は、役割も課題も「無し」に入れる。
+pub fn summarize(rows: &[Row], sessions: &[Session]) -> Summary {
+    let labels: HashMap<&str, &HashMap<String, String>> = sessions
+        .iter()
+        .map(|a| (a.id.as_str(), &a.labels))
+        .collect();
+    let mut sessions = BTreeSet::new();
+    let mut total = Total::default();
+    let mut roles: BTreeMap<Option<&str>, RoleSum> = BTreeMap::new();
+    let mut subjects: BTreeMap<Option<&str>, SubjectSum> = BTreeMap::new();
+    for row in rows {
+        let id = row.session_id.as_str();
+        let label = |key: &str| labels.get(id).and_then(|l| l.get(key)).map(String::as_str);
+        sessions.insert(id);
+        total.api_request_count = total
+            .api_request_count
+            .saturating_add(row.api_request_count);
+        total.cost = total.cost.saturating_add(row.cost);
+
+        let role = roles.entry(label(ROLE)).or_default();
+        role.sessions.insert(id);
+        let subject = subjects
+            .entry(label(SUBJECT).or_else(|| label(KEY)))
+            .or_default();
+        subject.sessions.insert(id);
+        subject.api_request_count = subject
+            .api_request_count
+            .saturating_add(row.api_request_count);
+        subject.cost = subject.cost.saturating_add(row.cost);
+
+        if row.helper() {
+            total.helper_requests = total.helper_requests.saturating_add(row.api_request_count);
+            total.helper_cost = total.helper_cost.saturating_add(row.cost);
+            role.helper_cost = role.helper_cost.saturating_add(row.cost);
+            continue;
+        }
+        // total input tokens の数は、main の API リクエストだけ。
+        role.api_request_count = role.api_request_count.saturating_add(row.api_request_count);
+        role.cost = role.cost.saturating_add(row.cost);
+        role.peak_total_input_tokens = role
+            .peak_total_input_tokens
+            .max(row.peak_total_input_tokens);
+        subject.peak_total_input_tokens = subject
+            .peak_total_input_tokens
+            .max(row.peak_total_input_tokens);
+        for b in row
+            .buckets
+            .iter()
+            .filter(|b| (0..=LAST_BUCKET).contains(&b.bucket))
+        {
+            let sum = role.buckets.entry(b.bucket).or_default();
+            sum.0 = sum.0.saturating_add(b.api_request_count);
+            sum.1 = sum.1.saturating_add(b.cost);
+        }
+    }
+    total.sessions = sessions.len();
+
+    let mut roles: Vec<Role> = roles
+        .into_iter()
+        .map(|(name, sum)| {
+            let add = |from: i32| {
+                sum.buckets
+                    .range(from..)
+                    .fold((0i64, 0i64), |(api_request_count, cost), (_, b)| {
+                        (
+                            api_request_count.saturating_add(b.0),
+                            cost.saturating_add(b.1),
+                        )
+                    })
+            };
+            let (bucket_requests, bucket_cost) = add(0);
+            let (over_requests, over_cost) = add(OVER_BUCKET);
+            Role {
+                name: name.map(str::to_owned),
+                sessions: sum.sessions.len(),
+                api_request_count: sum.api_request_count,
+                cost: sum.cost,
+                median: quantile(&sum.buckets, 1, 2),
+                p90: quantile(&sum.buckets, 9, 10),
+                peak_total_input_tokens: sum.peak_total_input_tokens,
+                bucket_requests,
+                bucket_cost,
+                over_requests,
+                over_cost,
+                helper_cost: sum.helper_cost,
+            }
+        })
+        .collect();
+    by_cost(&mut roles, |r| r.cost, |r| &r.name);
+    let mut subjects: Vec<Subject> = subjects
+        .into_iter()
+        .map(|(name, sum)| Subject {
+            name: name.map(str::to_owned),
+            sessions: sum.sessions.len(),
+            api_request_count: sum.api_request_count,
+            cost: sum.cost,
+            peak_total_input_tokens: sum.peak_total_input_tokens,
+        })
+        .collect();
+    by_cost(&mut subjects, |s| s.cost, |s| &s.name);
+    Summary {
+        total,
+        roles,
+        subjects,
+    }
+}
+
+/// 時（`to_at` を時の初めに切り下げた時刻。秒）ごとの、main の API リクエストの最大の total input tokens（時の順）。main の API リクエストの無い時は入れない。
+pub fn context_by_hour(rows: &[Row]) -> Vec<(i64, i64)> {
+    let mut hours: BTreeMap<i64, i64> = BTreeMap::new();
+    for row in rows.iter().filter(|r| !r.helper()) {
+        let hour = row.to_at - row.to_at.rem_euclid(3600);
+        let max = hours.entry(hour).or_default();
+        *max = (*max).max(row.peak_total_input_tokens);
+    }
+    hours.into_iter().collect()
+}
+
+/// セッションごとの、時（`to_at` を時の初めに切り下げた時刻。秒）ごとの額（main と subagent の計。時の順）。行の `from_at`〜`to_at` は
+/// その行の最初と最後の API リクエストの時刻で、時の境ではないので、刻みには使わない。
+pub fn cost_by_hour(rows: &[Row]) -> BTreeMap<String, Vec<(i64, i64)>> {
+    let mut sessions: BTreeMap<String, BTreeMap<i64, i64>> = BTreeMap::new();
+    for row in rows {
+        let hour = row.to_at - row.to_at.rem_euclid(3600);
+        let cost = sessions
+            .entry(row.session_id.clone())
+            .or_default()
+            .entry(hour)
+            .or_default();
+        *cost = cost.saturating_add(row.cost);
+    }
+    sessions
+        .into_iter()
+        .map(|(id, hours)| (id, hours.into_iter().collect()))
+        .collect()
+}
+
+/// 行列の地の色の段の境（升の額の、全体の額に対する比の %。下の端）。`[0]` 以上は段 3、`[1]` 以上は段 2、0 より大きければ段 1。
+pub const HEAT: [i64; 2] = [10, 1];
+
+/// 行列の升 1 つ（リクエストの数と額。額は 100 万分の 1 ドル）。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Cell {
+    pub api_request_count: i64,
+    pub cost: i64,
+}
+
+/// 行列の行。
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MatrixRow {
+    /// 上の組は役割の名（ラベル `tpm.role`。無ければ無い）、下の組は agent type の名。
+    pub name: Option<String>,
+    /// 列（[`Matrix::models`]）の順の升。その行に、その model の行が無ければ無い。
+    pub cells: Vec<Option<Cell>>,
+    /// 行の計。
+    pub total: Cell,
+    /// 上の組だけ: その行の main の API リクエストを持つセッションの、最新の effort ごとのセッションの数（セッションの多い順、同じなら名の順）。effort の分からないセッションは数えない。
+    pub efforts: Vec<(String, usize)>,
+    /// 上の組だけ: その行の main の API リクエストを持つセッションの数（effort の分からないセッションも入れる）。下の組は 0。
+    pub sessions: usize,
+}
+
+/// 「役割（main）と agent type」×「model」の行列。
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Matrix {
+    /// 列: model の名と、その列の計（main と subagent）。列の額の大きい順、同じなら名の順。
+    pub models: Vec<(String, Cell)>,
+    /// 上の組: main の API リクエストを、役割ごとに（役割ごとの表と同じ並び: main の額の大きい順・同じなら名の順・「無し」は後ろ）。
+    pub roles: Vec<MatrixRow>,
+    /// 下の組: subagent のリクエストを、agent type ごとに（役割では分けない。額の大きい順・同じなら名の順）。
+    pub helpers: Vec<MatrixRow>,
+    /// 全体の計。
+    pub total: Cell,
+}
+
+/// 升の地の色の段（1〜3）。全体の額が 0 か、升の額が 0 なら無い。
+pub fn heat(cost: i64, whole: i64) -> Option<u8> {
+    if whole <= 0 || cost <= 0 {
+        return None;
+    }
+    // 比（%）と境を、割らずに比べる（cost × 100 ≥ whole × 境）。i128 なので溢れない。
+    let part = i128::from(cost) * 100;
+    let at = |percent: i64| i128::from(whole) * i128::from(percent);
+    Some(if part >= at(HEAT[0]) {
+        3
+    } else if part >= at(HEAT[1]) {
+        2
+    } else {
+        1
+    })
+}
+
+/// 行とセッションと、セッションの id ごとの最新の effort から、行列を作る。`sessions` に無いセッションの行は、役割「無し」に入れる。
+pub fn by_model(rows: &[Row], sessions: &[Session], efforts: &HashMap<String, String>) -> Matrix {
+    let labels: HashMap<&str, &HashMap<String, String>> = sessions
+        .iter()
+        .map(|a| (a.id.as_str(), &a.labels))
+        .collect();
+    let mut total = Cell::default();
+    let mut columns: BTreeMap<&str, Cell> = BTreeMap::new();
+    let mut roles: BTreeMap<Option<&str>, LineSum> = BTreeMap::new();
+    let mut helpers: BTreeMap<&str, LineSum> = BTreeMap::new();
+    for row in rows {
+        total.add(row);
+        columns.entry(row.model.as_str()).or_default().add(row);
+        let line = match &row.agent {
+            Some(agent) => helpers.entry(agent.as_str()).or_default(),
+            None => {
+                let role = labels
+                    .get(row.session_id.as_str())
+                    .and_then(|l| l.get(ROLE))
+                    .map(String::as_str);
+                let line = roles.entry(role).or_default();
+                line.sessions.insert(row.session_id.as_str());
+                line
+            }
+        };
+        line.total.add(row);
+        line.cells.entry(row.model.as_str()).or_default().add(row);
+    }
+
+    let mut models: Vec<(String, Cell)> = columns
+        .into_iter()
+        .map(|(model, cell)| (model.to_owned(), cell))
+        .collect();
+    // 額の大きい順、同じなら名の順（BTreeMap の順を、並べ替えで崩さない）。
+    models.sort_by_key(|a| std::cmp::Reverse(a.1.cost));
+    let order: Vec<&str> = models.iter().map(|(m, _)| m.as_str()).collect();
+    let line = |name: Option<&str>, sum: LineSum, efforts: Vec<(String, usize)>| MatrixRow {
+        name: name.map(str::to_owned),
+        cells: order.iter().map(|m| sum.cells.get(m).copied()).collect(),
+        total: sum.total,
+        sessions: sum.sessions.len(),
+        efforts,
+    };
+
+    let mut role_rows: Vec<MatrixRow> = roles
+        .into_iter()
+        .map(|(name, sum)| {
+            let sessions = count_efforts(&sum.sessions, efforts);
+            line(name, sum, sessions)
+        })
+        .collect();
+    by_cost(&mut role_rows, |r| r.total.cost, |r| &r.name);
+    let mut helper_rows: Vec<MatrixRow> = helpers
+        .into_iter()
+        .map(|(name, sum)| line(Some(name), sum, Vec::new()))
+        .collect();
+    by_cost(&mut helper_rows, |r| r.total.cost, |r| &r.name);
+    Matrix {
+        models,
+        roles: role_rows,
+        helpers: helper_rows,
+        total,
+    }
+}
+
+impl Cell {
+    fn add(&mut self, row: &Row) {
+        self.api_request_count = self.api_request_count.saturating_add(row.api_request_count);
+        self.cost = self.cost.saturating_add(row.cost);
+    }
+}
+
+/// 行列の行 1 つに足していく物。
+#[derive(Default)]
+struct LineSum<'a> {
+    /// model ごとの升。
+    cells: BTreeMap<&'a str, Cell>,
+    total: Cell,
+    /// 行のリクエストを持つセッション（上の組だけ使う）。
+    sessions: BTreeSet<&'a str>,
+}
+
+/// セッションの、最新の effort ごとの数（セッションの多い順、同じなら名の順）。effort の分からないセッションは数えない。
+fn count_efforts(
+    sessions: &BTreeSet<&str>,
+    efforts: &HashMap<String, String>,
+) -> Vec<(String, usize)> {
+    let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+    for effort in sessions.iter().filter_map(|id| efforts.get(*id)) {
+        *counts.entry(effort.as_str()).or_default() += 1;
+    }
+    let mut out: Vec<(String, usize)> = counts
+        .into_iter()
+        .map(|(effort, n)| (effort.to_owned(), n))
+        .collect();
+    // 安定な並べ替えなので、同じ数の間は名の順のまま。
+    out.sort_by_key(|a| std::cmp::Reverse(a.1));
+    out
+}
