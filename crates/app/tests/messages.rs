@@ -366,9 +366,9 @@ fn find(harness: &mut Harness<'_, App>, text: &str) {
 #[test]
 fn 打つと_読んだ記録をその場で絞り_enter_で全部から探す() {
     let mut other = message("m-2");
-    other.text = "Tulip の球根".to_owned();
+    other.text = "Bulb の植え方".to_owned();
     let mut sender = message("m-3");
-    sender.from = "BULB-1".to_owned();
+    sender.from = "bulb-1".to_owned();
     let rows = vec![message("m-1"), other, sender];
     let mut harness = open(
         "?state=delivered&at=6d65",
@@ -379,6 +379,8 @@ fn 打つと_読んだ記録をその場で絞り_enter_で全部から探す() 
     find(&mut harness, "bulb");
     harness.get_by_label("本文 m-3");
     assert_eq!(count(&harness, "本文 m-1"), 0);
+    // 大文字と小文字は、pagetray と同じく分ける（Enter の後で、見つけた行が消えない）。
+    assert_eq!(count(&harness, "Bulb の植え方"), 0);
     harness.get_by_label("読んだ 3 件のうち 1 件。Enter で、すべての記録から探します。");
     // 絞っている間は、足が見えても、続きを読まない。
     assert_eq!(harness.state_mut().take_effects(), []);
@@ -387,6 +389,16 @@ fn 打つと_読んだ記録をその場で絞り_enter_で全部から探す() 
         pushed(&mut harness).as_deref(),
         Some("/messages?state=delivered&q=bulb")
     );
+}
+
+#[test]
+fn ほかの絞りを押しても_打ちかけの字は残る() {
+    let mut harness = open("", API, &answer(vec![message("m-1")], None));
+    find(&mut harness, "m-1");
+    harness.state_mut().moved("/messages", "?state=delivered");
+    harness.run();
+    let field = harness.get_by_role_and_label(Role::TextInput, FIND);
+    assert_eq!(field.value().as_deref(), Some("m-1"));
 }
 
 #[test]
