@@ -19,6 +19,8 @@ pub struct RegisterSessionInput {
     pub sent_at: ::std::option::Option<::aws_smithy_types::DateTime>,
     /// 頼んだ model と effort。最新と違う時だけ足す。
     pub settings: ::std::option::Option<crate::types::RequestedSettings>,
+    /// セッションを動かす CLI の名（6.1.0 から。例 `claude`・`codex`）。新しく作った時だけ書く（鍵が既にあれば読まない）。
+    pub cli: ::std::option::Option<::std::string::String>,
 }
 impl RegisterSessionInput {
     /// 出し手（tpm・pagetray など）。名の番号と鍵は、出し手ごとに分かれる。
@@ -55,6 +57,10 @@ impl RegisterSessionInput {
     pub fn settings(&self) -> ::std::option::Option<&crate::types::RequestedSettings> {
         self.settings.as_ref()
     }
+    /// セッションを動かす CLI の名（6.1.0 から。例 `claude`・`codex`）。新しく作った時だけ書く（鍵が既にあれば読まない）。
+    pub fn cli(&self) -> ::std::option::Option<&str> {
+        self.cli.as_deref()
+    }
 }
 impl RegisterSessionInput {
     /// Creates a new builder-style object to manufacture [`RegisterSessionInput`](crate::operation::register_session::RegisterSessionInput).
@@ -78,6 +84,7 @@ pub struct RegisterSessionInputBuilder {
     pub(crate) bindings: ::std::option::Option<::std::vec::Vec<crate::types::Binding>>,
     pub(crate) sent_at: ::std::option::Option<::aws_smithy_types::DateTime>,
     pub(crate) settings: ::std::option::Option<crate::types::RequestedSettings>,
+    pub(crate) cli: ::std::option::Option<::std::string::String>,
 }
 impl RegisterSessionInputBuilder {
     /// 出し手（tpm・pagetray など）。名の番号と鍵は、出し手ごとに分かれる。
@@ -216,6 +223,20 @@ impl RegisterSessionInputBuilder {
     pub fn get_settings(&self) -> &::std::option::Option<crate::types::RequestedSettings> {
         &self.settings
     }
+    /// セッションを動かす CLI の名（6.1.0 から。例 `claude`・`codex`）。新しく作った時だけ書く（鍵が既にあれば読まない）。
+    pub fn cli(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
+        self.cli = ::std::option::Option::Some(input.into());
+        self
+    }
+    /// セッションを動かす CLI の名（6.1.0 から。例 `claude`・`codex`）。新しく作った時だけ書く（鍵が既にあれば読まない）。
+    pub fn set_cli(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
+        self.cli = input;
+        self
+    }
+    /// セッションを動かす CLI の名（6.1.0 から。例 `claude`・`codex`）。新しく作った時だけ書く（鍵が既にあれば読まない）。
+    pub fn get_cli(&self) -> &::std::option::Option<::std::string::String> {
+        &self.cli
+    }
     /// Consumes the builder and constructs a [`RegisterSessionInput`](crate::operation::register_session::RegisterSessionInput).
     pub fn build(
         self,
@@ -231,6 +252,7 @@ impl RegisterSessionInputBuilder {
             bindings: self.bindings,
             sent_at: self.sent_at,
             settings: self.settings,
+            cli: self.cli,
         })
     }
 }

@@ -211,6 +211,11 @@ impl ::aws_smithy_runtime_api::client::interceptors::Intercept
                 captured.insert("serviceTier", value);
             }
         }
+        if requested.should_capture("effort") {
+            if let ::std::option::Option::Some(value) = input.effort.as_deref() {
+                captured.insert("effort", value);
+            }
+        }
 
         cfg.interceptor_state().store_put(captured);
         ::std::result::Result::Ok(())
@@ -697,6 +702,11 @@ mod put_usage_test {
             expected_output.session_id,
             "Unexpected value for `session_id`"
         );
+        ::pretty_assertions::assert_eq!(
+            parsed.effort,
+            expected_output.effort,
+            "Unexpected value for `effort`"
+        );
     }
 
     /// 同じ id で同じ本文なら 200 で、前の行を返す
@@ -923,6 +933,11 @@ mod put_usage_test {
             parsed.session_id,
             expected_output.session_id,
             "Unexpected value for `session_id`"
+        );
+        ::pretty_assertions::assert_eq!(
+            parsed.effort,
+            expected_output.effort,
+            "Unexpected value for `effort`"
         );
     }
 }

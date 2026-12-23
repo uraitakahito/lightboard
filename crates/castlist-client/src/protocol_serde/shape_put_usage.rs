@@ -281,6 +281,15 @@ pub(crate) fn de_put_usage(
                             .transpose()?,
                         );
                     }
+                    "effort" => {
+                        builder = builder.set_effort(
+                            ::aws_smithy_json::deserialize::token::expect_string_or_null(
+                                tokens.next(),
+                            )?
+                            .map(|s| s.to_unescaped().map(|u| u.into_owned()))
+                            .transpose()?,
+                        );
+                    }
                     "fromAt" => {
                         builder = builder.set_from_at(
                             ::aws_smithy_json::deserialize::token::expect_timestamp_or_null(

@@ -362,7 +362,7 @@ mod get_request_interval_frame_test {
     async fn get_request_interval_frame_response_response() {
         let expected_output =
             crate::operation::get_request_interval_frame::GetRequestIntervalFrameOutput::builder()
-                .set_protocol(::std::option::Option::Some("hexascope/1".to_owned()))
+                .set_protocol(::std::option::Option::Some("heptascope/1".to_owned()))
                 .set_source(::std::option::Option::Some(
                     crate::types::FrameSource::builder()
                         .set_name(::std::option::Option::Some("request-intervals".to_owned()))
@@ -447,7 +447,7 @@ mod get_request_interval_frame_test {
         let mut http_response = ::aws_smithy_runtime_api::http::Response::try_from(::http_1x::response::Builder::new()
         .header("Content-Type", "application/json")
         .status(200)
-                    .body(::aws_smithy_types::body::SdkBody::from("{\"protocol\":\"hexascope/1\",\"source\":{\"name\":\"request-intervals\",\"title\":{\"ja\":\"リクエストの間隔と cache\",\"en\":\"Cache gaps\"}},\"from\":\"2026-11-24T00:00:00Z\",\"to\":\"2026-11-25T00:00:00Z\",\"asOf\":\"2026-11-24T12:00:00Z\",\"fields\":[{\"name\":\"requests\",\"type\":\"integer\",\"role\":\"measure\",\"label\":{\"ja\":\"リクエスト\",\"en\":\"Requests\"},\"unit\":\"{request}\",\"agg\":\"sum\",\"decimals\":0}],\"values\":[[1]],\"truncated\":false,\"hints\":{\"defaults\":{\"scatter\":{\"x\":\"intervalMinutes\"}}}}"))
+                    .body(::aws_smithy_types::body::SdkBody::from("{\"protocol\":\"heptascope/1\",\"source\":{\"name\":\"request-intervals\",\"title\":{\"ja\":\"リクエストの間隔と cache\",\"en\":\"Cache gaps\"}},\"from\":\"2026-11-24T00:00:00Z\",\"to\":\"2026-11-25T00:00:00Z\",\"asOf\":\"2026-11-24T12:00:00Z\",\"fields\":[{\"name\":\"requests\",\"type\":\"integer\",\"role\":\"measure\",\"label\":{\"ja\":\"リクエスト\",\"en\":\"Requests\"},\"unit\":\"{request}\",\"agg\":\"sum\",\"decimals\":0}],\"values\":[[1]],\"truncated\":false,\"hints\":{\"defaults\":{\"scatter\":{\"x\":\"intervalMinutes\"}}}}"))
                     .unwrap()
                     ).unwrap();
         use ::aws_smithy_runtime_api::client::runtime_plugin::RuntimePlugin;

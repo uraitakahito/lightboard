@@ -60,6 +60,8 @@ pub struct Usage {
     pub total_input_tokens: ::std::option::Option<i64>,
     /// 行のセッションの id。
     pub session_id: ::std::option::Option<::std::string::String>,
+    /// その区間の effort（6.1.0 から）。送り手が送らなかった行（6.1.0 より前に受けた行も）には無い。 欄の並びを替えないよう、totalInputTokens と同じく、Usage と PutUsage の答えの終わりに置く（2 つで同じ記述）。
+    pub effort: ::std::option::Option<::std::string::String>,
 }
 impl Usage {
     /// 送り手の id。
@@ -179,6 +181,10 @@ impl Usage {
     pub fn session_id(&self) -> ::std::option::Option<&str> {
         self.session_id.as_deref()
     }
+    /// その区間の effort（6.1.0 から）。送り手が送らなかった行（6.1.0 より前に受けた行も）には無い。 欄の並びを替えないよう、totalInputTokens と同じく、Usage と PutUsage の答えの終わりに置く（2 つで同じ記述）。
+    pub fn effort(&self) -> ::std::option::Option<&str> {
+        self.effort.as_deref()
+    }
 }
 impl Usage {
     /// Creates a new builder-style object to manufacture [`Usage`](crate::types::Usage).
@@ -221,6 +227,7 @@ pub struct UsageBuilder {
     pub(crate) clock_skew: ::std::option::Option<bool>,
     pub(crate) total_input_tokens: ::std::option::Option<i64>,
     pub(crate) session_id: ::std::option::Option<::std::string::String>,
+    pub(crate) effort: ::std::option::Option<::std::string::String>,
 }
 impl UsageBuilder {
     /// 送り手の id。
@@ -655,6 +662,20 @@ impl UsageBuilder {
     pub fn get_session_id(&self) -> &::std::option::Option<::std::string::String> {
         &self.session_id
     }
+    /// その区間の effort（6.1.0 から）。送り手が送らなかった行（6.1.0 より前に受けた行も）には無い。 欄の並びを替えないよう、totalInputTokens と同じく、Usage と PutUsage の答えの終わりに置く（2 つで同じ記述）。
+    pub fn effort(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
+        self.effort = ::std::option::Option::Some(input.into());
+        self
+    }
+    /// その区間の effort（6.1.0 から）。送り手が送らなかった行（6.1.0 より前に受けた行も）には無い。 欄の並びを替えないよう、totalInputTokens と同じく、Usage と PutUsage の答えの終わりに置く（2 つで同じ記述）。
+    pub fn set_effort(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
+        self.effort = input;
+        self
+    }
+    /// その区間の effort（6.1.0 から）。送り手が送らなかった行（6.1.0 より前に受けた行も）には無い。 欄の並びを替えないよう、totalInputTokens と同じく、Usage と PutUsage の答えの終わりに置く（2 つで同じ記述）。
+    pub fn get_effort(&self) -> &::std::option::Option<::std::string::String> {
+        &self.effort
+    }
     /// Consumes the builder and constructs a [`Usage`](crate::types::Usage).
     /// This method will fail if any of the following fields are not set:
     /// - [`id`](crate::types::builders::UsageBuilder::id)
@@ -798,6 +819,8 @@ impl UsageBuilder {
                 total_input_tokens: self.total_input_tokens
                 ,
                 session_id: self.session_id
+                ,
+                effort: self.effort
                 ,
             }
         )

@@ -40,6 +40,8 @@ pub struct SessionRow {
     pub effort: ::std::option::Option<::std::string::String>,
     /// セッションの盤（相関図で、そのセッションを選んだ画面）の path と query（`/graph/network?session={id}`）。画面は callboard が出す（castlist は 2.0.0 から画面を持たない）。3.3.0 より前は、プロフィールの path（`/actors/{id}`）で、callboard 5.0.0 から同じ盤へ 308 で送られる。
     pub url: ::std::string::String,
+    /// セッションを動かす CLI の名（6.1.0 から。例 `claude`・`codex`）。登録で送られなかった行は、鍵の付随する id の種類（`claude.session`・`codex.session`）から引く。どちらでも分からなければ無い。
+    pub cli: ::std::option::Option<::std::string::String>,
 }
 impl SessionRow {
     /// セッションの id（castlist が出す UUID v7 の字。小文字の 16 進）。
@@ -121,6 +123,10 @@ impl SessionRow {
         use std::ops::Deref;
         self.url.deref()
     }
+    /// セッションを動かす CLI の名（6.1.0 から。例 `claude`・`codex`）。登録で送られなかった行は、鍵の付随する id の種類（`claude.session`・`codex.session`）から引く。どちらでも分からなければ無い。
+    pub fn cli(&self) -> ::std::option::Option<&str> {
+        self.cli.as_deref()
+    }
 }
 impl SessionRow {
     /// Creates a new builder-style object to manufacture [`SessionRow`](crate::types::SessionRow).
@@ -155,6 +161,7 @@ pub struct SessionRowBuilder {
     pub(crate) model: ::std::option::Option<::std::string::String>,
     pub(crate) effort: ::std::option::Option<::std::string::String>,
     pub(crate) url: ::std::option::Option<::std::string::String>,
+    pub(crate) cli: ::std::option::Option<::std::string::String>,
 }
 impl SessionRowBuilder {
     /// セッションの id（castlist が出す UUID v7 の字。小文字の 16 進）。
@@ -456,6 +463,20 @@ impl SessionRowBuilder {
     pub fn get_url(&self) -> &::std::option::Option<::std::string::String> {
         &self.url
     }
+    /// セッションを動かす CLI の名（6.1.0 から。例 `claude`・`codex`）。登録で送られなかった行は、鍵の付随する id の種類（`claude.session`・`codex.session`）から引く。どちらでも分からなければ無い。
+    pub fn cli(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
+        self.cli = ::std::option::Option::Some(input.into());
+        self
+    }
+    /// セッションを動かす CLI の名（6.1.0 から。例 `claude`・`codex`）。登録で送られなかった行は、鍵の付随する id の種類（`claude.session`・`codex.session`）から引く。どちらでも分からなければ無い。
+    pub fn set_cli(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
+        self.cli = input;
+        self
+    }
+    /// セッションを動かす CLI の名（6.1.0 から。例 `claude`・`codex`）。登録で送られなかった行は、鍵の付随する id の種類（`claude.session`・`codex.session`）から引く。どちらでも分からなければ無い。
+    pub fn get_cli(&self) -> &::std::option::Option<::std::string::String> {
+        &self.cli
+    }
     /// Consumes the builder and constructs a [`SessionRow`](crate::types::SessionRow).
     /// This method will fail if any of the following fields are not set:
     /// - [`id`](crate::types::builders::SessionRowBuilder::id)
@@ -549,6 +570,7 @@ impl SessionRowBuilder {
                     "url was not specified but it is required when building SessionRow",
                 )
             })?,
+            cli: self.cli,
         })
     }
 }

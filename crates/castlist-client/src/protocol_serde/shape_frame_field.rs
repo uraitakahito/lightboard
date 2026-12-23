@@ -170,6 +170,11 @@ where
                                     )?,
                                 );
                             }
+                            "valueNotes" => {
+                                builder = builder.set_value_notes(
+                                    crate::protocol_serde::shape_frame_value_notes::de_frame_value_notes(tokens, _value, depth + 1)?
+                                );
+                            }
                             _ => ::aws_smithy_json::deserialize::token::skip_value(tokens)?,
                         }
                     }

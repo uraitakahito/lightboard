@@ -29,6 +29,7 @@ impl super::Client {
     ///   - [`peak_total_input_tokens(i64)`](crate::operation::put_usage::builders::PutUsageFluentBuilder::peak_total_input_tokens) / [`set_peak_total_input_tokens(Option<i64>)`](crate::operation::put_usage::builders::PutUsageFluentBuilder::set_peak_total_input_tokens):<br>required: **true**<br>区間で最大の total input tokens（3.0.0 から。前の名は `maxContext`）。<br>
     ///   - [`buckets(UsageBucket)`](crate::operation::put_usage::builders::PutUsageFluentBuilder::buckets) / [`set_buckets(Option<Vec::<UsageBucket>>)`](crate::operation::put_usage::builders::PutUsageFluentBuilder::set_buckets):<br>required: **true**<br>total input tokens の段ごとの数。<br>
     ///   - [`sent_at(DateTime)`](crate::operation::put_usage::builders::PutUsageFluentBuilder::sent_at) / [`set_sent_at(Option<DateTime>)`](crate::operation::put_usage::builders::PutUsageFluentBuilder::set_sent_at):<br>required: **true**<br>送り手の時刻。<br>
+    ///   - [`effort(impl Into<String>)`](crate::operation::put_usage::builders::PutUsageFluentBuilder::effort) / [`set_effort(Option<String>)`](crate::operation::put_usage::builders::PutUsageFluentBuilder::set_effort):<br>required: **false**<br>その区間の API リクエストの effort（6.1.0 から。例 `high`）。分からなければ付けない。 付けた時だけ、同じ id の本文の比べに入る（付けない送り直しは、前の版で受けた行と同じ本文になる）。 欄の並びを替えないよう、終わりに置く。<br>
     /// - On success, responds with [`PutUsageOutput`](crate::operation::put_usage::PutUsageOutput) with field(s):
     ///   - [`id(String)`](crate::operation::put_usage::PutUsageOutput::id): 送り手の id。
     ///   - [`model(String)`](crate::operation::put_usage::PutUsageOutput::model): 出し手・付随する id の種類・ラベルの鍵・model・effort の名: 英小文字・数字・`-`・`.` で 64 字まで。
@@ -59,6 +60,7 @@ impl super::Client {
     ///   - [`status(i32)`](crate::operation::put_usage::PutUsageOutput::status): 新しく足せば 201、同じ id で同じ本文なら 200。
     ///   - [`total_input_tokens(Option<i64>)`](crate::operation::put_usage::PutUsageOutput::total_input_tokens): 区間の total input tokens の和（2.4.0 から）。total input tokens は、1 つの API リクエストで送った量（入力 ＋ cache 読み ＋ cache 書き。出力は入らない。用語集の「total input tokens」）。castlist が `inputTokens`・`cacheReadTokens`・`cacheWrite5mTokens`・ `cacheWrite1hTokens` の和を出す（送り手は送らない。前に足した行にも在る）。同じ時の行をまとめる時は、足す。 2.4.0 からの server はいつも付けるが、定義は任意の欄にする（required を足すと、前の版の答えを読む client を壊すため）。 欄の並びを替えないよう、mixin の UsageFields でなく、Usage と PutUsage の答えの終わりに置く（2 つで同じ記述）。
     ///   - [`session_id(Option<String>)`](crate::operation::put_usage::PutUsageOutput::session_id): 行のセッションの id。
+    ///   - [`effort(Option<String>)`](crate::operation::put_usage::PutUsageOutput::effort): その区間の effort（6.1.0 から）。送り手が送らなかった行（6.1.0 より前に受けた行も）には無い。 欄の並びを替えないよう、totalInputTokens と同じく、Usage と PutUsage の答えの終わりに置く（2 つで同じ記述）。
     /// - On failure, responds with [`SdkError<PutUsageError>`](crate::operation::put_usage::PutUsageError)
     pub fn put_usage(&self) -> crate::operation::put_usage::builders::PutUsageFluentBuilder {
         crate::operation::put_usage::builders::PutUsageFluentBuilder::new(self.handle.clone())
