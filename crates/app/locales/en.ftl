@@ -211,6 +211,7 @@ four-keys-none = None
 four-keys-chart = Deployments per week. The largest is { $deployments }, in { $week }
 four-keys-key-recorded = Recorded deployments
 four-keys-key-inferred = Inferred deployments
+four-keys-key-all = Deployments (the inferred part cannot be told apart)
 four-keys-week = Week
 four-keys-week-current = { $week } (in progress)
 four-keys-week-from = { $week } (from { $monday })
