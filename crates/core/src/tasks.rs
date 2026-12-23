@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::exchanges::{Exchanges, Holder, Span, ball, build};
 use crate::messages::Message;
+use crate::rows::Row as _;
 
 /// 一覧の期間（日）の候補と、初めの物。
 pub const DAYS: [i64; 4] = [3, 7, 14, 30];

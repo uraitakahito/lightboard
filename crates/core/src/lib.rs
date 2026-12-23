@@ -14,6 +14,7 @@ pub mod number;
 pub mod period;
 pub mod problem;
 pub mod query;
+pub mod rows;
 pub mod screen;
 pub mod section;
 pub mod tasks;
