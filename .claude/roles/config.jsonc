@@ -35,7 +35,7 @@
       "start": ["lightboard"],
       "healthz": "http://127.0.0.1:8810/healthz",
       // roster setup が、動いている版とこの repo のいちばん新しい tag を比べ、古ければ知らせる。
-      "version": { "container": "lightboard", "docs": "https://github.com/uraitakahito/lightboard#動かす" },
+      "version": { "container": "lightboard", "docs": "https://github.com/uraitakahito/lightboard#版を上げる" },
     },
   },
 }
