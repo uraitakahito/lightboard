@@ -362,6 +362,7 @@ task-unlinked = { $count } older records have no reply target (shown as one-way,
 task-partial = Not all records were read (there are older ones)
 task-unsure = This is an old task, so some records of its members may be missing
 task-ball = Who held the ball
+task-news = ● { $count } new (show)
 task-empty = No matching records
 task-waiting = Waiting
 task-cancelled = Cancelled
