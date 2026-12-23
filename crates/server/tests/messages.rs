@@ -32,6 +32,10 @@ async fn 記録と_続きの印と_絞り込みの候補を返す() {
         json!({
             "key": "t-9.staff", "state": "delivered", "deliveredAt": "2026-11-24T00:01:00.5Z", "via": "wake",
             "deliveries": 3, "replyTo": "m-1", "updatedAt": "2026-11-24T00:01:01Z",
+            "sender": {
+                "issuer": "test", "ref": "x", "resolvedAt": "2026-11-24T00:00:00Z",
+                "session": { "id": "s-1", "name": "t-9-staff.1", "kind": "ai" },
+            },
         }),
     );
     let found = json!({"messages": [full, message("q", "m-1", json!({}))], "nextToken": "6d65"});
@@ -51,6 +55,7 @@ async fn 記録と_続きの印と_絞り込みの候補を返す() {
         via: None,
         deliveries: None,
         reply_to: None,
+        sender: None,
         updated_at: at("2026-11-24T00:00:01Z"),
     };
     let full = Message {
@@ -62,6 +67,7 @@ async fn 記録と_続きの印と_絞り込みの候補を返す() {
         via: Some("wake".to_owned()),
         deliveries: Some(3),
         reply_to: Some("m-1".to_owned()),
+        sender: Some("s-1".to_owned()),
         updated_at: at("2026-11-24T00:01:01Z"),
         ..bare.clone()
     };

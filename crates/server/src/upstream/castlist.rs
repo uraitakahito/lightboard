@@ -1,14 +1,16 @@
 //! castlist を呼ぶ所（決まりは [`super`]）。
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
-use aws_smithy_types::DateTime;
+use aws_smithy_types::{DateTime, Document};
 use castlist_client::Client;
 use castlist_client::operation::get_session::GetSessionOutput;
 use castlist_client::operation::get_session_lineage::GetSessionLineageOutput;
 use castlist_client::operation::list_sessions::ListSessionsOutput;
 use castlist_client::operation::list_usage::ListUsageOutput;
-use castlist_client::types::{GraphNode, Link, SessionRow, TimelineEvent, Usage, UsageSession};
+use castlist_client::types::{
+    GraphNode, Link, SessionRow, TimelineEvent, Usage, UsageSession, Work,
+};
 use lightboard_core::period::Window;
 use lightboard_core::text::Text;
 use lightboard_core::usage::Cut;
@@ -26,6 +28,9 @@ const USAGE_MAX_PAGES: usize = 50;
 
 /// ListSessions の 1 ページの行の数（castlist の上限）。
 const SESSIONS_PAGE_SIZE: i32 = 1000;
+
+/// ListWork の 1 ページの行の数（castlist の上限）。
+const WORK_PAGE_SIZE: i32 = 1000;
 
 /// 相関図のセッションを引くページの上限。
 const LANES_MAX_PAGES: usize = 10;
@@ -58,6 +63,14 @@ pub struct Active {
     pub rows: Vec<SessionRow>,
     /// 多すぎて、途中で止めた。
     pub truncated: bool,
+}
+
+/// 期間の仕事の記録（受けた順）。
+#[derive(Default)]
+pub struct WorkRows {
+    pub rows: Vec<Work>,
+    /// 行に出てきたセッションの id と、その名。
+    pub names: HashMap<String, String>,
 }
 
 /// 期間に登録されたセッションの、線と出来事（GetTimeline）。
@@ -211,6 +224,67 @@ impl Upstream<Client> {
             .send()
             .await
             .map_err(|e| self.failure(&e))
+    }
+
+    /// 今稼働中のセッション（登場の順に、1 ページまで）。
+    pub async fn present(&self) -> Result<Vec<SessionRow>, Failure> {
+        let asked = self
+            .client
+            .list_sessions()
+            .active(true)
+            .sort("entered")
+            .max_results(SESSIONS_PAGE_SIZE);
+        let page = asked.customize().mutate_request(ask()).send().await;
+        page.map(|page| page.sessions).map_err(|e| self.failure(&e))
+    }
+
+    /// 期間の、セッションの id ごとの道具の呼びの数。
+    pub async fn tool_calls(&self, window: Window) -> Result<HashMap<String, i64>, Failure> {
+        let asked = self
+            .client
+            .get_tool_use_frame()
+            .from(DateTime::from_millis(window.from))
+            .to(DateTime::from_millis(window.to));
+        let frame = asked.customize().mutate_request(ask()).send().await;
+        let frame = frame.map_err(|e| self.failure(&e))?;
+        let column = |name: &str| {
+            let at = frame.fields.iter().position(|field| field.name == name)?;
+            frame.values.get(at)
+        };
+        let (Some(ids), Some(counts)) = (column("sessionId"), column("toolCalls")) else {
+            return Err(Failure::Unavailable(self.unreadable("GetToolUseFrame")));
+        };
+        let mut calls = HashMap::new();
+        for (id, count) in ids.iter().zip(counts) {
+            if let (Some(Document::String(id)), Some(Document::Number(count))) = (id, count) {
+                *calls.entry(id.clone()).or_default() += count.to_f64_lossy() as i64;
+            }
+        }
+        Ok(calls)
+    }
+
+    /// 期間の仕事の記録を、みな引く。
+    pub async fn work(&self, window: Window) -> Result<WorkRows, Failure> {
+        let mut out = WorkRows::default();
+        let mut token = None;
+        loop {
+            let asked = self
+                .client
+                .list_work()
+                .from(DateTime::from_millis(window.from))
+                .to(DateTime::from_millis(window.to))
+                .max_results(WORK_PAGE_SIZE)
+                .set_next_token(token);
+            let page = asked.customize().mutate_request(ask()).send().await;
+            let page = page.map_err(|e| self.failure(&e))?;
+            let sessions = page.sessions.unwrap_or_default().into_iter();
+            out.names.extend(sessions.map(|s| (s.id, s.name)));
+            out.rows.extend(page.work);
+            token = page.next_token;
+            if token.is_none() {
+                return Ok(out);
+            }
+        }
     }
 
     /// 期間に稼働したセッションを、最初の登場の順に、[`LANES_MAX_PAGES`] ページまで。

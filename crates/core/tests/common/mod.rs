@@ -24,6 +24,7 @@ pub fn note(
         via: None,
         deliveries: None,
         reply_to: reply_to.map(str::to_owned),
+        sender: None,
         updated_at: at * 1000,
     }
 }

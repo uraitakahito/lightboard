@@ -1,0 +1,335 @@
+//! `GET /api/board`（生きた盤面）の答え: 今居るメンバーと、その間のメッセージ・人を待っている物・CI・片付いた物。時刻は UNIX の
+//! ミリ秒。
+//!
+//! - **宛先の名**: メッセージは、送り手と受け手を名で書く（`tpm`・課題の Key・`<課題の Key>.staff`）。同じ名をセッションのラベル
+//!   （`tpm.key`。無ければ役割が TPM の物を `tpm`）から作り、project と合わせて、今居るメンバーに結ぶ。同じ名のセッションが
+//!   いくつも居れば（交代の途中）、後から来た方。
+//! - **親子**は、起こした線でなく、今の受け持ちで結ぶ（課題のメンバーは project の TPM に、課題の中のほかのメンバーは、課題の
+//!   メンバーに）。起こした側が交代して居なくなっても、つながりが切れない。
+//!   送り手は、記録にセッションの id が在れば、名でなくそれで結ぶ（交代の前に送った物を、後のメンバーの物にしない）。
+//! - **返事待ち**は、課題の一覧と同じ期間・同じ計算（[`crate::tasks::summarize`]）。メンバーの居る課題だけを返す。
+use std::collections::HashMap;
+
+use serde::{Deserialize, Serialize};
+
+use crate::graph::ci::Ci;
+use crate::graph::lanes::{Place, Row};
+use crate::messages::{Message, WAITING};
+use crate::pages::Page;
+use crate::section::Section;
+use crate::tasks::{Left, Status, folder_name, line, summarize};
+
+/// 流れに出すメッセージの数と、片付いた物の数。
+const FLOW: usize = 80;
+const DONE: usize = 60;
+
+/// TPM の宛先の名と、役割の名。
+const TPM: &str = "tpm";
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Board {
+    pub now: i64,
+    /// 今居るメンバー（来た順）。
+    pub members: Section<Vec<Member>>,
+    pub messages: Section<Flow>,
+    pub pages: Section<Shelf>,
+    /// CI の記録（直近の数時間）。聞く先の設定が無ければ無い。
+    pub ci: Option<Section<Ci>>,
+    pub work: Section<Done>,
+}
+
+/// 今居るメンバー 1 人。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Member {
+    /// セッションの id。
+    pub id: String,
+    pub name: String,
+    pub role: Option<String>,
+    /// メッセージの記録の project の名。
+    pub project: Option<String>,
+    /// 課題の Key。課題をまたぐ役割には無い。
+    pub task: Option<String>,
+    /// メッセージの宛先の名。
+    pub address: Option<String>,
+    /// 今の受け持ちの上のメンバーの id。
+    pub lead: Option<String>,
+    pub model: Option<String>,
+    pub effort: Option<String>,
+    /// 来た時刻。
+    pub since: i64,
+    /// 直近の道具の呼びの数。数え始めは時の境で替わるので、比べるのは、続けて読んだ 2 つの答えの間の増えだけ。読めなければ無い。
+    pub calls: Option<i64>,
+    /// 今何を待っているかの字。送る仕組みがまだ無いので、いつも無い（届くようになったら、ここに載る）。
+    pub wait: Option<String>,
+}
+
+/// メッセージの流れと、返事待ち。
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Flow {
+    /// 読んだ期間の始め。これより前に送った頼みは、返事待ちに数えていない。
+    pub from: i64,
+    /// 新しい順。
+    pub recent: Vec<Hop>,
+    /// まだ届いていない物（古い順）と、多くて全部ではない印。
+    pub undelivered: Vec<Hop>,
+    pub cut: bool,
+    /// メンバーの居る課題（最新の記録の新しい順）。メンバーを読めなければ空なので、画面は `members` の訳を見る。
+    pub tasks: Vec<Task>,
+}
+
+/// メッセージ 1 通。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Hop {
+    pub project: String,
+    pub id: String,
+    /// 課題の Key。
+    pub task: Option<String>,
+    pub heading: String,
+    pub from: String,
+    pub to: String,
+    /// 今居るメンバーに結べた、送り手と受け手の id。
+    pub from_id: Option<String>,
+    pub to_id: Option<String>,
+    /// 本文の頭。
+    pub head: String,
+    pub sent_at: i64,
+    pub waiting: bool,
+}
+
+/// 課題の今の様子。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Task {
+    pub project: String,
+    pub key: String,
+    pub status: Status,
+}
+
+/// 置き場のページ。
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Shelf {
+    /// Product Manager・レビューのメンバー・TPM の返事を待つ物（古い順）。
+    pub waiting: Vec<Page>,
+    pub reviews: Vec<Page>,
+    pub escalated: Vec<Page>,
+    /// 新しく置かれた物（新しい順）。
+    pub recent: Vec<Page>,
+}
+
+/// 直近 1 日に片付いた物。
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Done {
+    /// 種類ごとの数。
+    pub merged: usize,
+    pub done: usize,
+    pub reviews: usize,
+    pub incidents: usize,
+    /// 読み切れていない（古い方が無い）。
+    pub cut: bool,
+    /// 新しい順。`incident` は入れない（片付いた物ではない）。
+    pub recent: Vec<Work>,
+}
+
+/// 仕事の記録 1 つ。
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Work {
+    pub id: String,
+    /// `merged`（PR を merge した）・`done`（依頼書を終えた）・`review`（レビューを返した）・`incident`（思わぬ出来事）。
+    pub kind: String,
+    pub key: String,
+    /// 送ったセッションの名。
+    pub by: Option<String>,
+    pub at: i64,
+    /// レビューの判定。
+    pub verdict: Option<String>,
+    /// PR かページの URL。
+    pub target: Option<String>,
+}
+
+/// 読んだ物。読めなければ、その訳。
+pub struct Source {
+    pub now: i64,
+    /// 今居るセッションと、セッションの id ごとの、道具の呼びの数（読めなければ無い）。
+    pub sessions: Section<Vec<Row>>,
+    pub calls: Option<HashMap<String, i64>>,
+    /// 記録（新しい順）と、読んだ期間の始め・まだ届いていない物。
+    pub messages: Section<Messages>,
+    pub since: Option<i64>,
+    /// メンバーがみな居なくなった課題。
+    pub left: Left,
+    pub pages: Section<Shelf>,
+    pub ci: Option<Section<Ci>>,
+    pub work: Section<(Vec<Work>, bool)>,
+}
+
+pub struct Messages {
+    pub from: i64,
+    pub recent: Vec<Message>,
+    pub undelivered: Vec<Message>,
+    pub cut: bool,
+}
+
+pub fn build(source: Source) -> Board {
+    let calls = source.calls.as_ref();
+    let members = source.sessions.map(|rows| members(rows, calls));
+    let present = members.ready().map(Vec::as_slice).unwrap_or_default();
+    let messages = source
+        .messages
+        .map(|messages| flow(messages, source.since, &source.left, present));
+    Board {
+        now: source.now,
+        messages,
+        members,
+        pages: source.pages,
+        ci: source.ci,
+        work: source.work.map(|(work, cut)| done(work, cut)),
+    }
+}
+
+/// 今居るメンバーの課題の Key。
+pub fn tasks_of(rows: &[Row]) -> Vec<String> {
+    let mut keys: Vec<String> = rows.iter().filter_map(task_of).collect();
+    keys.sort_unstable();
+    keys.dedup();
+    keys
+}
+
+fn task_of(row: &Row) -> Option<String> {
+    match row.place() {
+        Place::Lane(key) => Some(key),
+        Place::Axis | Place::Unplaced => None,
+    }
+}
+
+fn members(rows: Vec<Row>, calls: Option<&HashMap<String, i64>>) -> Vec<Member> {
+    let mut members: Vec<Member> = rows
+        .into_iter()
+        .filter(|row| row.kind != "human")
+        .map(|row| {
+            let label = |name: &str| row.labels.get(name).filter(|value| !value.is_empty());
+            let role = row.role().map(str::to_owned);
+            let address = label("tpm.key").cloned();
+            Member {
+                project: label("tpm.project").map(|folder| folder_name(folder)),
+                task: task_of(&row),
+                address: address.or_else(|| role.clone().filter(|role| role == TPM)),
+                lead: None,
+                since: row.entered.unwrap_or(row.received),
+                calls: calls.map(|calls| calls.get(&row.id).copied().unwrap_or(0)),
+                wait: None,
+                role,
+                id: row.id,
+                name: row.name,
+                model: row.model,
+                effort: row.effort,
+            }
+        })
+        .collect();
+    members.sort_by(|a, b| (a.since, &a.id).cmp(&(b.since, &b.id)));
+    let people = People::new(&members);
+    let leads: Vec<Option<String>> = members.iter().map(|member| people.lead(member)).collect();
+    for (member, lead) in members.iter_mut().zip(leads) {
+        member.lead = lead;
+    }
+    members
+}
+
+/// 宛先の名から、今居るメンバーを引く。
+struct People(HashMap<(String, String), String>);
+
+impl People {
+    /// `members` は、来た順（同じ名なら、後の物が残る）。
+    fn new(members: &[Member]) -> Self {
+        let named = members.iter().filter_map(|member| {
+            let name = (member.project.clone()?, member.address.clone()?);
+            Some((name, member.id.clone()))
+        });
+        Self(named.collect())
+    }
+
+    fn find(&self, project: &str, address: &str) -> Option<String> {
+        let name = (project.to_owned(), address.to_owned());
+        self.0.get(&name).cloned()
+    }
+
+    /// 上のメンバー。交代の途中で同じ名のメンバーが 2 人居ても、片方をもう片方の下に置かない。
+    fn lead(&self, member: &Member) -> Option<String> {
+        let project = member.project.as_deref()?;
+        let address = member.address.as_deref();
+        if address == Some(TPM) {
+            return None;
+        }
+        let task = member.task.as_deref().filter(|task| address != Some(task));
+        let own = task.and_then(|task| self.find(project, task));
+        own.or_else(|| self.find(project, TPM))
+    }
+}
+
+fn flow(messages: Messages, since: Option<i64>, left: &Left, present: &[Member]) -> Flow {
+    let people = People::new(present);
+    let from = |message: &Message| match &message.sender {
+        Some(id) => present.iter().any(|m| m.id == *id).then(|| id.clone()),
+        None => people.find(&message.project, &message.from),
+    };
+    let hop = |message: &Message| Hop {
+        project: message.project.clone(),
+        id: message.id.clone(),
+        task: message.task().map(str::to_owned),
+        heading: message.heading.clone(),
+        from_id: from(message),
+        to_id: people.find(&message.project, &message.to),
+        from: message.from.clone(),
+        to: message.to.clone(),
+        head: line(message),
+        sent_at: message.sent_at,
+        waiting: message.state == WAITING,
+    };
+    let recent = messages.recent.iter().take(FLOW).map(hop).collect();
+    let mut undelivered: Vec<Hop> = messages.undelivered.iter().map(hop).collect();
+    undelivered.sort_by(|a, b| (a.sent_at, &a.id).cmp(&(b.sent_at, &b.id)));
+    let tasks = summarize(messages.recent, since, left);
+    let here = |project: &str, key: &str| {
+        let own =
+            |m: &Member| m.project.as_deref() == Some(project) && m.task.as_deref() == Some(key);
+        present.iter().any(own)
+    };
+    Flow {
+        from: messages.from,
+        recent,
+        undelivered,
+        cut: messages.cut,
+        tasks: tasks
+            .into_iter()
+            .filter(|task| here(&task.project, &task.key))
+            .map(|task| Task {
+                project: task.project,
+                key: task.key,
+                status: task.status,
+            })
+            .collect(),
+    }
+}
+
+fn done(mut work: Vec<Work>, cut: bool) -> Done {
+    let count = |kind: &str| work.iter().filter(|row| row.kind == kind).count();
+    let (merged, done) = (count("merged"), count("done"));
+    let (reviews, incidents) = (count("review"), count("incident"));
+    work.retain(|row| row.kind != "incident");
+    work.sort_by(|a, b| (b.at, &b.id).cmp(&(a.at, &a.id)));
+    work.truncate(DONE);
+    Done {
+        merged,
+        done,
+        reviews,
+        incidents,
+        cut,
+        recent: work,
+    }
+}
