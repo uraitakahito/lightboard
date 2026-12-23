@@ -19,6 +19,10 @@ use crate::theme::colors;
 /// four-keys に聞く先の、設定の名。
 const SETTING: &str = "LIGHTBOARD_FOUR_KEYS_URL";
 
+/// 「週ごと」と「repo ごと」を横に並べる、画面の幅と、並べた時の「週ごと」の幅。
+const WIDE: f32 = 1200.0;
+const WEEKS: f32 = 600.0;
+
 /// 描く。`links` は、外の画面の URL（まだ読めていなければ無い）。
 pub fn show(ui: &mut Ui, data: &FourKeys, links: Option<&Links>, follow: &mut Vec<Follow>) {
     ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
@@ -43,8 +47,19 @@ pub fn show(ui: &mut Ui, data: &FourKeys, links: Option<&Links>, follow: &mut Ve
                 link(ui, &label, &format!("{}/", links.heptascope), follow);
             }
         });
-        weeks(ui, report, data.recorded);
-        repos(ui, report);
+        if ui.available_width() < WIDE {
+            weeks(ui, report, data.recorded);
+            repos(ui, report);
+        } else {
+            ui.horizontal_top(|ui| {
+                ui.vertical(|ui| {
+                    ui.set_width(WEEKS);
+                    weeks(ui, report, data.recorded);
+                });
+                ui.add_space(24.0);
+                ui.vertical(|ui| repos(ui, report));
+            });
+        }
         now(ui, report);
         notes(ui, data.recorded);
     });
