@@ -78,8 +78,11 @@ fn weeks(ui: &mut Ui, report: &Report, recorded: bool) {
             let table = by_week(ui, weeks);
             copyable(ui, t("four-keys-weeks"), &table);
             bars(ui, weeks);
-            if !recorded {
-                let colors = colors(ui);
+            let colors = colors(ui);
+            if report.inferred_unread.is_some() {
+                let all = t("four-keys-key-all");
+                legend(ui, [(colors.deploy, all)]);
+            } else if !recorded {
                 legend(
                     ui,
                     [
@@ -331,7 +334,10 @@ fn now(ui: &mut Ui, report: &Report) {
 /// 表の節。行が無ければ「ありません」、聞けなければ訳。
 fn listed(ui: &mut Ui, id: &str, title: String, table: Section<Table>) {
     match table {
-        Section::Ready(table) if !table.rows.is_empty() => section(ui, id, title, &table),
+        Section::Ready(table) if !table.rows.is_empty() => {
+            let n = i64::try_from(table.rows.len()).unwrap_or(i64::MAX);
+            section(ui, id, format!("{title} {}", count(n)), &table);
+        }
         Section::Ready(_) => {
             heading(ui, title);
             ui.label(t("four-keys-none"));
