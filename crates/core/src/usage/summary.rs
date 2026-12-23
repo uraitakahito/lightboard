@@ -14,6 +14,9 @@ pub const ROLE: &str = "tpm.role";
 const SUBJECT: &str = "tpm.subject";
 const KEY: &str = "tpm.key";
 
+/// 1 時間（ミリ秒）。
+const HOUR: i64 = 3_600_000;
+
 /// 段の幅（トークン）。段 n は、total input tokens が n×25,000 以上 (n+1)×25,000 未満（40 は 1,000,000 以上）。
 pub const BUCKET_WIDTH: i64 = 25_000;
 
@@ -35,9 +38,9 @@ pub struct Bucket {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Row {
     pub session_id: String,
-    /// 区間の始めの時刻（castlist の `fromAt`。行にまとめたリクエストの、初めのリクエストの時刻。UNIX の時からの秒。秒より下は切り捨て）。
+    /// 区間の始めの時刻（castlist の `fromAt`。行にまとめたリクエストの、初めのリクエストの時刻。UNIX のミリ秒）。
     pub from_at: i64,
-    /// 区間の終わりの時刻（castlist の `toAt`。行にまとめたリクエストの、終わりのリクエストの時刻。UNIX の時からの秒。秒より下は切り捨て）。
+    /// 区間の終わりの時刻（castlist の `toAt`。行にまとめたリクエストの、終わりのリクエストの時刻。UNIX のミリ秒）。
     pub to_at: i64,
     /// model の名（castlist の行の `model`）。
     pub model: String,
@@ -286,23 +289,49 @@ pub fn summarize(rows: &[Row], sessions: &[Session]) -> Summary {
     }
 }
 
-/// 時（`to_at` を時の初めに切り下げた時刻。秒）ごとの、main の API リクエストの最大の total input tokens（時の順）。main の API リクエストの無い時は入れない。
+/// 行の、時（`to_at` を時の初めに切り下げた時刻）。
+fn hour(row: &Row) -> i64 {
+    row.to_at - row.to_at.rem_euclid(HOUR)
+}
+
+/// 時 1 つの、リクエストの数と額（main と subagent の計）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Hour {
+    /// 時の初め。
+    pub at: i64,
+    pub total: Cell,
+}
+
+/// 時ごとの、リクエストの数と額（時の順）。行の無い時は入れない。
+pub fn by_hour(rows: &[Row]) -> Vec<Hour> {
+    let mut hours: BTreeMap<i64, Cell> = BTreeMap::new();
+    for row in rows {
+        hours.entry(hour(row)).or_default().add(row);
+    }
+    hours
+        .into_iter()
+        .map(|(at, total)| Hour { at, total })
+        .collect()
+}
+
+/// 時（`to_at` を時の初めに切り下げた時刻）ごとの、main の API リクエストの最大の total input tokens（時の順）。main の API リクエストの無い時は入れない。
 pub fn context_by_hour(rows: &[Row]) -> Vec<(i64, i64)> {
     let mut hours: BTreeMap<i64, i64> = BTreeMap::new();
     for row in rows.iter().filter(|r| !r.helper()) {
-        let hour = row.to_at - row.to_at.rem_euclid(3600);
+        let hour = hour(row);
         let max = hours.entry(hour).or_default();
         *max = (*max).max(row.peak_total_input_tokens);
     }
     hours.into_iter().collect()
 }
 
-/// セッションごとの、時（`to_at` を時の初めに切り下げた時刻。秒）ごとの額（main と subagent の計。時の順）。行の `from_at`〜`to_at` は
+/// セッションごとの、時（`to_at` を時の初めに切り下げた時刻）ごとの額（main と subagent の計。時の順）。行の `from_at`〜`to_at` は
 /// その行の最初と最後の API リクエストの時刻で、時の境ではないので、刻みには使わない。
 pub fn cost_by_hour(rows: &[Row]) -> BTreeMap<String, Vec<(i64, i64)>> {
     let mut sessions: BTreeMap<String, BTreeMap<i64, i64>> = BTreeMap::new();
     for row in rows {
-        let hour = row.to_at - row.to_at.rem_euclid(3600);
+        let hour = hour(row);
         let cost = sessions
             .entry(row.session_id.clone())
             .or_default()
