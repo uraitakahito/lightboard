@@ -188,6 +188,15 @@ pub(crate) fn de_get_session(
                             )?,
                         );
                     }
+                    "cli" => {
+                        builder = builder.set_cli(
+                            ::aws_smithy_json::deserialize::token::expect_string_or_null(
+                                tokens.next(),
+                            )?
+                            .map(|s| s.to_unescaped().map(|u| u.into_owned()))
+                            .transpose()?,
+                        );
+                    }
                     "clockSkew" => {
                         builder = builder.set_clock_skew(
                             ::aws_smithy_json::deserialize::token::expect_bool_or_null(

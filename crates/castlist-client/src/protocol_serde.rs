@@ -208,8 +208,16 @@ pub(crate) mod shape_work_session;
 
 pub(crate) mod shape_frame_links;
 
+pub(crate) mod shape_frame_value_notes;
+
 pub(crate) mod shape_frame_link;
+
+pub(crate) mod shape_frame_value_note_items;
 
 pub(crate) mod shape_frame_link_except;
 
 pub(crate) mod shape_frame_link_label;
+
+pub(crate) mod shape_frame_value_note;
+
+pub(crate) mod shape_frame_value_note_text;

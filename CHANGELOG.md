@@ -5,6 +5,7 @@
 ## Unreleased
 
 - 課題の一覧: 左の列の project のチェックで、見ない project を外せる（ブラウザに覚える。件数にも数えない。名指した時は出す）
+- 上流: つなぐ試験を通す版を、castlist 6.1.0・artifact-shelf 2.1.0・pagetray 4.0.2・four-keys 0.3.0 に上げた（actions-stopwatch 0.1.0 は同じ）。画面と設定は変わらない
 
 ## 0.2.0
 

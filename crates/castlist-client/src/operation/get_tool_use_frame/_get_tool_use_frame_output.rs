@@ -3,7 +3,7 @@
 #[non_exhaustive]
 #[derive(::std::clone::Clone, ::std::cmp::PartialEq, ::std::fmt::Debug)]
 pub struct GetToolUseFrameOutput {
-    /// 受け渡しの版（`hexascope/1`）。
+    /// 受け渡しの版（`heptascope/1`）。
     pub protocol: ::std::string::String,
     /// frame の出どころ。
     pub source: crate::types::FrameSource,
@@ -22,13 +22,13 @@ pub struct GetToolUseFrameOutput {
     pub truncated: bool,
     /// 切った訳（`size`）。切っていなければ無い。
     pub truncated_by: ::std::option::Option<::std::string::String>,
-    /// 画面の手がかり（主の量・既定の散布図の軸・使用量と仕事の表との結び）。
+    /// 画面の手がかり（主の量・既定の散布図と空間の軸・使用量と仕事の表との結び）。
     pub hints: ::aws_smithy_types::Document,
     /// 行にしなかった物の数。
     pub notes: crate::types::ToolUseNotes,
 }
 impl GetToolUseFrameOutput {
-    /// 受け渡しの版（`hexascope/1`）。
+    /// 受け渡しの版（`heptascope/1`）。
     pub fn protocol(&self) -> &str {
         use std::ops::Deref;
         self.protocol.deref()
@@ -69,7 +69,7 @@ impl GetToolUseFrameOutput {
     pub fn truncated_by(&self) -> ::std::option::Option<&str> {
         self.truncated_by.as_deref()
     }
-    /// 画面の手がかり（主の量・既定の散布図の軸・使用量と仕事の表との結び）。
+    /// 画面の手がかり（主の量・既定の散布図と空間の軸・使用量と仕事の表との結び）。
     pub fn hints(&self) -> &::aws_smithy_types::Document {
         &self.hints
     }
@@ -107,18 +107,18 @@ pub struct GetToolUseFrameOutputBuilder {
     pub(crate) notes: ::std::option::Option<crate::types::ToolUseNotes>,
 }
 impl GetToolUseFrameOutputBuilder {
-    /// 受け渡しの版（`hexascope/1`）。
+    /// 受け渡しの版（`heptascope/1`）。
     /// This field is required.
     pub fn protocol(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
         self.protocol = ::std::option::Option::Some(input.into());
         self
     }
-    /// 受け渡しの版（`hexascope/1`）。
+    /// 受け渡しの版（`heptascope/1`）。
     pub fn set_protocol(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
         self.protocol = input;
         self
     }
-    /// 受け渡しの版（`hexascope/1`）。
+    /// 受け渡しの版（`heptascope/1`）。
     pub fn get_protocol(&self) -> &::std::option::Option<::std::string::String> {
         &self.protocol
     }
@@ -266,18 +266,18 @@ impl GetToolUseFrameOutputBuilder {
     pub fn get_truncated_by(&self) -> &::std::option::Option<::std::string::String> {
         &self.truncated_by
     }
-    /// 画面の手がかり（主の量・既定の散布図の軸・使用量と仕事の表との結び）。
+    /// 画面の手がかり（主の量・既定の散布図と空間の軸・使用量と仕事の表との結び）。
     /// This field is required.
     pub fn hints(mut self, input: ::aws_smithy_types::Document) -> Self {
         self.hints = ::std::option::Option::Some(input);
         self
     }
-    /// 画面の手がかり（主の量・既定の散布図の軸・使用量と仕事の表との結び）。
+    /// 画面の手がかり（主の量・既定の散布図と空間の軸・使用量と仕事の表との結び）。
     pub fn set_hints(mut self, input: ::std::option::Option<::aws_smithy_types::Document>) -> Self {
         self.hints = input;
         self
     }
-    /// 画面の手がかり（主の量・既定の散布図の軸・使用量と仕事の表との結び）。
+    /// 画面の手がかり（主の量・既定の散布図と空間の軸・使用量と仕事の表との結び）。
     pub fn get_hints(&self) -> &::std::option::Option<::aws_smithy_types::Document> {
         &self.hints
     }

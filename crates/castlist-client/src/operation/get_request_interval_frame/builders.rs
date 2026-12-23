@@ -22,7 +22,7 @@ impl crate::operation::get_request_interval_frame::builders::GetRequestIntervalF
 }
 /// Fluent builder constructing a request to `GetRequestIntervalFrame`.
 ///
-/// リクエストの間隔と cache を、hexascope の受け渡しの形（`hexascope/1` の frame）で読む（3.2.0 から。4.0.0 で名を `GetCacheGapFrame`・ `/api/frames/cache-gaps`・データソースの名 `castlist-cache` から替えた）。hexascope が外のデータソースとして読む。 - `from`・`to` は、リクエストの時刻（`at`）の窓（`from &lt;= at &lt; to`）。どちらも要る。`to - from` は 31 日まで（越えれば 400）。 - 1 行はリクエスト 1 つで、リクエストの時刻の順。列は、時刻・セッションの名・窓に出たセッションのラベルの鍵ごとの列（鍵の順）・model・agent （本会話は `main`）・結果（`hit`・`miss`・圧縮の直後の `after-compaction`）・間隔（分）・文脈の token・書いた token・外れの額（USD）・ リクエストの数・外れの数・外れの割合（`agg` の比。値は null）。 - 頁に分けない。答えが 3.5 MiB を越える所で古い方の行を切り、`truncated` を立てる（`truncatedBy` は `size`）。
+/// リクエストの間隔と cache を、heptascope の受け渡しの形（`heptascope/1` の frame）で読む（3.2.0 から。4.0.0 で名を `GetCacheGapFrame`・ `/api/frames/cache-gaps`・データソースの名 `castlist-cache` から替えた）。heptascope が外のデータソースとして読む。 - `from`・`to` は、リクエストの時刻（`at`）の窓（`from &lt;= at &lt; to`）。どちらも要る。`to - from` は 31 日まで（越えれば 400）。 - 1 行はリクエスト 1 つで、リクエストの時刻の順。列は、時刻・セッションの名・窓に出たセッションのラベルの鍵ごとの列（鍵の順）・model・agent （本会話は `main`）・結果（`hit`・`miss`・圧縮の直後の `after-compaction`）・間隔（分）・文脈の token・書いた token・外れの額（USD）・ リクエストの数・外れの数・外れの割合（`agg` の比。値は null）。 - 頁に分けない。答えが 3.5 MiB を越える所で古い方の行を切り、`truncated` を立てる（`truncatedBy` は `size`）。
 #[derive(::std::clone::Clone, ::std::fmt::Debug)]
 pub struct GetRequestIntervalFrameFluentBuilder {
     handle: ::std::sync::Arc<crate::client::Handle>,

@@ -1195,11 +1195,32 @@ pub(crate) fn work_session_correct_errors(
     builder
 }
 
+pub(crate) fn frame_value_notes_correct_errors(
+    mut builder: crate::types::builders::FrameValueNotesBuilder,
+) -> crate::types::builders::FrameValueNotesBuilder {
+    if builder.items.is_none() {
+        builder.items = Some(Default::default())
+    }
+    builder
+}
+
 pub(crate) fn frame_link_correct_errors(
     mut builder: crate::types::builders::FrameLinkBuilder,
 ) -> crate::types::builders::FrameLinkBuilder {
     if builder.url.is_none() {
         builder.url = Some(Default::default())
+    }
+    builder
+}
+
+pub(crate) fn frame_value_note_correct_errors(
+    mut builder: crate::types::builders::FrameValueNoteBuilder,
+) -> crate::types::builders::FrameValueNoteBuilder {
+    if builder.text.is_none() {
+        builder.text = {
+            let builder = crate::types::builders::FrameValueNoteTextBuilder::default();
+            Some(builder.build())
+        }
     }
     builder
 }

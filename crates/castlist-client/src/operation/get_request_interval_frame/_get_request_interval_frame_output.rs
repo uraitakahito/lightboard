@@ -3,7 +3,7 @@
 #[non_exhaustive]
 #[derive(::std::clone::Clone, ::std::cmp::PartialEq, ::std::fmt::Debug)]
 pub struct GetRequestIntervalFrameOutput {
-    /// 受け渡しの版（`hexascope/1`）。
+    /// 受け渡しの版（`heptascope/1`）。
     pub protocol: ::std::string::String,
     /// frame の出どころ。
     pub source: crate::types::FrameSource,
@@ -26,7 +26,7 @@ pub struct GetRequestIntervalFrameOutput {
     pub hints: ::aws_smithy_types::Document,
 }
 impl GetRequestIntervalFrameOutput {
-    /// 受け渡しの版（`hexascope/1`）。
+    /// 受け渡しの版（`heptascope/1`）。
     pub fn protocol(&self) -> &str {
         use std::ops::Deref;
         self.protocol.deref()
@@ -101,18 +101,18 @@ pub struct GetRequestIntervalFrameOutputBuilder {
     pub(crate) hints: ::std::option::Option<::aws_smithy_types::Document>,
 }
 impl GetRequestIntervalFrameOutputBuilder {
-    /// 受け渡しの版（`hexascope/1`）。
+    /// 受け渡しの版（`heptascope/1`）。
     /// This field is required.
     pub fn protocol(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
         self.protocol = ::std::option::Option::Some(input.into());
         self
     }
-    /// 受け渡しの版（`hexascope/1`）。
+    /// 受け渡しの版（`heptascope/1`）。
     pub fn set_protocol(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
         self.protocol = input;
         self
     }
-    /// 受け渡しの版（`hexascope/1`）。
+    /// 受け渡しの版（`heptascope/1`）。
     pub fn get_protocol(&self) -> &::std::option::Option<::std::string::String> {
         &self.protocol
     }
