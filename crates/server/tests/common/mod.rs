@@ -4,6 +4,7 @@
 
 pub mod castlist;
 pub mod four_keys;
+pub mod pagetray;
 
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
