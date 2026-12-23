@@ -2,8 +2,9 @@
 //!
 //! どれも binary に埋め込む。HTML・CSS・起こす script・tab の印は `web-src/` の物。`lightboard.js` と `lightboard_bg.wasm` は、
 //! 画面の crate を build した物（`ci/build-web.sh` が `web/` に置く）で、無ければ `build.rs` が代わりの物を用意する（[`KIND`]）。
-//! `Cache-Control: no-cache` と、中身の写し（SHA-256 の頭）の `ETag` を付け、`If-None-Match` が合えば 304 で返す
-//! （ブラウザは毎回確かめ、変わっていなければ本文を取り直さない）。
+//! `/static/` の物には、`Cache-Control: no-cache` と、中身の写し（SHA-256 の頭）の `ETag` を付け、`If-None-Match` が合えば
+//! 304 で返す（ブラウザは毎回確かめ、変わっていなければ本文を取り直さない）。HTML は控えさせない（`no-store`）: 304 を
+//! 受けたブラウザは、控えた答えの header を使い続けるので、CSP を替えても、前に開いたブラウザに届かなくなる。
 use std::sync::LazyLock;
 
 use axum::body::{Body, Bytes};
@@ -15,7 +16,9 @@ use sha2::{Digest, Sha256};
 /// 埋め込んだ画面が、build した物（`built`）か、代わりの物（`placeholder`）か。`/healthz` の `web` の欄に出す。
 pub const KIND: &str = env!("LIGHTBOARD_WEB");
 
-/// 配る物 1 つ。
+const HTML: &str = include_str!("../web-src/index.html");
+
+/// `/static/` の物 1 つ。
 struct Asset {
     path: &'static str,
     content_type: &'static str,
@@ -33,8 +36,6 @@ macro_rules! asset {
         }
     };
 }
-
-static HTML: Asset = asset!("/", "text/html; charset=utf-8", "../web-src/index.html");
 
 static ASSETS: [Asset; 5] = [
     asset!(
@@ -62,11 +63,15 @@ static ASSETS: [Asset; 5] = [
 
 /// `path` に配る物が在れば返す（画面の path なら HTML）。
 pub fn serve(path: &str, headers: &HeaderMap) -> Option<Response> {
-    let asset = ASSETS
-        .iter()
-        .find(|asset| asset.path == path)
-        .or_else(|| Screen::parse(path).map(|_| &HTML))?;
-    Some(asset.reply(headers))
+    if let Some(asset) = ASSETS.iter().find(|asset| asset.path == path) {
+        return Some(asset.reply(headers));
+    }
+    Screen::parse(path)?;
+    let marks = [
+        (header::CONTENT_TYPE, "text/html; charset=utf-8"),
+        (header::CACHE_CONTROL, "no-store"),
+    ];
+    Some((marks, HTML).into_response())
 }
 
 impl Asset {

@@ -2,7 +2,7 @@
 // 起こす前に、画面の言語を決めて <html lang> に書く（画面は、起きた時に <html lang> を読む）: cookie callboard-lang →
 // ブラウザの言語の並びの初めの 1 つ → 日本語。server が上流に頼む言語の決め方（crates/server/src/lang.rs）と同じ。
 // 読み込んでいる間は「読み込み中」を、起こせなければ訳を出し、body の data-state に印を付ける。
-import init, { WebHandle } from '/static/lightboard.js';
+// lightboard.js は、try の中で読む（頭で import すると、取れない時に、この script が 1 行も動かない）。
 
 const TEXT = {
   ja: { loading: '読み込み中…', failed: '画面を起こせません' },
@@ -12,7 +12,7 @@ const TEXT = {
 /** 言語の名（en-US など）を ja か en に寄せる。どちらでもなければ null。 */
 function normalize(name) {
   const base = (name ?? '').split('-')[0].toLowerCase();
-  return base in TEXT ? base : null;
+  return Object.hasOwn(TEXT, base) ? base : null;
 }
 
 function chooseLang() {
@@ -30,6 +30,7 @@ const canvas = document.getElementById('screen');
 const message = document.getElementById('message');
 message.textContent = TEXT[lang].loading;
 try {
+  const { default: init, WebHandle } = await import('/static/lightboard.js');
   await init();
   await new WebHandle().start(canvas);
   message.hidden = true;
