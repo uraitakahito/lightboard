@@ -39,9 +39,10 @@ async fn 聞けない訳を記録に_1_行残し_答えの本文は出さない(
             let (status, _, _) = send(&app, get("/api/usage")).await;
             assert!(!status.is_success());
             let text = String::from_utf8(log.0.lock().unwrap().clone()).unwrap();
+            // 行と候補（ListSessions）は並べて聞くので、記録の順は決まらない。
             let line = text
                 .lines()
-                .find(|line| line.contains("api=") && !line.contains("候補"));
+                .find(|line| line.contains("operation=\"ListUsage\""));
             line.unwrap_or_else(|| panic!("記録が無い: {text}"))
                 .to_owned()
         }
@@ -49,7 +50,6 @@ async fn 聞けない訳を記録に_1_行残し_答えの本文は出さない(
     // 届かない: つながらない訳が、鎖の終わりまで出る。
     let line = ask(NOWHERE.to_owned()).await;
     assert!(line.contains("upstream=\"castlist\""), "{line}");
-    assert!(line.contains("operation=\"ListUsage\""), "{line}");
     assert!(line.contains(NOWHERE), "{line}");
     assert!(line.to_lowercase().contains("connect"), "{line}");
     // 誤りの答え: 状態と、誤りの型の名まで。
@@ -70,6 +70,17 @@ async fn 聞けない訳を記録に_1_行残し_答えの本文は出さない(
         "{line}"
     );
     assert!(!line.contains("SECRET"), "{line}");
+    // 型の名の無い誤りの答え: 状態まで。
+    for body in [r#"{"message": "SECRET-MESSAGE"}"#, "<p>SECRET-BODY</p>"] {
+        let bare = Fake::start(Router::new().route(
+            "/api/usage",
+            route(move || async move { json(StatusCode::BAD_GATEWAY, body) }),
+        ))
+        .await;
+        let line = ask(bare.url()).await;
+        assert!(line.contains("502"), "{line}");
+        assert!(!line.contains("SECRET"), "{line}");
+    }
     // 読めない答え: 状態と、何が合わないかまで。
     for (body, why) in [
         (r#"{"usage": "SECRET-BODY"}"#, "expected"),
