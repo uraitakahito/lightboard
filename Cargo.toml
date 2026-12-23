@@ -2,8 +2,20 @@
 # 画面（egui。WebAssembly にして server が配る）は crates/app、答えの型と純な計算（server と画面の両方が使う）は crates/core。
 # data は持たない。見せる物は、設定に書いた上流（castlist・pagetray・artifact-shelf ほか）から、聞かれるたびに読む。
 [workspace]
-members = ["crates/server", "crates/core", "crates/app"]
+members = [
+  "crates/server",
+  "crates/core",
+  "crates/app",
+  "crates/castlist-client",
+  "crates/artifact-shelf-client",
+  "crates/pagetray-client",
+  "crates/four-keys-client",
+  "crates/actions-stopwatch-client",
+]
 resolver = "3"
+# 上流を呼ぶ crate（crates/*-client）は、上流の定義（model/）から作った物で、手で直さない（ci/gen.sh）。
+# 既定の cargo の命令（clippy・test）からは外す。その中の protocol の試験は、CI が `cargo test --workspace` で流す。
+default-members = ["crates/server", "crates/core", "crates/app"]
 
 [workspace.package]
 # 版はここだけに書く。

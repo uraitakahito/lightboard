@@ -1,0 +1,59 @@
+{
+  "version": "1.0",
+  "sources": ["castlist", "artifact-shelf", "pagetray", "four-keys", "actions-stopwatch"],
+  "maven": {
+    "repositories": [
+      { "id": "google-mirror", "url": "https://maven-central.storage-download.googleapis.com/maven2" },
+      { "id": "central", "url": "https://repo.maven.apache.org/maven2" }
+    ],
+    "dependencies": [
+      "software.amazon.smithy:smithy-aws-traits:1.74.1",
+      "software.amazon.smithy:smithy-protocol-test-traits:1.74.1",
+      "software.amazon.smithy:smithy-validation-model:1.74.1",
+      "org.jetbrains.kotlin:kotlin-stdlib-jdk8:2.1.0",
+      "software.amazon.smithy.rust:codegen-client:0.1.40"
+    ]
+  },
+  "plugins": {
+    "rust-client-codegen": {
+      "service": "ai.castlist#Castlist",
+      "module": "castlist_client",
+      "moduleVersion": "0.0.0",
+      "moduleDescription": "castlist の定義（model/castlist/。castlist の release の tag から取った物）から smithy-rs が作った呼ぶ側の crate。ci/gen.sh で作り直す。手で直さない。",
+      "moduleAuthors": ["lightboard"],
+      "license": "MIT"
+    },
+    "rust-client-codegen::artifact-shelf-client": {
+      "service": "ai.artifactshelf#ArtifactShelf",
+      "module": "artifact_shelf_client",
+      "moduleVersion": "0.0.0",
+      "moduleDescription": "artifact-shelf の定義（model/artifact-shelf/。artifact-shelf の release の tag から取った物）から smithy-rs が作った呼ぶ側の crate。ci/gen.sh で作り直す。手で直さない。",
+      "moduleAuthors": ["lightboard"],
+      "license": "MIT"
+    },
+    "rust-client-codegen::pagetray-client": {
+      "service": "ai.pagetray#Pagetray",
+      "module": "pagetray_client",
+      "moduleVersion": "0.0.0",
+      "moduleDescription": "pagetray の定義（model/pagetray/。pagetray の release の tag から取った物）から smithy-rs が作った呼ぶ側の crate。ci/gen.sh で作り直す。手で直さない。",
+      "moduleAuthors": ["lightboard"],
+      "license": "MIT"
+    },
+    "rust-client-codegen::four-keys-client": {
+      "service": "dev.fourkeys#FourKeys",
+      "module": "four_keys_client",
+      "moduleVersion": "0.0.0",
+      "moduleDescription": "four-keys の定義（model/four-keys/。four-keys の release の tag から取った物）から smithy-rs が作った呼ぶ側の crate。ci/gen.sh で作り直す。手で直さない。",
+      "moduleAuthors": ["lightboard"],
+      "license": "MIT"
+    },
+    "rust-client-codegen::actions-stopwatch-client": {
+      "service": "dev.actionsstopwatch#ActionsStopwatch",
+      "module": "actions_stopwatch_client",
+      "moduleVersion": "0.0.0",
+      "moduleDescription": "actions-stopwatch の定義（model/actions-stopwatch/。actions-stopwatch の release の tag から取った物）から smithy-rs が作った呼ぶ側の crate。ci/gen.sh で作り直す。手で直さない。",
+      "moduleAuthors": ["lightboard"],
+      "license": "MIT"
+    }
+  }
+}
