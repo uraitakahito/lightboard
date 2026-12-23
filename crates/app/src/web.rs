@@ -10,7 +10,7 @@ use wasm_bindgen::prelude::*;
 
 use crate::{App, Effect, Failure, Fetch, Lang, theme};
 
-/// 開いた頁に、`window.opener` も referrer も渡さない。
+/// 開いたページに、`window.opener` も referrer も渡さない。
 const OPEN_FEATURES: &str = "noopener,noreferrer";
 /// 言語を覚える cookie（callboard と同じ名。server が上流に頼む言語にも使う）。
 const LANG_COOKIE: &str = "callboard-lang";
