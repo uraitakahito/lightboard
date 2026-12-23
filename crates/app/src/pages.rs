@@ -2,8 +2,8 @@
 use std::collections::{BTreeMap, HashMap};
 
 use egui::{
-    Color32, EmbeddedView, Frame, Id, Margin, Panel, Rect, RichText, Sense, Stroke, TextStyle, Ui,
-    UiBuilder, pos2,
+    Color32, EmbeddedView, Frame, Id, Margin, Panel, Rect, RichText, Sense, Stroke, TextStyle,
+    TextWrapMode, Ui, UiBuilder, pos2,
 };
 use lightboard_core::clock;
 use lightboard_core::links::Links;
@@ -546,6 +546,8 @@ impl Screen {
     /// 上の帯: 探す欄・並び・待ちの数・絞りを外す。
     fn toolbar(&mut self, ui: &mut Ui, follow: &mut Vec<Follow>) {
         ui.horizontal_wrapped(|ui| {
+            // 収まらない link は、語の途中で折らずに、まるごと次の行へ送る。
+            ui.style_mut().wrap_mode = Some(TextWrapMode::Extend);
             let view = &self.view;
             if find(ui, "find", t("pages-find"), &mut self.typed) {
                 let q = Some(self.typed.trim()).filter(|q| !q.is_empty());
@@ -569,12 +571,6 @@ impl Screen {
                 let next = view.opening(Some(next)).href();
                 link(ui, &label, &next, follow);
             }
-            if let Some(q) = view.get("q") {
-                let label = t_with("messages-q", [("value", q.into())]);
-                let without = view.with(&[("q", None)]).href();
-                link(ui, &format!("{label} ×"), &without, follow)
-                    .on_hover_text(t("messages-tag-remove"));
-            }
             if view.get("at").is_some() {
                 link(ui, &t("pages-from-middle"), &view.with(&[]).href(), follow);
             }
@@ -583,6 +579,14 @@ impl Screen {
                 && link(ui, &t("messages-reset"), &cleared.href(), follow).clicked()
             {
                 self.typed.clear();
+            }
+            // 探した語は長さが分からないので、折ってよい。
+            ui.style_mut().wrap_mode = None;
+            if let Some(q) = view.get("q") {
+                let label = t_with("messages-q", [("value", q.into())]);
+                let without = view.with(&[("q", None)]).href();
+                link(ui, &format!("{label} ×"), &without, follow)
+                    .on_hover_text(t("messages-tag-remove"));
             }
         });
         ui.add_space(4.0);
