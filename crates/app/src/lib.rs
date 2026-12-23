@@ -3,7 +3,9 @@ mod app;
 pub mod i18n;
 mod link;
 mod remote;
+mod table;
 pub mod theme;
+mod usage;
 #[cfg(target_arch = "wasm32")]
 mod web;
 

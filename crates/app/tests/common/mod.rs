@@ -1,4 +1,7 @@
 //! 画面の試験に共通の道具。
+// 試験の file ごとに、使う物が違う。
+#![allow(dead_code)]
+
 use egui_kittest::Harness;
 use lightboard_app::{App, Effect, Failure, Lang};
 

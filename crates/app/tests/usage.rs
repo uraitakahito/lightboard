@@ -32,7 +32,13 @@ fn session(id: &str, labels: &[(&str, &str)]) -> Session {
 }
 
 /// `buckets` は（段・リクエストの数・額）。
-fn row(session: &str, model: &str, agent: Option<&str>, peak: i64, buckets: &[(i32, i64, i64)]) -> Row {
+fn row(
+    session: &str,
+    model: &str,
+    agent: Option<&str>,
+    peak: i64,
+    buckets: &[(i32, i64, i64)],
+) -> Row {
     Row {
         session_id: session.to_owned(),
         from_at: NOON / 1000,
@@ -55,12 +61,21 @@ fn row(session: &str, model: &str, agent: Option<&str>, peak: i64, buckets: &[(i
 
 fn tables() -> Tables {
     let sessions = [
-        session("a", &[("tpm.role", "software-engineer"), ("tpm.subject", "t-1")]),
+        session(
+            "a",
+            &[("tpm.role", "software-engineer"), ("tpm.subject", "t-1")],
+        ),
         session("b", &[("tpm.role", "gardener"), ("tpm.subject", "t-1")]),
         session("c", &[]),
     ];
     let rows = [
-        row("a", "big", None, 230_000, &[(4, 8, 8_000_000), (9, 2, 12_000_000)]),
+        row(
+            "a",
+            "big",
+            None,
+            230_000,
+            &[(4, 8, 8_000_000), (9, 2, 12_000_000)],
+        ),
         row("a", "small", Some("Explore"), 9_000, &[(0, 5, 500_000)]),
         row("b", "big", None, 60_000, &[(2, 4, 1_500_000)]),
         row("c", "small", None, 10_000, &[(0, 1, 100_000)]),
@@ -91,7 +106,11 @@ fn usage() -> Usage {
 /// 使用量の画面を開き、`usage` を渡す。どの表も入る高さにする。
 fn shown(lang: Lang, usage: &Usage) -> Harness<'static, App> {
     let mut app = App::new(lang, "/usage/", "");
-    answer_fetch(&mut app, "/api/usage", Ok(serde_json::to_vec(usage).unwrap()));
+    answer_fetch(
+        &mut app,
+        "/api/usage",
+        Ok(serde_json::to_vec(usage).unwrap()),
+    );
     let mut harness = harness(app);
     harness.set_size(egui::vec2(1600.0, 2400.0));
     harness.run();
@@ -125,7 +144,8 @@ fn 全体の数と_集めた期間を出す() {
     harness.get_by_label_contains("集めた期間: 2026-11-23 09:00:00 から 2026-11-23 12:00:00 まで");
     harness.get_by_label("表示した時刻: 2026-11-23 11:00:05");
     // 額 22.10 ドル ÷ 20 リクエスト。subagent は 5 リクエスト・0.50 ドル。
-    harness.get_by_label("$1.105");
+    // 全体の札と、行列の計の行。
+    assert_eq!(count(&harness, "$1.105"), 2);
     harness.get_by_label("5（額 $0.50。全体の額の 2.3%）");
     assert_eq!(harness.state().status()["usage"], "ready");
 }
@@ -185,22 +205,19 @@ fn 役割と_total_input_tokens_と課題の表を出す() {
 
 #[test]
 fn 役割の名に重ねると_何をする物かを出す() {
+    // 重ねる前から、説明は升の読み上げの名に在る。重ねると、吹き出しの分が 1 つ増える。
+    let shown_about =
+        |harness: &Harness<'_, App>, text: &str| harness.query_all_by_label_contains(text).count();
+    let known = "課題 1 つを受け持ち";
+    let unknown = "説明はまだありません";
     let mut harness = shown(Lang::Ja, &usage());
-    harness
-        .query_all_by_label("software-engineer")
-        .next()
-        .unwrap()
-        .hover();
-    harness.run();
-    harness.get_by_label_contains("課題 1 つを受け持ち");
-    // 知らない名には、説明が無い。
-    harness
-        .query_all_by_label("gardener")
-        .next()
-        .unwrap()
-        .hover();
-    harness.run();
-    harness.get_by_label("説明はまだありません");
+    let before = [known, unknown].map(|text| shown_about(&harness, text));
+    for (name, more) in [("software-engineer", [1, 0]), ("gardener", [0, 1])] {
+        harness.query_all_by_label(name).next().unwrap().hover();
+        harness.run();
+        let now = [known, unknown].map(|text| shown_about(&harness, text));
+        assert_eq!(now, [before[0] + more[0], before[1] + more[1]], "{name}");
+    }
 }
 
 #[test]
@@ -232,7 +249,7 @@ fn 記録が無い期間では_表を出さない() {
             ..usage()
         },
     );
-    harness.get_by_label("この期間に、数の記録はありません");
+    harness.get_by_label("この期間に、数の記録はありません。");
     assert_eq!(count(&harness, "課題ごと"), 0);
 }
 
@@ -284,18 +301,20 @@ fn url_の絞りを_そのまま_server_に渡す() {
 }
 
 #[test]
-fn 絞りを替えて読む間は_前の表を残す() {
+fn 絞りを替えて読む間は_前の絞りの表を出さない() {
     let mut harness = shown(Lang::Ja, &usage());
-    harness.state_mut().moved("/usage/", "?from=2026-11-23T10:00");
+    harness
+        .state_mut()
+        .moved("/usage/", "?from=2026-11-23T10:00");
     harness.run();
     assert_eq!(harness.state().status()["usage"], "loading");
-    harness.get_by_label("課題ごと");
+    assert_eq!(count(&harness, "課題ごと"), 0);
     harness.get_by_label("読み込み中…");
     let asked = harness.state_mut().take_effects();
     assert!(
-        asked.iter().any(
-            |e| matches!(e, Effect::Fetch(f) if f.url == "/api/usage?from=2026-11-23T10:00")
-        ),
+        asked
+            .iter()
+            .any(|e| matches!(e, Effect::Fetch(f) if f.url == "/api/usage?from=2026-11-23T10:00")),
         "{asked:?}"
     );
 }
@@ -307,7 +326,10 @@ fn 狭い幅では_表だけが横に送れて_画面ははみ出さない() {
     harness.run();
     for heading in ["全体", "model と役割ごと", "課題ごと"] {
         let rect = harness.get_by_label(heading).rect();
-        assert!(rect.min.x >= 0.0 && rect.max.x <= 375.0, "{heading}: {rect:?}");
+        assert!(
+            rect.min.x >= 0.0 && rect.max.x <= 375.0,
+            "{heading}: {rect:?}"
+        );
     }
     let note = harness.get_by_label_contains("集めた期間").rect();
     assert!(note.max.x <= 375.0, "{note:?}");

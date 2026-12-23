@@ -7,11 +7,13 @@ use egui::{CentralPanel, Panel, RichText, ScrollArea, TextWrapMode, Ui};
 use lightboard_core::home::{Home, Service, Status};
 use lightboard_core::links::Links;
 use lightboard_core::screen::Screen;
+use lightboard_core::usage::Usage;
 
 use crate::i18n::{self, Lang, t, t_with, text};
 use crate::link::{Follow, link, tab};
 use crate::remote::{Failure, Fetch, Remote};
 use crate::theme::colors;
+use crate::usage;
 
 /// 画面の外に頼むこと。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -40,6 +42,7 @@ pub struct App {
     screen: Option<Screen>,
     home: Remote<Home>,
     links: Remote<Links>,
+    usage: Remote<Usage>,
     effects: Vec<Effect>,
     /// 次の読みの頼みの番号。
     next_id: u64,
@@ -55,6 +58,7 @@ impl App {
             screen: None,
             home: Remote::default(),
             links: Remote::default(),
+            usage: Remote::default(),
             effects: Vec::new(),
             next_id: 0,
         };
@@ -71,6 +75,7 @@ impl App {
     pub fn answered(&mut self, id: u64, answer: Result<Vec<u8>, Failure>) {
         self.home.answered(id, &answer);
         self.links.answered(id, &answer);
+        self.usage.answered(id, &answer);
     }
 
     /// URL が替わった（開いた・移った・ブラウザの戻ると進む）。
@@ -90,8 +95,23 @@ impl App {
         if self.links.data().is_none() {
             self.fetch("/api/links", |app| &mut app.links);
         }
-        if self.screen == Some(Screen::Home) {
-            self.fetch("/api/home", |app| &mut app.home);
+        match self.screen {
+            Some(Screen::Home) => self.fetch("/api/home", |app| &mut app.home),
+            // 絞りの引数は、そのまま server に渡す（確かめるのは server）。
+            Some(Screen::Usage) => {
+                let url = self.api("/api/usage");
+                self.fetch(&url, |app| &mut app.usage);
+            }
+            _ => {}
+        }
+    }
+
+    /// 今の URL の引数を付けた、API の URL。
+    fn api(&self, path: &str) -> String {
+        if self.search.is_empty() {
+            path.to_owned()
+        } else {
+            format!("{path}?{}", self.search)
         }
     }
 
@@ -124,6 +144,7 @@ impl App {
             ("screen", screen),
             ("lang", self.lang.id().to_owned()),
             ("home", self.home.state().to_owned()),
+            ("usage", self.usage.state().to_owned()),
         ])
     }
 
@@ -144,6 +165,7 @@ impl App {
                         .show(ui, |ui| home.services.iter().for_each(|s| service(ui, s)));
                 });
             }
+            Some(Screen::Usage) => reload = remote(ui, &self.usage, usage::show),
             _ => {
                 ui.label(t("not-built"));
             }

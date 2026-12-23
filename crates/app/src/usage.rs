@@ -1,0 +1,438 @@
+//! 使用量の画面: セッションごとの、トークンの数と額。全体・model と役割の行列・役割ごと・課題ごとの表。
+use egui::{Frame, Label, Response, RichText, ScrollArea, Sense, Ui, vec2};
+use lightboard_core::clock;
+use lightboard_core::number::{count, dollars, kilo, per_request, percent};
+use lightboard_core::period::DEFAULT_DAYS;
+use lightboard_core::usage::summary::{
+    BUCKET_WIDTH, Cell as Amount, HEAT, Matrix, MatrixRow, Role, Subject, Summary, Total, heat,
+};
+use lightboard_core::usage::{CANDIDATE_LIMIT, Cut, Efforts, Tables, Usage};
+
+use crate::i18n::{t, t_with};
+use crate::table::{Cell, Column, Table};
+use crate::theme::colors;
+
+/// 画面を描く。
+pub fn show(ui: &mut Ui, usage: &Usage) {
+    ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+        window(ui, usage);
+        if let Some(cut) = usage.cut {
+            let read = count(i64::try_from(usage.read).unwrap_or(i64::MAX));
+            let why = match cut {
+                Cut::Rows => t_with("usage-cut-rows", [("read", read.into())]),
+                Cut::Time => t_with("usage-cut-time", [("read", read.into())]),
+            };
+            ui.label(RichText::new(why).color(colors(ui).bad));
+        }
+        match &usage.tables {
+            Some(tables) => sections(ui, tables, usage.efforts),
+            None => {
+                ui.label(RichText::new(t("usage-empty")).color(colors(ui).mute));
+            }
+        }
+        let as_of = clock::local(usage.as_of);
+        note(ui, t_with("as-of", [("at", as_of.into())])).on_hover_text(clock::iso(usage.as_of));
+    });
+}
+
+/// 集めた期間。
+fn window(ui: &mut Ui, usage: &Usage) {
+    let (from, to) = (usage.window.from, usage.window.to);
+    let mut text = t_with(
+        "usage-window",
+        [
+            ("from", clock::local(from).into()),
+            ("to", clock::local(to).into()),
+        ],
+    );
+    if usage.defaulted {
+        text += &t_with("usage-window-defaulted", [("days", DEFAULT_DAYS.into())]);
+    }
+    note(ui, text).on_hover_text(format!("{} – {}", clock::iso(from), clock::iso(to)));
+}
+
+fn sections(ui: &mut Ui, tables: &Tables, efforts: Efforts) {
+    let Summary {
+        total,
+        roles,
+        subjects,
+    } = &tables.summary;
+    heading(ui, t("usage-total"));
+    facts(ui, total);
+    note(ui, t("usage-total-note"));
+
+    section(ui, "models", t("usage-models"), &matrix(ui, &tables.matrix));
+    match efforts {
+        Efforts::All => {}
+        Efforts::Partial => {
+            let sessions = count(CANDIDATE_LIMIT.into());
+            note(
+                ui,
+                t_with("usage-effort-partial", [("sessions", sessions.into())]),
+            );
+        }
+        Efforts::Unread => {
+            note(ui, t("usage-effort-unread"));
+        }
+    }
+    keys(ui);
+    note(ui, t("usage-note-models"));
+    note(ui, t("usage-note-effort"));
+    note(ui, t("usage-note-helper-model"));
+
+    section(ui, "roles", t("usage-roles"), &by_role(roles, total.cost));
+    section(ui, "contexts", t("usage-contexts"), &contexts(roles));
+    note(ui, t("usage-note-context"));
+    let width = kilo(BUCKET_WIDTH);
+    note(ui, t_with("usage-note-bands", [("width", width.into())]));
+    section(ui, "subjects", t("usage-subjects"), &by_subject(subjects));
+    note(ui, t("usage-note-cost"));
+    note(ui, t("usage-note-groups"));
+    note(ui, t("usage-note-delay"));
+}
+
+fn heading(ui: &mut Ui, text: String) {
+    ui.add_space(12.0);
+    ui.label(RichText::new(text).size(17.0));
+}
+
+/// 注（控えめな字。幅で折り返す）。
+fn note(ui: &mut Ui, text: String) -> Response {
+    let text = RichText::new(text).small().color(colors(ui).mute);
+    ui.add(Label::new(text).wrap())
+}
+
+/// 見出しと、「TSV で写す」と、表。
+fn section(ui: &mut Ui, id: &str, title: String, table: &Table) {
+    ui.add_space(12.0);
+    ui.horizontal_wrapped(|ui| {
+        ui.label(RichText::new(title).size(17.0));
+        if ui.small_button(t("copy-table")).clicked() {
+            ui.ctx().copy_text(table.tsv());
+        }
+    });
+    table.show(ui, id);
+}
+
+/// 全体の数。
+fn facts(ui: &mut Ui, total: &Total) {
+    let requests = count(total.helper_requests);
+    let cost = dollars(total.helper_cost);
+    let helper = match percent(total.helper_cost, total.cost) {
+        Some(share) => t_with(
+            "usage-helper-share",
+            [
+                ("requests", requests.into()),
+                ("cost", cost.into()),
+                ("share", share.into()),
+            ],
+        ),
+        None => t_with(
+            "usage-helper",
+            [("requests", requests.into()), ("cost", cost.into())],
+        ),
+    };
+    let per = per_request(total.cost, total.api_request_count);
+    ui.horizontal_wrapped(|ui| {
+        for (name, value) in [
+            (t("usage-sessions"), sessions(total.sessions)),
+            (t("usage-requests"), count(total.api_request_count)),
+            (t("usage-cost"), dollars(total.cost)),
+            (
+                t("usage-per-request-all"),
+                per.unwrap_or_else(|| t("no-record")),
+            ),
+            (t("usage-helper-requests"), helper),
+        ] {
+            fact(ui, &name, &value);
+        }
+    });
+}
+
+/// 名と値の札。
+fn fact(ui: &mut Ui, name: &str, value: &str) {
+    let colors = colors(ui);
+    Frame::new()
+        .fill(colors.card)
+        .corner_radius(6.0)
+        .inner_margin(vec2(12.0, 8.0))
+        .show(ui, |ui| {
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 2.0;
+                ui.add(Label::new(RichText::new(name).small().color(colors.mute)).extend());
+                ui.add(Label::new(RichText::new(value).size(18.0)).extend());
+            });
+        });
+}
+
+/// 行列の地の色の見方。
+fn keys(ui: &mut Ui) {
+    let [high, low] = HEAT;
+    ui.horizontal_wrapped(|ui| {
+        for (step, text) in [
+            (3, t_with("usage-heat-high", [("high", high.into())])),
+            (
+                2,
+                t_with(
+                    "usage-heat-mid",
+                    [("low", low.into()), ("high", high.into())],
+                ),
+            ),
+            (1, t_with("usage-heat-low", [("low", low.into())])),
+        ] {
+            let (rect, _) = ui.allocate_exact_size(vec2(14.0, 14.0), Sense::hover());
+            let ground = colors(ui).heat(step);
+            ui.painter().rect_filled(rect, 2.0, ground);
+            note(ui, text);
+        }
+    });
+}
+
+fn text(head: String) -> Column {
+    Column {
+        head,
+        number: false,
+    }
+}
+
+fn number(head: String) -> Column {
+    Column { head, number: true }
+}
+
+fn sessions(n: usize) -> String {
+    count(i64::try_from(n).unwrap_or(i64::MAX))
+}
+
+/// 「役割（main）と agent type」×「model」の行列。升は、額とリクエストの数。
+fn matrix(ui: &Ui, matrix: &Matrix) -> Table {
+    let whole = matrix.total.cost;
+    let colors = colors(ui);
+    let mut columns = vec![text(t("usage-role-or-agent"))];
+    columns.extend(matrix.models.iter().map(|(name, _)| number(name.clone())));
+    columns.push(number(t("usage-sum")));
+
+    let amount = |amount: &Amount| Cell {
+        sub: Some(requests(amount.api_request_count)),
+        ground: heat(amount.cost, whole).map(|step| colors.heat(step)),
+        about: per_request(amount.cost, amount.api_request_count)
+            .map(|cost| t_with("usage-per-request-of", [("cost", cost.into())])),
+        ..Cell::new(dollars(amount.cost))
+    };
+    let row = |name: Cell, row: &MatrixRow| {
+        let mut cells = vec![name];
+        cells.extend(
+            row.cells
+                .iter()
+                .map(|cell| cell.as_ref().map_or_else(|| Cell::quiet("—"), amount)),
+        );
+        cells.push(Cell::new(dollars(row.total.cost)));
+        cells
+    };
+    let mut rows: Vec<Vec<Cell>> = matrix
+        .roles
+        .iter()
+        .map(|r| {
+            let name = Cell {
+                sub: efforts(r),
+                ..role(r.name.as_deref())
+            };
+            row(name, r)
+        })
+        .collect();
+    rows.extend(matrix.helpers.iter().map(|r| row(helper(r), r)));
+
+    // 計の行の、右の端は全体の計。
+    let sums = || {
+        matrix
+            .models
+            .iter()
+            .map(|(_, sum)| sum)
+            .chain([&matrix.total])
+    };
+    let foot = |name: String, value: &dyn Fn(&Amount) -> Cell| {
+        let mut cells = vec![Cell::new(name)];
+        cells.extend(sums().map(value));
+        cells
+    };
+    Table {
+        columns,
+        rows,
+        foot: vec![
+            foot(t("usage-sum"), &|sum| Cell::new(dollars(sum.cost))),
+            foot(t("usage-share"), &|sum| {
+                Cell::maybe(percent(sum.cost, whole))
+            }),
+            foot(t("usage-per-request"), &|sum| {
+                Cell::maybe(per_request(sum.cost, sum.api_request_count))
+            }),
+        ],
+    }
+}
+
+fn requests(n: i64) -> String {
+    t_with(
+        "usage-count-requests",
+        [("count", n.into()), ("shown", count(n).into())],
+    )
+}
+
+/// 行のセッションの、最新の effort ごとの数。
+fn efforts(row: &MatrixRow) -> Option<String> {
+    let efforts: Vec<String> = row
+        .efforts
+        .iter()
+        .map(|(effort, n)| {
+            let n = i64::try_from(*n).unwrap_or(i64::MAX);
+            t_with(
+                "usage-effort-sessions",
+                [("effort", effort.as_str().into()), ("count", n.into())],
+            )
+        })
+        .collect();
+    (!efforts.is_empty()).then(|| efforts.join(&t("list-separator")))
+}
+
+/// 役割ごとの、main の数と額。
+fn by_role(roles: &[Role], whole: i64) -> Table {
+    Table {
+        columns: vec![
+            text(t("usage-role")),
+            number(t("usage-sessions")),
+            number(t("usage-main-requests")),
+            number(t("usage-main-cost")),
+            number(t("usage-share")),
+            number(t("usage-main-per-request")),
+            number(t("usage-helper-cost")),
+        ],
+        rows: roles
+            .iter()
+            .map(|r| {
+                vec![
+                    role(r.name.as_deref()),
+                    Cell::new(sessions(r.sessions)),
+                    Cell::new(count(r.api_request_count)),
+                    Cell::new(dollars(r.cost)),
+                    Cell::maybe(percent(r.cost, whole)),
+                    Cell::maybe(per_request(r.cost, r.api_request_count)),
+                    Cell::new(dollars(r.helper_cost)),
+                ]
+            })
+            .collect(),
+        foot: Vec::new(),
+    }
+}
+
+/// 役割ごとの、main の total input tokens。
+fn contexts(roles: &[Role]) -> Table {
+    let band = |at: Option<i64>| {
+        Cell::maybe(at.map(|at| t_with("tokens-from", [("low", kilo(at).into())])))
+    };
+    Table {
+        columns: vec![
+            text(t("usage-role")),
+            number(t("usage-median")),
+            number(t("usage-p90")),
+            number(t("usage-peak")),
+            number(t("usage-over-requests")),
+            number(t("usage-over-requests-share")),
+            number(t("usage-over-cost")),
+            number(t("usage-over-cost-share")),
+        ],
+        rows: roles
+            .iter()
+            .map(|r| {
+                // main の API リクエストが無い役割には、200k 以上の数も無い。
+                let any = r.bucket_requests > 0;
+                vec![
+                    role(r.name.as_deref()),
+                    band(r.median),
+                    band(r.p90),
+                    peak(r.peak_total_input_tokens),
+                    Cell::maybe(any.then(|| count(r.over_requests))),
+                    Cell::maybe(percent(r.over_requests, r.bucket_requests)),
+                    Cell::maybe(any.then(|| dollars(r.over_cost))),
+                    Cell::maybe(percent(r.over_cost, r.bucket_cost)),
+                ]
+            })
+            .collect(),
+        foot: Vec::new(),
+    }
+}
+
+/// 課題ごとの、main と subagent の計。
+fn by_subject(subjects: &[Subject]) -> Table {
+    Table {
+        columns: vec![
+            text(t("usage-subject")),
+            number(t("usage-sessions")),
+            number(t("usage-all-requests")),
+            number(t("usage-all-cost")),
+            number(t("usage-all-per-request")),
+            number(t("usage-peak")),
+        ],
+        rows: subjects
+            .iter()
+            .map(|s| {
+                vec![
+                    s.name.as_ref().map_or_else(no_name, Cell::new),
+                    Cell::new(sessions(s.sessions)),
+                    Cell::new(count(s.api_request_count)),
+                    Cell::new(dollars(s.cost)),
+                    Cell::maybe(per_request(s.cost, s.api_request_count)),
+                    peak(s.peak_total_input_tokens),
+                ]
+            })
+            .collect(),
+        foot: Vec::new(),
+    }
+}
+
+/// 最大の total input tokens（main の API リクエストが無ければ無い）。
+fn peak(tokens: i64) -> Cell {
+    Cell::maybe((tokens > 0).then(|| kilo(tokens)))
+}
+
+fn no_name() -> Cell {
+    Cell::quiet(t("usage-no-name"))
+}
+
+/// 役割の名の升。重ねると、何をする物かを出す。
+fn role(name: Option<&str>) -> Cell {
+    let Some(name) = name else { return no_name() };
+    let about = match name {
+        "tpm" => Some(t("role-tpm")),
+        "software-engineer" => Some(t("role-software-engineer")),
+        "staff-engineer" => Some(t("role-staff-engineer")),
+        "tech-lead" => Some(t("role-tech-lead")),
+        "devops-engineer" => Some(t("role-devops-engineer")),
+        "sustaining-engineer" => Some(t("role-sustaining-engineer")),
+        "auditor" => Some(t("role-auditor")),
+        _ => None,
+    };
+    described(name.to_owned(), about)
+}
+
+/// subagent の行の名の升。
+fn helper(row: &MatrixRow) -> Cell {
+    let name = row.name.clone().unwrap_or_default();
+    let about = match name.as_str() {
+        "general-purpose" => Some(t("agent-general-purpose")),
+        "Explore" => Some(t("agent-explore")),
+        "Plan" => Some(t("agent-plan")),
+        "web-fetch" => Some(t("agent-web-fetch")),
+        "claude-code-guide" => Some(t("agent-claude-code-guide")),
+        "statusline-setup" => Some(t("agent-statusline-setup")),
+        "audit-reader" => Some(t("agent-audit-reader")),
+        "figure-fixer" => Some(t("agent-figure-fixer")),
+        _ => None,
+    };
+    described(t_with("usage-agent", [("name", name.into())]), about)
+}
+
+fn described(name: String, about: Option<String>) -> Cell {
+    Cell {
+        marked: about.is_some(),
+        about: Some(about.unwrap_or_else(|| t("usage-no-about"))),
+        ..Cell::new(name)
+    }
+}
