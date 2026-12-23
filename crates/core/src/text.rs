@@ -35,7 +35,7 @@ pub enum Arg {
     Str(String),
     /// 名の並び。区切りの字は言語で替わるので、画面が継ぐ。
     List { list: Vec<String> },
-    /// ほかの字。
+    /// ほかの字（鍵の在る物だけ。鍵の無い字は `Str` にする。[`From<Text>`] がそう分ける）。
     Text(Box<Text>),
 }
 

@@ -1,4 +1,98 @@
 //! lightboard の server。画面を配り、上流から読んだ物を画面に渡す（data は持たない）。
+//!
+//! どの道の前にも、守りの層（`guard`）を掛ける。
+pub mod config;
+mod errors;
+mod guard;
+
+use std::time::Duration;
+
+use axum::Router;
+use axum::http::{StatusCode, Uri, header};
+use axum::middleware;
+use axum::response::{IntoResponse, Response};
+use axum::routing::get;
+use lightboard_core::text::Text;
+use time::OffsetDateTime;
+use time::format_description::well_known::Rfc3339;
+
+use crate::config::Settings;
 
 /// この server の版（`Cargo.toml` の workspace の版）。
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// 画面（HTML）の答えに付ける Content-Security-Policy。callboard の値に、2 つを足した物:
+/// - `'wasm-unsafe-eval'`: 画面は WebAssembly で配るので、wasm を組んで動かすことだけを許す。
+/// - `style-src-attr 'unsafe-inline'`: 要素の `style` 属性だけを許す（`<style>` は断る）。egui の Web 版（eframe）は、字を受ける
+///   隠した入力の欄と、画面の中に置く枠（iframe）の位置を、`style` 属性に書く。断ると、枠の上に重ねた窓が枠の下に隠れる。
+pub const CSP: &str = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+
+/// 1 つの問い合わせにかけてよい長さ。過ぎれば 503 で返す。
+pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// 本文の上限。超えれば 413 で返す。
+pub const BODY_LIMIT: usize = 2 * 1024 * 1024;
+
+/// 守りの層の設定（試験が、短くして渡す）。
+#[derive(Clone, Debug)]
+pub struct Config {
+    /// 1 つの問い合わせにかけてよい長さ。
+    pub timeout: Duration,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            timeout: REQUEST_TIMEOUT,
+        }
+    }
+}
+
+/// 動かす Router。
+pub fn app(settings: &Settings) -> Router {
+    app_with(settings, &Config::default())
+}
+
+/// 動かす Router（守りの層の設定を渡す）。
+pub fn app_with(_settings: &Settings, config: &Config) -> Router {
+    let routes = Router::new()
+        .route("/healthz", get(healthz))
+        .fallback(not_found);
+    protect(routes, config)
+}
+
+/// `routes` に、守りの層を掛ける。
+pub fn protect(routes: Router, config: &Config) -> Router {
+    routes
+        .layer(middleware::from_fn(guard::limit))
+        .layer(middleware::from_fn_with_state(
+            config.timeout,
+            guard::timeout,
+        ))
+        .layer(middleware::from_fn(guard::guard))
+        // 一番外に置く。guard が断った答えにも付く。
+        .layer(middleware::from_fn(guard::stamp))
+}
+
+/// `GET /healthz`: lightboard 自身が生きているか。上流には聞かない（上流が止まっていても、生きていると答える）。
+async fn healthz() -> Response {
+    let body = serde_json::json!({
+        "status": "ok",
+        "version": VERSION,
+        "now": OffsetDateTime::now_utc().format(&Rfc3339).unwrap_or_default(),
+    });
+    (
+        [(header::CONTENT_TYPE, "application/json")],
+        body.to_string(),
+    )
+        .into_response()
+}
+
+/// 無い道。
+async fn not_found(uri: Uri) -> Response {
+    errors::reply(
+        StatusCode::NOT_FOUND,
+        "NotFound",
+        Text::new("errors-not-found").with("path", uri.path()),
+    )
+}

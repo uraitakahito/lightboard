@@ -1,0 +1,110 @@
+//! 設定（環境変数）。起きる時に 1 度読み、形が違えば起きない。
+//!
+//! | 名 | 中身 | 既定 |
+//! |---|---|---|
+//! | `LIGHTBOARD_LISTEN` | 待ち受ける所 | `0.0.0.0:8080` |
+//! | `LIGHTBOARD_CASTLIST_URL` | castlist に聞く先（セッションと使用量） | 無い（要る） |
+//! | `LIGHTBOARD_PAGETRAY_URL` | pagetray に聞く先（メッセージの記録） | 無い（要る） |
+//! | `LIGHTBOARD_ARTIFACT_SHELF_URL` | artifact-shelf に聞く先（ページと file） | 無い（要る） |
+//! | `LIGHTBOARD_FOUR_KEYS_URL` | four-keys に聞く先（開発の 4 つの数） | 無い（任意） |
+//! | `LIGHTBOARD_ACTIONS_STOPWATCH_URL` | actions-stopwatch に聞く先（CI の待ちと実行の時間） | 無い（任意） |
+//! | `LIGHTBOARD_ARTIFACT_SHELF_LINK_URL` | ブラウザがページの本文と file を開く URL の頭 | `http://127.0.0.1:8801` |
+//! | `LIGHTBOARD_EXCHANGES_SINCE` | メッセージを送る側が、返事の先を付け始めた時刻（RFC 3339） | 無い |
+//!
+//! 聞く先と link の頭は別に持つ。lightboard は container の中から聞き（`http://castlist.box:8080` など）、link は人が host の
+//! ブラウザで開くので、届く所が違う。どちらも `http://<host>:<port>` の形だけを受ける。
+//!
+//! 名と中身は callboard の `CALLBOARD_…` と揃えてある（入れ替える時に、値をそのまま写せるように）。
+use time::OffsetDateTime;
+use time::format_description::well_known::Rfc3339;
+
+/// 待ち受ける所の既定（container の中）。
+const DEFAULT_LISTEN: &str = "0.0.0.0:8080";
+/// artifact-shelf を、host のブラウザから開く所の既定。
+const DEFAULT_ARTIFACT_SHELF_LINK: &str = "http://127.0.0.1:8801";
+
+/// 読んだ設定。URL は、どれも `http://<host>:<port>`（後ろの `/` は無い）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Settings {
+    pub listen: String,
+    pub castlist: String,
+    pub pagetray: String,
+    pub artifact_shelf: String,
+    /// 任意の聞く先。
+    pub four_keys: Option<String>,
+    /// 任意の聞く先。
+    pub actions_stopwatch: Option<String>,
+    /// ブラウザがページの本文と file を開く URL の頭。
+    pub artifact_shelf_link: String,
+    /// 送る側が返事の先を付け始めた時刻（UNIX のミリ秒）。
+    pub exchanges_since: Option<i64>,
+}
+
+impl Settings {
+    /// 環境変数から読む。形が違えば、その訳。
+    pub fn from_env() -> Result<Self, String> {
+        Self::read(|name| std::env::var(name).ok())
+    }
+
+    /// 名から値を引く関数で読む（試験は環境変数を使わずに呼ぶ）。空の値は、無いのと同じ。
+    pub fn read(get: impl Fn(&str) -> Option<String>) -> Result<Self, String> {
+        let get = |name: &str| get(name).filter(|v| !v.is_empty());
+        let optional = |name: &str| -> Result<Option<String>, String> {
+            get(name)
+                .map(|url| base(&url).ok_or_else(|| wrong(name, "http://<host>:<port>", &url)))
+                .transpose()
+        };
+        let needed = |name: &str| -> Result<String, String> {
+            optional(name)?
+                .ok_or_else(|| format!("{name} が無い（聞く先を http://<host>:<port> の形で書く）"))
+        };
+        let pagetray = needed("LIGHTBOARD_PAGETRAY_URL")?;
+        let artifact_shelf = needed("LIGHTBOARD_ARTIFACT_SHELF_URL")?;
+        // 2 つは別の server。scheme と host は字の大小を見ない。
+        if artifact_shelf.eq_ignore_ascii_case(&pagetray) {
+            return Err(format!(
+                "LIGHTBOARD_ARTIFACT_SHELF_URL は LIGHTBOARD_PAGETRAY_URL と別の server を書く（どちらも {pagetray}）"
+            ));
+        }
+        Ok(Self {
+            listen: get("LIGHTBOARD_LISTEN").unwrap_or_else(|| DEFAULT_LISTEN.to_owned()),
+            castlist: needed("LIGHTBOARD_CASTLIST_URL")?,
+            pagetray,
+            artifact_shelf,
+            four_keys: optional("LIGHTBOARD_FOUR_KEYS_URL")?,
+            actions_stopwatch: optional("LIGHTBOARD_ACTIONS_STOPWATCH_URL")?,
+            artifact_shelf_link: optional("LIGHTBOARD_ARTIFACT_SHELF_LINK_URL")?
+                .unwrap_or_else(|| DEFAULT_ARTIFACT_SHELF_LINK.to_owned()),
+            exchanges_since: get("LIGHTBOARD_EXCHANGES_SINCE")
+                .map(|at| {
+                    millis(&at)
+                        .ok_or_else(|| wrong("LIGHTBOARD_EXCHANGES_SINCE", "RFC 3339 の時刻", &at))
+                })
+                .transpose()?,
+        })
+    }
+}
+
+fn wrong(name: &str, rule: &str, value: &str) -> String {
+    format!("{name} は {rule} の形で書く（{value}）")
+}
+
+/// RFC 3339 の時刻を、UNIX のミリ秒に。
+fn millis(at: &str) -> Option<i64> {
+    let at = OffsetDateTime::parse(at, &Rfc3339).ok()?;
+    i64::try_from(at.unix_timestamp_nanos() / 1_000_000).ok()
+}
+
+/// `http://<host>:<port>`（後ろの `/` は無くてよい）を、後ろの `/` の無い形にそろえる。path・利用者の名・`https://` は受けない。
+fn base(url: &str) -> Option<String> {
+    let rest = url.strip_prefix("http://")?;
+    let address = rest.strip_suffix('/').unwrap_or(rest);
+    let (host, port) = address.rsplit_once(':')?;
+    let host_ok = !host.is_empty()
+        && host
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-'));
+    let port_ok =
+        port.bytes().all(|b| b.is_ascii_digit()) && port.parse::<u16>().is_ok_and(|p| p > 0);
+    (host_ok && port_ok).then(|| format!("http://{address}"))
+}
