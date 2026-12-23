@@ -274,19 +274,26 @@ fn operation<E>() -> &'static str {
     name.strip_suffix("Error").unwrap_or(name)
 }
 
-/// 記録に書く字: 答えが在れば HTTP の状態と、上流の誤りの型の名か、誤りの訳の鎖（読めない答えなら、合わない所の位置と種類）。
-/// `DisplayErrorContext` は、答えの本文まで書くので使わない。上流の誤りの `message` も、本文の字なので書かない。
+/// 記録に書く字。
+///
+/// - 誤りの答え（2xx でない）は、HTTP の状態と、誤りの型の名まで。上流の誤りの `message` は本文の字なので、書かない。
+/// - 読めない答え（2xx）は、状態と、訳の鎖（合わない所の位置と種類。合わない値の字が 1 つ入ることは在るが、メッセージの本文が
+///   来る欄ではない）。
+/// - 答えが無ければ（つながらない・時間切れ）、訳の鎖。
+///
+/// `DisplayErrorContext` は、答えの本文まで書くので使わない。
 fn cause<E>(e: &SdkError<E, HttpResponse>) -> String
 where
     E: std::error::Error + ProvideErrorMetadata + 'static,
 {
-    let mut out = match e.raw_response() {
-        Some(response) => format!("{} ", response.status().as_u16()),
-        None => String::new(),
-    };
-    if let Some(code) = e.as_service_error().and_then(|e| e.code()) {
-        out.push_str(code);
-        return out;
+    let mut out = String::new();
+    if let Some(response) = e.raw_response() {
+        let status = response.status();
+        out = format!("{} ", status.as_u16());
+        if !status.is_success() {
+            let code = e.as_service_error().and_then(|e| e.code());
+            return out + code.unwrap_or("（型の名が無い）");
+        }
     }
     out.push_str(&e.to_string());
     let mut source = std::error::Error::source(e);
