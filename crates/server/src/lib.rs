@@ -5,7 +5,9 @@ pub mod config;
 mod errors;
 mod guard;
 mod lang;
+mod params;
 pub mod upstream;
+mod usage;
 mod web;
 
 use std::sync::Arc;
@@ -80,6 +82,7 @@ pub fn app_with(settings: &Settings, config: &Config) -> Router {
     let routes = Router::new()
         .route("/healthz", get(healthz))
         .route("/api/home", get(home))
+        .route("/api/usage", get(usage::usage))
         .fallback(page)
         .with_state(Arc::new(Upstreams::new(settings)))
         .route("/api/links", get(links).with_state(settings.links.clone()))

@@ -43,9 +43,26 @@ errors-too-slow = Took too long ({ $seconds } s). Wait a moment and reload
 errors-too-slow-milliseconds = Took too long ({ $milliseconds } ms). Wait a moment and reload
 errors-too-large = The body is limited to { $mebibytes } MiB
 errors-unreadable-body = Cannot read the body
+errors-internal = lightboard failed inside
+
+# Wrong parameters in the URL
+params-unknown = Unknown parameter: { $name } (use { $known })
+params-once = Give { $name } only once
+params-label = Write a label as “key:value” ({ $value })
+params-time = Cannot read the date and time of { $name ->
+    [from] “From”
+    [to] “To”
+   *[other] { $name }
+}. Write it like 2026-11-22 13:00
+period-not-after = “To” must be later than “From”
+period-too-long = The period can be up to { $days } days
+period-starts-later = “From” is in the future
 
 # An upstream cannot be read
 upstream-slow = no answer in time
 upstream-unreachable = cannot connect
 upstream-unreadable = unreadable answer
 upstream-returned = returned { $status }
+upstream-next-page = refused the next page ({ $detail })
+upstream-rejected = { $service } refused: { $detail }
+upstream-failed = Cannot ask { $service } ({ $why }). Wait a little and reload

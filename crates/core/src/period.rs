@@ -5,11 +5,14 @@ use serde::{Deserialize, Serialize};
 use time::format_description::well_known::Rfc3339;
 use time::{Duration, OffsetDateTime};
 
-use crate::clock::{self, OFFSET};
+use crate::clock;
 
 /// 期間が無い時の長さと、期間の上限（日数）。
 pub const DEFAULT_DAYS: i64 = 7;
 pub const MAX_DAYS: i64 = 31;
+
+/// 受ける年（UTC）。端の年は、日本の時刻にすると扱える範囲を出るので、入口で断る。
+const YEARS: std::ops::RangeInclusive<i32> = 2000..=2100;
 
 const SECOND: i64 = 1000;
 const HOUR: i64 = 3600 * SECOND;
@@ -58,7 +61,7 @@ fn ceil_hour(at: i64) -> i64 {
 }
 
 /// 引数か欄の字を、時刻に読む。RFC 3339 の時刻か、日本の時刻の `YYYY-MM-DDTHH:MM`（日付と時刻の間は空きでもよい。
-/// 秒・ミリ秒まで書ける）。読めなければ `None`。
+/// 秒・ミリ秒まで書ける）。読めないか、[`YEARS`] の外なら `None`。
 pub fn parse(text: &str) -> Option<i64> {
     let text = text.trim().replacen(' ', "T", 1);
     let rfc3339 = |text: &str| OffsetDateTime::parse(text, &Rfc3339).ok();
@@ -66,7 +69,7 @@ pub fn parse(text: &str) -> Option<i64> {
         let seconds = if text.len() == 16 { ":00" } else { "" };
         rfc3339(&format!("{text}{seconds}+09:00"))
     })?;
-    Some(clock::millis(at))
+    YEARS.contains(&at.year()).then(|| clock::millis(at))
 }
 
 /// 欄に出す字（日本の時刻の `YYYY-MM-DD HH:MM`。秒・ミリ秒は、0 でない時だけ）。[`parse`] で同じ時刻に戻る。
@@ -97,9 +100,7 @@ impl Quick {
     /// 今 `now` の時の期間。今までの物は、今の秒を切り上げる（今の秒の中に来た記録も入れる）。
     pub fn window(self, now: i64) -> Window {
         let until = now + (-now).rem_euclid(SECOND);
-        let today = clock::at(now)
-            .to_offset(OFFSET)
-            .replace_time(time::Time::MIDNIGHT);
+        let today = clock::japan(now).replace_time(time::Time::MIDNIGHT);
         let days = |from: i64, to: i64| Window {
             from: clock::millis(today + Duration::days(from)),
             to: clock::millis(today + Duration::days(to)),

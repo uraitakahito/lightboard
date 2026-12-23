@@ -1,24 +1,29 @@
 //! 上流（castlist・pagetray・artifact-shelf・four-keys・actions-stopwatch）。どれも、その定義（Smithy）から作った client で
 //! 呼ぶ（`crates/*-client`）。
 //!
-//! - HTTP の client は、TLS の無い HTTP/1.1。上流は同じ host の中の `http://` だけなので、TLS の crate を build しない。
+//! - HTTP の client は、TLS の無い HTTP/1.1。上流は同じ host の中の `http://` だけなので、TLS を話す crate は build しない
+//!   （証明書の置き場を探す小さい crate だけは、client が引く）。
 //!   接続は使い回さない（1 度ごとにつなぐ。古い接続で落ちて送り直す、が起きない）。
 //! - 待つのは 1 度に [`TIMEOUT`]（つなぐ・送る・答えを読み終えるまでの全部）。送り直さない。
 //! - 上流は、`Host` が 127.0.0.1・localhost でない要求と、`Origin` の付いた書く要求を断る。だから、つなぐ先がどこでも
 //!   `Host: 127.0.0.1` で送り、`Origin` は付けない。ブラウザの header は渡さない。
-//! - 聞けなかった時は、どの上流か・聞く先・中の誤りを記録（stdout）に 1 行残す。画面には、決まった訳だけを返す
-//!   （聞く先の URL と、中の誤りの字は出さない）。
+//! - 聞けなかった時は、どの上流か・聞く先・誤りの訳を記録（stdout）に 1 行残す。答えの本文の字（メッセージの全文が
+//!   入りうる）は、記録に出さない。画面には、決まった訳だけを返す（聞く先の URL と、中の誤りの字は出さない）。
+pub mod castlist;
+
 use std::time::Duration;
 
 use aws_smithy_http_client::Builder;
 use aws_smithy_runtime_api::client::http::SharedHttpClient;
 use aws_smithy_runtime_api::client::orchestrator::{HttpRequest, HttpResponse};
 use aws_smithy_runtime_api::client::result::SdkError;
-use aws_smithy_types::error::display::DisplayErrorContext;
+use aws_smithy_types::error::metadata::ProvideErrorMetadata;
+use axum::http::StatusCode;
 use lightboard_core::home::Status;
 use lightboard_core::text::Text;
 
 use crate::config::Settings;
+use crate::errors::Refusal;
 
 /// 1 度に待つ長さ。server 自身の時間切れ（[`crate::REQUEST_TIMEOUT`]）より短くする（上流が答えない時に、守りの層の
 /// 時間切れより先に、どこが答えないかを返すため）。
@@ -26,6 +31,37 @@ pub const TIMEOUT: Duration = Duration::from_secs(4);
 
 /// 生きているかを聞く時に待つ長さ（入口。上流が止まっていても、画面を待たせない）。
 pub const HEALTH_TIMEOUT: Duration = Duration::from_secs(1);
+
+/// 上流に聞けなかった訳。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Failure {
+    /// 引数を断られた（中は、上流の訳の字）。
+    Rejected(String),
+    /// 聞けなかった。
+    Unavailable(Text),
+}
+
+impl Failure {
+    /// 誤りの答えにする。`service` は、上流の名。
+    pub fn refusal(self, service: &str) -> Refusal {
+        match self {
+            Self::Rejected(detail) => Refusal {
+                status: StatusCode::BAD_REQUEST,
+                kind: "ValidationException",
+                why: Text::new("upstream-rejected")
+                    .with("service", service)
+                    .with("detail", detail),
+            },
+            Self::Unavailable(why) => Refusal {
+                status: StatusCode::SERVICE_UNAVAILABLE,
+                kind: "Unavailable",
+                why: Text::new("upstream-failed")
+                    .with("service", service)
+                    .with("why", why),
+            },
+        }
+    }
+}
 
 /// 上流 1 つの、名・聞く先・client。
 #[derive(Clone, Debug)]
@@ -185,12 +221,26 @@ async fn within<C, T>(
 }
 
 impl<C> Upstream<C> {
+    /// 聞けなかった訳。引数を断られたのなら（400 の `ValidationException`）、上流の訳の字を持たせる。
+    pub(crate) fn failure<E>(&self, e: &SdkError<E, HttpResponse>) -> Failure
+    where
+        E: std::error::Error + ProvideErrorMetadata + 'static,
+    {
+        let why = self.reason(e);
+        match e.as_service_error() {
+            Some(e) if e.code() == Some("ValidationException") => {
+                Failure::Rejected(e.message().unwrap_or_default().to_owned())
+            }
+            _ => Failure::Unavailable(why),
+        }
+    }
+
     /// 聞けなかった訳（画面に出す、決まった訳）。詳しい字は、ここで記録に書く。
     pub(crate) fn reason<E>(&self, e: &SdkError<E, HttpResponse>) -> Text
     where
-        E: std::error::Error + Send + Sync + 'static,
+        E: std::error::Error + ProvideErrorMetadata + 'static,
     {
-        self.log(DisplayErrorContext(e));
+        self.log(cause(e));
         let returned = e.raw_response().map(|r| r.status().as_u16());
         match e {
             SdkError::TimeoutError(_) => slow(),
@@ -214,6 +264,30 @@ impl<C> Upstream<C> {
     fn log(&self, error: impl std::fmt::Display) {
         tracing::warn!(upstream = self.name, api = self.api, %error, "上流に聞けない");
     }
+}
+
+/// 記録に書く字: 答えが在れば HTTP の状態と、上流の誤りの型の名か、誤りの訳の鎖。
+/// `DisplayErrorContext` は、答えの本文まで書くので使わない。上流の誤りの `message` も、本文の字なので書かない。
+fn cause<E>(e: &SdkError<E, HttpResponse>) -> String
+where
+    E: std::error::Error + ProvideErrorMetadata + 'static,
+{
+    let mut out = match e.raw_response() {
+        Some(response) => format!("{} ", response.status().as_u16()),
+        None => String::new(),
+    };
+    if let Some(e) = e.as_service_error() {
+        out.push_str(e.code().unwrap_or("型の名が無い"));
+        return out;
+    }
+    out.push_str(&e.to_string());
+    let mut source = std::error::Error::source(e);
+    while let Some(e) = source {
+        out.push_str(": ");
+        out.push_str(&e.to_string());
+        source = e.source();
+    }
+    out
 }
 
 fn slow() -> Text {

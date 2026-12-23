@@ -121,8 +121,10 @@ pub async fn limit(request: Request, next: Next) -> Response {
     }
 }
 
-/// どの答えにも、型の推し量りを止める header と、referrer を送らせない header を付け、HTML の答えには CSP（`csp`）を付ける。
+/// どの答えにも、型の推し量りを止める header と、referrer を送らせない header を付け、HTML の答えには CSP（`csp`）を、
+/// `/api/` の答えには（断った答えにも）控えさせない印を付ける。
 pub async fn stamp(State(csp): State<HeaderValue>, request: Request, next: Next) -> Response {
+    let api = request.uri().path().starts_with("/api/");
     let mut response = next.run(request).await;
     let headers = response.headers_mut();
     headers.insert(
@@ -139,6 +141,9 @@ pub async fn stamp(State(csp): State<HeaderValue>, request: Request, next: Next)
         .is_some_and(|v| v.starts_with("text/html"));
     if html {
         headers.insert(header::CONTENT_SECURITY_POLICY, csp);
+    }
+    if api {
+        headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     }
     response
 }
