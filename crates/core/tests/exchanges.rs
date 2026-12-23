@@ -2,7 +2,7 @@
 mod common;
 
 use common::note;
-use lightboard_core::exchanges::{Close, Holder, ball, build};
+use lightboard_core::exchanges::{Close, Holder, ball, build, held};
 use lightboard_core::messages::Message;
 
 fn closes(notes: &[Message], since: Option<i64>) -> Vec<(String, Close)> {
@@ -238,4 +238,17 @@ fn 球の持ち手の帯は_重なりを_pm_staff_tpm_メンバーの順で塗�
             (40, None, Holder::Pm),
         ]
     );
+}
+
+#[test]
+fn 持っていた長さは_持ち手ごとに足し_今も持っている分は今までを数える() {
+    let notes = [
+        note("b", "brief", "tpm", "K", 0, None),
+        note("d", "done", "K", "tpm", 10, Some("b")),
+        note("q", "ask-pm", "K", "tpm", 20, None),
+        note("a", "answer", "tpm", "K", 25, Some("q")),
+        note("r", "ask-pm", "K", "tpm", 30, None),
+    ];
+    let spans = ball(&notes, &build(&notes, None).exchanges);
+    assert_eq!(held(&spans, 60_000), [35_000, 0, 0, 10_000]);
 }

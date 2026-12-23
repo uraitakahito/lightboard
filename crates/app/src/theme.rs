@@ -1,5 +1,7 @@
 //! 画面の色と、egui の見た目の決まり。明るい組と暗い組を持ち、OS の設定に合わせる。
-use egui::{Color32, Context, Stroke, Style, Theme, ThemePreference, Ui, Vec2, vec2};
+use egui::{
+    Color32, Context, FontId, Stroke, Style, TextStyle, Theme, ThemePreference, Ui, Vec2, vec2,
+};
 
 /// 色の組。
 #[derive(Clone, Copy, Debug)]
@@ -28,6 +30,8 @@ pub struct Colors {
     pub inferred_ground: Color32,
     /// 探した字の地。
     pub found: Color32,
+    /// 球の持ち手（Product Manager・Staff・TPM・課題のメンバー）。
+    pub holders: [Color32; 4],
     /// 額の濃さの段（薄い・中ほど・濃い）。
     heat: [Color32; 3],
 }
@@ -55,6 +59,12 @@ const DARK: Colors = Colors {
     inferred: Color32::from_rgb(210, 142, 5),
     inferred_ground: Color32::from_rgb(70, 54, 14),
     found: Color32::from_rgb(104, 78, 0),
+    holders: [
+        Color32::from_rgb(231, 102, 36),
+        Color32::from_rgb(152, 135, 239),
+        Color32::from_rgb(0, 168, 136),
+        Color32::from_rgb(98, 110, 132),
+    ],
     heat: [
         Color32::from_rgb(24, 38, 60),
         Color32::from_rgb(28, 58, 100),
@@ -78,6 +88,12 @@ const LIGHT: Colors = Colors {
     inferred: Color32::from_rgb(192, 120, 0),
     inferred_ground: Color32::from_rgb(255, 240, 200),
     found: Color32::from_rgb(255, 206, 64),
+    holders: [
+        Color32::from_rgb(217, 90, 20),
+        Color32::from_rgb(106, 76, 226),
+        Color32::from_rgb(0, 149, 122),
+        Color32::from_rgb(130, 142, 160),
+    ],
     heat: [
         Color32::from_rgb(232, 241, 253),
         Color32::from_rgb(198, 221, 250),
@@ -116,6 +132,9 @@ fn paint(style: &mut Style, colors: &Colors) {
     visuals.widgets.inactive.weak_bg_fill = colors.card;
     visuals.widgets.inactive.bg_fill = colors.card;
     visuals.selection.bg_fill = colors.accent.gamma_multiply(0.35);
+    // 既定は 9 px で、控えめな字（時刻・数・注）が読みにくい。
+    let small = FontId::proportional(11.0);
+    style.text_styles.insert(TextStyle::Small, small);
     style.spacing.item_spacing = Vec2::splat(8.0);
     style.spacing.button_padding = vec2(8.0, 4.0);
 }
@@ -159,8 +178,9 @@ mod tests {
                     assert!(ratio >= 4.5, "{name} と {ground:?}: {ratio:.2}");
                 }
             }
-            // 図の線と棒は、字でない物の線（3:1）。
-            for ink in [colors.cost, colors.deploy, colors.inferred] {
+            // 図の線と棒・球の持ち手の帯は、字でない物の線（3:1）。
+            let bars = [colors.cost, colors.deploy, colors.inferred];
+            for ink in bars.into_iter().chain(colors.holders) {
                 assert!(contrast(ink, colors.panel) >= 3.0, "{ink:?}");
             }
             // 推し量りを含む数の升。

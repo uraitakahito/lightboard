@@ -297,6 +297,38 @@ via-max-deliveries = exceeded the redelivery limit
 via-ttl = expired by TTL
 via-closed = the session was closed
 
-# Tasks
+# Who holds the ball
+holder-pm = PM
+holder-staff = Staff (review)
+holder-tpm = TPM
+holder-member = Member
+status-waiting = Waiting for { $who }
+status-idle = Waiting for the next brief
+status-done = Done
+lasted-days = { $days } d { $hours } h
+lasted-hours = { $hours } h { $minutes } min
+lasted-minutes = { $minutes ->
+    [0] under 1 min
+   *[other] { $minutes } min
+}
 
+# Time axis
+tracks-in = Zoom the time axis in (or scroll with Ctrl or Cmd, or pinch)
+tracks-out = Zoom the time axis out
+tracks-recent = 24 h
+tracks-whole = All
+tracks-now = now
+
+# Tasks
+tasks-status = Status
+tasks-project = Project
+tasks-waiting = All that wait
+tasks-find = Find by key or text (/)
+tasks-days = { $days } days
+tasks-days-note = Older requests are not listed, even if still waiting
+tasks-messages = One by one
+tasks-others = { $count } more waiting
+tasks-count = { $count } messages
+tasks-empty = No matching tasks
+tasks-partial = Too many records. Only those after { $from } were read
 tasks-none = There are no records of the task { $key }

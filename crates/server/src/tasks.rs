@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Json;
+use axum::extract::rejection::PathRejection;
 use axum::extract::{Path, State};
 use axum::http::{StatusCode, Uri};
 use futures_util::future::try_join_all;
@@ -15,7 +16,7 @@ use lightboard_core::tasks::{DAY_MS, DAYS, DEFAULT_DAYS, Tasks, Thread, summariz
 use lightboard_core::text::Text;
 use pagetray_client::Client;
 use time::OffsetDateTime;
-use tokio::time::Instant;
+use tokio::time::{Instant, timeout_at};
 
 use crate::errors::Refusal;
 use crate::messages::message;
@@ -26,7 +27,7 @@ use crate::upstream::{CANDIDATE_TIMEOUT, Failure, Upstream, Upstreams};
 /// 1 度に引く数（pagetray の上限）。
 const PAGE_SIZE: i32 = 1000;
 
-/// 続きを引き始めてよい長さ。過ぎたら、読めた所までで答える（守りの層の時間切れで、みな失うより良い）。
+/// 続きを読む長さ（初めの頼みから）。過ぎたら、読めた所までで答える（守りの層の時間切れで、みな失うより良い）。
 const READING: Duration = Duration::from_secs(2);
 
 pub async fn tasks(
@@ -69,23 +70,28 @@ pub async fn tasks(
 
 pub async fn thread(
     State(upstreams): State<Arc<Upstreams>>,
-    Path(key): Path<String>,
+    key: Result<Path<String>, PathRejection>,
     uri: Uri,
 ) -> Result<Json<Thread>, Refusal> {
     let project = Params::read(&uri, &[], &["project"])?.text("project");
-    let none = || Refusal {
+    let none = |key: &str| Refusal {
         status: StatusCode::NOT_FOUND,
         kind: "NotFound",
-        why: Text::new("tasks-none").with("key", key.as_str()),
+        why: Text::new("tasks-none").with("key", key),
+    };
+    let Ok(Path(key)) = key else {
+        // 字に戻せない path。
+        let (_, raw) = uri.path().rsplit_once('/').unwrap_or_default();
+        return Err(none(raw));
     };
     if !is_task_key(&key) {
-        return Err(none());
+        return Err(none(&key));
     }
     let pagetray = &upstreams.pagetray;
     let (keys, unsure) = keys_of(pagetray, &key).await;
     let reads = keys.into_iter().map(|key| {
+        // project では絞らない（同じ Key の在るほかの project も、答えに挙げる）。
         let search = Search {
-            project: project.clone(),
             key: Some(key),
             ..Search::default()
         };
@@ -94,11 +100,16 @@ pub async fn thread(
     let found = try_join_all(reads)
         .await
         .map_err(|e| e.refusal(pagetray.name))?;
-    let partial = unsure || found.iter().any(|(_, partial)| *partial);
+    let partial = found.iter().any(|(_, partial)| *partial);
     let messages = found.into_iter().flat_map(|(messages, _)| messages);
-    Thread::new(&key, messages.collect(), upstreams.exchanges_since, partial)
-        .map(Json)
-        .ok_or_else(none)
+    let since = upstreams.exchanges_since;
+    let thread = Thread::new(&key, project.as_deref(), messages.collect(), since);
+    let thread = thread.ok_or_else(|| none(&key))?;
+    Ok(Json(Thread {
+        partial,
+        unsure,
+        ..thread
+    }))
 }
 
 /// 課題の記録の Key（課題の Key と、`<課題の Key>.` で始まるメンバーの Key）と、漏れが在るかもしれないかの印。
@@ -124,7 +135,8 @@ async fn keys_of(pagetray: &Upstream<Client>, task: &str) -> (Vec<String>, bool)
     (keys, unsure)
 }
 
-/// 記録を、新しい順に、`from`（無ければ終わり）まで読む。返すのは、記録と、読み切れなかったかの印。
+/// 記録を、新しい順に、`from`（無ければ終わり）まで読む。返すのは、記録と、読み切れなかったかの印。続きが時間の内に読めない・誤る
+/// 時は、読めた所まで。
 async fn read(
     pagetray: &Upstream<Client>,
     search: Search,
@@ -139,7 +151,19 @@ async fn read(
             limit: PAGE_SIZE,
             ..search.clone()
         };
-        let page = pagetray.messages(search).await?;
+        let page = pagetray.messages(search);
+        let page = if out.is_empty() {
+            page.await?
+        } else {
+            match timeout_at(until, page).await {
+                Ok(Ok(page)) => page,
+                Ok(Err(_)) | Err(_) => {
+                    let read = out.len();
+                    tracing::warn!("メッセージの記録の続きが読めず、{read} 件で止めた");
+                    return Ok((out, true));
+                }
+            }
+        };
         let read = out.len();
         out.extend(page.messages.into_iter().map(message));
         if let Some(from) = from
@@ -151,10 +175,6 @@ async fn read(
         at = page.next_token;
         if at.is_none() {
             return Ok((out, false));
-        }
-        if Instant::now() >= until {
-            tracing::warn!("メッセージの記録が多く、{} 件で読むのを止めた", out.len());
-            return Ok((out, true));
         }
     }
 }

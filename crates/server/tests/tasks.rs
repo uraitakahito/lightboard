@@ -83,6 +83,60 @@ async fn 期間の始めまで続きを読み_それより前は読まない() {
 }
 
 #[tokio::test]
+async fn 続きが止まるか誤れば_読めた所までを返す() {
+    let second = |n: &str| match n {
+        "slow" => Some(std::time::Duration::from_secs(30)),
+        _ => None,
+    };
+    for kind in ["slow", "refused"] {
+        let wait = second(kind);
+        let route = on_get(
+            move |Query(query): Query<HashMap<String, String>>| async move {
+                if !query.contains_key("nextToken") {
+                    let page = json!({"messages": [brief("m-2", "A-1", 1)], "nextToken": "1"});
+                    return common::json(StatusCode::OK, &page.to_string());
+                }
+                if let Some(wait) = wait {
+                    tokio::time::sleep(wait).await;
+                }
+                common::json(StatusCode::INTERNAL_SERVER_ERROR, "{}")
+            },
+        );
+        let routes = Router::new().route("/api/messages", route);
+        let pagetray = Fake::start(routes.merge(fixed(FACETS, StatusCode::OK, facets()))).await;
+        let app = app(&pagetray.url());
+        let (tasks, thread) = tokio::join!(
+            read::<Tasks>(&app, "/api/tasks"),
+            read::<Thread>(&app, "/api/tasks/A-1")
+        );
+        assert_eq!((keys(&tasks), tasks.partial), (vec!["A-1"], true), "{kind}");
+        assert_eq!(tasks.from, tasks.tasks[0].last, "読めた所から後だけ");
+        assert_eq!((thread.messages.len(), thread.partial), (1, true), "{kind}");
+    }
+}
+
+#[tokio::test]
+async fn 名指した_project_のやりとりを返し_同じ_key_の在るほかの_project_も挙げる() {
+    let of = |project: &str, id: &str, hours: i64| {
+        let mut row = brief(id, "A-1", hours);
+        row["project"] = json!(project);
+        row
+    };
+    let messages = json!({"messages": [of("q", "m-2", 1), of("p", "m-1", 5)]});
+    let routes = list(messages).merge(fixed(FACETS, StatusCode::OK, facets()));
+    let pagetray = Fake::start(routes).await;
+    let app = app(&pagetray.url());
+    for (path, project) in [("A-1", "q"), ("A-1?project=p", "p"), ("A-1?project=q", "q")] {
+        let thread: Thread = read(&app, &format!("/api/tasks/{path}")).await;
+        assert_eq!(thread.project, project);
+        assert_eq!(thread.projects, ["p", "q"]);
+        assert_eq!(thread.messages.len(), 1);
+    }
+    let (status, _, _) = send(&app, get("/api/tasks/A-1?project=r")).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
 async fn 返事の先を付け始める前の頼みは_返事待ちにしない() {
     let messages = json!({"messages": [brief("m-2", "A-1", 1), brief("m-1", "B-2", 10)]});
     let pagetray = Fake::start(list(messages)).await;
@@ -131,12 +185,12 @@ async fn 課題_1_つは_メンバーの_key_の記録も読む() {
     let closes: Vec<_> = thread.built.exchanges.iter().map(|e| e.close).collect();
     assert_eq!(closes, [Close::Waiting, Close::Waiting, Close::Replied(3)]);
     assert!(matches!(thread.status, Status::Waiting(w) if w.count == 2));
-    assert!(!thread.partial);
+    assert!(!thread.partial && !thread.unsure);
     assert_eq!(one(&asked(&pagetray, FACETS)[0], "key"), Some("A-1"));
 }
 
 #[tokio::test]
-async fn 候補が引けない時と_候補に入りきらない古い課題は_漏れの印を付けて返す() {
+async fn 候補が引けない時と_候補に入りきらない古い課題は_メンバーの分の印を付けて返す() {
     let messages = || list(json!({"messages": [brief("b", "A-1", 5)]}));
     let refused = fixed(FACETS, StatusCode::INTERNAL_SERVER_ERROR, json!({}));
     let mut many = facets();
@@ -146,10 +200,8 @@ async fn 候補が引けない時と_候補に入りきらない古い課題は_
         let pagetray = Fake::start(messages().merge(facets)).await;
         let thread: Thread = read(&app(&pagetray.url()), "/api/tasks/A-1?project=p").await;
         // どの Key を聞いても同じ記録を返す偽の pagetray。同じ記録は 1 つにする。
-        assert_eq!((thread.messages.len(), thread.partial), (1, true));
-        for query in asked(&pagetray, "/api/messages") {
-            assert_eq!(one(&query, "project"), Some("p"));
-        }
+        assert_eq!(thread.messages.len(), 1);
+        assert!(thread.unsure && !thread.partial);
     }
 }
 
@@ -158,7 +210,11 @@ async fn 記録の無い課題と_課題の_key_でない名は_404() {
     let empty = list(json!({"messages": []}));
     let pagetray = Fake::start(empty.merge(fixed(FACETS, StatusCode::OK, facets()))).await;
     let app = app(&pagetray.url());
-    for (path, key) in [("/api/tasks/A-9", "A-9"), ("/api/tasks/A.staff", "A.staff")] {
+    for (path, key) in [
+        ("/api/tasks/A-9", "A-9"),
+        ("/api/tasks/A.staff", "A.staff"),
+        ("/api/tasks/%FF", "%FF"),
+    ] {
         let (status, headers, body) = send(&app, get(path)).await;
         assert_eq!(status, StatusCode::NOT_FOUND);
         assert_eq!(
