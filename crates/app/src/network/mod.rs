@@ -1,10 +1,10 @@
 //! 相関図の画面: メンバーが起こし合った様子を、奥行きが時刻の筒（時のトンネル）で見せる。
 //!
 //! 期間とラベルの絞りは URL に在り、server が読み直す。役割・model・effort・字の絞りは、読んだ物の中で隠すだけ。
-mod describe;
+pub(crate) mod describe;
 mod panel;
 pub mod stage;
-mod view;
+pub(crate) mod view;
 
 use std::collections::BTreeSet;
 
@@ -398,7 +398,7 @@ fn warn(ui: &mut Ui, text: String) {
 }
 
 /// CI の記録が、どこまで在るか（重ねると、repo ごと）。
-fn records(ui: &mut Ui, ci: &Ci) {
+pub(crate) fn records(ui: &mut Ui, ci: &Ci) {
     let until = ci.until.map(clock::short);
     let (state, fine) = match (ci.state, until) {
         (State::Stopped, Some(until)) => (

@@ -30,7 +30,7 @@ use crate::upstream::{Failure, Upstream, Upstreams, millis, pagetray};
 const HOUR_MS: i64 = 60 * 60 * 1000;
 
 /// CI を見る長さ。
-const CI_MS: i64 = 6 * HOUR_MS;
+const CI_MS: i64 = 3 * HOUR_MS;
 
 /// 届いていない物・返事を待つページ・新しいページの、読む数。
 const UNDELIVERED: i32 = 100;

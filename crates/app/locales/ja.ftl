@@ -588,3 +588,24 @@ event-closed = 幕引き
 event-reported-in = 名乗り
 event-model-unreadable = model 不明
 event-retracted = 取り消し
+
+# 盤面
+board-person = 返事待ち { $count } 件
+board-working = { $lasted } 作業中
+board-since = { $since } から
+board-calls = 道具の呼び { $count } 回（直近 1〜2 時間）
+board-late = まだ届いていないメッセージ { $count } 件
+board-pm = PM の返事待ち
+board-reviews = レビュー待ち
+board-tpm = TPM の返事待ち
+board-undelivered = まだ届いていないメッセージ
+board-cut = 多いので、一部だけを出しています
+board-flow = 今の流れ
+board-placed = { $page } を置いた
+board-ci = CI（直近 3 時間）
+board-ci-live = 走っている
+board-ci-unset = actions-stopwatch の設定がありません
+board-ci-numbers = 走っている { $live }・落ちた { $failed }・みなで { $all }
+board-done = 片付いた物（直近 24 時間）
+board-done-numbers = merge した PR { $merged }・成果 { $done }・判定 { $reviews }・出来事 { $incidents }
+board-unread = { $name } を読めません: { $why }

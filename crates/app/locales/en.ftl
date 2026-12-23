@@ -594,3 +594,24 @@ event-closed = Closed
 event-reported-in = Reported in
 event-model-unreadable = Model unreadable
 event-retracted = Retracted
+
+# Board
+board-person = { $count } waiting for a reply
+board-working = Working for { $lasted }
+board-since = Here since { $since }
+board-calls = { $count } tool calls (in the last hour or two)
+board-late = { $count } undelivered messages
+board-pm = Waiting for the PM
+board-reviews = Waiting for review
+board-tpm = Waiting for the TPM
+board-undelivered = Undelivered messages
+board-cut = Showing only some of them
+board-flow = Happening now
+board-placed = { $page } placed
+board-ci = CI (last 3 hours)
+board-ci-live = Running
+board-ci-unset = actions-stopwatch is not configured
+board-ci-numbers = { $live } running, { $failed } failed, { $all } in all
+board-done = Finished (last 24 hours)
+board-done-numbers = { $merged } PRs merged, { $done } reports, { $reviews } reviews, { $incidents } incidents
+board-unread = Could not read { $name }: { $why }

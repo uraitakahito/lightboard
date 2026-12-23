@@ -399,7 +399,7 @@ fn mark(painter: &Painter, from: Pos2, to: Pos2) {
 }
 
 /// 指の横に、すぐ出す説明。1 行目は、名。
-fn tooltip(ui: &Ui, id: egui::Id, lines: &[String]) {
+pub fn tooltip(ui: &Ui, id: egui::Id, lines: &[String]) {
     let layer = LayerId::background();
     Tooltip::always_open(ui.ctx().clone(), layer, id, PopupAnchor::Pointer)
         .gap(14.0)

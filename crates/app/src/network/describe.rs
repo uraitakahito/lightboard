@@ -137,7 +137,7 @@ pub fn lane(graph: &Graph, key: &str) -> Vec<String> {
 }
 
 /// CI の試みの説明: repo と workflow・題・始まりと終わり・結び・runner を待った長さ・図に無い課題。
-fn attempt(attempt: &Attempt) -> Vec<String> {
+pub fn attempt(attempt: &Attempt) -> Vec<String> {
     let file = attempt.workflow.rsplit('/').next().unwrap_or_default();
     let file = file.trim_end_matches(".yml").trim_end_matches(".yaml");
     let mut name = format!("{}・{file}", attempt.repo);
@@ -161,15 +161,7 @@ fn attempt(attempt: &Attempt) -> Vec<String> {
             )
         }
     });
-    let conclusion = attempt.conclusion.as_deref();
-    lines.extend(match conclusion {
-        _ if attempt.hit_time_limit => Some(t("network-ci-limit")),
-        Some("success") => Some(t("network-ci-success")),
-        Some("failure") => Some(t("network-ci-failure")),
-        Some("cancelled") => Some(t("network-ci-cancelled")),
-        // ほかの結びは、GitHub の語のまま。
-        other => other.map(str::to_owned),
-    });
+    lines.extend(outcome(attempt));
     let waited: i64 = attempt.waiting.iter().map(|s| s.end - s.start).sum();
     if waited > 0 {
         let minutes = (waited + 30_000) / 60_000;
@@ -182,4 +174,16 @@ fn attempt(attempt: &Attempt) -> Vec<String> {
         });
     }
     lines
+}
+
+/// 終わった試みの結び。
+pub fn outcome(attempt: &Attempt) -> Option<String> {
+    match attempt.conclusion.as_deref() {
+        _ if attempt.hit_time_limit => Some(t("network-ci-limit")),
+        Some("success") => Some(t("network-ci-success")),
+        Some("failure") => Some(t("network-ci-failure")),
+        Some("cancelled") => Some(t("network-ci-cancelled")),
+        // ほかの結びは、GitHub の語のまま。
+        other => other.map(str::to_owned),
+    }
 }

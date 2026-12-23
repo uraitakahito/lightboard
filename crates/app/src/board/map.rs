@@ -1,0 +1,680 @@
+//! 盤面の中央の図: メンバーの間を飛ぶメッセージ・だれの返事待ちか・手を動かしているか。
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use egui::{
+    Align2, Color32, CursorIcon, FontId, Painter, PointerButton, Pos2, Rect, Sense, Ui, Vec2,
+    WidgetInfo, vec2,
+};
+use lightboard_core::board::{Board, Flow, Hop, Member};
+use lightboard_core::clock;
+use lightboard_core::exchanges::Holder;
+use lightboard_core::screen::Screen as PageScreen;
+use lightboard_core::tasks::Status;
+
+use super::href;
+use super::lists::Lists;
+use super::plan::{Island, Plan, plan, role};
+use crate::i18n::{lasted, t, t_with};
+use crate::link::{self, Follow};
+use crate::network::describe;
+use crate::network::stage::{LIVE, Role};
+use crate::network::view::{GROUND, tooltip};
+use crate::scene::{Beam, Camera, Ink, Mark, Point, Scene, Sign, Solid, Spark, View, curve, grow};
+use crate::task;
+use crate::tasks::{kind, status_name};
+
+/// 飛ぶ長さと、着いた所の光の輪が消えるまで（秒）。
+const FLY: f64 = 2.6;
+const LAND: f64 = 1.4;
+/// 続けて飛ばす時の間（秒）と、1 度に飛ばす数。
+const NEXT: f64 = 0.35;
+const MOST: usize = 12;
+/// 手を動かした印を残す長さ（秒）。
+const BUSY: f64 = 120.0;
+/// 置き場と目が、行き先へ寄る速さ（1 秒あたり）。
+const EASE: f32 = 4.0;
+/// 目の、見下ろす角。
+const PITCH: f32 = 0.72;
+/// 粒の尾の数。
+const TAIL: usize = 9;
+
+const RINGS: Color32 = Color32::from_rgb(27, 53, 80);
+const LINES: Color32 = Color32::from_rgb(48, 82, 118);
+const INK: Color32 = Color32::from_rgb(196, 212, 232);
+const MUTE: Color32 = Color32::from_rgb(125, 145, 170);
+const MAIL: Color32 = Color32::from_rgb(240, 192, 96);
+
+/// 飛んでいる（着いたばかりの）メッセージ。
+struct Flight {
+    hop: Hop,
+    start: f64,
+}
+
+/// 図の様子（答えが替わっても続く物）。
+#[derive(Default)]
+pub struct Map {
+    plan: Plan,
+    /// メンバーの id ごとの、今の置き場（行き先へ、なめらかに寄る）。
+    spots: HashMap<String, Point>,
+    camera: Option<Camera>,
+    /// 手で目を動かした（図の広がりが替わっても、動かさない）。
+    held: bool,
+    flights: Vec<Flight>,
+    /// 次に描く時に飛ばす物（古い順）と、手を動かしたメンバー。
+    news: Vec<Hop>,
+    moved: Vec<String>,
+    /// 手を動かしたのを見た時刻。
+    busy: HashMap<String, f64>,
+}
+
+/// 図の上の字。
+struct Tag {
+    at: Point,
+    /// 1 行目と、2 行目（控えめな大きさで、色を付ける）。
+    name: String,
+    under: Option<(String, Color32)>,
+    href: Option<String>,
+}
+
+impl Map {
+    /// 新しい答えに合わせる。`news` は、新しいメッセージ（古い順）。`moved` は、道具の呼びが増えたメンバー。
+    pub fn renew(&mut self, members: &[Member], mut news: Vec<Hop>, moved: Vec<String>) {
+        self.plan = plan(members);
+        self.spots
+            .retain(|id, _| members.iter().any(|member| member.id == *id));
+        news.drain(..news.len().saturating_sub(MOST));
+        self.news.extend(news);
+        self.moved.extend(moved);
+    }
+
+    /// 飛んでいる物と、待っている物を捨てる。
+    pub fn clear(&mut self) {
+        self.flights.clear();
+        self.news.clear();
+        self.moved.clear();
+    }
+
+    pub fn show(
+        &mut self,
+        ui: &mut Ui,
+        size: Vec2,
+        lists: &mut Lists<'_>,
+        calm: bool,
+        wheel: bool,
+    ) {
+        let (board, now) = (lists.board, lists.now);
+        let follow = &mut *lists.follow;
+        let members = board.members.ready().map(Vec::as_slice).unwrap_or_default();
+        let flow = board.messages.ready();
+        let (rect, response) =
+            ui.allocate_exact_size(size.max(vec2(80.0, 160.0)), Sense::click_and_drag());
+        response.widget_info(|| {
+            WidgetInfo::labeled(egui::accesskit::Role::Canvas, true, t("nav-board"))
+        });
+        let (time, dt) = ui.input(|input| (input.time, input.stable_dt.min(0.05)));
+        self.start(time, calm);
+        self.settle(members, dt, calm);
+        if response.double_clicked() {
+            // 全体が入る所へ、目を戻す。
+            self.held = false;
+        }
+        self.look(ui, &response, dt, calm, wheel);
+        let Some(camera) = self.camera else { return };
+        let view = camera.view(rect);
+        let painter = ui.painter_at(rect);
+        painter.rect_filled(rect, 0.0, GROUND);
+        let scene = self.scene(members, board, time);
+        #[cfg(target_arch = "wasm32")]
+        crate::scene::paint::Frame {
+            view,
+            scene: Arc::new(scene),
+            time: if calm { 0.0 } else { (time % 3600.0) as f32 },
+        }
+        .paint(&painter);
+        #[cfg(not(target_arch = "wasm32"))]
+        drop(Arc::new(scene));
+        let tags = self.tags(members, flow, board, now);
+        let on_tag = self.write(ui, &painter, &view, tags, follow);
+        self.headings(&painter, &view, members, time);
+        let under = response.hover_pos().filter(|_| !response.dragged());
+        let hit = under.and_then(|at| self.hit(&view, members, at));
+        if let Some(n) = hit.filter(|_| !on_tag) {
+            let member = &members[n];
+            ui.set_cursor_icon(CursorIcon::PointingHand);
+            tooltip(ui, response.id, &about(member, flow));
+            link::act(&response, &session_href(&member.id), follow);
+        }
+        if calm {
+            // 動きは止めるが、経った時間の字は進める。
+            ui.ctx().request_repaint_after_secs(20.0);
+        } else {
+            ui.ctx().request_repaint();
+        }
+    }
+
+    /// 待っている物を飛ばし、終わった物を片付ける。動きを減らす時は、飛ばさない。
+    fn start(&mut self, time: f64, calm: bool) {
+        for id in self.moved.drain(..) {
+            self.busy.insert(id, time);
+        }
+        self.busy.retain(|_, seen| time - *seen < BUSY);
+        self.flights
+            .retain(|flight| time - flight.start < FLY + LAND);
+        let news = std::mem::take(&mut self.news);
+        if !calm {
+            let flights = news.into_iter().enumerate().map(|(n, hop)| Flight {
+                hop,
+                start: time + NEXT * n as f64,
+            });
+            self.flights.extend(flights);
+        }
+    }
+
+    /// 置き場を、行き先へ寄せる。
+    fn settle(&mut self, members: &[Member], dt: f32, calm: bool) {
+        let share = if calm { 1.0 } else { 1.0 - (-dt * EASE).exp() };
+        for (member, to) in members.iter().zip(&self.plan.spots) {
+            let at = self.spots.entry(member.id.clone()).or_insert(*to);
+            *at = std::array::from_fn(|i| at[i] + (to[i] - at[i]) * share);
+        }
+    }
+
+    /// 目を動かす（引くと回り、ホイールで寄る）。触っていなければ、全体が入る所へ寄せる。
+    fn look(&mut self, ui: &Ui, response: &egui::Response, dt: f32, calm: bool, wheel: bool) {
+        let rect = response.rect;
+        let whole = self.fitted(rect.width() / rect.height().max(1.0));
+        let camera = self.camera.get_or_insert(whole);
+        if response.dragged() {
+            let shift = ui.input(|input| input.modifiers.shift);
+            if response.dragged_by(PointerButton::Primary) && !shift {
+                camera.turn(response.drag_delta());
+            } else {
+                camera.shift(response.drag_delta(), rect);
+            }
+            self.held = true;
+        }
+        if wheel && response.contains_pointer() {
+            let (wheel, pinch) =
+                ui.input(|input| (input.smooth_scroll_delta().y, input.zoom_delta()));
+            let factor = (wheel * 0.002).exp() * pinch;
+            if (factor - 1.0).abs() > 1e-4 {
+                camera.zoom(factor);
+                self.held = true;
+            }
+        }
+        if !self.held {
+            let share = if calm { 1.0 } else { 1.0 - (-dt * EASE).exp() };
+            *camera = camera.toward(&whole, share);
+        }
+    }
+
+    /// みなが入る目。
+    fn fitted(&self, aspect: f32) -> Camera {
+        let person = self.plan.person;
+        let ends = self.plan.hubs.iter().flat_map(|hub| {
+            let ([x, _, z], r) = (hub.at, hub.radius + 60.0);
+            [
+                [x - r, 0.0, z],
+                [x + r, 0.0, z],
+                [x, 0.0, z - r],
+                [x, -30.0, z + r],
+            ]
+        });
+        let top = [person[0], person[1] + 45.0, person[2]];
+        Camera {
+            target: [person[0], 25.0, 0.0],
+            yaw: 0.0,
+            pitch: PITCH,
+            distance: 0.0,
+        }
+        .fit(ends.chain([top]), aspect)
+    }
+
+    fn spot(&self, id: &str) -> Option<Point> {
+        self.spots.get(id).copied()
+    }
+
+    /// 飛ぶ道の両端。片方のメンバーが居なければ、居る方の上から（へ）。
+    fn ends(&self, hop: &Hop) -> Option<[Point; 2]> {
+        let find = |id: &Option<String>| self.spot(id.as_deref()?);
+        let away = |[x, y, z]: Point| [x, y + 130.0, z];
+        Some(match (find(&hop.from_id), find(&hop.to_id)) {
+            (Some(from), Some(to)) => [from, to],
+            (Some(from), None) => [from, away(from)],
+            (None, Some(to)) => [away(to), to],
+            (None, None) => return None,
+        })
+    }
+
+    fn scene(&self, members: &[Member], board: &Board, time: f64) -> Scene {
+        let mut scene = Scene::default();
+        let flow = board.messages.ready();
+        for hub in &self.plan.hubs {
+            ring(&mut scene, hub.at, hub.radius);
+            for lead in hub.leads.iter().filter_map(|n| self.spot(&members[*n].id)) {
+                let ink = Ink::new(LINES, 0.45, 0.8);
+                scene.beams.push(beam(lead, self.plan.person, 0.7, ink));
+            }
+        }
+        for (n, member) in members.iter().enumerate() {
+            self.member(&mut scene, n, member, members, flow);
+        }
+        self.balls(&mut scene, members, flow);
+        self.person(&mut scene, board);
+        for flight in &self.flights {
+            self.comet(&mut scene, flight, members, time);
+        }
+        scene
+    }
+
+    fn member(
+        &self,
+        scene: &mut Scene,
+        n: usize,
+        member: &Member,
+        members: &[Member],
+        flow: Option<&Flow>,
+    ) {
+        let Some(at) = self.spot(&member.id) else {
+            return;
+        };
+        let role = role(member);
+        let busy = self.busy.contains_key(&member.id);
+        let lead = member.lead.as_deref();
+        if let Some(lead) = lead.and_then(|id| self.spot(id)) {
+            let same = |other: &&Member| Some(&other.id) == member.lead.as_ref();
+            let near = members.iter().find(same).is_some_and(|other| {
+                // 同じ島の中の線は、少し明るく。
+                other.task.is_some() && other.task == member.task
+            });
+            let ink = Ink::new(LINES, if near { 0.9 } else { 0.55 }, 1.0);
+            scene.beams.push(beam(lead, at, 0.8, ink));
+        }
+        let power = if busy { 1.35 } else { 0.75 };
+        let solid = Solid {
+            at,
+            radius: size(role),
+            ink: Ink::new(role.color(), 1.0, power),
+        };
+        scene.solids.push((role.form(), solid));
+        if busy {
+            let live = Sign::Live(n as f32 * 0.37);
+            let ink = Ink::new(LIVE, 0.9, 1.2);
+            scene
+                .marks
+                .push(Mark::new(live, at, size(role) * 1.75, ink));
+        }
+        // まだ届いていない物は、受け手の上に点で。
+        let late = flow.map_or(0, |flow| late(flow, &member.id));
+        if late > 0 {
+            let dots = Sign::Dots(u8::try_from(late.min(5)).unwrap_or(5));
+            let ink = Ink::new(MAIL, 1.0, 1.4);
+            let mark = Mark::new(dots, at, 13.0, ink);
+            scene.marks.push(mark.shifted(0.0, size(role) + 14.0));
+        }
+    }
+
+    /// 返事待ち: 頼んだ側から、持ち手へ、持ち手の色の粒が流れる線。
+    fn balls(&self, scene: &mut Scene, members: &[Member], flow: Option<&Flow>) {
+        let islands = self.plan.hubs.iter().flat_map(|hub| {
+            let lead = hub.leads.last();
+            hub.islands.iter().map(move |island| (island, lead))
+        });
+        for (island, lead) in islands {
+            let Some(Status::Waiting(waiting)) = flow.and_then(|flow| status(flow, island)) else {
+                continue;
+            };
+            let spot = |n: usize| self.spot(&members[n].id);
+            let reader = |n: &&usize| role(&members[**n]) == Role::StaffEngineer;
+            let to = match waiting.holder {
+                Holder::Pm => Some(self.plan.person),
+                Holder::Tpm => lead.and_then(|n| spot(*n)),
+                Holder::Staff => island.members.iter().find(reader).and_then(|n| spot(*n)),
+                // 頼まれた仕事をしている（ふだんの姿なので、線を引かない）。
+                Holder::Member => None,
+            };
+            let from = island.members.first().and_then(|n| spot(*n));
+            let (Some(from), Some(to)) = (from, to) else {
+                continue;
+            };
+            let color = held_by(waiting.holder);
+            let bend = arch(from, to, 0.18);
+            let ink = Ink::new(color, 0.55, 1.1);
+            arc(scene, [from, bend, to], 1.0, ink);
+            scene.sparks.extend((0..3).map(|n| Spark {
+                from,
+                phase: n as f32 / 3.0,
+                bend,
+                radius: 4.0,
+                to,
+                speed: 0.28,
+                ink: Ink::new(color, 1.0, 2.0),
+            }));
+        }
+    }
+
+    fn person(&self, scene: &mut Scene, board: &Board) {
+        let waiting = board
+            .pages
+            .ready()
+            .is_some_and(|pages| !pages.waiting.is_empty());
+        let (at, color) = (self.plan.person, Role::Human.color());
+        let solid = Solid {
+            at,
+            radius: 17.0,
+            ink: Ink::new(color, 1.0, if waiting { 1.6 } else { 0.6 }),
+        };
+        scene.solids.push((Role::Human.form(), solid));
+        if waiting {
+            let glow = Ink::new(color, 0.35, 1.0);
+            scene.marks.push(Mark::new(Sign::Glow, at, 60.0, glow));
+        }
+    }
+
+    /// 飛んでいるメッセージ: 光る頭と、短くなる尾。着くと、輪が広がる。
+    fn comet(&self, scene: &mut Scene, flight: &Flight, members: &[Member], time: f64) {
+        let Some([from, to]) = self.ends(&flight.hop) else {
+            return;
+        };
+        let color = sender(&flight.hop, members);
+        let share = (time - flight.start) / FLY;
+        if share < 0.0 {
+            return;
+        }
+        if share >= 1.0 {
+            let left = 1.0 - (time - flight.start - FLY) / LAND;
+            let ink = Ink::new(color, left.clamp(0.0, 1.0) as f32, 1.8);
+            let radius = 20.0 + 26.0 * (1.0 - left as f32);
+            scene.marks.push(Mark::new(Sign::Chosen, to, radius, ink));
+            return;
+        }
+        let bend = arch(from, to, 0.42);
+        let head = ease(share as f32);
+        for n in 0..TAIL {
+            let t = head - n as f32 * 0.018;
+            if t < 0.0 {
+                break;
+            }
+            let left = 1.0 - n as f32 / TAIL as f32;
+            let ink = Ink::new(color, 0.85 * left, 1.0 + 1.6 * left);
+            let mark = Mark::new(Sign::Glow, curve(from, bend, to, t), 13.0 * left + 3.0, ink);
+            scene.marks.push(mark);
+        }
+        let core = Ink::new(Color32::WHITE, 1.0, 2.4);
+        let at = curve(from, bend, to, head);
+        scene.marks.push(Mark::new(Sign::Glow, at, 6.0, core));
+    }
+
+    /// 飛んでいるメッセージに添える、見出しの字。
+    fn headings(&self, painter: &Painter, view: &View, members: &[Member], time: f64) {
+        for flight in &self.flights {
+            let share = (time - flight.start) / FLY;
+            if !(0.0..1.0).contains(&share) {
+                continue;
+            }
+            let Some([from, to]) = self.ends(&flight.hop) else {
+                continue;
+            };
+            let at = curve(from, arch(from, to, 0.42), to, ease(share as f32));
+            let Some(at) = view.place(at) else { continue };
+            let color = sender(&flight.hop, members);
+            let font = FontId::proportional(12.0);
+            let text = painter.layout_no_wrap(kind(&flight.hop.heading), font, INK);
+            let rect = Align2::LEFT_CENTER.anchor_size(at + vec2(16.0, -14.0), text.size());
+            painter.rect_filled(
+                rect.expand2(vec2(5.0, 2.0)),
+                4.0,
+                GROUND.gamma_multiply(0.8),
+            );
+            painter.vline(
+                rect.left() - 5.0,
+                rect.y_range(),
+                egui::Stroke::new(2.0, color),
+            );
+            painter.galley(rect.min, text, INK);
+        }
+    }
+
+    fn tags(&self, members: &[Member], flow: Option<&Flow>, board: &Board, now: i64) -> Vec<Tag> {
+        let waiting = board.pages.ready().map_or(0, |pages| pages.waiting.len());
+        let under = (waiting > 0).then(|| {
+            let text = t_with("board-person", [("count", waiting.into())]);
+            (text, Role::Human.color())
+        });
+        let mut tags = vec![Tag {
+            at: self.plan.person,
+            name: "Product Manager".to_owned(),
+            under,
+            href: Some(href(&PageScreen::Pages, "reply", "waiting")),
+        }];
+        let names: Vec<&str> = self.plan.hubs.iter().map(|hub| &*hub.project).collect();
+        let shared = lightboard_core::tasks::shared_head(&names);
+        for hub in &self.plan.hubs {
+            let name = hub.project.strip_prefix(shared).unwrap_or(&hub.project);
+            let lead = hub.leads.last().map(|n| &members[*n]);
+            tags.push(Tag {
+                at: lead.and_then(|lead| self.spot(&lead.id)).unwrap_or(hub.at),
+                name: "TPM".to_owned(),
+                under: (!name.is_empty()).then(|| (name.to_owned(), MUTE)),
+                href: lead.map(|lead| session_href(&lead.id)),
+            });
+            for island in &hub.islands {
+                let first = &members[island.members[0]];
+                let Some(at) = self.spot(&first.id) else {
+                    continue;
+                };
+                let status = flow.and_then(|flow| status(flow, island));
+                let under = first
+                    .wait
+                    .clone()
+                    .map(|wait| (wait, INK))
+                    .or_else(|| status.map(|status| spoken(status, now)));
+                let task = island.task.as_ref();
+                let href = task.map(|key| task::href(key, &island.project, None));
+                tags.push(Tag {
+                    at,
+                    name: island.name.clone(),
+                    under,
+                    href: href.or_else(|| Some(session_href(&first.id))),
+                });
+            }
+        }
+        tags
+    }
+
+    /// 字を置く。前の字と重なるなら、上か、下へずらす。指が、押せる字の上に在れば `true`。
+    fn write(
+        &self,
+        ui: &Ui,
+        painter: &Painter,
+        view: &View,
+        tags: Vec<Tag>,
+        follow: &mut Vec<Follow>,
+    ) -> bool {
+        let mut placed = Vec::<Rect>::new();
+        let mut on = false;
+        for tag in tags {
+            let Some(at) = view.place(tag.at) else {
+                continue;
+            };
+            let small = FontId::proportional(11.0);
+            let name = painter.layout_no_wrap(tag.name.clone(), FontId::proportional(13.0), INK);
+            let under = tag
+                .under
+                .map(|(text, color)| painter.layout_no_wrap(text, small, color));
+            let more = under.as_ref().map_or(vec2(0.0, 0.0), |text| text.size());
+            let size = vec2(name.size().x.max(more.x), name.size().y + more.y);
+            let free = |rect: &Rect| !placed.iter().any(|other| other.intersects(*rect));
+            let drop = view.unit(view.depth(tag.at)) * 20.0 * grow(view.depth(tag.at)) + 6.0;
+            let below = Rect::from_min_size(at + vec2(-size.x / 2.0, drop), size);
+            let above = Rect::from_min_size(at - vec2(size.x / 2.0, drop + size.y), size);
+            let lower = below.translate(vec2(0.0, size.y + 6.0));
+            let spots = [below, above, lower].map(|rect| rect.expand2(vec2(5.0, 2.0)));
+            let Some(ground) = spots.into_iter().find(free) else {
+                continue;
+            };
+            if !view.rect.contains_rect(ground) {
+                continue;
+            }
+            placed.push(ground);
+            let mut ink = INK;
+            if let Some(href) = &tag.href {
+                let id = ui.scope_id().with(("board-tag", &tag.name, href));
+                let response = ui.interact(ground, id, Sense::click());
+                let role = egui::accesskit::Role::Link;
+                response.widget_info(|| WidgetInfo::labeled(role, true, &tag.name));
+                link::act(&response, href, follow);
+                if response.hovered() {
+                    (ink, on) = (Color32::WHITE, true);
+                    ui.set_cursor_icon(CursorIcon::PointingHand);
+                }
+            }
+            painter.rect_filled(ground, 4.0, GROUND.gamma_multiply(0.72));
+            let inside = ground.shrink2(vec2(5.0, 2.0));
+            let center = |width: f32| inside.center().x - width / 2.0;
+            let left = center(name.size().x);
+            let height = name.size().y;
+            painter.galley_with_override_text_color(Pos2::new(left, inside.top()), name, ink);
+            if let Some(text) = under {
+                let at = Pos2::new(center(text.size().x), inside.top() + height);
+                painter.galley(at, text, INK);
+            }
+        }
+        on
+    }
+
+    /// 指の下のメンバー（いちばん近い者）。
+    fn hit(&self, view: &View, members: &[Member], at: Pos2) -> Option<usize> {
+        let near = members.iter().enumerate().filter_map(|(n, member)| {
+            let spot = self.spot(&member.id)?;
+            let depth = view.depth(spot);
+            let reach = view.unit(depth) * size(role(member)) * grow(depth) + 7.0;
+            let far = view.place(spot)?.distance(at);
+            (far <= reach).then_some((far, n))
+        });
+        near.min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, n)| n)
+    }
+}
+
+/// メンバーの立体の半径。
+fn size(role: Role) -> f32 {
+    match role {
+        Role::Tpm => 17.0,
+        Role::SoftwareEngineer | Role::TechLead => 13.0,
+        _ => 11.0,
+    }
+}
+
+fn beam(from: Point, to: Point, radius: f32, ink: Ink) -> Beam {
+    Beam {
+        from,
+        radius,
+        to,
+        dash: 0.0,
+        ink,
+    }
+}
+
+/// project の輪。
+fn ring(scene: &mut Scene, [x, y, z]: Point, radius: f32) {
+    const SIDES: usize = 72;
+    let point = |n: usize| {
+        let (sin, cos) = (n as f32 / SIDES as f32 * std::f32::consts::TAU).sin_cos();
+        [x + radius * cos, y, z + radius * sin]
+    };
+    let ink = Ink::new(RINGS, 1.0, 1.0);
+    let sides = (0..SIDES).map(|n| beam(point(n), point(n + 1), 0.8, ink));
+    scene.beams.extend(sides);
+}
+
+/// 上へ弧を描く線の、引く点。`high` は、道のりに対する高さ。
+fn arch(from: Point, to: Point, high: f32) -> Point {
+    let far: f32 = (0..3).map(|i| (to[i] - from[i]).powi(2)).sum::<f32>();
+    let mut bend: Point = std::array::from_fn(|i| (from[i] + to[i]) / 2.0);
+    bend[1] += far.sqrt() * high * 2.0;
+    bend
+}
+
+fn arc(scene: &mut Scene, [from, bend, to]: [Point; 3], radius: f32, ink: Ink) {
+    const PIECES: usize = 14;
+    let point = |n: usize| curve(from, bend, to, n as f32 / PIECES as f32);
+    let pieces = (0..PIECES).map(|n| beam(point(n), point(n + 1), radius, ink));
+    scene.beams.extend(pieces);
+}
+
+/// ゆっくり出て、ゆっくり着く。
+fn ease(t: f32) -> f32 {
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// 持ち手の色（図の地は、いつも暗い）。
+fn held_by(holder: Holder) -> Color32 {
+    match holder {
+        Holder::Pm => Role::Human.color(),
+        Holder::Tpm => Role::Tpm.color(),
+        Holder::Staff => Role::StaffEngineer.color(),
+        Holder::Member => MUTE,
+    }
+}
+
+/// 送り手の役割の色。
+fn sender(hop: &Hop, members: &[Member]) -> Color32 {
+    let from = members
+        .iter()
+        .find(|member| Some(&member.id) == hop.from_id.as_ref());
+    from.map_or(INK, |member| role(member).color())
+}
+
+fn status<'a>(flow: &'a Flow, island: &Island) -> Option<&'a Status> {
+    let key = island.task.as_ref()?;
+    let own =
+        |task: &&lightboard_core::board::Task| task.key == *key && task.project == island.project;
+    flow.tasks.iter().find(own).map(|task| &task.status)
+}
+
+/// 課題の様子の字と色。
+fn spoken(status: &Status, now: i64) -> (String, Color32) {
+    match status {
+        Status::Waiting(waiting) => {
+            let since = lasted(now - waiting.since);
+            let text = match waiting.holder {
+                Holder::Member => t_with("board-working", [("lasted", since.into())]),
+                _ => format!("{} {since}", status_name(status)),
+            };
+            (text, held_by(waiting.holder))
+        }
+        Status::Idle | Status::Done => (status_name(status), MUTE),
+    }
+}
+
+/// `id` のメンバー宛ての、まだ届いていない数。
+fn late(flow: &Flow, id: &str) -> usize {
+    let own = |hop: &&Hop| hop.to_id.as_deref() == Some(id);
+    flow.undelivered.iter().filter(own).count()
+}
+
+fn session_href(id: &str) -> String {
+    href(&PageScreen::Network, "session", id)
+}
+
+/// メンバーの説明。
+fn about(member: &Member, flow: Option<&Flow>) -> Vec<String> {
+    let mut lines = vec![member.name.clone(), describe::role(role(member))];
+    let model = member.model.as_deref().map(describe::model);
+    let setting: Vec<&str> = model.into_iter().chain(member.effort.as_deref()).collect();
+    if !setting.is_empty() {
+        lines.push(setting.join("・"));
+    }
+    let since = clock::short(member.since);
+    lines.push(t_with("board-since", [("since", since.into())]));
+    lines.extend(member.wait.clone());
+    if let Some(calls) = member.calls.filter(|calls| *calls > 0) {
+        lines.push(t_with("board-calls", [("count", calls.into())]));
+    }
+    let late = flow.map_or(0, |flow| late(flow, &member.id));
+    if late > 0 {
+        lines.push(t_with("board-late", [("count", late.into())]));
+    }
+    lines
+}
