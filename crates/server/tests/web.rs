@@ -66,6 +66,11 @@ async fn 画面の_path_には_どれも同じ_html_を返し_csp_を付ける()
             lightboard::csp("http://127.0.0.1:8801").as_str()
         );
         assert_eq!(body, home, "{path}");
+        // 控えさせない: 304 で済ませると、ブラウザは控えた答えの header（前の CSP）を使い続ける。
+        assert_eq!(headers[header::CACHE_CONTROL], "no-store", "{path}");
+        assert_eq!(headers.get(header::ETAG), None, "{path}");
+        let (status, _, body) = fetch(path, &[(header::IF_NONE_MATCH, "*")]).await;
+        assert_eq!((status, body), (StatusCode::OK, home.clone()), "{path}");
     }
     let (status, headers, _) = fetch("/usage/no-such", &[]).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
@@ -89,6 +94,28 @@ async fn html_は_絶対の_path_だけを読む() {
     assert!(!html.contains("<style"), "{html}");
     assert!(!html.contains(" style="), "{html}");
     assert!(!html.contains("<script>"), "{html}");
+}
+
+#[tokio::test]
+async fn 画面を取れない時も_訳を出せる() {
+    // 頭で import すると、取れない時に boot.js が 1 行も動かず、訳も出ない。
+    let (_, _, boot) = fetch("/static/boot.js", &[]).await;
+    let boot = String::from_utf8(boot.to_vec()).unwrap();
+    assert!(
+        !boot.lines().any(|line| line.starts_with("import ")),
+        "{boot}"
+    );
+    assert!(
+        boot.contains("await import('/static/lightboard.js')"),
+        "{boot}"
+    );
+    // JavaScript を切ったブラウザにも、訳を出す。
+    let (_, _, html) = fetch("/", &[]).await;
+    assert!(
+        String::from_utf8(html.to_vec())
+            .unwrap()
+            .contains("<noscript>")
+    );
 }
 
 #[tokio::test]
