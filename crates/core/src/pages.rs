@@ -1,7 +1,9 @@
 //! `GET /api/pages` の答え: 置き場（artifact-shelf）のページの一覧。時刻は UNIX のミリ秒。
 use serde::{Deserialize, Serialize};
 
+use crate::rows::{Batch, Row};
 use crate::section::Section;
+use crate::tasks::chip_label;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -41,6 +43,62 @@ pub struct Page {
     pub verdict: Option<String>,
     /// 見た物（レビューのページ）か、見てほしい物。置き場のページの path か、外の URL。
     pub targets: Vec<String>,
+}
+
+impl Row for Page {
+    fn name(&self) -> (&str, &str) {
+        (&self.path, "")
+    }
+}
+
+impl Batch for Pages {
+    type Row = Page;
+
+    fn rows(&self) -> &[Page] {
+        &self.pages
+    }
+
+    fn next(&self) -> Option<&str> {
+        self.next.as_deref()
+    }
+}
+
+/// 返事かレビューの印が書かれた知らせの中身（artifact-shelf のページの記録そのもの）の、後から替わる欄。
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Mark {
+    path: String,
+    asked_at: Option<String>,
+    answered_at: Option<String>,
+    waits_on: Option<String>,
+    verdict: Option<String>,
+    #[serde(default)]
+    targets: Vec<String>,
+}
+
+impl Mark {
+    /// 読んである行を、書かれた姿にする。
+    pub fn apply(&self, rows: &mut [Page]) {
+        let answered = self.answered_at.is_some();
+        for row in rows.iter_mut().filter(|row| row.path == self.path) {
+            row.reply = (answered || self.asked_at.is_some()).then(|| Reply {
+                answered,
+                on: Party::read(self.waits_on.as_deref()),
+            });
+            row.verdict.clone_from(&self.verdict);
+            row.targets.clone_from(&self.targets);
+        }
+    }
+
+    /// 判定を書いた印なら、見たページごとのレビュー。
+    pub fn reviews(&self) -> impl Iterator<Item = Review> {
+        let judged = self.targets.iter().filter(|_| self.verdict.is_some());
+        judged.map(|target| Review {
+            target: target.clone(),
+            path: self.path.clone(),
+            verdict: self.verdict.clone(),
+        })
+    }
 }
 
 /// 送り手。
@@ -218,6 +276,14 @@ impl<'a> Address<'a> {
             (true, false) => format!("{}/{name}", self.key),
             _ => format!("{}/{}/{name}", self.project, self.key),
         }
+    }
+}
+
+/// 見た物（置き場のページの path か、外の URL）の、`project` の `key` の行に出す名。
+pub fn link_label(target: &str, project: &str, key: &str) -> String {
+    match Address::parse(target) {
+        Some(page) => page.label(project, key),
+        None => chip_label(target).unwrap_or_else(|| target.to_owned()),
     }
 }
 

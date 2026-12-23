@@ -57,12 +57,8 @@ impl View {
     const NAMES: [&str; 7] = ["project", "key", "to", "from", "state", "q", "at"];
 
     fn read(query: &Pairs) -> Self {
-        let pairs = Self::NAMES.into_iter().filter_map(|name| {
-            let value = query::one(query, name)?.trim();
-            let known = name != "state" || state(value).is_some();
-            (known && !value.is_empty()).then(|| (name.to_owned(), value.to_owned()))
-        });
-        Self(pairs.collect())
+        let known = |name: &str, value: &str| name != "state" || state(value).is_some();
+        Self(query::pick(query, &Self::NAMES, known))
     }
 
     fn get(&self, name: &str) -> Option<&str> {
@@ -71,15 +67,8 @@ impl View {
 
     /// 引数を 1 つ替えた（`None` なら外した）物。続きの印は、絞りが替わると意味が無いので外す。
     fn with(&self, name: &str, value: Option<&str>) -> Self {
-        let of = |each: &str| match each {
-            "at" => None,
-            each if each == name => value,
-            each => self.get(each),
-        };
-        let pairs = Self::NAMES
-            .into_iter()
-            .filter_map(|each| Some((each.to_owned(), of(each)?.to_owned())));
-        Self(pairs.collect())
+        let changes = [("at", None), (name, value)];
+        Self(query::with(&self.0, &Self::NAMES, &changes))
     }
 
     /// この絞りの、画面の URL。

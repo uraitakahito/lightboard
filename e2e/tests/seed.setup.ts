@@ -1,9 +1,10 @@
 // 見本の記録を、上流の API で置く（ほかの試験より先に 1 度だけ。lightboard は書く道を持たない）。どれも作り物。
 //   使用量: セッション 1 つ・数の行 1 つ（2 リクエスト・$1.50）
 //   Four Keys: repo 1 つ・デプロイ 2 つ
+//   ページ: EA-1 の計画（Product Manager の返事待ち）と、それを見たレビュー（よい）
 //   メッセージ: 課題 EA-1（依頼書 → 結果 → 片付け → 終わり）と EA-2（依頼書 → PM への確認。返事待ち）
 import { test as setup } from '@playwright/test';
-import { CASTLIST, FOUR_KEYS, ago, putMessage, send } from './helpers';
+import { CASTLIST, FOUR_KEYS, ago, mark, putMessage, putPage, send } from './helpers';
 
 setup('見本の記録を置く', async ({ request }) => {
   const by = 'claude.session:s-e2e';
@@ -46,6 +47,11 @@ setup('見本の記録を置く', async ({ request }) => {
   ] as const) {
     await send(request, 'put', `${FOUR_KEYS}/api/deployments/${id}`, { repo: 'e2e/demo', version, startedAt: ago(minutes), source: 'roster' });
   }
+
+  const plan = await putPage(request, 'EA-1', 'plan', '花壇の計画');
+  await mark(request, plan, 'reply', { state: 'waiting' });
+  const review = await putPage(request, 'EA-1', 'review', '花壇の計画を見た');
+  await mark(request, review, 'review', { verdict: 'approve', targets: [plan] });
 
   await putMessage(request, 'b1', 'EA-1', 'brief', false, 180, '花壇の依頼書');
   await putMessage(request, 'd1', 'EA-1', 'done', true, 120, '花壇に植えた', 'b1');

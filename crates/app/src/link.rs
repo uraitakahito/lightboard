@@ -24,7 +24,7 @@ pub fn tab(ui: &mut Ui, label: &str, selected: bool, href: &str, follow: &mut Ve
     act(&response, href, follow);
 }
 
-/// 絞り込みの候補（右に件数。今の絞りなら `selected`）。
+/// 絞り込みの候補（右に件数。空なら出さない。今の絞りなら `selected`）。
 pub fn choice(
     ui: &mut Ui,
     label: &str,
@@ -39,8 +39,9 @@ pub fn choice(
         .truncate()
         .min_size(vec2(ui.available_width(), 0.0));
     let response = ui.add(button).on_hover_text(label);
-    let name = format!("{label} {count}");
-    response.widget_info(|| WidgetInfo::selected(Role::Link, ui.is_enabled(), selected, &name));
+    let name = [label, count].join(" ");
+    let name = name.trim_end();
+    response.widget_info(|| WidgetInfo::selected(Role::Link, ui.is_enabled(), selected, name));
     act(&response, href, follow);
 }
 

@@ -1,5 +1,7 @@
 //! ページの path と、file の名。
-use lightboard_core::pages::{Address, File, Party, is_segment, takes_files};
+use lightboard_core::pages::{
+    Address, File, Mark, Page, Party, Reply, is_segment, link_label, takes_files,
+};
 
 #[test]
 fn ページの_path_を分ける() {
@@ -89,4 +91,64 @@ fn 待ちの相手は_書いてなければ_product_manager() {
     }
     assert_eq!(Party::Review.param(), Some("review"));
     assert_eq!(Party::ProductManager.param(), None);
+}
+
+#[test]
+fn 見た物の_link_の名() {
+    let label = |target| link_label(target, "p", "A-1");
+    assert_eq!(label("/p/A-1/plan-1.html"), "plan-1");
+    assert_eq!(label("/p/B-2/plan-1.html"), "B-2/plan-1");
+    assert_eq!(label("https://github.com/o/garden/pull/12"), "garden#12");
+    assert_eq!(
+        label("https://example.com/a?b=c"),
+        "https://example.com/a?b=c"
+    );
+}
+
+#[test]
+fn 印の知らせは_その行の_返事と判定と見た物だけを替える() {
+    let page = |path: &str| Page {
+        path: path.to_owned(),
+        project: "p".to_owned(),
+        key: "A-1".to_owned(),
+        kind: "review".to_owned(),
+        n: "1".to_owned(),
+        title: "花壇".to_owned(),
+        role: "staff-engineer".to_owned(),
+        workspace: String::new(),
+        created_at: 1,
+        sender: None,
+        reply: None,
+        verdict: None,
+        targets: Vec::new(),
+    };
+    let mut rows = [page("/p/A-1/review-1.html"), page("/p/A-1/review-2.html")];
+    let mark = |json: &str| serde_json::from_str::<Mark>(json).unwrap();
+    // 上流の記録そのもの（知らない欄も在る）。
+    mark(
+        r#"{"path": "/p/A-1/review-2.html", "title": "x", "size": 3, "askedAt": "2026-11-23T00:00:00Z", "waitsOn": "tpm",
+            "verdict": "reject", "targets": ["/p/A-1/plan-1.html"]}"#,
+    )
+    .apply(&mut rows);
+    assert_eq!(rows[0], page("/p/A-1/review-1.html"));
+    let waiting = Page {
+        reply: Some(Reply {
+            answered: false,
+            on: Party::Tpm,
+        }),
+        verdict: Some("reject".to_owned()),
+        targets: vec!["/p/A-1/plan-1.html".to_owned()],
+        ..page("/p/A-1/review-2.html")
+    };
+    assert_eq!(rows[1], waiting);
+    // 答えると、待ちの相手はそのままで、答えた時刻が付く。
+    mark(
+        r#"{"path": "/p/A-1/review-2.html", "askedAt": "a", "answeredAt": "b", "waitsOn": "tpm"}"#,
+    )
+    .apply(&mut rows);
+    assert!(rows[1].reply.is_some_and(|reply| reply.answered));
+    // 一覧に無いページの印は、何もしない。
+    let before = rows.clone();
+    mark(r#"{"path": "/p/A-1/review-9.html"}"#).apply(&mut rows);
+    assert_eq!(rows, before);
 }

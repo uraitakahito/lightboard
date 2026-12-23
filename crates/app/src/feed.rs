@@ -2,6 +2,8 @@
 //!
 //! 下へ送っている間は、読んでいる行を動かさない。頭に足された行は数えて印に出し、読み直した頭と読んである行の間が空いて
 //! いれば、押すまで差し替えない。
+//!
+//! 読み直すのは頭だけなので、終わりに足される並び（ページの古い順）では、終わりまで読んだ後に足された行は、開き直すまで出ない。
 use std::collections::HashSet;
 
 use egui::{Id, RichText, Ui};
@@ -136,8 +138,12 @@ impl<B: Batch + DeserializeOwned> Feed<B> {
         self.sift(sift);
         if !before.is_empty() && !self.list.at_top() {
             // 同じ行の知らせは何度も来るので、知らせの数でなく、足された行を数える。
+            // 古い順の一覧では、新しい行は終わりに付く（上へ送っても無い）ので、前からの行より上の物だけ。
             let before: HashSet<Id> = before.into_iter().collect();
-            self.news += self.ids.iter().filter(|id| !before.contains(id)).count();
+            let rows = &self.ids[..self.shown.len()];
+            let last = rows.iter().rposition(|id| before.contains(id));
+            let above = &rows[..last.unwrap_or(rows.len())];
+            self.news += above.iter().filter(|id| !before.contains(id)).count();
         }
     }
 

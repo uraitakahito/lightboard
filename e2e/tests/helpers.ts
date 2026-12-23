@@ -9,6 +9,7 @@ const port = (name: string) => `http://127.0.0.1:${process.env[`E2E_${name}_PORT
 export const CASTLIST = port('CASTLIST');
 export const PAGETRAY = port('PAGETRAY');
 export const FOUR_KEYS = port('FOUR_KEYS');
+export const ARTIFACT_SHELF = port('ARTIFACT_SHELF');
 
 /** 上流に送って、答えの本文を返す。 */
 export async function send(request: APIRequestContext, method: 'post' | 'put', url: string, data: Record<string, unknown>): Promise<Record<string, unknown>> {
@@ -34,6 +35,23 @@ export async function putMessage(request: APIRequestContext, id: string, key: st
     state: 'delivered',
     ...(replyTo ? { replyTo } : {}),
   });
+}
+
+/** ページを 1 枚置いて、その path を返す。 */
+export async function putPage(request: APIRequestContext, key: string, kind: string, title: string): Promise<string> {
+  const response = await request.post(`${ARTIFACT_SHELF}/api/projects/${PROJECT}/keys/${key}/kinds/${kind}/pages?role=gardener`, {
+    headers: { 'Content-Type': 'text/html; charset=utf-8' },
+    data: `<!DOCTYPE html><html lang="ja"><title>${title}</title><p>${title}</p>`,
+  });
+  expect(response.status(), await response.text()).toBe(201);
+  return (await response.json()).path;
+}
+
+/** 置いたページに、返事の状態かレビューの印を書く。 */
+export async function mark(request: APIRequestContext, path: string, what: 'reply' | 'review', data: Record<string, unknown>): Promise<void> {
+  const [, project, key, kind, n] = /^\/([^/]+)\/([^/]+)\/(.+)-(\d+)\.html$/.exec(path)!;
+  const url = `${ARTIFACT_SHELF}/api/projects/${project}/keys/${key}/kinds/${kind}/pages/${n}/${what}`;
+  await send(request, what === 'reply' ? 'put' : 'post', url, data);
 }
 
 /** console の誤り・script の例外・CSP の違反を集める。 */
