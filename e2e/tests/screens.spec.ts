@@ -1,6 +1,6 @@
 // どの画面も、本物の上流から読んで、本物のブラウザで起きる。
 import { expect, test } from '@playwright/test';
-import { collectProblems, expectState, find, open, putMessage } from './helpers';
+import { PROJECT, collectProblems, expectState, find, open, putMessage } from './helpers';
 
 // 画面と、その画面が読む API の答えに在るはずの物（seed.setup.ts が置いた記録）。画面の様子は「lightboard の答えが読めたか」だけを
 // 言う。節ごとに読む画面（入口・Four Keys）は、上流に届かなくても「読めた」になるので、中身も見る。
