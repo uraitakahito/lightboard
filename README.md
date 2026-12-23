@@ -34,7 +34,7 @@ docker run --rm -p 127.0.0.1:18810:8080 \
 data を持たないので、前の container を止めて消し、同じ環境変数で新しい版を起こすだけ。戻す時も、前の版で同じことをする。
 
 1. [CHANGELOG.md](CHANGELOG.md) の間の版の節で、上流の要る版と、環境変数が変わっていないかを見る。
-2. 前の container を止めて消し、上の命令の `v<版>` を替えて起こす。[release](https://github.com/uraitakahito/lightboard/releases) に書いた digest を `v<版>@sha256:<digest>` と付ければ、出した物と同じ物だけが起きる。
+2. 前の container の名・port・環境変数を控えてから（`docker inspect <名>`）、止めて消し、同じ物を付けて、image の `v<版>` だけを替えて起こす。[release](https://github.com/uraitakahito/lightboard/releases) に書いた digest を `v<版>@sha256:<digest>` と付ければ、出した物と同じ物だけが起きる。
 3. `/healthz` の `version` が新しい版になったのを見る。開いたままの画面は、読み直すと新しくなる。
 
 ### 手元で image を作る
