@@ -2,6 +2,7 @@
 // 試験ごとに使う物が違う。
 #![allow(dead_code)]
 
+pub mod artifact_shelf;
 pub mod castlist;
 pub mod four_keys;
 pub mod pagetray;

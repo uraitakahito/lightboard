@@ -11,6 +11,7 @@ pub mod home;
 pub mod links;
 pub mod messages;
 pub mod number;
+pub mod pages;
 pub mod period;
 pub mod problem;
 pub mod query;

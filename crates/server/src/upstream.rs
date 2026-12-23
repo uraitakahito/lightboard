@@ -9,6 +9,7 @@
 //!   `Host: 127.0.0.1` で送り、`Origin` は付けない。ブラウザの header は渡さない。
 //! - 聞けなかった時は、どの上流か・聞く先・誤りの訳を記録（stdout）に 1 行残す。答えの本文の字（メッセージの全文が
 //!   入りうる）は、記録に出さない。画面には、決まった訳だけを返す（聞く先の URL と、中の誤りの字は出さない）。
+pub mod artifact_shelf;
 pub mod castlist;
 pub mod four_keys;
 pub mod pagetray;
