@@ -59,6 +59,15 @@ impl Cell {
         value.map_or_else(|| Self::quiet(t("no-record")), Self::new)
     }
 
+    /// 字と添え字の間（点線の下線が、添え字に重ならない分）。
+    fn gap(&self) -> f32 {
+        if self.marked && self.sub.is_some() {
+            3.0
+        } else {
+            0.0
+        }
+    }
+
     /// 写す時の字（添えた字は、空きを挟んで後ろに続ける）。
     fn copied(&self) -> String {
         match &self.sub {
@@ -193,6 +202,7 @@ impl Table {
             }
             response |= label;
             if let Some(sub) = &cell.sub {
+                ui.add_space(cell.gap());
                 // 控えめな字の色は、濃い地の上では読めない。
                 let ink = if cell.ground.is_some() {
                     colors.fg
@@ -247,7 +257,7 @@ impl Fonts {
         let sub = cell.sub.as_ref().map_or(Vec2::ZERO, |sub| {
             self.size(ui, sub, &self.small, f32::INFINITY)
         });
-        vec2(text.x.max(sub.x), text.y + sub.y)
+        vec2(text.x.max(sub.x), text.y + cell.gap() + sub.y)
     }
 }
 

@@ -10,7 +10,7 @@ use crate::theme::colors;
 
 /// 点 1 つ。
 pub struct Point {
-    /// 横の字（狭ければ、間を抜いて出す）。
+    /// 横の字（無ければ空。前の字とぶつかれば出さない）。
     pub name: String,
     pub value: f64,
     /// 重ねた時の字（見出しと、値）。
@@ -78,13 +78,15 @@ impl Line<'_> {
         let dots: Vec<Pos2> = (self.points.iter().enumerate())
             .map(|(n, point)| pos2(x(n), y(point.value)))
             .collect();
-        let names: Vec<_> = self.points.iter().map(|p| layout(p.name.clone())).collect();
-        let widest = names.iter().map(|name| name.size().x).fold(0.0, f32::max);
-        let every = ((widest + GAP) / slot).ceil().max(1.0) as usize;
-        for (n, name) in names.into_iter().enumerate().step_by(every) {
+        let mut free = rect.left();
+        for (n, point) in self.points.iter().enumerate() {
+            let name = layout(point.name.clone());
             let half = name.size().x / 2.0;
-            let middle = x(n).clamp(rect.left() + half, rect.right() - half);
-            painter.galley(pos2(middle - half, plot.bottom() + 6.0), name, colors.mute);
+            let left = x(n).min(rect.right() - half) - half;
+            if !point.name.is_empty() && left >= free {
+                free = left + name.size().x + GAP;
+                painter.galley(pos2(left, plot.bottom() + 6.0), name, colors.mute);
+            }
         }
 
         painter.add(wash(&dots, plot.bottom(), self.color.gamma_multiply(0.12)));

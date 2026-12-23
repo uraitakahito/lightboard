@@ -1,7 +1,7 @@
 //! 使用量の画面: セッションごとの、トークンの数と額。全体・model と役割の行列・役割ごと・課題ごとの表。
 use egui::{
-    CollapsingHeader, ComboBox, Frame, Key, Label, Panel, Response, RichText, ScrollArea, Sense,
-    TextEdit, Ui, vec2,
+    Align, CollapsingHeader, ComboBox, Key, Label, Layout, Panel, Response, RichText, ScrollArea,
+    Sense, TextEdit, TextStyle, TextWrapMode, Ui, UiBuilder, Vec2, WidgetText, vec2,
 };
 use lightboard_core::clock;
 use lightboard_core::number::{count, dollars, kilo, per_request, percent};
@@ -352,20 +352,28 @@ fn facts(ui: &mut Ui, total: &Total) {
     });
 }
 
-/// 名と値の札。
+/// 名と値の札。中の字の幅で場所を取る（並びの残りに入らなければ、次の段に送られる）。
 fn fact(ui: &mut Ui, name: &str, value: &str) {
+    const MARGIN: Vec2 = vec2(12.0, 8.0);
     let colors = colors(ui);
-    Frame::new()
-        .fill(colors.card)
-        .corner_radius(6.0)
-        .inner_margin(vec2(12.0, 8.0))
-        .show(ui, |ui| {
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 2.0;
-                ui.add(Label::new(RichText::new(name).small().color(colors.mute)).extend());
-                ui.add(Label::new(RichText::new(value).size(18.0)).extend());
-            });
-        });
+    let name = RichText::new(name).small().color(colors.mute);
+    let value = RichText::new(value).size(18.0);
+    let widest = ui.max_rect().width() - 2.0 * MARGIN.x;
+    let layout = |text: &RichText| {
+        let text = WidgetText::from(text.clone());
+        text.into_galley(ui, Some(TextWrapMode::Wrap), widest, TextStyle::Body)
+            .size()
+    };
+    let (above, below) = (layout(&name), layout(&value));
+    let size = vec2(above.x.max(below.x).ceil(), above.y + 2.0 + below.y);
+    let (rect, _) = ui.allocate_exact_size(size + 2.0 * MARGIN, Sense::hover());
+    ui.painter().rect_filled(rect, 6.0, colors.card);
+    // 場所は取ってあるので、並びを進めない子に描く。
+    let inner = UiBuilder::new().max_rect(rect.shrink2(MARGIN));
+    let mut ui = ui.new_child(inner.layout(Layout::top_down(Align::Min)));
+    ui.spacing_mut().item_spacing.y = 2.0;
+    ui.add(Label::new(name).wrap());
+    ui.add(Label::new(value).wrap());
 }
 
 /// 額の移り変わりの図。
@@ -378,9 +386,14 @@ fn trend(ui: &mut Ui, window: Window, spans: &[Span]) {
         .map(|span| {
             let from = clock::short(span.from);
             let (day, time) = from.split_once(' ').unwrap_or((&from, ""));
-            let whole_day = hours >= 24 || window.to - window.from > 3 * 24 * 3_600_000;
+            // 横の字は、日の初めに日付。時ごとの図だけ、ほかの所に時刻も出す。
+            let name = match time {
+                "00:00" => day,
+                _ if hours == 1 => time,
+                _ => "",
+            };
             Point {
-                name: if whole_day { day } else { time }.to_owned(),
+                name: name.to_owned(),
                 value: span.total.cost as f64 / 1e6,
                 tip: [
                     format!("{from} 〜 {}", clock::short(span.to)),

@@ -544,3 +544,20 @@ fn 額の図は_区切りごとの額を_重ねた所で読める() {
     harness.run();
     harness.get_by_label("$0.00（0 リクエスト）");
 }
+
+#[test]
+fn 狭い幅では_全体の札は折り返し_図は幅に収まる() {
+    let mut harness = shown(Lang::Ja, &usage());
+    harness.set_size(egui::vec2(480.0, 3000.0));
+    harness.run();
+    for name in ["セッション", "subagent のリクエスト"] {
+        for node in harness.query_all_by_label(name) {
+            assert!(node.rect().right() <= 480.0, "{name}: {:?}", node.rect());
+        }
+    }
+    // 同じ段の札は、頭が揃う。
+    let top = |name| harness.get_all_by_label(name).next().unwrap().rect().top();
+    assert_eq!(top("セッション"), top("API リクエスト"));
+    let chart = harness.get_by_label_contains("いちばん大きいのは").rect();
+    assert!(chart.right() <= 480.0, "{chart:?}");
+}
