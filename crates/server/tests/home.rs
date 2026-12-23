@@ -156,6 +156,23 @@ async fn 遅い上流は_1_秒で切り_ほかの上流は出す() {
     assert!(started.elapsed() < lightboard::REQUEST_TIMEOUT);
 }
 
+#[tokio::test]
+async fn 外の画面の_url_の頭は_設定の値を返す() {
+    let app = lightboard::app(&settings_with(&[(
+        "LIGHTBOARD_HEPTASCOPE_LINK_URL",
+        "http://127.0.0.1:9004",
+    )]));
+    let links: serde_json::Value = read(&app, "/api/links").await;
+    assert_eq!(
+        links,
+        serde_json::json!({
+            "artifactShelf": "http://127.0.0.1:8801",
+            "heptascope": "http://127.0.0.1:9004",
+            "authzdesk": "http://127.0.0.1:8805",
+        })
+    );
+}
+
 #[test]
 fn 上流を待つ長さは_server_自身の時間切れより短い() {
     use lightboard::upstream::{HEALTH_TIMEOUT, TIMEOUT};
