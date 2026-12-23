@@ -702,8 +702,11 @@ impl Rows<'_> {
                     ui.spacing_mut().item_spacing.y = 5.0;
                     self.head(ui, page);
                     self.title(ui, page, &href);
-                    self.links(ui, page);
-                    self.foot(ui, page);
+                    // 足の行: 見た物・レビュー・役割・送り手。1 段に並べ、幅が足りなければ折り返す。
+                    ui.horizontal_wrapped(|ui| {
+                        self.links(ui, page);
+                        self.foot(ui, page);
+                    });
                 });
         });
         act(&row.response, &href, self.follow);
@@ -760,29 +763,25 @@ impl Rows<'_> {
         let colors = colors(ui);
         let small = |text: String| RichText::new(text).small().color(colors.mute);
         if !page.targets.is_empty() {
-            ui.horizontal_wrapped(|ui| {
-                let label = if page.kind == "review" {
-                    t("pages-seen")
-                } else {
-                    t("pages-to-see")
-                };
-                ui.label(small(label));
-                for target in &page.targets {
-                    self.target(ui, target, page);
-                }
-            });
+            let label = if page.kind == "review" {
+                t("pages-seen")
+            } else {
+                t("pages-to-see")
+            };
+            ui.label(small(label));
+            for target in &page.targets {
+                self.target(ui, target, page);
+            }
         }
         if let Some(reviews) = self.reviews.get(&page.path) {
-            ui.horizontal_wrapped(|ui| {
-                ui.label(small(t("pages-reviews")));
-                for review in reviews {
-                    self.target(ui, &review.path, page);
-                    if let Some(verdict) = &review.verdict {
-                        let ink = verdict_color(colors, verdict);
-                        ui.label(RichText::new(verdict_name(verdict)).small().color(ink));
-                    }
+            ui.label(small(t("pages-reviews")));
+            for review in reviews {
+                self.target(ui, &review.path, page);
+                if let Some(verdict) = &review.verdict {
+                    let ink = verdict_color(colors, verdict);
+                    ui.label(RichText::new(verdict_name(verdict)).small().color(ink));
                 }
-            });
+            }
         }
     }
 
@@ -798,19 +797,17 @@ impl Rows<'_> {
         link(ui, &label, &href, self.follow).on_hover_text(target);
     }
 
-    /// 足の行: 役割・workspace・送り手（押すと、相関図のそのセッション）。
+    /// 役割・workspace・送り手（押すと、相関図のそのセッション）。
     fn foot(&mut self, ui: &mut Ui, page: &Page) {
         let mute = colors(ui).mute;
         let small = |text: &str| RichText::new(text).small().color(mute);
-        ui.horizontal_wrapped(|ui| {
-            ui.label(small(&page.role));
-            if !page.workspace.is_empty() {
-                ui.label(small(&page.workspace));
-            }
-            if let Some(sender) = &page.sender {
-                sent_by(ui, sender, self.follow);
-            }
-        });
+        ui.label(small(&page.role));
+        if !page.workspace.is_empty() {
+            ui.label(small(&page.workspace));
+        }
+        if let Some(sender) = &page.sender {
+            sent_by(ui, sender, self.follow);
+        }
     }
 }
 
