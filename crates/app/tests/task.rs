@@ -7,7 +7,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use lightboard_app::{App, Effect, Failure, Lang, Notice};
 use lightboard_core::messages::Message;
-use lightboard_core::tasks::Thread;
+use lightboard_core::tasks::{Left, Thread};
 
 const PATH: &str = "/messages/tasks/R-1";
 const API: &str = "/api/tasks/R-1";
@@ -49,7 +49,7 @@ fn messages() -> Vec<Message> {
 }
 
 fn thread(messages: Vec<Message>) -> Thread {
-    Thread::new("R-1", None, messages, None).unwrap()
+    Thread::new("R-1", None, messages, None, &Left::default()).unwrap()
 }
 
 fn json(thread: &Thread) -> Result<Vec<u8>, Failure> {
@@ -282,4 +282,44 @@ fn 名指した行が絞りに残らなければ_絞りを外して見せる() {
     harness.get_by_label("TPMの返事待ち 3 時間 20 分").click();
     harness.run();
     assert!(texts(&harness, "m-4").is_empty());
+}
+
+#[test]
+fn 返事の先の無いまま済んだ頼みと_メンバーが閉じた頼みは_待ちにしない() {
+    let project = "garden";
+    let messages = vec![
+        note("m-1", "ask-tpm", ("R-1", "tpm"), 300, None),
+        note("m-2", "notify", ("tpm", "R-1"), 290, None),
+        note("m-3", "merged", ("R-1", "tpm"), 200, None),
+        note("m-4", "brief", ("tpm", "R-1"), 100, None),
+    ];
+    let left = Left::new([(project, "R-1", Some(NOW - 40 * MINUTE))]);
+    let thread = Thread::new("R-1", None, messages, None, &left).unwrap();
+    let harness = open("", &thread);
+    harness.get_by_label("済み");
+    // 返しが返事だったかは分からないので、頼みの行には出さず、長さも言わない（計では、返しが来た時までを数える）。
+    harness.get_by_label("返事は分からない（済んだと見た）");
+    assert_eq!(harness.query_all_by_label_contains("→ m-2").count(), 0);
+    harness.get_by_label("TPM 10 分");
+    // 居なくなった時まで（行と、球の持ち手の行）。
+    harness.get_by_label("メンバーが閉じた");
+    assert_eq!(
+        harness.query_all_by_label("メンバー 1 時間 0 分").count(),
+        2
+    );
+    assert_eq!(harness.query_all_by_label("返事待ち").count(), 0);
+}
+
+#[test]
+fn 後の依頼書の成果で済んだ依頼書は_その成果を出す() {
+    let harness = open(
+        "",
+        &thread(vec![
+            note("m-1", "brief", ("tpm", "R-1"), 300, None),
+            note("m-2", "brief", ("tpm", "R-1"), 200, None),
+            note("m-3", "done", ("R-1", "tpm"), 100, Some("m-2")),
+        ]),
+    );
+    harness.get_by_label("（済んだと見た）");
+    assert_eq!(harness.query_all_by_label_contains("→ m-3").count(), 2);
 }

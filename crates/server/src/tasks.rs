@@ -1,6 +1,7 @@
 //! `GET /api/tasks?project=…&days=…`（課題の一覧）と `GET /api/tasks/{key}?project=…`（課題 1 つのやりとり）。
 //!
-//! pagetray の記録を読み、core の計算（[`lightboard_core::tasks`]）でまとめて返す。
+//! pagetray の記録を読み、core の計算（[`lightboard_core::tasks`]）でまとめて返す。閉じた課題を見分けるのに、castlist のセッションの終わりも
+//! 読む（読めなければ、無しでまとめる）。
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -11,16 +12,18 @@ use axum::http::{StatusCode, Uri};
 use futures_util::future::try_join_all;
 use lightboard_core::clock;
 use lightboard_core::messages::Message;
+use lightboard_core::period::Window;
 use lightboard_core::screen::is_task_key;
-use lightboard_core::tasks::{DAY_MS, DAYS, DEFAULT_DAYS, Tasks, Thread, summarize};
+use lightboard_core::tasks::{DAY_MS, DAYS, DEFAULT_DAYS, Left, Tasks, Thread, summarize};
 use lightboard_core::text::Text;
 use pagetray_client::Client;
 use time::OffsetDateTime;
-use tokio::time::{Instant, timeout_at};
+use tokio::time::{Instant, timeout, timeout_at};
 
 use crate::errors::Refusal;
 use crate::messages::message;
 use crate::params::{Params, invalid};
+use crate::upstream::castlist::Sessions;
 use crate::upstream::pagetray::Search;
 use crate::upstream::{CANDIDATE_TIMEOUT, Failure, Upstream, Upstreams};
 
@@ -50,21 +53,25 @@ pub async fn tasks(
             })?
         }
     };
-    let from = clock::millis(OffsetDateTime::now_utc()) - days * DAY_MS;
+    let now = clock::millis(OffsetDateTime::now_utc());
+    let from = now - days * DAY_MS;
     let search = Search {
         project: params.text("project"),
         ..Search::default()
     };
     let pagetray = &upstreams.pagetray;
-    let (messages, partial) = read(pagetray, search, Some(from))
-        .await
-        .map_err(|e| e.refusal(pagetray.name))?;
+    let active = Sessions::Active(Window { from, to: now });
+    let (found, left) = tokio::join!(
+        read(pagetray, search, Some(from)),
+        left(&upstreams.castlist, active)
+    );
+    let (messages, partial) = found.map_err(|e| e.refusal(pagetray.name))?;
     let oldest = messages.last().map(|m| m.sent_at);
     Ok(Json(Tasks {
         from: oldest.filter(|_| partial).unwrap_or(from),
         partial,
         read: messages.len(),
-        tasks: summarize(messages, upstreams.exchanges_since),
+        tasks: summarize(messages, upstreams.exchanges_since, &left),
     }))
 }
 
@@ -97,18 +104,32 @@ pub async fn thread(
         };
         read(pagetray, search, None)
     });
-    let found = try_join_all(reads)
-        .await
-        .map_err(|e| e.refusal(pagetray.name))?;
+    let members = Sessions::Key(&key);
+    let (found, left) = tokio::join!(try_join_all(reads), left(&upstreams.castlist, members));
+    let found = found.map_err(|e| e.refusal(pagetray.name))?;
     let partial = found.iter().any(|(_, partial)| *partial);
     let messages = found.into_iter().flat_map(|(messages, _)| messages);
     let since = upstreams.exchanges_since;
-    let thread = Thread::new(&key, project.as_deref(), messages.collect(), since);
+    let thread = Thread::new(&key, project.as_deref(), messages.collect(), since, &left);
     let thread = thread.ok_or_else(|| none(&key))?;
     Ok(Json(Thread {
         partial,
         unsure,
         ..thread
+    }))
+}
+
+/// メンバーがみな居なくなった課題。セッションを時間内に引き切れなければ、無し（みな居る事にする）。
+async fn left(castlist: &Upstream<castlist_client::Client>, which: Sessions<'_>) -> Left {
+    let Ok(Ok(sessions)) = timeout(CANDIDATE_TIMEOUT, castlist.sessions(which)).await else {
+        tracing::warn!("セッションの終わりを引けない。閉じた課題を見分けずにまとめる");
+        return Left::default();
+    };
+    Left::new(sessions.iter().filter_map(|session| {
+        let label = |name| session.labels.get(name).map(String::as_str);
+        let exited = session.last_exited_at.filter(|_| !session.present);
+        let exited = exited.and_then(|at| at.to_millis().ok());
+        Some((label("tpm.project")?, label("tpm.key")?, exited))
     }))
 }
 
@@ -119,7 +140,7 @@ pub async fn thread(
 async fn keys_of(pagetray: &Upstream<Client>, task: &str) -> (Vec<String>, bool) {
     const CANDIDATES: usize = 100;
     let mut keys = vec![task.to_owned(), format!("{task}.staff")];
-    let asked = tokio::time::timeout(CANDIDATE_TIMEOUT, pagetray.message_facets(Some(task)));
+    let asked = timeout(CANDIDATE_TIMEOUT, pagetray.message_facets(Some(task)));
     let Ok(Ok(facets)) = asked.await else {
         tracing::warn!("課題 {task} のメンバーの Key の候補を引けない");
         return (keys, true);
