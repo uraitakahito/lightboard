@@ -11,6 +11,7 @@ use lightboard_core::links::Links;
 use lightboard_core::query::{self, Pairs};
 use lightboard_core::screen::Screen;
 
+use crate::board;
 use crate::four_keys;
 use crate::i18n::{self, Lang, t, t_with, text};
 use crate::link::{self, Follow, link, tab};
@@ -114,6 +115,7 @@ pub struct App {
     usage: usage::Screen,
     four_keys: Remote<FourKeys>,
     messages: messages::Screen,
+    board: board::Screen,
     network: network::Screen,
     pages: pages::Screen,
     tasks: tasks::Screen,
@@ -146,6 +148,7 @@ impl App {
             usage: usage::Screen::default(),
             four_keys: Remote::default(),
             messages: messages::Screen::default(),
+            board: board::Screen::default(),
             network: network::Screen::default(),
             pages: pages::Screen::default(),
             tasks: tasks::Screen::default(),
@@ -177,7 +180,7 @@ impl App {
         match self.screen {
             Some(Screen::Messages) => self.messages.listening(),
             Some(Screen::Network) => self.network.listening(),
-            Some(Screen::Pages | Screen::Tasks | Screen::Task(_)) => true,
+            Some(Screen::Board | Screen::Pages | Screen::Tasks | Screen::Task(_)) => true,
             _ => false,
         }
     }
@@ -189,12 +192,13 @@ impl App {
 
     /// 3D の図を出す画面か（出さない間は、図の絵を手放してよい）。
     pub fn drawing(&self) -> bool {
-        self.screen == Some(Screen::Network)
+        matches!(self.screen, Some(Screen::Board | Screen::Network))
     }
 
     /// 新着で読み直す間（秒）。知らせは、1 秒に何件も来る事が在る。課題の一覧は、期間の記録をみな読むので、長く空ける。
     fn pause(&self) -> f64 {
         match self.screen {
+            Some(Screen::Board) => board::PAUSES[0],
             Some(Screen::Network) => self.network.pauses()[0],
             Some(Screen::Tasks) => 3.0,
             _ => 1.0,
@@ -205,6 +209,7 @@ impl App {
     fn loading(&self) -> bool {
         match self.screen {
             Some(Screen::Messages) => self.messages.loading(),
+            Some(Screen::Board) => self.board.board.state() == "loading",
             Some(Screen::Network) => self.network.graph.state() == "loading",
             Some(Screen::Pages) => self.pages.loading(),
             Some(Screen::Tasks) => self.tasks.tasks.state() == "loading",
@@ -227,6 +232,7 @@ impl App {
                 }
                 // 流れは 1 本なので、今の画面が使わない知らせも来る。
                 self.stale |= match self.screen {
+                    Some(Screen::Board) => true,
                     Some(Screen::Pages) => {
                         let filed = name == pages::FILED && self.pages.filed(&data);
                         marked || filed || name == pages::PLACED
@@ -284,6 +290,7 @@ impl App {
         self.four_keys.answered(id, &answer);
         self.tasks.tasks.answered(id, &answer);
         self.task.answered(id, &answer);
+        self.board.answered(id, &answer);
         self.network.answered(id, &answer);
         if self.messages.answered(id, &answer) && self.screen == Some(Screen::Messages) {
             // 題に、まだ届いていない数を出す。
@@ -322,6 +329,7 @@ impl App {
         let before = std::mem::replace(&mut self.screen, Screen::parse(path));
         let here = before == self.screen;
         match &self.screen {
+            Some(Screen::Board) => self.board.moved(),
             Some(Screen::Usage) => self.usage.moved(&self.query),
             Some(Screen::Messages) => self.messages.moved(&self.query),
             Some(Screen::Network) => self.network.moved(&self.query, here),
@@ -345,6 +353,7 @@ impl App {
         }
         match self.screen {
             Some(Screen::Home) => self.fetch("/api/home", |app| &mut app.home),
+            Some(Screen::Board) => self.fetch("/api/board", |app| &mut app.board.board),
             // 絞りの引数は、そのまま server に渡す（確かめるのは server）。
             Some(Screen::Usage) => {
                 let url = query::url("/api/usage", &self.query);
@@ -423,6 +432,8 @@ impl App {
             ("usage", self.usage.usage.state().to_owned()),
             ("fourKeys", self.four_keys.state().to_owned()),
             ("messages", self.messages.feed.first.state().to_owned()),
+            ("board", self.board.board.state().to_owned()),
+            ("flown", self.board.flown().to_string()),
             ("network", self.network.graph.state().to_owned()),
             (
                 "panel",
@@ -449,8 +460,9 @@ impl App {
             Some(Screen::Network) => {
                 self.network.filters(ui, now, &mut follow);
                 reload = self.network.beside(ui, &mut follow);
-                self.renew(ui);
+                self.renew(ui, self.network.pauses()[1]);
             }
+            Some(Screen::Board) => self.renew(ui, board::PAUSES[1]),
             Some(Screen::Messages) => self.messages.filters(ui, &mut follow),
             Some(Screen::Pages) => {
                 let saves = self.pages.remember(now).into_iter();
@@ -493,6 +505,15 @@ impl App {
             Some(Screen::Network) => {
                 reload |= self.network.show(ui, self.cut, self.calm, &mut follow);
             }
+            Some(Screen::Board) => {
+                let around = board::Around {
+                    now,
+                    cut: self.cut,
+                    calm: self.calm,
+                    links: self.links.data(),
+                };
+                reload = self.board.show(ui, &around, &mut follow);
+            }
             Some(Screen::FourKeys) => {
                 reload = remote(ui, &self.four_keys, |ui, data| {
                     four_keys::show(ui, data, self.links.data(), &mut follow);
@@ -517,7 +538,7 @@ impl App {
             Some(Screen::Tasks) => reload = self.tasks.show(ui, now, self.cut, &mut follow),
             Some(Screen::Task(_)) => reload = self.task.show(ui, now, self.cut, &mut follow),
             _ => {
-                ui.label(t("not-built"));
+                ui.label(t("no-screen"));
             }
         });
         if reload {
@@ -541,13 +562,13 @@ impl App {
         }
     }
 
-    /// 知らせの来ない物（CI と額）のために、今までの図を時々読み直す。
-    fn renew(&mut self, ui: &Ui) {
+    /// 知らせの来ない物（CI・額・メンバーの出入り）のために、`every` 秒ごとに読み直す。
+    fn renew(&mut self, ui: &Ui, every: f64) {
         if !self.listening() || self.stale {
             return;
         }
         let time = ui.input(|input| input.time);
-        let wait = *self.renewed.get_or_insert(time) + self.network.pauses()[1] - time;
+        let wait = *self.renewed.get_or_insert(time) + every - time;
         if wait > 0.0 {
             ui.ctx().request_repaint_after_secs(wait as f32);
         } else {

@@ -2,6 +2,10 @@
 
 版ごとに、画面と、上流（castlist・artifact-shelf・pagetray・four-keys・actions-stopwatch）の要る版と、動かし方（設定・image）が変わったかを書く。release の workflow は、tag の版の節（`## <版>`）が無いと何も出さない（`ci/check-release-version.sh`）。出す前の変更は `## Unreleased` の節に書き、出す時にその節を版の節にする。
 
+## Unreleased
+
+- 盤面の画面（新しい。callboard には無い）: 今居るメンバーを project ごとの輪に置き、メッセージが、送り手から受け手へ飛ぶ。だれの返事待ちか・この 2 分に手を動かしたか・まだ届いていない物も、図の中に出る。まわりに、人を待っている物・今の流れ・CI・片付いた物。path は `/board`
+
 ## 0.4.0
 
 相関図の画面が出来た版。上流の要る版・設定・動かし方は、0.3.0 と同じ。盤面は、まだ無い。

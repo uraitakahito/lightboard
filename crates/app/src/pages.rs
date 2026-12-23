@@ -166,11 +166,11 @@ fn verdict(value: &str) -> Option<String> {
     })
 }
 
-fn verdict_name(value: &str) -> String {
+pub fn verdict_name(value: &str) -> String {
     verdict(value).unwrap_or_else(|| value.to_owned())
 }
 
-fn verdict_color(colors: &Colors, value: &str) -> Color32 {
+pub fn verdict_color(colors: &Colors, value: &str) -> Color32 {
     match value {
         "approve" => colors.good,
         "concerns" => colors.warn,

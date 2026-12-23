@@ -6,7 +6,7 @@ title = { $screen } · lightboard
 loading = 読み込み中…
 reload = 読み直す
 events-cut = 新着の知らせが切れています。つなぎ直しています
-not-built = この画面は、まだ作っていません
+no-screen = この URL の画面はありません
 
 no-record = 記録なし
 as-of = 表示した時刻: { $at }
@@ -588,3 +588,28 @@ event-closed = 幕引き
 event-reported-in = 名乗り
 event-model-unreadable = model 不明
 event-retracted = 取り消し
+
+# 盤面
+board-person = 返事待ち { $count } 件
+board-working = { $lasted } 作業中
+board-since = { $since } から
+board-calls = 道具の呼び { $count } 回（直近 1〜2 時間）
+board-late = まだ届いていないメッセージ { $count } 件
+board-pm = PM の返事待ち
+board-reviews = レビュー待ち
+board-tpm = TPM の返事待ち
+board-undelivered = まだ届いていないメッセージ
+board-cut = 多いので、一部だけを出しています
+board-flow = 今の流れ
+board-placed = { $page } を置いた
+board-ci = CI（直近 3 時間）
+board-ci-live = 走っている
+board-ci-repos = 記録の在る repo: { $repos }
+board-ci-unset = actions-stopwatch の設定がありません
+board-ci-numbers = 走っている { $live }・落ちた { $failed }・みなで { $all }
+board-done = 片付いた物（直近 24 時間）
+board-done-numbers = merge した PR { $merged }・成果 { $done }・判定 { $reviews }・出来事 { $incidents }
+board-unread = { $name }を読めません: { $why }
+board-keys = 飛ぶ光: メッセージ・色の付いた線: 返事待ち（頼んだ側から、持ち手へ流れる）・緑の輪: この 2 分に手を動かした・上の点: まだ届いていない
+board-nobody = 今居るメンバーはいません
+board-members-unread = メンバーを読めません（{ $why }）

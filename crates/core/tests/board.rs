@@ -67,6 +67,7 @@ fn source(rows: Vec<Row>, recent: Vec<Message>, undelivered: Vec<Message>) -> So
         calls: Some(HashMap::from([("maker".to_owned(), 7)])),
         messages: Section::Ready(Messages {
             from: 0,
+            partial: false,
             recent,
             undelivered,
             cut: false,
@@ -246,6 +247,7 @@ fn セッションを読めなくても_流れは出す() {
         calls: None,
         messages: Section::Ready(Messages {
             from: 0,
+            partial: false,
             recent: vec![message("m", "done", "T-1", "tpm", 1)],
             undelivered: vec![],
             cut: false,

@@ -1,5 +1,6 @@
 //! lightboard の画面（egui）。WebAssembly にして、server が配る。
 mod app;
+pub mod board;
 mod chart;
 #[cfg(target_arch = "wasm32")]
 mod chooser;

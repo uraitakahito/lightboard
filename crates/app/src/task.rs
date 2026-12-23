@@ -300,7 +300,7 @@ impl Screen {
 }
 
 /// 課題 `key` の画面の URL（`at` は、見せる記録）。
-fn href(key: &str, project: &str, at: Option<&str>) -> String {
+pub fn href(key: &str, project: &str, at: Option<&str>) -> String {
     let mut pairs = vec![("project".to_owned(), project.to_owned())];
     pairs.extend(at.map(|at| ("at".to_owned(), at.to_owned())));
     query::url(&PageScreen::Task(key.to_owned()).path(), &pairs)

@@ -2,7 +2,7 @@
 
 [castlist](https://github.com/uraitakahito/castlist)・[artifact-shelf](https://github.com/uraitakahito/artifact-shelf)・[pagetray](https://github.com/uraitakahito/pagetray)・[four-keys](https://github.com/uraitakahito/four-keys)・[actions-stopwatch](https://github.com/uraitakahito/actions-stopwatch) の記録を、ブラウザで見る画面のサーバー。[callboard](https://github.com/uraitakahito/callboard) の画面を、Rust・WebAssembly・[egui](https://github.com/emilk/egui) で作り直している。
 
-出来ている画面は、入口・相関図・使用量・Four Keys・ページ・メッセージ・課題の一覧・課題 1 つのやりとり。URL は callboard と同じ。変えたことは [CHANGELOG.md](CHANGELOG.md)。
+画面は、入口・盤面・相関図・使用量・Four Keys・ページ・メッセージ・課題の一覧・課題 1 つのやりとり。URL は callboard と同じ（盤面は、callboard には無い）。変えたことは [CHANGELOG.md](CHANGELOG.md)。
 
 ## 動かす
 

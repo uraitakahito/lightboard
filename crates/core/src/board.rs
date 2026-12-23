@@ -3,10 +3,10 @@
 //!
 //! - **宛先の名**: メッセージは、送り手と受け手を名で書く（`tpm`・課題の Key・`<課題の Key>.staff`）。同じ名をセッションのラベル
 //!   （`tpm.key`。無ければ役割が TPM の物を `tpm`）から作り、project と合わせて、今居るメンバーに結ぶ。同じ名のセッションが
-//!   いくつも居れば（交代の途中）、後から来た方。
+//!   いくつも居れば（交代の途中）、後から来た方。ただし送り手は、記録にセッションの id が在れば、それで結ぶ（交代の前に送った
+//!   物を、後のメンバーの物にしない）。
 //! - **親子**は、起こした線でなく、今の受け持ちで結ぶ（課題のメンバーは project の TPM に、課題の中のほかのメンバーは、課題の
 //!   メンバーに）。起こした側が交代して居なくなっても、つながりが切れない。
-//!   送り手は、記録にセッションの id が在れば、名でなくそれで結ぶ（交代の前に送った物を、後のメンバーの物にしない）。
 //! - **返事待ち**は、課題の一覧と同じ期間・同じ計算（[`crate::tasks::summarize`]）。メンバーの居る課題だけを返す。
 use std::collections::HashMap;
 
@@ -71,6 +71,8 @@ pub struct Member {
 pub struct Flow {
     /// 読んだ期間の始め。これより前に送った頼みは、返事待ちに数えていない。
     pub from: i64,
+    /// 期間を読み切れず、`from` が、決めた期間の始めより後に在る。
+    pub partial: bool,
     /// 新しい順。
     pub recent: Vec<Hop>,
     /// まだ届いていない物（古い順）と、多くて全部ではない印。
@@ -171,6 +173,8 @@ pub struct Source {
 
 pub struct Messages {
     pub from: i64,
+    /// 期間を読み切れなかった（`from` は、読めた所の始め）。
+    pub partial: bool,
     pub recent: Vec<Message>,
     pub undelivered: Vec<Message>,
     pub cut: bool,
@@ -302,6 +306,7 @@ fn flow(messages: Messages, since: Option<i64>, left: &Left, present: &[Member])
     };
     Flow {
         from: messages.from,
+        partial: messages.partial,
         recent,
         undelivered,
         cut: messages.cut,
