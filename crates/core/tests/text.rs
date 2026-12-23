@@ -20,7 +20,9 @@ fn 値の無い字は_鍵だけを書く() {
 #[test]
 fn 数の値は数で_字の値は字で書く() {
     // 字の "007" は字のまま（数にすると 7 になる）。数だけが、言語の言い分け（単数・複数）を選べる。
-    let text = Text::new("nav-sessions").with("id", "007").with("n", 7_usize);
+    let text = Text::new("nav-sessions")
+        .with("id", "007")
+        .with("n", 7_usize);
     assert_eq!(
         serde_json::to_value(&text).unwrap(),
         json!({"key": "nav-sessions", "values": {"id": "007", "n": 7}})
@@ -69,7 +71,10 @@ fn 名の並びは_並びのまま書く() {
 fn 鍵の無い字は_字のまま書く() {
     // 上流が返した断りの文など、訳を持たない字。
     let text = Text::plain("期間が長すぎます");
-    assert_eq!(serde_json::to_value(&text).unwrap(), json!("期間が長すぎます"));
+    assert_eq!(
+        serde_json::to_value(&text).unwrap(),
+        json!("期間が長すぎます")
+    );
     assert_eq!(round_trip(&text), text);
     assert_eq!(text.key(), None);
 }
@@ -108,5 +113,8 @@ fn 人に見せない所では_鍵と値を並べて書く() {
         "errors-unreachable (known: from, to; service: castlist; why: upstream-returned (status: 404))"
     );
     assert_eq!(Text::new("home-version").to_string(), "home-version");
-    assert_eq!(Text::plain("期間が長すぎます").to_string(), "期間が長すぎます");
+    assert_eq!(
+        Text::plain("期間が長すぎます").to_string(),
+        "期間が長すぎます"
+    );
 }

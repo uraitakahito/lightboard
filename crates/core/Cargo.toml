@@ -9,3 +9,8 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+# 答えの型を JSON にする（server）・読む（画面）。
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+serde_json = "1"
