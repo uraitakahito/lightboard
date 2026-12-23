@@ -16,7 +16,16 @@ path = "src/main.rs"
 [dependencies]
 # 答えの型（画面と同じ物）。
 lightboard-core = { path = "../core" }
-axum = { version = "0.8.9", default-features = false, features = ["http1", "query", "tokio"] }
+# 上流を呼ぶ client（それぞれの定義から作った物。ci/gen.sh）と、それに渡す HTTP の client。TLS の無い HTTP/1.1 だけを使う。
+castlist_client = { path = "../castlist-client" }
+artifact_shelf_client = { path = "../artifact-shelf-client" }
+pagetray_client = { path = "../pagetray-client" }
+four_keys_client = { path = "../four-keys-client" }
+actions_stopwatch_client = { path = "../actions-stopwatch-client" }
+aws-smithy-http-client = { version = "1.5.3", default-features = false, features = ["default-client"] }
+aws-smithy-runtime-api = { version = "1", features = ["client", "http-1x"] }
+aws-smithy-types = "1.9.4"
+axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "query", "tokio"] }
 # 守りの層が、本文を上限まで読む・HEAD の答えの本文の大きさを見る。
 http-body = "1"
 http-body-util = "0.1"
@@ -28,6 +37,7 @@ tracing = { version = "0.1", default-features = false, features = ["std"] }
 tracing-subscriber = { version = "0.3", default-features = false, features = ["std", "fmt", "registry"] }
 
 [dev-dependencies]
+serde = "1"
 tower = { version = "0.5", features = ["util"] }
 
 [lints.clippy]

@@ -4,19 +4,25 @@
 pub mod config;
 mod errors;
 mod guard;
+mod lang;
+pub mod upstream;
 
+use std::sync::Arc;
 use std::time::Duration;
 
-use axum::Router;
+use axum::extract::State;
 use axum::http::{StatusCode, Uri, header};
 use axum::middleware;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
+use axum::{Json, Router};
+use lightboard_core::home::{Home, Service};
 use lightboard_core::text::Text;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
 use crate::config::Settings;
+use crate::upstream::Upstreams;
 
 /// この server の版（`Cargo.toml` の workspace の版）。
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -54,10 +60,14 @@ pub fn app(settings: &Settings) -> Router {
 }
 
 /// 動かす Router（守りの層の設定を渡す）。
-pub fn app_with(_settings: &Settings, config: &Config) -> Router {
+pub fn app_with(settings: &Settings, config: &Config) -> Router {
     let routes = Router::new()
         .route("/healthz", get(healthz))
-        .fallback(not_found);
+        .route("/api/home", get(home))
+        .fallback(not_found)
+        .with_state(Arc::new(Upstreams::new(settings)))
+        // 画面の言語を決めて、上流への頼みに付けられるようにする（道のすぐ外）。
+        .layer(middleware::from_fn(lang::scope));
     protect(routes, config)
 }
 
@@ -86,6 +96,20 @@ async fn healthz() -> Response {
         body.to_string(),
     )
         .into_response()
+}
+
+/// `GET /api/home`: 上流ごとの、つながっているか。上流が止まっていても 200 で、その訳を返す。
+async fn home(State(upstreams): State<Arc<Upstreams>>) -> Json<Home> {
+    let services = upstreams.health().await;
+    Json(Home {
+        services: services
+            .into_iter()
+            .map(|(id, status)| Service {
+                id: id.to_owned(),
+                status,
+            })
+            .collect(),
+    })
 }
 
 /// 無い道。
