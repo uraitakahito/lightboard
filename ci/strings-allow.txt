@@ -1,0 +1,3 @@
+# strings-deny.txt に当たっても通してよい字（grep -E の 1 行 1 つ。訳を上の行に書く）。足すのは PR で。
+# server の道の名。binary の中で、並んだ字がつながって見える（/api/four-keys/api/home/api/messages）。
+/api/home/api/

@@ -4,13 +4,18 @@ on:
     branches: [main]
   pull_request:
   schedule:
-    # 弱点の知らせは commit と関わりなく出るので、週に 1 度も流す（月曜 00:00 UTC）。
+    # 弱点の知らせは commit と関わりなく出るので、週に 1 度も流す（月曜 00:00 UTC。流すのは job advisories だけ）。
     - cron: "0 0 * * 1"
 permissions:
   contents: read
+env:
+  # 秘密の走査の道具。版と、release の checksums.txt の値（linux_arm64）を一緒に上げる。release.yml と同じ値にする。
+  GITLEAKS_VERSION: 8.30.1
+  GITLEAKS_SHA256: e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080
 # action は commit の SHA で固定する（tag は後から中身が替わりうる）。
 jobs:
   test:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     # runner が黙って固まった job を、既定の 6 時間は待たない。
     # 上限は step でなく job に付ける: step の上限は runner が数えるので、runner ごと固まると効かない。
@@ -25,7 +30,13 @@ jobs:
       - run: cargo test --locked
       # 上流を呼ぶ crate（既定の cargo の命令からは外してある）の、定義の例から作った試験も流す。
       - run: cargo test --locked --workspace
+      # release の workflow が使う script の試験（tag と版の突き合わせ・同じ tag が無いか・latest を付けるか・image の取り直し）。
+      - run: ci/test-check-release-version.sh
+      - run: ci/test-check-image-absent.sh
+      - run: ci/test-is-newest-release.sh
+      - run: ci/test-pull-image.sh
   web:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -46,6 +57,7 @@ jobs:
         env:
           LIGHTBOARD_EXPECT_WEB: built
   model:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -74,6 +86,29 @@ jobs:
       - run: ci/gen.sh --check
         env:
           GITHUB_TOKEN: ${{ github.token }}
+  image:
+    # 週の回は、弱点の知らせ（advisories）を見るため。image は commit が替わらなければ同じなので、作らない。
+    if: github.event_name != 'schedule'
+    # 動かす環境（Apple Container の動く Apple silicon）と同じ CPU の種類（arm64）で作る。
+    runs-on: ubuntu-24.04-arm
+    # image の取り直し（ci/pull-image.sh。8 分まで）が入っても切れない長さにする。
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: 元の image と上流の image を先に取る（registry との通信が切れたら、取りだけをやり直す）
+        run: ci/pull-image.sh Containerfile ci/upstream.env
+      # 出どころの記録（provenance・SBOM）は付けない。付ける時は、中身を見てから。
+      - run: docker build --provenance=false --sbom=false -t lightboard:ci -f Containerfile .
+      - name: gitleaks を入れる（版と checksum を固定）
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/gitleaks.tar.gz" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_arm64.tar.gz"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum -c -
+          sudo tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C /usr/local/bin gitleaks
+      - name: image に、入ってよい物だけが入っているか（中身の一覧・設定・秘密の走査）
+        run: ci/check-image.sh lightboard:ci
+      - name: 空の image の中で起き、上流に届き、断るべき物を断り、止めて起こし直せるか
+        run: ci/smoke-image.sh lightboard:ci
   advisories:
     runs-on: ubuntu-latest
     timeout-minutes: 10

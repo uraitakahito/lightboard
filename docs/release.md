@@ -1,0 +1,21 @@
+# 版を出す
+
+image は `ghcr.io/uraitakahito/lightboard:v<版>`。作るのも置くのも release の workflow（[`.github/workflows/release.yml`](../.github/workflows/release.yml)）だけで、手元からは置かない（手元の build には、commit していない file と、home の path が入りうる）。
+
+repo が public なので、置いた image は、初めからだれでも取れる。人が中身を見られるのは tag を打つ前だけなので、確かめ（`ci/check-image.sh`・`ci/smoke-image.sh`）を緩める PR は、よく見てから merge する。
+
+1. 版を上げる PR を出す。替えるのは 3 つ: `Cargo.toml` の `[workspace.package]` の `version`・`Cargo.lock`（`cargo update --workspace --offline`）・`CHANGELOG.md` の `## Unreleased` を `## <版>` に。節には、上流の要る版と、動かし方が変わったかを書く。
+2. merge した後の main の commit に tag を打つ。打つ前に、`ci/check-release-version.sh v<版>` が通るのを見る。
+   ```sh
+   git fetch origin && git tag v<版> origin/main && git push origin v<版>
+   ```
+3. workflow が、image を作り、中身・設定・秘密の走査・動くかを見て、みな通った時だけ、確かめたその image を置き、release に digest と中身の一覧を書く。rc（`v<版>-rc.<n>`）でない、いちばん新しい版なら `latest` も付ける。
+4. release に digest が出たのを見る。
+
+## 落ちた時
+
+- 出した tag は打ち直さない（digest が変わる）。直して、次の版を出す。
+- 確かめ（job `check`）で落ちた: 何も置かれていない。
+- 同じ tag の image が在るか無いかを聞けずに、job `push` が落ちた: まだ何も置いていない。registry が戻ってから、落ちた job だけを流し直す（`gh run rerun <run の id> --failed`）。
+- job `latest` だけが落ちた: 同じく流し直す。それまで `latest` は前の版を指す。
+- 出してはいけない物を出した: GitHub の package の画面で、その版を消す。秘密なら、すぐ替える（取った人の手元には残る）。
