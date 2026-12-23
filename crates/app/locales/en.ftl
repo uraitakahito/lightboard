@@ -324,6 +324,7 @@ tasks-project = Project
 tasks-waiting = All that wait
 tasks-find = Find by key or text (/)
 tasks-days = { $days } days
+tasks-days-note = Older requests are not listed, even if still waiting
 tasks-messages = One by one
 tasks-others = { $count } more waiting
 tasks-count = { $count } messages
