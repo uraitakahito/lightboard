@@ -16,6 +16,7 @@ use crate::link::{Follow, link, tab};
 use crate::messages;
 use crate::parts::remote;
 use crate::remote::{Failure, Fetch, Remote};
+use crate::task;
 use crate::tasks;
 use crate::theme::colors;
 use crate::usage;
@@ -71,6 +72,7 @@ pub struct App {
     four_keys: Remote<FourKeys>,
     messages: messages::Screen,
     tasks: tasks::Screen,
+    task: task::Screen,
     effects: Vec<Effect>,
     /// 次の読みの頼みの番号。
     next_id: u64,
@@ -96,6 +98,7 @@ impl App {
             four_keys: Remote::default(),
             messages: messages::Screen::default(),
             tasks: tasks::Screen::default(),
+            task: task::Screen::default(),
             effects: Vec::new(),
             next_id: 0,
             stale: false,
@@ -117,7 +120,7 @@ impl App {
     pub fn listening(&self) -> bool {
         match self.screen {
             Some(Screen::Messages) => self.messages.listening(),
-            Some(Screen::Tasks) => true,
+            Some(Screen::Tasks | Screen::Task(_)) => true,
             _ => false,
         }
     }
@@ -135,6 +138,7 @@ impl App {
         match self.screen {
             Some(Screen::Messages) => self.messages.loading(),
             Some(Screen::Tasks) => self.tasks.tasks.state() == "loading",
+            Some(Screen::Task(_)) => self.task.thread.state() == "loading",
             _ => false,
         }
     }
@@ -160,6 +164,7 @@ impl App {
         self.usage.answered(id, &answer);
         self.four_keys.answered(id, &answer);
         self.tasks.tasks.answered(id, &answer);
+        self.task.answered(id, &answer);
         if self.messages.answered(id, &answer) && self.screen == Some(Screen::Messages) {
             // 題に、まだ届いていない数を出す。
             self.title();
@@ -171,10 +176,11 @@ impl App {
         path.clone_into(&mut self.path);
         self.query = query::parse(search);
         self.screen = Screen::parse(path);
-        match self.screen {
+        match &self.screen {
             Some(Screen::Usage) => self.usage.moved(&self.query),
             Some(Screen::Messages) => self.messages.moved(&self.query),
             Some(Screen::Tasks) => self.tasks.moved(&self.query),
+            Some(Screen::Task(key)) => self.task.moved(key, &self.query),
             _ => {}
         }
         // 聞かない画面に移れば、つなぎは閉じる。次は、つながった所から始まる。
@@ -207,6 +213,10 @@ impl App {
             Some(Screen::Tasks) => {
                 let url = self.tasks.url();
                 self.fetch(&url, |app| &mut app.tasks.tasks);
+            }
+            Some(Screen::Task(_)) => {
+                let url = self.task.url();
+                self.fetch(&url, |app| &mut app.task.thread);
             }
             _ => {}
         }
@@ -246,6 +256,7 @@ impl App {
             ("fourKeys", self.four_keys.state().to_owned()),
             ("messages", self.messages.first.state().to_owned()),
             ("tasks", self.tasks.tasks.state().to_owned()),
+            ("task", self.task.thread.state().to_owned()),
         ])
     }
 
@@ -302,6 +313,7 @@ impl App {
                 }
             }
             Some(Screen::Tasks) => reload = self.tasks.show(ui, now, self.cut, &mut follow),
+            Some(Screen::Task(_)) => reload = self.task.show(ui, now, self.cut, &mut follow),
             _ => {
                 ui.label(t("not-built"));
             }

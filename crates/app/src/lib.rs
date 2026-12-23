@@ -12,6 +12,7 @@ mod parts;
 mod period;
 mod remote;
 mod table;
+mod task;
 mod tasks;
 pub mod theme;
 mod tracks;

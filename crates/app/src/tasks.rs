@@ -356,14 +356,46 @@ fn go(needle: &str, shown: &[&Task], follow: &mut Vec<Follow>) {
     follow.push(Follow::Go(href));
 }
 
+/// 今の様子の名。
+pub fn status_name(status: &Status) -> String {
+    Group::of(status).name()
+}
+
+/// 持ち手の色の点。
+pub fn dot(ui: &mut Ui, who: Holder) {
+    let (rect, _) = ui.allocate_exact_size(vec2(10.0, 14.0), Sense::hover());
+    let color = ink(colors(ui), who);
+    ui.painter().circle_filled(rect.center(), 5.0, color);
+}
+
+/// 見出しの名。知らない見出しは、書かれた字のまま。
+pub fn kind(heading: &str) -> String {
+    match heading {
+        "brief" => t("kind-brief"),
+        "dismiss" => t("kind-dismiss"),
+        "ask-pm" => t("kind-ask-pm"),
+        "ask-review" => t("kind-ask-review"),
+        "ask-tpm" => t("kind-ask-tpm"),
+        "ask-devops" => t("kind-ask-devops"),
+        "ask-lead" => t("kind-ask-lead"),
+        "done" => t("kind-done"),
+        "end" => t("kind-end"),
+        "review" => t("kind-review"),
+        "answer" => t("kind-answer"),
+        "notify" => t("kind-notify"),
+        "merged" => t("kind-merged"),
+        "doc-fix" => t("kind-doc-fix"),
+        "incident" => t("kind-incident"),
+        other => other.to_owned(),
+    }
+}
+
 /// 組の見出し。
 fn head(ui: &mut Ui, group: Group, n: usize) {
     ui.add_space(14.0);
     ui.horizontal(|ui| {
         if let Group::Waiting(who) = group {
-            let (rect, _) = ui.allocate_exact_size(vec2(10.0, 14.0), Sense::hover());
-            let color = ink(colors(ui), who);
-            ui.painter().circle_filled(rect.center(), 5.0, color);
+            dot(ui, who);
         }
         ui.label(RichText::new(group.name()).size(16.0));
         let n = count(n as i64);
@@ -448,7 +480,8 @@ impl Table<'_> {
             });
         });
         ui.horizontal(|ui| {
-            ui.label(RichText::new(&task.heading).strong().small());
+            let kind = RichText::new(kind(&task.heading)).strong().small();
+            ui.label(kind).on_hover_text(&task.heading);
             let head = marked(ui, &task.head, self.needle, colors.mute);
             ui.add(Label::new(head).truncate());
         });

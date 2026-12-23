@@ -1,0 +1,206 @@
+//! 課題 1 つのやりとりの画面。data は作り物。
+mod common;
+
+use common::{NOW, answer_fetch, harness};
+use egui::accesskit::Role;
+use egui_kittest::Harness;
+use egui_kittest::kittest::{NodeT, Queryable};
+use lightboard_app::{App, Effect, Failure, Lang, Notice};
+use lightboard_core::messages::Message;
+use lightboard_core::tasks::Thread;
+
+const PATH: &str = "/messages/tasks/R-1";
+const API: &str = "/api/tasks/R-1";
+const MINUTE: i64 = 60 * 1000;
+
+/// 記録 1 通（`ago` 分前）。
+fn note(id: &str, heading: &str, way: (&str, &str), ago: i64, reply_to: Option<&str>) -> Message {
+    Message {
+        project: "garden".to_owned(),
+        id: id.to_owned(),
+        key: Some("R-1".to_owned()),
+        heading: heading.to_owned(),
+        from: way.0.to_owned(),
+        to: way.1.to_owned(),
+        text: format!("【{heading}】{id} の話\n{id} の続き"),
+        sent_at: NOW - ago * MINUTE,
+        state: "delivered".to_owned(),
+        delivered_at: None,
+        via: None,
+        deliveries: None,
+        reply_to: reply_to.map(str::to_owned),
+        updated_at: NOW - ago * MINUTE,
+    }
+}
+
+/// 依頼書と成果の往復・待たせている頼み・片道・レビューの往復。
+fn messages() -> Vec<Message> {
+    let mut review = note("m-5", "ask-review", ("R-1", "R-1.staff"), 20, None);
+    let pull = "https://github.com/o/rose/pull/7";
+    review.text = format!("【ask-review】{pull} 見てほしい所: 根");
+    vec![
+        note("m-1", "brief", ("tpm", "R-1"), 300, None),
+        note("m-2", "ask-tpm", ("R-1", "tpm"), 200, None),
+        note("m-3", "done", ("R-1", "tpm"), 100, Some("m-1")),
+        note("m-4", "merged", ("R-1", "tpm"), 50, None),
+        review,
+        note("m-6", "review", ("R-1.staff", "R-1"), 10, Some("m-5")),
+    ]
+}
+
+fn thread(messages: Vec<Message>) -> Thread {
+    Thread::new("R-1", messages, None, false).unwrap()
+}
+
+fn json(thread: &Thread) -> Result<Vec<u8>, Failure> {
+    Ok(serde_json::to_vec(thread).unwrap())
+}
+
+fn open(search: &str, thread: &Thread) -> Harness<'static, App> {
+    let mut app = App::new(Lang::Ja, PATH, search);
+    answer_fetch(&mut app, API, json(thread));
+    harness(app)
+}
+
+/// 出ている字（上から順）のうち、`part` を含む物。
+fn texts(harness: &Harness<'_, App>, part: &str) -> Vec<String> {
+    let labels = harness.query_all_by_role(Role::Label);
+    let mut found: Vec<(f32, String)> = labels
+        .filter_map(|label| Some((label.rect().top(), label.accesskit_node().value()?)))
+        .filter(|(_, text)| text.contains(part))
+        .collect();
+    found.sort_by(|a, b| a.0.total_cmp(&b.0));
+    found.into_iter().map(|(_, text)| text).collect()
+}
+
+/// 全文を開いている記録（全文にだけ、2 行目が在る）。
+fn opened(harness: &Harness<'_, App>) -> Vec<String> {
+    let full = texts(harness, "\n").into_iter();
+    full.map(|text| text.split_once('】').unwrap().1[..3].to_owned())
+        .collect()
+}
+
+#[test]
+fn 往復と片道を_新しい順に並べ_いちばん新しい物を開いておく() {
+    let harness = open("", &thread(messages()));
+    let heads = texts(&harness, " の話 ");
+    let heads: Vec<&str> = heads.iter().map(String::as_str).collect();
+    assert_eq!(
+        heads,
+        [
+            "→ m-6 の話 m-6 の続き",
+            "m-4 の話 m-4 の続き",
+            "m-2 の話 m-2 の続き",
+            "m-1 の話 m-1 の続き",
+            "→ m-3 の話 m-3 の続き",
+        ]
+    );
+    // 頼みと返事の全文が、続けて出る。
+    assert_eq!(opened(&harness), ["m-6"]);
+    // link で出した名は、本文の頭に 2 度書かない。
+    harness.get_by_role_and_label(Role::Link, "rose#7");
+    assert_eq!(texts(&harness, "見てほしい所").len(), 2);
+    harness.get_by_label("見てほしい所: 根");
+    harness.get_by_label("6 通 ・ 往復 3 ・ 片道 1 ・ 11-23 07:34 – 11-23 12:24");
+}
+
+#[test]
+fn 行を押すと_全文を開き_もう_1_度押すと畳む() {
+    let mut harness = open("", &thread(messages()));
+    harness.get_by_label("m-4 の話 m-4 の続き").click();
+    harness.run();
+    assert_eq!(opened(&harness), ["m-6", "m-4"]);
+    harness.get_by_label("m-4 の話 m-4 の続き").click();
+    harness.run();
+    assert_eq!(opened(&harness), ["m-6"]);
+    harness.get_by_label("みな畳む").click();
+    harness.run();
+    assert_eq!(opened(&harness), [""; 0]);
+    harness.get_by_label("みな開く").click();
+    harness.run();
+    assert!(opened(&harness).len() >= 3);
+}
+
+#[test]
+fn 待たせている頼みを_釦と_url_で見せる() {
+    let more = |name: &str, ago| {
+        let note = |n| note(&format!("{name}-{n}"), "notify", ("tpm", "R-1"), ago, None);
+        (0..40).map(note).collect::<Vec<_>>()
+    };
+    let many = [more("old", 400), messages(), more("new", 9)].concat();
+    let mut harness = open("", &thread(many));
+    assert!(texts(&harness, "m-2").is_empty());
+    harness.get_by_label("TPMの返事待ち 3 時間 20 分").click();
+    harness.run();
+    assert!(opened(&harness).contains(&"m-2".to_owned()));
+    // 頭に送る。
+    let row = harness.get_by_label("m-2 の話 m-2 の続き").rect();
+    assert!(row.top() < 260.0, "{row:?}");
+
+    // URL の at は、返事の id でもよい。
+    let harness = open("?at=m-3", &thread(messages()));
+    assert!(opened(&harness).contains(&"m-1".to_owned()));
+}
+
+#[test]
+fn 探すと_当たる往復だけが残り_往復だけにもできる() {
+    let mut harness = open("", &thread(messages()));
+    harness.get_by_label("往復だけ").click();
+    harness.run();
+    assert!(texts(&harness, "m-4").is_empty());
+    let find = harness.get_by_role_and_label(Role::TextInput, "本文から探す（/）");
+    find.focus();
+    harness.run();
+    harness.event(egui::Event::Text("m-3".to_owned()));
+    harness.run();
+    // 返事に当たれば、頼みも出る。
+    assert_eq!(texts(&harness, "m-1").len(), 1);
+    assert!(texts(&harness, "m-2").is_empty());
+}
+
+#[test]
+fn 全文と_その往復の_url_を写せる() {
+    let mut harness = open("", &thread(messages()));
+    harness.state_mut().take_effects();
+    harness.get_by_label("ここの URL を写す").click();
+    harness.run();
+    let effects = harness.state_mut().take_effects();
+    let url = format!("{PATH}?project=garden&at=m-5");
+    let copied = |effect: &Effect| matches!(effect, Effect::CopyUrl(copied) if *copied == url);
+    assert!(effects.iter().any(copied), "{effects:?}");
+}
+
+#[test]
+fn 新着で読み直しても_開いた行はそのまま() {
+    let mut harness = open("", &thread(messages()));
+    harness.get_by_label("m-4 の話 m-4 の続き").click();
+    harness.run();
+    let state = harness.state_mut();
+    assert!(state.listening());
+    state.take_effects();
+    state.noticed(Notice::Event("message-record".to_owned()));
+    harness.step();
+    let mut more = messages();
+    more.push(note("m-7", "answer", ("tpm", "R-1"), 1, Some("m-2")));
+    answer_fetch(harness.state_mut(), API, json(&thread(more)));
+    harness.run();
+    harness.get_by_label("→ m-7 の話 m-7 の続き");
+    harness.get_by_label("次の依頼待ち");
+    assert_eq!(opened(&harness), ["m-6", "m-4"]);
+}
+
+#[test]
+fn 読めない所と_ほかの_project_の注を出す() {
+    let mut data = thread(messages());
+    data.partial = true;
+    data.projects.push("orchard".to_owned());
+    let mut harness = open("", &data);
+    harness.get_by_label_contains("記録に漏れが在るかもしれません");
+    harness.state_mut().take_effects();
+    harness.get_by_label("orchard").click();
+    harness.run();
+    let effects = harness.state_mut().take_effects();
+    let url = format!("{PATH}?project=orchard");
+    let pushed = |effect: &Effect| matches!(effect, Effect::Push(pushed) if *pushed == url);
+    assert!(effects.iter().any(pushed), "{effects:?}");
+}

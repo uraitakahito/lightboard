@@ -34,6 +34,8 @@ enum At {
     Top,
     /// 途中（[`List::seen`] の行で合わせる）。
     Middle,
+    /// この行を頭に（終わりに近ければ、見える所に）。
+    Row(Id),
     End,
 }
 
@@ -46,6 +48,11 @@ impl List {
     /// 先頭へ送る。
     pub fn to_top(&mut self) {
         self.at = At::Top;
+    }
+
+    /// この行を頭に見せる。
+    pub fn to(&mut self, row: Id) {
+        self.at = At::Row(row);
     }
 
     /// 描く。`rows` は行の印（一覧の中で 1 つだけの物）。`draw` は、渡された `ui` に、その番の行を描く。
@@ -70,6 +77,10 @@ impl List {
                     Some((n, tops[n] - if folded { 0.0 } else { *top }))
                 });
                 left.next().unwrap_or((0, 0.0))
+            }
+            At::Row(row) => {
+                let n = rows.iter().position(|id| *id == row).unwrap_or(0);
+                (n, tops[n])
             }
             At::End => (rows.len(), tops[rows.len()]),
         };
@@ -119,7 +130,9 @@ impl List {
         if shift.abs() > SAME {
             ui.ctx().request_discard("一覧の、上の行の高さが違った");
         }
-        if self.at == At::End && !changed.is_empty() {
+        if matches!(self.at, At::Row(_) | At::End) && !changed.is_empty() {
+            // 高さが決まるまで、同じ所へ送り直す。
+            ui.ctx().request_repaint();
             return;
         }
         let tops = self.tops(rows);
