@@ -36,9 +36,6 @@ const MINUTE: i64 = 60_000;
 const HOUR: i64 = 60 * MINUTE;
 const DAY: i64 = 24 * HOUR;
 
-/// 期間が無い時の長さ。
-pub const DEFAULT_SPAN: i64 = DAY;
-
 /// 線と出来事を、期間の始めより前から引く長さの上限。castlist は線と出来事をページに分けずに返すので、古いセッションが 1 つ
 /// 動いているだけで答えが膨らまないようにする。
 const LOOKBACK: i64 = 7 * DAY;

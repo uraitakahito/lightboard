@@ -29,7 +29,7 @@ pub async fn usage(
     let labels = params.labels()?;
     let (from, to) = (params.time("from")?, params.time("to")?);
     let now = clock::millis(OffsetDateTime::now_utc());
-    let window = period::align(from, to, now).map_err(misfit)?;
+    let window = period::align(from, to, now).map_err(|e| invalid(misfit(e)))?;
     let castlist = &upstreams.castlist;
     let (rows, (choices, efforts, by_session)) = tokio::join!(
         castlist.usage(window, &labels),
@@ -56,13 +56,13 @@ pub async fn usage(
     Ok(Json(answer))
 }
 
-/// 期間にできない訳（400）。
-fn misfit(misfit: Misfit) -> Refusal {
-    invalid(match misfit {
+/// 期間にできない訳。
+pub(crate) fn misfit(misfit: Misfit) -> Text {
+    match misfit {
         Misfit::NotAfter => Text::new("period-not-after"),
         Misfit::TooLong => Text::new("period-too-long").with("days", MAX_DAYS),
         Misfit::StartsLater => Text::new("period-starts-later"),
-    })
+    }
 }
 
 /// 絞り込みの候補と、セッションの id ごとの最新の effort。引けなければ、どちらも空。
@@ -99,29 +99,7 @@ fn tables(read: UsageRows, efforts: &HashMap<String, String>) -> Option<Tables> 
     if read.rows.is_empty() {
         return None;
     }
-    let rows: Vec<summary::Row> = read
-        .rows
-        .into_iter()
-        .map(|(session_id, row)| summary::Row {
-            session_id,
-            from_at: millis(row.from_at),
-            to_at: millis(row.to_at),
-            model: row.model,
-            agent: row.agent,
-            api_request_count: row.api_request_count,
-            cost: row.cost_micro_usd,
-            peak_total_input_tokens: row.peak_total_input_tokens,
-            buckets: row
-                .buckets
-                .into_iter()
-                .map(|b| summary::Bucket {
-                    bucket: b.bucket,
-                    api_request_count: b.api_request_count,
-                    cost: b.cost_micro_usd,
-                })
-                .collect(),
-        })
-        .collect();
+    let rows: Vec<summary::Row> = read.rows.into_iter().map(row).collect();
     let sessions: Vec<summary::Session> = read
         .sessions
         .into_iter()
@@ -135,4 +113,26 @@ fn tables(read: UsageRows, efforts: &HashMap<String, String>) -> Option<Tables> 
         matrix: summary::by_model(&rows, &sessions, efforts),
         hours: summary::by_hour(&rows),
     })
+}
+
+pub(crate) fn row((session_id, row): (String, castlist_client::types::Usage)) -> summary::Row {
+    summary::Row {
+        session_id,
+        from_at: millis(row.from_at),
+        to_at: millis(row.to_at),
+        model: row.model,
+        agent: row.agent,
+        api_request_count: row.api_request_count,
+        cost: row.cost_micro_usd,
+        peak_total_input_tokens: row.peak_total_input_tokens,
+        buckets: row
+            .buckets
+            .into_iter()
+            .map(|b| summary::Bucket {
+                bucket: b.bucket,
+                api_request_count: b.api_request_count,
+                cost: b.cost_micro_usd,
+            })
+            .collect(),
+    }
 }

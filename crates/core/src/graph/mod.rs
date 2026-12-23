@@ -1,6 +1,7 @@
 //! 相関図（`GET /api/network/lanes`）の答えと、その計算。時刻は UNIX のミリ秒、額は 100 万分の 1 ドル。
 pub mod ci;
 pub mod lanes;
+pub mod panel;
 pub mod presence;
 
 use serde::{Deserialize, Serialize};
@@ -46,6 +47,28 @@ pub struct Cost {
     pub window: Window,
     /// `sessions` の額の和。
     pub total: i64,
+}
+
+const DAY: i64 = 86_400_000;
+
+/// 期間が無い時の長さ。
+const DEFAULT_SPAN: i64 = DAY;
+
+/// 引数から決める期間。始めだけなら今まで（短ければ [`DEFAULT_SPAN`] の長さ）、終わりだけならその前の [`DEFAULT_SPAN`]、どちらも
+/// 無ければ直近の [`DEFAULT_SPAN`]。終わりが始めより後でなければ無い。
+pub fn window(from: Option<i64>, to: Option<i64>, now: i64) -> Option<Window> {
+    let to = to.unwrap_or_else(|| from.map_or(now, |from| now.max(from + DEFAULT_SPAN)));
+    let from = from.unwrap_or(to - DEFAULT_SPAN);
+    (from < to).then_some(Window { from, to })
+}
+
+/// セッションの稼働した間から決める期間（`end` は、稼働中なら無い）。1 日より短ければ前へ広げ、7 日より長ければ終わりの 7 日。
+pub fn window_of(start: i64, end: Option<i64>, now: i64) -> Window {
+    let to = end.map_or(now, |end| end.min(now));
+    Window {
+        from: start.clamp(to - 7 * DAY, to - DAY),
+        to,
+    }
 }
 
 /// 上流から読んだ物。
