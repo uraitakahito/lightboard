@@ -115,8 +115,8 @@ impl Tracks {
         }
     }
 
-    /// この範囲を見る。
-    fn of(axis: Axis, whole: Axis) -> Self {
+    /// この範囲を見る。終わりまで見えているなら、終わりが進むのに付いていく。
+    pub fn of(axis: Axis, whole: Axis) -> Self {
         if axis == whole {
             Self::Whole
         } else if axis.to == whole.to {
