@@ -5,7 +5,7 @@ use common::note;
 use lightboard_core::exchanges::Holder;
 use lightboard_core::messages::Message;
 use lightboard_core::tasks::{
-    Status, Task, Thread, Waiting, chips, gist, line, shared_head, summarize,
+    Left, Status, Task, Thread, Waiting, chips, gist, line, shared_head, summarize,
 };
 
 fn keyed(key: &str, message: Message) -> Message {
@@ -41,6 +41,7 @@ fn 点の前の_key_でまとめ_最新の記録の新しい順に並べる() {
             },
         ],
         None,
+        &Left::default(),
     );
     assert_eq!(names(&tasks), [("p", "A-1", 3), ("p", "B-2", 1)]);
     let task = &tasks[0];
@@ -63,7 +64,7 @@ fn 点の前の_key_でまとめ_最新の記録の新しい順に並べる() {
 
 #[test]
 fn 今の様子は_返事待ちなら前の持ち手と_その者へのいちばん古い頼み() {
-    let status = |messages: Vec<Message>| summarize(messages, None)[0].status;
+    let status = |messages: Vec<Message>| summarize(messages, None, &Left::default())[0].status;
     let brief = || note("b", "brief", "tpm", "K", 10, None);
     assert_eq!(
         status(vec![
@@ -95,16 +96,48 @@ fn 同じ_key_でも_project_が違えば別の課題() {
         // 別の project の、同じ id の依頼書。
         other(note("b", "brief", "tpm", "K", 30, None)),
     ];
-    let tasks = summarize(messages.clone(), None);
+    let tasks = summarize(messages.clone(), None, &Left::default());
     assert_eq!(names(&tasks), [("q", "K", 1), ("p", "K", 2)]);
     assert!(tasks[0].status.holder().is_some());
     assert_eq!(tasks[1].status, Status::Idle);
 
     // 課題 1 つは、最新の記録の在る project だけを出し、ほかの project の名も渡す。
-    let thread = Thread::new("K", None, messages, None).unwrap();
+    let thread = Thread::new("K", None, messages, None, &Left::default()).unwrap();
     assert_eq!((thread.project.as_str(), thread.messages.len()), ("q", 1));
     assert_eq!(thread.projects, ["p", "q"]);
-    assert_eq!(Thread::new("K", None, Vec::new(), None), None);
+    assert_eq!(
+        Thread::new("K", None, Vec::new(), None, &Left::default()),
+        None
+    );
+}
+
+#[test]
+fn メンバーがみな終わった課題は済み_1_人でも居れば返事待ち() {
+    let messages = || vec![keyed("K", note("b", "brief", "tpm", "K", 10, None))];
+    let status = |sessions: &[(&str, &str, Option<i64>)]| {
+        let sessions = sessions.iter().copied();
+        summarize(messages(), None, &Left::new(sessions))[0].status
+    };
+    // 記録の project の名は、folder の path の、英数字でない字を `-` にした物。
+    let messages_in = |project: &str| {
+        let message = messages().remove(0);
+        vec![Message {
+            project: project.to_owned(),
+            ..message
+        }]
+    };
+    let left = Left::new([("/home/ann/rose.bed", "K", Some(20_000))]);
+    let thread = |project| Thread::new("K", None, messages_in(project), None, &left).unwrap();
+    assert_eq!(thread("-home-ann-rose-bed").status, Status::Done);
+    assert!(thread("-home-ann-rose").status.holder().is_some());
+
+    assert_eq!(status(&[("p", "K", Some(20_000))]), Status::Done);
+    let again = [("p", "K", Some(20_000)), ("p", "K", None)];
+    assert!(status(&again).holder().is_some());
+    // 居なくなった後に、次の依頼書が来た。
+    assert!(status(&[("p", "K", Some(5_000))]).holder().is_some());
+    // Staff Engineer メンバーが終わっても、課題は閉じていない。
+    assert!(status(&[("p", "K.staff", Some(20_000))]).holder().is_some());
 }
 
 #[test]
@@ -126,7 +159,7 @@ fn 答えは_json_で往復しても同じ() {
         note("q", "ask-pm", "K", "tpm", 20, None),
         note("a", "answer", "tpm", "K", 30, Some("q")),
     ];
-    let thread = Thread::new("K", None, messages, None).unwrap();
+    let thread = Thread::new("K", None, messages, None, &Left::default()).unwrap();
     let json = serde_json::to_string(&thread).unwrap();
     assert_eq!(serde_json::from_str::<Thread>(&json).unwrap(), thread);
 }

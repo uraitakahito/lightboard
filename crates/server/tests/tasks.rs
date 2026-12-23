@@ -7,7 +7,7 @@ use axum::Router;
 use axum::extract::Query;
 use axum::http::StatusCode;
 use axum::routing::get as on_get;
-use common::castlist::asked;
+use common::castlist::{active, asked, sessions_route};
 use common::pagetray::{FACETS, facets, fixed, list, message};
 use common::{Fake, NOWHERE, get, problem, read, send, settings_with};
 use lightboard_core::exchanges::{Close, Holder};
@@ -255,5 +255,45 @@ async fn pagetray_が止まっていれば_訳を添えて返す() {
         let (status, headers, body) = send(&app, get(path)).await;
         assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
         problem(&headers, &body, "Unavailable");
+    }
+}
+
+/// 偽の castlist の、`A-1` のメンバーのセッション（`exited` は、終わった時刻）。
+fn member(exited: Option<String>) -> Value {
+    let mut row = active()[0].clone();
+    row["labels"] = json!({"tpm.key": "A-1", "tpm.project": "p"});
+    row["present"] = json!(exited.is_none());
+    if let Some(exited) = exited {
+        row["lastExitedAt"] = json!(exited);
+    }
+    row
+}
+
+#[tokio::test]
+async fn メンバーのセッションが終わった課題は_返事待ちにしない_castlist_が読めなければ待ちのまま() {
+    let routes = list(json!({"messages": [brief("b", "A-1", 5)]}));
+    let pagetray = Fake::start(routes.merge(fixed(FACETS, StatusCode::OK, facets()))).await;
+    let page = |sessions: Vec<Value>| json!({"asOf": "2026-11-22T06:00:00Z", "sessions": sessions});
+    let refused = Router::new();
+    let route = |page| sessions_route(page, std::time::Duration::ZERO);
+    for (castlist, waits) in [
+        (route(page(vec![member(Some(ago(4)))])), false),
+        (route(page(vec![member(Some(ago(4))), member(None)])), true),
+        (route(page(vec![member(Some(ago(6)))])), true),
+        (refused, true),
+    ] {
+        let castlist = Fake::start(castlist).await;
+        let app = lightboard::app(&settings_with(&[
+            ("LIGHTBOARD_PAGETRAY_URL", &pagetray.url()),
+            ("LIGHTBOARD_CASTLIST_URL", &castlist.url()),
+        ]));
+        let tasks: Tasks = read(&app, "/api/tasks").await;
+        let thread: Thread = read(&app, "/api/tasks/A-1").await;
+        for status in [tasks.tasks[0].status, thread.status] {
+            assert_eq!(status.holder().is_some(), waits);
+        }
+        let asked = asked(&castlist, "/api/sessions");
+        assert!(one(&asked[0], "activeFrom").is_some());
+        assert_eq!(one(&asked[1], "label"), Some("tpm.key:A-1"));
     }
 }

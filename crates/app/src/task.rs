@@ -57,6 +57,8 @@ struct Item<'a> {
     exchange: Option<&'a Exchange>,
     /// 往復を閉じた記録。
     reply: Option<&'a Message>,
+    /// 閉じた時刻（知らせは、送った時刻）。まだ返事が無ければ無い。
+    closed: Option<i64>,
 }
 
 impl<'a> Item<'a> {
@@ -67,11 +69,13 @@ impl<'a> Item<'a> {
             message: &messages[exchange.request],
             exchange: Some(exchange),
             reply: exchange.closed_by().map(|n| &messages[n]),
+            closed: exchange.closed_at(messages),
         });
         let singles = thread.built.singles.iter().map(|n| Self {
             message: &messages[*n],
             exchange: None,
             reply: None,
+            closed: Some(messages[*n].sent_at),
         });
         let mut all: Vec<Self> = exchanges.chain(singles).collect();
         all.sort_by_key(|item| std::cmp::Reverse((item.message.sent_at, &item.message.id)));
@@ -94,12 +98,7 @@ impl<'a> Item<'a> {
 
     /// 頼みから返事までの範囲。
     fn span(&self, now: i64) -> Axis {
-        let from = self.message.sent_at;
-        let to = match (self.exchange, self.reply) {
-            (Some(_), None) => now,
-            (_, reply) => reply.map_or(from, |reply| reply.sent_at),
-        };
-        Axis::new(from, to)
+        Axis::new(self.message.sent_at, self.closed.unwrap_or(now))
     }
 }
 
@@ -147,7 +146,7 @@ impl Screen {
     fn rows(&self) -> HashSet<(Id, bool)> {
         let items = self.thread.data().map(Item::all).unwrap_or_default();
         let fits = |item: &&Item<'_>| item.fits(self.typed.trim(), self.exchanges_only);
-        let row = |item: &Item<'_>| (item.id(), item.reply.is_some());
+        let row = |item: &Item<'_>| (item.id(), item.closed.is_some());
         items.iter().filter(fits).map(row).collect()
     }
 
@@ -420,9 +419,8 @@ impl Table<'_> {
                 let y = inside.response.rect.center().y;
                 let from = item.message.sent_at;
                 if let Some(exchange) = item.exchange {
-                    let to = item.reply.map(|reply| reply.sent_at);
                     let ink = ink(colors, exchange.holder);
-                    track.bar(ui, Rangef::point(y).expand(6.0), from, to, ink);
+                    track.bar(ui, Rangef::point(y).expand(6.0), from, item.closed, ink);
                 } else {
                     track.mark(ui, y, from);
                 }
@@ -456,10 +454,18 @@ impl Table<'_> {
             self.links(ui, message);
             ui.label("→");
             match (exchange.close, item.reply) {
-                (Close::Replied(_), Some(reply)) => {
+                (Close::Replied(_) | Close::Settled(_), Some(reply)) => {
                     ui.strong(kind(&reply.heading))
                         .on_hover_text(&reply.heading);
                     self.links(ui, reply);
+                    if let Close::Settled(_) = exchange.close {
+                        ui.label(mute(t("task-settled")))
+                            .on_hover_text(t("task-settled-why"));
+                    }
+                }
+                (Close::MovedOn(_), _) => {
+                    ui.label(mute(t("task-moved-on")))
+                        .on_hover_text(t("task-moved-on-why"));
                 }
                 (Close::Cancelled(_), _) => {
                     ui.label(mute(t("task-cancelled")));
@@ -467,18 +473,27 @@ impl Table<'_> {
                 (Close::Ended(_), _) => {
                     ui.label(mute(t("task-ended")));
                 }
+                (Close::Left(_), _) => {
+                    ui.label(mute(t("task-left")))
+                        .on_hover_text(t("task-left-why"));
+                }
                 _ => {
                     ui.label(RichText::new(t("task-waiting")).color(colors.warn));
                 }
             }
             dot(ui, exchange.holder);
             let span = item.span(self.now);
-            let to = item.reply.map_or(self.now, |reply| reply.sent_at);
-            let held = format!("{} {}", holder(exchange.holder), lasted(to - span.from));
+            let to = item.closed.unwrap_or(self.now);
+            let mut held = holder(exchange.holder);
+            // いつ返事が来たかが分からなければ、長さは言わない。
+            if !matches!(exchange.close, Close::MovedOn(_)) {
+                held = format!("{held} {}", lasted(to - span.from));
+            }
             ui.label(mute(held).small());
         });
         self.line(ui, message, "");
-        if let Some(Close::Replied(_)) = item.exchange.map(|exchange| exchange.close)
+        if let Some(Close::Replied(_) | Close::Settled(_)) =
+            item.exchange.map(|exchange| exchange.close)
             && let Some(reply) = item.reply
         {
             self.line(ui, reply, "→ ");
