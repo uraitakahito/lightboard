@@ -1,0 +1,293 @@
+//! メッセージの画面。data は作り物。
+mod common;
+
+use common::{answer_fetch, harness};
+use egui::Key;
+use egui::accesskit::Role;
+use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable;
+use lightboard_app::{App, Effect, Failure, Lang};
+use lightboard_core::messages::{Count, Counts, Message, Messages};
+use lightboard_core::section::Section;
+use lightboard_core::text::Text;
+
+const API: &str = "/api/messages";
+
+fn message(id: &str) -> Message {
+    Message {
+        project: "garden".to_owned(),
+        id: id.to_owned(),
+        key: Some("T-7.review".to_owned()),
+        heading: "request".to_owned(),
+        from: "herdr:rose".to_owned(),
+        to: "herdr:tulip".to_owned(),
+        text: format!("本文 {id}"),
+        sent_at: 1_795_300_000_000,
+        state: "delivered".to_owned(),
+        delivered_at: None,
+        via: None,
+        deliveries: None,
+        reply_to: None,
+        updated_at: 1_795_300_000_000,
+    }
+}
+
+fn counts(waiting: i64) -> Counts {
+    let count = |value: &str, count| Count {
+        value: value.to_owned(),
+        count,
+    };
+    Counts {
+        states: vec![count("waiting", waiting), count("delivered", 40)],
+        projects: vec![count("garden", 30), count("orchard", 12)],
+    }
+}
+
+fn answer(messages: Vec<Message>, next: Option<&str>) -> Messages {
+    Messages {
+        messages,
+        next: next.map(str::to_owned),
+        counts: Some(Section::Ready(counts(2))),
+    }
+}
+
+fn json(answer: &Messages) -> Result<Vec<u8>, Failure> {
+    Ok(serde_json::to_vec(answer).unwrap())
+}
+
+/// `search` の画面を開き、`url` の読みに `answer` を渡す。
+fn open(search: &str, url: &str, answer: &Messages) -> Harness<'static, App> {
+    let mut app = App::new(Lang::Ja, "/messages", search);
+    answer_fetch(&mut app, url, json(answer));
+    harness(app)
+}
+
+fn count(harness: &Harness<'_, App>, label: &str) -> usize {
+    harness.query_all_by_label(label).count()
+}
+
+fn pushed(harness: &mut Harness<'_, App>) -> Option<String> {
+    harness.run();
+    let effects = harness.state_mut().take_effects();
+    effects.into_iter().find_map(|effect| match effect {
+        Effect::Push(url) => Some(url),
+        _ => None,
+    })
+}
+
+#[test]
+fn 行に_状態と_渡した時と_本文を出す() {
+    let mut full = message("m-1");
+    full.delivered_at = Some(1_795_300_060_000);
+    full.via = Some("wake".to_owned());
+    full.deliveries = Some(3);
+    let mut waiting = message("m-2");
+    waiting.state = "waiting".to_owned();
+    waiting.via = Some("by-hand".to_owned());
+    waiting.key = None;
+    // 決まりの後に足された状態は、字のまま出す。
+    let mut unknown = message("m-3");
+    unknown.state = "paused".to_owned();
+    let harness = open("", API, &answer(vec![full, waiting, unknown], None));
+    for label in [
+        "本文 m-1",
+        "届いた 2026-11-22 07:27:40",
+        "渡した時: 起こした",
+        "渡し直し 2 度",
+        "渡した時: by-hand",
+        "paused",
+        "これより古い記録はありません",
+    ] {
+        assert_eq!(count(&harness, label), 1, "{label}");
+    }
+    assert_eq!(count(&harness, "2026-11-22 07:26:40"), 3);
+    assert_eq!(count(&harness, "まだ届いていない"), 1);
+    harness.get_by_label("まだ届いていない 2");
+    assert_eq!(count(&harness, "T-7.review"), 2);
+    assert_eq!(harness.state().status()["messages"], "ready");
+}
+
+#[test]
+fn 長い本文は_頭だけを見せて_開くと全部() {
+    let mut long = message("m-1");
+    long.text = format!("始まり\n{}\n終わり", "x".repeat(300));
+    let whole = long.text.clone();
+    let head = format!("始まり {}…", "x".repeat(116));
+    let mut harness = open("", API, &answer(vec![long], None));
+    harness.get_by_label(&head);
+    assert_eq!(count(&harness, &whole), 0);
+    harness.get_by_label("全部を見る").click();
+    harness.run();
+    harness.get_by_label(&whole);
+    harness.get_by_label("畳む").click();
+    harness.run();
+    assert_eq!(count(&harness, &whole), 0);
+}
+
+#[test]
+fn 候補と_行の名で絞り_外せる() {
+    let one = answer(vec![message("m-1")], None);
+    let mut harness = open("", API, &one);
+    harness.get_by_label("orchard 12").click();
+    assert_eq!(
+        pushed(&mut harness).as_deref(),
+        Some("/messages?project=orchard")
+    );
+
+    // 今の条件に重ねる。続きの印は外す。
+    let search = "?state=delivered&project=garden&at=6d65";
+    let url = "/api/messages?project=garden&state=delivered&at=6d65";
+    let mut harness = open(search, url, &one);
+    harness.get_by_label("herdr:rose").click();
+    assert_eq!(
+        pushed(&mut harness).as_deref(),
+        Some("/messages?project=garden&from=herdr:rose&state=delivered")
+    );
+
+    // 選んである候補をもう 1 度押すと、外れる。
+    let mut harness = open("?state=delivered", "/api/messages?state=delivered", &one);
+    harness.get_by_label("届いた 40").click();
+    assert_eq!(pushed(&mut harness).as_deref(), Some("/messages"));
+
+    // 列に候補の無い絞りは、上の帯に出し、押すと外れる。
+    let search = "?to=herdr:tulip&key=T-7.review&state=delivered";
+    let url = "/api/messages?key=T-7.review&to=herdr:tulip&state=delivered";
+    let mut harness = open(search, url, &one);
+    harness.get_by_label("Key: T-7.review ×");
+    harness.get_by_label("受け手: herdr:tulip ×").click();
+    assert_eq!(
+        pushed(&mut harness).as_deref(),
+        Some("/messages?key=T-7.review&state=delivered")
+    );
+    let mut harness = open("?q=x", "/api/messages?q=x", &one);
+    harness.get_by_label("絞り込みを外す").click();
+    assert_eq!(pushed(&mut harness).as_deref(), Some("/messages"));
+}
+
+#[test]
+fn 今の絞りの候補が答えに無ければ_0_件で出す() {
+    let none = answer(Vec::new(), None);
+    let search = "?project=meadow&state=expired";
+    let url = "/api/messages?project=meadow&state=expired";
+    let mut harness = open(search, url, &none);
+    harness.get_by_label("合うメッセージはありません");
+    harness.get_by_label("期限切れ 0");
+    harness.get_by_label("meadow 0").click();
+    assert_eq!(
+        pushed(&mut harness).as_deref(),
+        Some("/messages?state=expired")
+    );
+}
+
+#[test]
+fn 知らない引数と_知らない状態は_聞かない() {
+    // callboard で開けた URL は、そのまま開ける。
+    let search = "?state=done&utm=1&to=%20&project=garden";
+    open(
+        search,
+        "/api/messages?project=garden",
+        &answer(vec![], None),
+    );
+}
+
+#[test]
+fn まだ届いていない数を_題と_上の帯に出す() {
+    let mut app = App::new(Lang::Ja, "/messages", "?to=herdr:tulip");
+    let one = answer(vec![message("m-1")], None);
+    answer_fetch(&mut app, "/api/messages?to=herdr:tulip", json(&one));
+    let title = "まだ届いていない 2 件 ・ メッセージ · lightboard";
+    assert!(
+        app.take_effects()
+            .contains(&Effect::Title(title.to_owned()))
+    );
+    let mut harness = harness(app);
+    // ほかの絞りは外して、置き場の全部から。
+    harness.get_by_label("まだ届いていない 2 件").click();
+    assert_eq!(
+        pushed(&mut harness).as_deref(),
+        Some("/messages?state=waiting")
+    );
+}
+
+#[test]
+fn 下まで送ると_続きを読む() {
+    let page = |from: usize| (from..from + 50).map(|n| message(&format!("m-{n}")));
+    let mut harness = open(
+        "?to=b",
+        "/api/messages?to=b",
+        &answer(page(0).collect(), Some("n1")),
+    );
+    let fetched = |harness: &mut Harness<'_, App>| {
+        let effects = harness.state_mut().take_effects();
+        let urls = effects.into_iter().filter_map(|effect| match effect {
+            Effect::Fetch(fetch) => Some(fetch),
+            _ => None,
+        });
+        urls.collect::<Vec<_>>()
+    };
+    assert_eq!(fetched(&mut harness), []);
+    harness.key_press(Key::End);
+    harness.run();
+    let asked = fetched(&mut harness);
+    // 1 度だけ聞く。
+    assert_eq!(asked.len(), 1, "{asked:?}");
+    assert_eq!(asked[0].url, "/api/messages?to=b&at=n1");
+    harness.get_by_label("本文 m-49");
+
+    // 読めなければ、訳と「読み直す」。
+    harness
+        .state_mut()
+        .answered(asked[0].id, Err(Failure::Unreachable));
+    harness.run();
+    assert_eq!(fetched(&mut harness), []);
+    harness
+        .get_by_role_and_label(Role::Button, "読み直す")
+        .click();
+    harness.run();
+    let asked = fetched(&mut harness);
+    assert_eq!(asked.len(), 1, "{asked:?}");
+
+    // 読む間に入った記録で、頭が 1 つ重なる。見ていた行は動かない。
+    let before = harness.get_by_label("本文 m-49").rect().top();
+    let more = Messages {
+        counts: None,
+        ..answer(page(49).collect(), None)
+    };
+    harness.state_mut().answered(asked[0].id, json(&more));
+    harness.run();
+    assert_eq!(count(&harness, "本文 m-49"), 1);
+    let after = harness.get_by_label("本文 m-49").rect().top();
+    assert!((before - after).abs() < 1.0, "{before} → {after}");
+    harness.key_press(Key::End);
+    harness.run();
+    harness.get_by_label("本文 m-98");
+    harness.get_by_label("これより古い記録はありません");
+    assert_eq!(fetched(&mut harness), []);
+}
+
+#[test]
+fn 絞り込みの列は_候補を読む前に開いても_縮まない() {
+    let mut app = App::new(Lang::Ja, "/messages", "");
+    let effects = app.take_effects();
+    let mut harness = harness(app);
+    let fetch = effects.into_iter().find_map(|effect| match effect {
+        Effect::Fetch(fetch) if fetch.url == API => Some(fetch.id),
+        _ => None,
+    });
+    let one = json(&answer(vec![message("m-1")], None));
+    harness.state_mut().answered(fetch.unwrap(), one);
+    harness.run();
+    let choice = harness.get_by_label("届いた 40").rect();
+    assert!(choice.width() > 200.0, "{choice:?}");
+}
+
+#[test]
+fn 候補だけが読めない時は_一覧を出し_列に訳を出す() {
+    let failed = Messages {
+        counts: Some(Section::Failed(Text::new("upstream-unreachable"))),
+        ..answer(vec![message("m-1")], None)
+    };
+    let harness = open("", API, &failed);
+    harness.get_by_label("本文 m-1");
+    harness.get_by_label("つながりません");
+}
