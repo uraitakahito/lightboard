@@ -92,7 +92,8 @@ fn board() -> Board {
             member("ops", "devops-engineer", None, Some("tpm")),
         ]),
         messages: Section::Ready(Flow {
-            from: NOW - 24 * 60 * MINUTE,
+            from: NOW - 7 * 24 * 60 * MINUTE,
+            partial: false,
             recent: vec![hop("m-1", "ask-tpm", ["APP-12", "tpm"], NOW - 5 * MINUTE)],
             undelivered: vec![hop("m-0", "notify", ["tpm", "APP-9"], NOW - 700 * MINUTE)],
             cut: false,
@@ -329,6 +330,55 @@ fn 読めない上流が在っても_ほかの節は出す() {
     assert!(has(&harness, "メンバーを読めません"));
     // 数えられないのに「TPM の返事待ち 0」とは見せない（在る 0 は、読めたレビュー待ちの物）。
     assert_eq!(harness.query_all_by_label("0").count(), 1);
+}
+
+#[test]
+fn 記録を読み切れていなければ_返事待ちが無いとは言わず_断りを出す() {
+    let mut board = board();
+    let zeros = |board: &Board| opened(board).query_all_by_label("0").count();
+    let before = zeros(&board);
+    // 待ちの在った課題が、読めた所に無い。
+    if let Section::Ready(flow) = &mut board.messages {
+        flow.partial = true;
+        flow.from = NOW - 3 * 60 * MINUTE;
+        flow.tasks.clear();
+    }
+    assert_eq!(zeros(&board), before);
+    assert!(has(&opened(&board), "より後だけを読みました"));
+    if let Section::Ready(flow) = &mut board.messages {
+        flow.partial = false;
+    }
+    assert_eq!(zeros(&board), before + 1);
+    assert!(!has(&opened(&board), "より後だけを読みました"));
+}
+
+#[test]
+fn 開いた後にメンバーを読めなくなっても_前の図のまま出し_その間に来た物は_読めた時に飛ばす() {
+    let mut harness = opened(&board());
+    let mut next = board();
+    let mut new = hop("m-3", "done", ["APP-12", "tpm"], NOW - 1_000);
+    let Section::Ready(flow) = &mut next.messages else {
+        unreachable!()
+    };
+    flow.recent.insert(0, new.clone());
+    let back = next.clone();
+    // server は、メンバーを読めない回は、送り手も受け手も結べず、課題の様子も出せない。
+    (new.from_id, new.to_id) = (None, None);
+    if let Section::Ready(flow) = &mut next.messages {
+        flow.recent[0] = new;
+        flow.tasks.clear();
+    }
+    next.members = Section::Failed(Text::new("upstream-slow"));
+    noticed(&mut harness, &next);
+    assert!(has(&harness, "メンバーを読めません"));
+    assert!(has(&harness, "m-3 の本文"));
+    // 図は、前のメンバーのまま。
+    harness.get_by_role_and_label(Kind::Link, "APP-12");
+    assert_eq!(flown(&harness), "0");
+    noticed(&mut harness, &back);
+    assert_eq!(flown(&harness), "1");
+    noticed(&mut harness, &back);
+    assert_eq!(flown(&harness), "1");
 }
 
 #[test]

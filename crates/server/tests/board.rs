@@ -169,6 +169,7 @@ async fn 今居るメンバーと_流れと_待つ物と_片付いた物を_1_�
     };
     assert_eq!(ends(0), (Some(MAKER), Some(LEAD)));
     assert_eq!((flow.undelivered.len(), flow.cut), (1, false));
+    assert!(!flow.partial);
     let Status::Waiting(waiting) = flow.tasks[0].status else {
         panic!("{:?}", flow.tasks);
     };
@@ -215,6 +216,30 @@ async fn 読めない節にだけ_訳を入れる() {
         .with("why", Text::new("upstream-unreachable"));
     assert!(matches!(&board.messages, Section::Failed(why) if *why == pagetray));
     assert!(board.pages.failed().is_some() && board.work.failed().is_some());
+}
+
+#[tokio::test]
+async fn メッセージの続きが読めなければ_読めた所からと_印を付けて返す() {
+    let asking = record("m-2", "ask-tpm", ["T-1", "tpm"], 2, "delivered");
+    let route = on_get(
+        move |Query(query): Query<HashMap<String, String>>| async move {
+            if query.contains_key("nextToken") {
+                return common::json(StatusCode::INTERNAL_SERVER_ERROR, "{}");
+            }
+            let mut page = json!({ "messages": [asking] });
+            if !query.contains_key("state") {
+                page["nextToken"] = json!("1");
+            }
+            common::json(StatusCode::OK, &page.to_string())
+        },
+    );
+    let pagetray = Fake::start(Router::new().route("/api/messages", route)).await;
+    let castlist = Fake::start(castlist(work_route(None))).await;
+    let app = app(&castlist.url(), &pagetray.url(), NOWHERE_TOO);
+    let board: Board = read(&app, "/api/board").await;
+    let flow = board.messages.ready().unwrap();
+    assert_eq!((flow.partial, flow.from), (true, flow.recent[0].sent_at));
+    assert_eq!(flow.tasks.len(), 1);
 }
 
 #[tokio::test]

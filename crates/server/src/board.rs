@@ -120,6 +120,7 @@ async fn messages(upstreams: &Upstreams, from: i64) -> Section<Messages> {
         let oldest = recent.last().map(|m| m.sent_at);
         Messages {
             from: oldest.filter(|_| partial).unwrap_or(from),
+            partial,
             recent,
             cut: undelivered.next_token.is_some(),
             undelivered: undelivered.messages.into_iter().map(message).collect(),

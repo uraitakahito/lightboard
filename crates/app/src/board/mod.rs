@@ -70,7 +70,8 @@ impl Screen {
             self.lit.extend(new.map(|path| (path, None)));
         }
         let mut news = Vec::new();
-        if let Some(flow) = board.messages.ready() {
+        // メンバーを読めない回は、送り手と受け手を結べない。見た事にせず、次に読めた時に飛ばす。
+        if let (Some(flow), Some(_)) = (board.messages.ready(), board.members.ready()) {
             let name = |hop: &Hop| (hop.project.clone(), hop.id.clone());
             if let Some(seen) = &self.seen {
                 let new = flow.recent.iter().rev();
@@ -82,7 +83,7 @@ impl Screen {
         self.lit
             .extend(news.iter().map(|hop| (hop.id.clone(), None)));
         self.flown += news.len();
-        // 読めなかった回は、前のメンバーのまま出す。
+        // 読めなかった回は、図は前のメンバーのまま（`Map` が持つ）。
         if let Some(members) = board.members.ready() {
             let calls = members.iter();
             let calls = calls.filter_map(|m| Some((m.id.clone(), m.calls?)));

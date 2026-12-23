@@ -71,6 +71,8 @@ pub struct Member {
 pub struct Flow {
     /// 読んだ期間の始め。これより前に送った頼みは、返事待ちに数えていない。
     pub from: i64,
+    /// 期間を読み切れず、`from` が、決めた期間の始めより後に在る。
+    pub partial: bool,
     /// 新しい順。
     pub recent: Vec<Hop>,
     /// まだ届いていない物（古い順）と、多くて全部ではない印。
@@ -171,6 +173,8 @@ pub struct Source {
 
 pub struct Messages {
     pub from: i64,
+    /// 期間を読み切れなかった（`from` は、読めた所の始め）。
+    pub partial: bool,
     pub recent: Vec<Message>,
     pub undelivered: Vec<Message>,
     pub cut: bool,
@@ -302,6 +306,7 @@ fn flow(messages: Messages, since: Option<i64>, left: &Left, present: &[Member])
     };
     Flow {
         from: messages.from,
+        partial: messages.partial,
         recent,
         undelivered,
         cut: messages.cut,

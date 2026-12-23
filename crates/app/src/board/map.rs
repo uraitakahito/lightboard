@@ -55,6 +55,8 @@ struct Flight {
 /// 図の様子（答えが替わっても続く物）。
 #[derive(Default)]
 pub struct Map {
+    /// 最後に読めたメンバーと、その置き方（番号で引くので、いつも一緒に替える）。読めない回も、これで描く。
+    members: Arc<[Member]>,
     plan: Plan,
     /// メンバーの id ごとの、今の置き場（行き先へ、なめらかに寄る）。
     spots: HashMap<String, Point>,
@@ -83,6 +85,7 @@ struct Tag {
 impl Map {
     /// 新しい答えに合わせる。`news` は、新しいメッセージ（古い順）。`moved` は、道具の呼びが増えたメンバー。
     pub fn renew(&mut self, members: &[Member], mut news: Vec<Hop>, moved: Vec<String>) {
+        self.members = members.into();
         self.plan = plan(members);
         self.spots
             .retain(|id, _| members.iter().any(|member| member.id == *id));
@@ -108,7 +111,7 @@ impl Map {
     ) {
         let (board, now) = (lists.board, lists.now);
         let follow = &mut *lists.follow;
-        let members = board.members.ready().map(Vec::as_slice).unwrap_or_default();
+        let members = &*Arc::clone(&self.members);
         let flow = board.messages.ready();
         let (rect, response) =
             ui.allocate_exact_size(size.max(vec2(80.0, 160.0)), Sense::click_and_drag());
@@ -137,7 +140,7 @@ impl Map {
         .paint(&painter);
         #[cfg(not(target_arch = "wasm32"))]
         drop(Arc::new(scene));
-        words(&painter, rect, board);
+        words(&painter, rect, board, members.is_empty());
         let tags = self.tags(members, flow, board, now);
         let on_tag = self.write(ui, &painter, &view, tags, follow);
         self.headings(&painter, &view, members, time);
@@ -587,8 +590,8 @@ impl Map {
     }
 }
 
-/// 図の見方（下の端）と、メンバーが居ない・読めない時の訳（真ん中）。
-fn words(painter: &Painter, rect: Rect, board: &Board) {
+/// 図の見方（下の端）と、メンバーが居ない・読めない時の訳（図が空なら真ん中、前の図が在れば上の端）。
+fn words(painter: &Painter, rect: Rect, board: &Board, empty: bool) {
     let font = FontId::proportional(11.0);
     let wide = rect.width() - 24.0;
     let keys = painter.layout(t("board-keys"), font.clone(), MUTE, wide);
@@ -600,7 +603,13 @@ fn words(painter: &Painter, rect: Rect, board: &Board) {
         Section::Failed(why) => t_with("board-members-unread", [("why", text(why).into())]),
     };
     let why = painter.layout(why, FontId::proportional(13.0), INK, wide);
-    painter.galley(rect.center() - why.size() / 2.0, why, INK);
+    let middle = rect.center() - why.size() / 2.0;
+    let at = if empty {
+        middle
+    } else {
+        Pos2::new(middle.x, rect.top() + 12.0)
+    };
+    painter.galley(at, why, INK);
 }
 
 /// メンバーの立体の半径。

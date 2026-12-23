@@ -82,7 +82,14 @@ impl Lists<'_> {
         let n = escalated
             .filter(|_| known)
             .map(|pages| pages.len() + tpm.len());
+        let partial = board.messages.ready().filter(|flow| flow.partial);
+        // 読み切れていない時は、在る分だけを数え、無いとは言わない。
+        let n = n.filter(|n| *n > 0 || partial.is_none());
         head(ui, Some(Holder::Tpm), t("board-tpm"), n);
+        if let Some(flow) = partial {
+            let from = clock::short(flow.from);
+            note(ui, t_with("tasks-partial", [("from", from.into())]));
+        }
         if let Section::Failed(why) = &board.members {
             let why = t_with("board-members-unread", [("why", text(why).into())]);
             ui.add(Label::new(RichText::new(why).small().color(colors(ui).bad)).wrap());
