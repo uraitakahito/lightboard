@@ -2,7 +2,9 @@
 
 版ごとに、画面と、上流（castlist・artifact-shelf・pagetray・four-keys・actions-stopwatch）の要る版と、動かし方（設定・image）が変わったかを書く。release の workflow は、tag の版の節（`## <版>`）が無いと何も出さない（`ci/check-release-version.sh`）。出す前の変更は `## Unreleased` の節に書き、出す時にその節を版の節にする。
 
-## Unreleased
+## 0.4.0
+
+相関図の画面が出来た版。上流の要る版・設定・動かし方は、0.3.0 と同じ。盤面は、まだ無い。
 
 - 相関図の画面（新しい）: メンバーが起こし合った様子を、奥行きが時刻の 3D の筒で見せる。課題の筋・セッション・起こした線・額・CI。左が過去で右が今。「過去から今へ進む」・時間の帯・選んだ課題とセッションのパネル。callboard の相関図と同じ期間と条件の URL で開く（path は `/graph/network`）
 
