@@ -476,6 +476,15 @@ impl Screen {
         self.feed.show(ui, cut, &words, draw)
     }
 
+    /// その場の絞りで見えている行の、いちばん上の未読のページと、未読の数。
+    fn next_unread(&self) -> Option<(&str, i64)> {
+        let fits = fits(self.local());
+        let unread = |page: &&Page| fits(page) && self.unread.is(&page.path, page.created_at);
+        let mut rows = self.feed.rows().iter().filter(unread);
+        let next = rows.next()?;
+        Some((&next.path, 1 + rows.count() as i64))
+    }
+
     /// 上の帯: 探す欄・並び・待ちの数・絞りを外す。
     fn toolbar(&mut self, ui: &mut Ui, follow: &mut Vec<Follow>) {
         ui.horizontal_wrapped(|ui| {
@@ -497,12 +506,9 @@ impl Screen {
                 let ink = alarm(colors(ui), Some(reply)).unwrap_or(colors(ui).accent);
                 link_as(ui, RichText::new(label).color(ink), &only.href(), follow);
             }
-            let rows = self.feed.rows().iter();
-            let mut unread = rows.filter(|page| self.unread.is(&page.path, page.created_at));
-            if let Some(next) = unread.next() {
-                let left = count(1 + unread.count() as i64);
-                let label = t_with("pages-next-unread", [("count", left.into())]);
-                let next = view.opening(Some(&next.path)).href();
+            if let Some((next, left)) = self.next_unread() {
+                let label = t_with("pages-next-unread", [("count", count(left).into())]);
+                let next = view.opening(Some(next)).href();
                 link(ui, &label, &next, follow);
             }
             if let Some(q) = view.get("q") {

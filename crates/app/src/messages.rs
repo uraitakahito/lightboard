@@ -27,7 +27,7 @@ use crate::theme::{Colors, colors};
 const CHIPS: usize = 3;
 
 /// 行の密度を覚える時の名。
-pub const DENSITY: &str = "density";
+pub const DENSITY: &str = "lightboard-density";
 
 /// メッセージの画面の状態。
 #[derive(Default)]

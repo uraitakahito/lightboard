@@ -143,7 +143,7 @@ impl Shell {
             }
             Effect::Lang(lang) => remember(lang),
             Effect::Save(name, value) => match window.local_storage() {
-                Ok(Some(storage)) => storage.set_item(&stored(name), &value),
+                Ok(Some(storage)) => storage.set_item(name, &value),
                 Ok(None) => Ok(()),
                 Err(error) => Err(error),
             },
@@ -250,10 +250,7 @@ fn hear_saved(ctx: &egui::Context) -> Receiver<(String, String)> {
     let ctx = ctx.clone();
     let listener =
         Closure::<dyn FnMut(web_sys::StorageEvent)>::new(move |event: web_sys::StorageEvent| {
-            let name = event
-                .key()
-                .and_then(|key| Some(key.strip_prefix(STORED)?.to_owned()));
-            if let (Some(name), Some(value)) = (name, event.new_value()) {
+            if let (Some(name), Some(value)) = (event.key(), event.new_value()) {
                 tell.send((name, value)).ok();
                 ctx.request_repaint();
             }
@@ -292,17 +289,10 @@ fn document() -> Option<web_sys::HtmlDocument> {
     web_sys::window()?.document()?.dyn_into().ok()
 }
 
-/// 覚えた物の、localStorage の鍵の頭。
-const STORED: &str = "lightboard-";
-
-fn stored(name: &str) -> String {
-    format!("{STORED}{name}")
-}
-
 /// 覚えた見せ方。読めない時（置き場を断つ設定など）は、無いのと同じ。
 fn saved(name: &str) -> Option<String> {
     let storage = web_sys::window()?.local_storage().ok()??;
-    storage.get_item(&stored(name)).ok()?
+    storage.get_item(name).ok()?
 }
 
 /// 今の URL の path と、`?…`。

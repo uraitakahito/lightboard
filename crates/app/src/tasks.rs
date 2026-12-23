@@ -24,7 +24,7 @@ use crate::theme::colors;
 use crate::tracks::{Track, Tracks, holder, ink, sums};
 
 /// 覚える、外した project の名。
-pub const HIDDEN: &str = "hidden-projects";
+pub const HIDDEN: &str = "lightboard-hidden-projects";
 
 /// 課題の一覧の状態。
 #[derive(Default)]

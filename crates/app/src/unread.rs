@@ -1,9 +1,14 @@
-//! 未読のページ: 初めて一覧を開いた時より後に置かれ、まだ開いていない物。ブラウザが覚える（callboard と同じ決まり）。
+//! 未読のページ: 初めて一覧を開いた時より後に置かれ、まだ開いていない物。ブラウザが覚える。
+//!
+//! 覚える名と形は callboard と同じ（始まりは ISO の時刻、開いたページは path の JSON の配列）。callboard の URL を継ぐ日に、未読の
+//! 印も引き継ぐため。
 use std::collections::{HashSet, VecDeque};
 
+use lightboard_core::{clock, period};
+
 /// 覚える時の名（始まりの時刻と、開いたページ）。
-pub const SINCE: &str = "pages-since";
-pub const SEEN: &str = "pages-seen";
+pub const SINCE: &str = "callboard.pages.since";
+pub const SEEN: &str = "callboard.pages.seen";
 
 /// 覚えるページの数の上限（超えたら、古く開いた物から忘れる）。
 const LIMIT: usize = 5_000;
@@ -21,9 +26,10 @@ impl Unread {
     /// 覚えた物を戻す。開いたページは、今の物に足す（ほかのタブで開いた物も、ここに来る）。
     pub fn restore(&mut self, name: &str, value: &str) {
         match name {
-            SINCE => self.since = value.parse().ok().or(self.since),
+            SINCE => self.since = period::parse(value).or(self.since),
             SEEN => {
-                for path in value.lines() {
+                let paths: Vec<String> = serde_json::from_str(value).unwrap_or_default();
+                for path in &paths {
                     self.see(path);
                 }
             }
@@ -35,7 +41,7 @@ impl Unread {
     pub fn begin(&mut self, now: i64) -> Option<String> {
         let first = self.since.is_none();
         self.since.get_or_insert(now);
-        first.then(|| now.to_string())
+        first.then(|| clock::iso(now))
     }
 
     /// ページを開いた。初めてなら `true`。
@@ -54,8 +60,7 @@ impl Unread {
 
     /// 開いたページの、覚える時の字。
     pub fn seen(&self) -> String {
-        let paths: Vec<&str> = self.order.iter().map(String::as_str).collect();
-        paths.join("\n")
+        serde_json::json!(self.order).to_string()
     }
 
     pub fn is(&self, path: &str, created_at: i64) -> bool {
@@ -71,7 +76,10 @@ mod tests {
     fn 初めて開いた時より後の_まだ開いていない物だけが未読() {
         let mut unread = Unread::default();
         assert!(!unread.is("/p/A/plan-1.html", 5), "まだ始まっていない");
-        assert_eq!(unread.begin(10).as_deref(), Some("10"));
+        assert_eq!(
+            unread.begin(10).as_deref(),
+            Some("1970-01-01T00:00:00.010Z")
+        );
         assert_eq!(unread.begin(20), None);
         assert!(!unread.is("/p/A/plan-1.html", 10));
         assert!(unread.is("/p/A/plan-2.html", 11));
@@ -84,11 +92,14 @@ mod tests {
     fn 覚えた物に_ほかのタブの物を足す() {
         let mut unread = Unread::default();
         unread.see("a");
-        unread.restore(SINCE, "10");
+        unread.restore(SINCE, "2026-11-23T03:34:56.789Z");
         unread.restore(SINCE, "x");
-        unread.restore(SEEN, "b\na\n");
+        unread.restore(SEEN, r#"["b", "a"]"#);
+        unread.restore(SEEN, "x");
         assert_eq!(unread.begin(20), None);
-        assert_eq!(unread.seen(), "a\nb");
+        assert_eq!(unread.seen(), r#"["a","b"]"#);
+        let since = 1_795_404_896_789;
+        assert!(unread.is("c", since + 1) && !unread.is("c", since));
     }
 
     #[test]
@@ -99,6 +110,6 @@ mod tests {
             unread.see(&n.to_string());
         }
         assert!(unread.is("0", 1) && !unread.is("1", 1));
-        assert_eq!(unread.seen().lines().count(), LIMIT);
+        assert_eq!(unread.order.len(), LIMIT);
     }
 }

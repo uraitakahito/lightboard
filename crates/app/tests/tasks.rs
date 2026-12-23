@@ -272,7 +272,7 @@ fn saved(harness: &mut Harness<'_, App>) -> Vec<String> {
     let effects = harness.state_mut().take_effects().into_iter();
     effects
         .filter_map(|effect| match effect {
-            Effect::Save("hidden-projects", names) => Some(names),
+            Effect::Save("lightboard-hidden-projects", names) => Some(names),
             _ => None,
         })
         .collect()
@@ -317,7 +317,7 @@ fn project_を一覧から外して覚え_名指せば出し_戻せる() {
 fn 外した_project_を覚えていて_みな外れていれば訳を出す() {
     let start = |names: &str| {
         let mut app = App::new(Lang::Ja, "/messages/tasks", "");
-        app.restore("hidden-projects", names);
+        app.restore("lightboard-hidden-projects", names);
         answer_fetch(&mut app, API, json(&tasks()));
         harness(app)
     };
