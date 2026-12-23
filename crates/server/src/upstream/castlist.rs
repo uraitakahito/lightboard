@@ -41,7 +41,7 @@ impl Upstream<Client> {
     pub async fn usage(&self, window: Window, labels: &[String]) -> Result<UsageRows, Failure> {
         let deadline = Instant::now() + TIMEOUT - DEADLINE_MARGIN;
         let Ok(first) = timeout_at(deadline, self.usage_page(window, labels, None)).await else {
-            self.log("usage timeout");
+            self.log("ListUsage", "timeout");
             return Err(Failure::Unavailable(slow()));
         };
         let mut page = first?;
@@ -57,12 +57,12 @@ impl Upstream<Client> {
             // 読めない答えとする。
             let sessions = page.sessions.unwrap_or_default();
             if sessions.is_empty() && !page.usage.is_empty() {
-                return Err(Failure::Unavailable(self.unreadable()));
+                return Err(Failure::Unavailable(self.unreadable("ListUsage")));
             }
             for mut row in page.usage {
                 match row.session_id.take().filter(|id| !id.is_empty()) {
                     Some(id) => out.rows.push((id, row)),
-                    None => return Err(Failure::Unavailable(self.unreadable())),
+                    None => return Err(Failure::Unavailable(self.unreadable("ListUsage"))),
                 }
             }
             out.sessions
@@ -82,7 +82,7 @@ impl Upstream<Client> {
                 }
                 Ok(Err(e)) => return Err(e),
                 Err(_) => {
-                    self.log("usage timeout");
+                    self.log("ListUsage", "timeout");
                     out.cut = Some(Cut::Time);
                     break;
                 }

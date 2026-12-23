@@ -53,6 +53,7 @@ pub async fn usage(
     })
     .await
     .map_err(|e| {
+        // release の build は panic で process ごと止まるので、ここに来るのは手元と試験だけ。
         tracing::error!(error = %e, "使用量をまとめられない");
         Refusal::internal()
     })?;

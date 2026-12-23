@@ -10,6 +10,7 @@
 //! - 聞けなかった時は、どの上流か・聞く先・誤りの訳を記録（stdout）に 1 行残す。答えの本文の字（メッセージの全文が
 //!   入りうる）は、記録に出さない。画面には、決まった訳だけを返す（聞く先の URL と、中の誤りの字は出さない）。
 pub mod castlist;
+pub mod four_keys;
 
 use std::time::Duration;
 
@@ -160,7 +161,7 @@ macro_rules! health {
                 .map_err(|e| upstream.reason(&e))?;
             // 生成した client は、答えに無い欄を空の字で埋める。status が ok でない答えは、読めない物とする。
             if output.status() != "ok" || output.version().is_empty() {
-                return Err(upstream.unreadable());
+                return Err(upstream.unreadable("GetHealth"));
             }
             Ok(output.version().to_owned())
         })
@@ -214,7 +215,7 @@ async fn within<C, T>(
     match tokio::time::timeout(HEALTH_TIMEOUT, call).await {
         Ok(answer) => answer,
         Err(_) => {
-            upstream.log("health timeout");
+            upstream.log("GetHealth", "timeout");
             Err(slow())
         }
     }
@@ -240,7 +241,7 @@ impl<C> Upstream<C> {
     where
         E: std::error::Error + ProvideErrorMetadata + 'static,
     {
-        self.log(cause(e));
+        self.log(operation::<E>(), cause(e));
         let returned = e.raw_response().map(|r| r.status().as_u16());
         match e {
             SdkError::TimeoutError(_) => slow(),
@@ -256,29 +257,43 @@ impl<C> Upstream<C> {
     }
 
     /// 読めない答え（JSON の形は合うが、要る欄が無い・値が違う）の訳。
-    pub(crate) fn unreadable(&self) -> Text {
-        self.log("unreadable answer");
+    pub(crate) fn unreadable(&self, operation: &str) -> Text {
+        self.log(operation, "unreadable answer");
         Text::new("upstream-unreadable")
     }
 
-    fn log(&self, error: impl std::fmt::Display) {
-        tracing::warn!(upstream = self.name, api = self.api, %error, "上流に聞けない");
+    fn log(&self, operation: &str, error: impl std::fmt::Display) {
+        tracing::warn!(upstream = self.name, api = self.api, operation, %error, "上流に聞けない");
     }
 }
 
-/// 記録に書く字: 答えが在れば HTTP の状態と、上流の誤りの型の名か、誤りの訳の鎖。
-/// `DisplayErrorContext` は、答えの本文まで書くので使わない。上流の誤りの `message` も、本文の字なので書かない。
+/// 操作の名（`ListUsage`）。生成した client の、操作ごとの誤りの型の名（`…::ListUsageError`）から引く。
+fn operation<E>() -> &'static str {
+    let name = std::any::type_name::<E>();
+    let name = name.rsplit("::").next().unwrap_or(name);
+    name.strip_suffix("Error").unwrap_or(name)
+}
+
+/// 記録に書く字。
+///
+/// - 誤りの答え（2xx でない）は、HTTP の状態と、誤りの型の名まで。上流の誤りの `message` は本文の字なので、書かない。
+/// - 読めない答え（2xx）は、状態と、訳の鎖（合わない所の位置と種類。合わない値の字が 1 つ入ることは在るが、メッセージの本文が
+///   来る欄ではない）。
+/// - 答えが無ければ（つながらない・時間切れ）、訳の鎖。
+///
+/// `DisplayErrorContext` は、答えの本文まで書くので使わない。
 fn cause<E>(e: &SdkError<E, HttpResponse>) -> String
 where
     E: std::error::Error + ProvideErrorMetadata + 'static,
 {
-    let mut out = match e.raw_response() {
-        Some(response) => format!("{} ", response.status().as_u16()),
-        None => String::new(),
-    };
-    if let Some(e) = e.as_service_error() {
-        out.push_str(e.code().unwrap_or("型の名が無い"));
-        return out;
+    let mut out = String::new();
+    if let Some(response) = e.raw_response() {
+        let status = response.status();
+        out = format!("{} ", status.as_u16());
+        if !status.is_success() {
+            let code = e.as_service_error().and_then(|e| e.code());
+            return out + code.unwrap_or("（型の名が無い）");
+        }
     }
     out.push_str(&e.to_string());
     let mut source = std::error::Error::source(e);

@@ -3,6 +3,7 @@
 #![allow(dead_code)]
 
 pub mod castlist;
+pub mod four_keys;
 
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
