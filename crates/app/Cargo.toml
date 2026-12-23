@@ -24,6 +24,9 @@ serde = "1"
 serde_json = "1"
 # 暦（日付の計算）。
 time = { version = "0.3", default-features = false }
+# 3D の図（src/scene）。GPU の呼び先（WebGPU・WebGL2）は、web では eframe が、試験では下の dev-dependencies が足す。
+wgpu = { version = "30", default-features = false, features = ["std", "wgsl"] }
+bytemuck = { version = "1", features = ["derive"] }
 
 # ブラウザに出す時だけ要る物。native の依存に、窓の crate と TLS の crate を引き込まない。
 [target.'cfg(target_arch = "wasm32")'.dependencies]
@@ -63,6 +66,8 @@ fluent-syntax = "0.12"
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 # 画面の部品を、名で引いて見る（絵の比べはしないので、snapshot・wgpu は入れない）。
 egui_kittest = { version = "0.38.1", default-features = false }
+# 図を、窓なしで絵に描いて見る（tests/scene.rs）。
+wgpu = { version = "30", default-features = false, features = ["metal", "vulkan"] }
 
 [lints.clippy]
 await_holding_lock = "deny"

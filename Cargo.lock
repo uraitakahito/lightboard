@@ -2011,6 +2011,7 @@ dependencies = [
 name = "lightboard-app"
 version = "0.2.0"
 dependencies = [
+ "bytemuck",
  "eframe",
  "egui",
  "egui_kittest",
@@ -2027,6 +2028,7 @@ dependencies = [
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
+ "wgpu",
 ]
 
 [[package]]
