@@ -1,0 +1,256 @@
+//! `GET /api/tasks`（課題の一覧）と `GET /api/tasks/{key}`（課題 1 つ）の答え。時刻は UNIX のミリ秒。
+//!
+//! 課題は、project と、記録の Key の点の前の字（[`Message::task`]）の組。同じ Key でも、project が違えば別の課題（返事の先の id は、
+//! project の中の物）。
+use std::collections::HashMap;
+
+use serde::{Deserialize, Serialize};
+
+use crate::exchanges::{Exchanges, Holder, Span, ball, build};
+use crate::messages::Message;
+
+/// 一覧の期間（日）の候補と、初めの物。
+pub const DAYS: [i64; 4] = [3, 7, 14, 30];
+pub const DEFAULT_DAYS: i64 = 7;
+
+pub const DAY_MS: i64 = 24 * 60 * 60 * 1000;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Tasks {
+    /// 読んだ期間の始め。これより前に送った頼みは、数えていない。
+    pub from: i64,
+    /// 記録が多くて、期間の始めまで読めなかった（`from` は、読めた所）。
+    pub partial: bool,
+    /// 読んだ記録の数。
+    pub read: usize,
+    /// 課題（最新の記録の新しい順）。
+    pub tasks: Vec<Task>,
+}
+
+/// 課題 1 つのまとめ（読んだ期間の中だけ）。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Task {
+    pub project: String,
+    pub key: String,
+    pub count: usize,
+    pub first: i64,
+    pub last: i64,
+    /// 最新の記録の見出しと、本文の頭。
+    pub heading: String,
+    pub head: String,
+    pub status: Status,
+    /// 球の持ち手の帯。
+    pub ball: Vec<Span>,
+}
+
+/// 課題の今の様子。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Status {
+    /// 返事待ち。
+    Waiting(Waiting),
+    /// 片付けの終わり（`end`）が在り、返事待ちが無い。
+    Done,
+    /// 次の依頼待ち。
+    Idle,
+}
+
+/// 返事待ち。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Waiting {
+    /// 球の持ち手（いくつも在れば、[`Holder`] の並びの前の者）。
+    pub holder: Holder,
+    /// その者への、いちばん古い返事待ちの頼みの時刻。
+    pub since: i64,
+    /// 返事待ちの頼みの数（どの持ち手の分も）。
+    pub count: usize,
+}
+
+impl Status {
+    /// 記録と、その往復から決める。
+    pub fn of(messages: &[Message], built: &Exchanges) -> Self {
+        let Some(holder) = built.waiting().map(|e| e.holder).min() else {
+            return if messages.iter().any(|m| m.heading == "end") {
+                Self::Done
+            } else {
+                Self::Idle
+            };
+        };
+        let own = built.waiting().filter(|e| e.holder == holder);
+        Self::Waiting(Waiting {
+            holder,
+            since: own
+                .map(|e| messages[e.request].sent_at)
+                .min()
+                .unwrap_or_default(),
+            count: built.waiting().count(),
+        })
+    }
+
+    /// 返事待ちの、球の持ち手。
+    pub fn holder(&self) -> Option<Holder> {
+        match self {
+            Self::Waiting(waiting) => Some(waiting.holder),
+            Self::Done | Self::Idle => None,
+        }
+    }
+}
+
+/// 記録（どの順でもよい）を、課題ごとにまとめる（最新の記録の新しい順）。課題の Key の形でない記録は数えない。`since` は、送る側が
+/// 返事の先を付け始めた時刻。
+pub fn summarize(messages: Vec<Message>, since: Option<i64>) -> Vec<Task> {
+    let mut groups: HashMap<(String, String), Vec<Message>> = HashMap::new();
+    for message in messages {
+        if let Some(task) = message.task() {
+            let name = (message.project.clone(), task.to_owned());
+            groups.entry(name).or_default().push(message);
+        }
+    }
+    let mut tasks: Vec<Task> = groups
+        .into_iter()
+        .filter_map(|((project, key), mut messages)| {
+            order(&mut messages);
+            let built = build(&messages, since);
+            let (first, last) = (messages.first()?, messages.last()?);
+            Some(Task {
+                count: messages.len(),
+                first: first.sent_at,
+                last: last.sent_at,
+                heading: last.heading.clone(),
+                head: line(last),
+                status: Status::of(&messages, &built),
+                ball: ball(&messages, &built.exchanges),
+                project,
+                key,
+            })
+        })
+        .collect();
+    tasks.sort_by(|a, b| {
+        let newer = b.last.cmp(&a.last);
+        newer.then_with(|| (&a.key, &a.project).cmp(&(&b.key, &b.project)))
+    });
+    tasks
+}
+
+/// 送った時刻の順（同じ時刻は id の順）に並べる。
+pub fn order(messages: &mut [Message]) {
+    messages.sort_by(|a, b| (a.sent_at, &a.id).cmp(&(b.sent_at, &b.id)));
+}
+
+/// 課題 1 つのやりとり。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Thread {
+    pub key: String,
+    /// この答えの project。
+    pub project: String,
+    /// この Key の記録の在る project（この答えの物も）。
+    pub projects: Vec<String>,
+    /// 記録（送った時刻の順）。[`Exchanges`] の番は、この並びの番。
+    pub messages: Vec<Message>,
+    #[serde(flatten)]
+    pub built: Exchanges,
+    pub status: Status,
+    pub ball: Vec<Span>,
+    /// 読み切れていないかもしれない（記録が多い・セッションの Key を引き切れない古い課題）。
+    pub partial: bool,
+}
+
+impl Thread {
+    /// 記録（1 つの Key の物。どの順でもよい）から組む。いくつもの project の記録が在る時は、最新の記録の在る project を出す。
+    /// 記録が無ければ無い。
+    pub fn new(
+        key: &str,
+        mut messages: Vec<Message>,
+        since: Option<i64>,
+        partial: bool,
+    ) -> Option<Self> {
+        order(&mut messages);
+        let project = messages.last()?.project.clone();
+        let mut projects: Vec<String> = messages.iter().map(|m| m.project.clone()).collect();
+        projects.sort_unstable();
+        projects.dedup();
+        messages.retain(|m| m.project == project);
+        let built = build(&messages, since);
+        Some(Self {
+            key: key.to_owned(),
+            project,
+            projects,
+            status: Status::of(&messages, &built),
+            ball: ball(&messages, &built.exchanges),
+            built,
+            messages,
+            partial,
+        })
+    }
+}
+
+/// 1 行にした本文の、字の数。
+const LINE_CHARS: usize = 120;
+
+/// 本文を 1 行にした頭（見出しの【…】と URL を外す。URL は長く、要る物は [`chips`] で出す）。
+pub fn line(message: &Message) -> String {
+    let marked = format!("【{}】", message.heading);
+    let body = message.text.strip_prefix(&marked);
+    let words = body.unwrap_or(&message.text).split_whitespace();
+    let words: Vec<&str> = words
+        .filter(|word| !(word.starts_with("http://") || word.starts_with("https://")))
+        .collect();
+    let body = words.join(" ");
+    let mut chars = body.chars();
+    let mut line: String = chars.by_ref().take(LINE_CHARS).collect();
+    if chars.next().is_some() {
+        line.push('…');
+    }
+    line
+}
+
+/// 本文の中の、短い名にした link。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Chip {
+    pub label: String,
+    pub href: String,
+}
+
+/// 本文の中の URL のうち、置き場のページ（`…/<種類>-<番号>.html` → `<種類>-<番号>`）と PR（`…/<repo>/pull/<番号>` → `<repo>#<番号>`）を、
+/// 出た順に拾う。同じ名は 1 度だけ。
+pub fn chips(text: &str) -> Vec<Chip> {
+    let mut out: Vec<Chip> = Vec::new();
+    let mut rest = text;
+    while let Some(at) = rest.find("http") {
+        let tail = &rest[at..];
+        let ends = |c: char| c.is_whitespace() || "（）「」、。／・".contains(c);
+        let end = tail.find(ends).unwrap_or(tail.len());
+        rest = &tail[end.max("http".len())..];
+        // 後ろに続く ASCII の記号（括弧・句読点・引用符）は、URL に入れない。
+        let url = tail[..end].trim_end_matches([')', ']', ',', '.', ';', '\'', '"', '>']);
+        if !(url.starts_with("http://") || url.starts_with("https://")) {
+            continue;
+        }
+        if let Some(label) = chip_label(url)
+            && out.iter().all(|chip| chip.label != label)
+        {
+            out.push(Chip {
+                label,
+                href: url.to_owned(),
+            });
+        }
+    }
+    out
+}
+
+fn chip_label(url: &str) -> Option<String> {
+    let digits = |text: &str| !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit());
+    let mut parts = url.split(['?', '#']).next()?.rsplit('/');
+    let last = parts.next()?;
+    if let Some(name) = last.strip_suffix(".html") {
+        let (kind, n) = name.rsplit_once('-')?;
+        let named = !kind.is_empty() && kind.bytes().all(|b| b.is_ascii_lowercase());
+        return (named && digits(n)).then(|| name.to_owned());
+    }
+    let pull = parts.next()? == "pull" && digits(last);
+    let repo = parts.next()?;
+    pull.then(|| format!("{repo}#{last}"))
+}

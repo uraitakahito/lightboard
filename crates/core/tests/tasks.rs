@@ -1,0 +1,165 @@
+//! 課題のまとめ・課題 1 つ・本文の中の link。
+mod common;
+
+use common::note;
+use lightboard_core::exchanges::Holder;
+use lightboard_core::messages::Message;
+use lightboard_core::tasks::{Status, Task, Thread, Waiting, chips, line, summarize};
+
+fn keyed(key: &str, message: Message) -> Message {
+    Message {
+        key: Some(key.to_owned()),
+        ..message
+    }
+}
+
+fn names(tasks: &[Task]) -> Vec<(&str, &str, usize)> {
+    let tasks = tasks.iter();
+    tasks
+        .map(|t| (t.project.as_str(), t.key.as_str(), t.count))
+        .collect()
+}
+
+#[test]
+fn 点の前の_key_でまとめ_最新の記録の新しい順に並べる() {
+    let tasks = summarize(
+        vec![
+            keyed(
+                "A-1.staff",
+                note("v", "review", "A-1.staff", "A-1", 40, Some("r")),
+            ),
+            keyed("B-2", note("m", "merged", "B-2", "tpm", 30, None)),
+            keyed("A-1", note("r", "ask-review", "A-1", "A-1.staff", 20, None)),
+            keyed("A-1", note("b", "brief", "tpm", "A-1", 10, None)),
+            // 課題の Key の形でない物と、Key の無い物は数えない。
+            keyed("a b", note("x", "notify", "tpm", "x", 50, None)),
+            Message {
+                key: None,
+                ..note("y", "notify", "tpm", "y", 60, None)
+            },
+        ],
+        None,
+    );
+    assert_eq!(names(&tasks), [("p", "A-1", 3), ("p", "B-2", 1)]);
+    let task = &tasks[0];
+    assert_eq!((task.first, task.last), (10_000, 40_000));
+    assert_eq!(
+        (task.heading.as_str(), task.head.as_str()),
+        ("review", "本文 v")
+    );
+    // 帯は、レビューの間は Staff、残りは課題のメンバーで、今も続く。
+    let ball: Vec<_> = task.ball.iter().map(|s| (s.holder, s.to)).collect();
+    assert_eq!(
+        ball,
+        [
+            (Holder::Member, Some(20_000)),
+            (Holder::Staff, Some(40_000)),
+            (Holder::Member, None)
+        ]
+    );
+}
+
+#[test]
+fn 今の様子は_返事待ちなら前の持ち手と_その者へのいちばん古い頼み() {
+    let status = |messages: Vec<Message>| summarize(messages, None)[0].status;
+    let brief = || note("b", "brief", "tpm", "K", 10, None);
+    assert_eq!(
+        status(vec![
+            brief(),
+            note("q1", "ask-pm", "K", "tpm", 30, None),
+            note("q2", "ask-pm", "K", "tpm", 20, None),
+        ]),
+        Status::Waiting(Waiting {
+            holder: Holder::Pm,
+            since: 20_000,
+            count: 3
+        })
+    );
+    let done = note("d", "done", "K", "tpm", 20, Some("b"));
+    assert_eq!(status(vec![brief(), done.clone()]), Status::Idle);
+    let end = note("e", "end", "K", "tpm", 30, None);
+    assert_eq!(status(vec![brief(), done, end]), Status::Done);
+}
+
+#[test]
+fn 同じ_key_でも_project_が違えば別の課題() {
+    let other = |message| Message {
+        project: "q".to_owned(),
+        ..message
+    };
+    let messages = vec![
+        note("b", "brief", "tpm", "K", 10, None),
+        note("d", "done", "K", "tpm", 20, Some("b")),
+        // 別の project の、同じ id の依頼書。
+        other(note("b", "brief", "tpm", "K", 30, None)),
+    ];
+    let tasks = summarize(messages.clone(), None);
+    assert_eq!(names(&tasks), [("q", "K", 1), ("p", "K", 2)]);
+    assert!(tasks[0].status.holder().is_some());
+    assert_eq!(tasks[1].status, Status::Idle);
+
+    // 課題 1 つは、最新の記録の在る project だけを出し、ほかの project の名も渡す。
+    let thread = Thread::new("K", messages, None, false).unwrap();
+    assert_eq!((thread.project.as_str(), thread.messages.len()), ("q", 1));
+    assert_eq!(thread.projects, ["p", "q"]);
+    assert_eq!(Thread::new("K", Vec::new(), None, false), None);
+}
+
+#[test]
+fn 答えは_json_で往復しても同じ() {
+    let messages = vec![
+        note("b", "brief", "tpm", "K", 10, None),
+        note("q", "ask-pm", "K", "tpm", 20, None),
+        note("a", "answer", "tpm", "K", 30, Some("q")),
+    ];
+    let thread = Thread::new("K", messages, None, true).unwrap();
+    let json = serde_json::to_string(&thread).unwrap();
+    assert_eq!(serde_json::from_str::<Thread>(&json).unwrap(), thread);
+}
+
+#[test]
+fn 本文の頭は_見出しと_url_を外して_1_行にする() {
+    let of = |text: &str| {
+        line(&Message {
+            text: text.to_owned(),
+            ..note("m", "merged", "K", "tpm", 0, None)
+        })
+    };
+    assert_eq!(
+        of("【merged】https://github.com/o/r/pull/7 段 1:\n入れた  http://a/b"),
+        "段 1: 入れた"
+    );
+    assert_eq!(of(&"あ".repeat(120)), "あ".repeat(120));
+    assert_eq!(of(&"あ".repeat(121)), "あ".repeat(120) + "…");
+}
+
+#[test]
+fn 本文の_url_は_ページと_pr_だけを短い名にする() {
+    let found = |text: &str| -> Vec<(String, String)> {
+        let chips = chips(text).into_iter();
+        chips.map(|chip| (chip.label, chip.href)).collect()
+    };
+    let pair = |label: &str, href: &str| (label.to_owned(), href.to_owned());
+    let page = "http://127.0.0.1:9/p/t-1/result-2.html";
+    assert_eq!(
+        found(&format!(
+            "【done】{page} 要点: https://github.com/o/garden/pull/291 を入れた／https://example.com/x と {page}（同じ物）"
+        )),
+        [
+            pair("result-2", page),
+            pair("garden#291", "https://github.com/o/garden/pull/291")
+        ]
+    );
+    // 後ろに続く ASCII の記号は、URL に入れない。
+    assert_eq!(
+        found(r#"(see https://github.com/o/r/pull/7), "http://a/p/K/plan-2.html"."#),
+        [
+            pair("r#7", "https://github.com/o/r/pull/7"),
+            pair("plan-2", "http://a/p/K/plan-2.html")
+        ]
+    );
+    assert_eq!(
+        found("javascript:alert(1) httpx://a/b-1.html http://a/b.html http"),
+        []
+    );
+}

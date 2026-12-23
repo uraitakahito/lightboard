@@ -1,0 +1,208 @@
+//! 往復を作る（課題の一覧と、課題 1 つの画面の元。callboard の計算を写した物）。
+//!
+//! メッセージの記録を、頼みから返事までの往復と、片道の知らせに分ける。
+//!
+//! - **頼み**は、見出しが `brief`・`dismiss` か、`ask-` で始まる物。ほかの見出しは片道の知らせ（知らない見出しも片道。送る側が
+//!   見出しを足しても、ここは壊れない）。
+//! - **返事**は、記録の返事の先（`replyTo`）でつながる。頼みを閉じるのは、次の 3 つだけ:
+//!   1. 返事の先がその頼みを指す、いちばん早い記録（見出しは問わない。前の依頼書を取り消す `brief` のように、頼みが頼みを閉じる
+//!      こともある）。
+//!   2. `dismiss`: そのセッションへの、まだ返事の無い `brief` をみな（取り消した）。
+//!   3. `end`: そのセッションが送った・受けた、まだ返事の無い頼みをみな（返事なしで終わった）。
+//! - **古い記録**: 送る側が返事の先を付け始めた時刻（設定 `LIGHTBOARD_EXCHANGES_SINCE`）より前に送った頼みは、返事の先でつながった
+//!   時だけ往復にし、ほかは片道として出す。見出しで往復を推すことはしない（うその待ち・うその往復を出さない）。
+use std::collections::HashMap;
+
+use serde::{Deserialize, Serialize};
+
+use crate::messages::Message;
+
+/// 往復の間、球を持つ者（頼みの受け手）。並びは、重なった時にどれを出すかの順。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Holder {
+    /// Product Manager（`ask-pm`。受け手は TPM メンバーでも、答えるのは Product Manager）。
+    Pm,
+    /// Staff Engineer メンバー（受け手の名が `.staff` で終わる）。
+    Staff,
+    /// TPM メンバー（受け手の名が `tpm`）。
+    Tpm,
+    /// 課題のメンバー（そのほか）。
+    Member,
+}
+
+impl Holder {
+    pub const ALL: [Self; 4] = [Self::Pm, Self::Staff, Self::Tpm, Self::Member];
+
+    fn of(request: &Message) -> Self {
+        if request.heading == "ask-pm" {
+            Self::Pm
+        } else if request.to == "tpm" {
+            Self::Tpm
+        } else if request.to.ends_with(".staff") {
+            Self::Staff
+        } else {
+            Self::Member
+        }
+    }
+}
+
+/// 往復の閉じ方（数は、閉じた記録の、渡した並びの中の番）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Close {
+    /// 返事が来た。
+    Replied(usize),
+    /// `dismiss` が取り消した。
+    Cancelled(usize),
+    /// `end` で、返事なしで終わった。
+    Ended(usize),
+    /// まだ返事が無い。
+    Waiting,
+}
+
+/// 往復 1 つ。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Exchange {
+    /// 頼みの番。
+    pub request: usize,
+    pub close: Close,
+    pub holder: Holder,
+}
+
+impl Exchange {
+    /// 閉じた記録の番（まだ返事が無ければ無い）。
+    pub fn closed_by(&self) -> Option<usize> {
+        match self.close {
+            Close::Replied(n) | Close::Cancelled(n) | Close::Ended(n) => Some(n),
+            Close::Waiting => None,
+        }
+    }
+}
+
+/// 記録を、往復と片道に分けた物。
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Exchanges {
+    /// 往復（頼みの送った時刻の順）。
+    pub exchanges: Vec<Exchange>,
+    /// 片道の知らせの番（送った時刻の順）。返事として往復に入った記録は入らない。
+    pub singles: Vec<usize>,
+    /// 返事の見出しなのに、どの頼みにもつながらなかった記録の数（古い記録）。
+    pub unlinked: usize,
+}
+
+impl Exchanges {
+    /// 返事待ちの往復。
+    pub fn waiting(&self) -> impl Iterator<Item = &Exchange> {
+        self.exchanges.iter().filter(|e| e.close == Close::Waiting)
+    }
+}
+
+/// 頼みの見出しか。
+fn is_request(heading: &str) -> bool {
+    heading == "brief" || heading == "dismiss" || heading.starts_with("ask-")
+}
+
+/// 返事の見出しか（送る側が、返事の先を必ず付ける見出し）。
+fn is_reply(heading: &str) -> bool {
+    matches!(heading, "done" | "end" | "review" | "answer")
+}
+
+/// 記録（送った時刻の順に並べた、1 つの project の物）を、往復と片道に分ける。`since` は、送る側が返事の先を付け始めた時刻（ミリ秒）。
+pub fn build(messages: &[Message], since: Option<i64>) -> Exchanges {
+    let places: HashMap<&str, usize> = messages
+        .iter()
+        .enumerate()
+        .map(|(n, message)| (message.id.as_str(), n))
+        .collect();
+    // 頼みごとの、いちばん早い返事。
+    let mut close = vec![Close::Waiting; messages.len()];
+    // 返事として、頼みの往復に入った記録（頼みでもある記録は、自分の往復も持つので、片道からだけ外す）。
+    let mut answered = vec![false; messages.len()];
+    for (n, message) in messages.iter().enumerate() {
+        let parent = message.reply_to.as_deref().and_then(|id| places.get(id));
+        if let Some(&parent) = parent
+            && parent != n
+            && is_request(&messages[parent].heading)
+        {
+            answered[n] = true;
+            if close[parent] == Close::Waiting {
+                close[parent] = Close::Replied(n);
+            }
+        }
+    }
+    // dismiss と end は、返事の無いまま残った頼みを閉じる（時刻の順に見るので、先に来た方が閉じる）。
+    for (n, message) in messages.iter().enumerate() {
+        let closes: fn(&Message, &Message) -> bool = match message.heading.as_str() {
+            "dismiss" => |end, asked| asked.heading == "brief" && asked.to == end.to,
+            "end" => |end, asked| asked.from == end.from || asked.to == end.from,
+            _ => continue,
+        };
+        for (asked, close) in messages[..n].iter().zip(&mut close) {
+            if *close == Close::Waiting && is_request(&asked.heading) && closes(message, asked) {
+                *close = if message.heading == "dismiss" {
+                    Close::Cancelled(n)
+                } else {
+                    Close::Ended(n)
+                };
+            }
+        }
+    }
+    let mut out = Exchanges::default();
+    for (n, message) in messages.iter().enumerate() {
+        let old = since.is_some_and(|since| message.sent_at < since);
+        // 付け始めた時刻より前の頼みは、返事の先でつながった時だけ往復にする。前の版の依頼書には、返事の先の無い done が返って
+        // いるので、dismiss・end が閉じた時も「取り消した」と出すと、うその往復になる。
+        if is_request(&message.heading) && !(old && !matches!(close[n], Close::Replied(_))) {
+            out.exchanges.push(Exchange {
+                request: n,
+                close: close[n],
+                holder: Holder::of(message),
+            });
+        } else if !answered[n] {
+            out.singles.push(n);
+        }
+        if is_reply(&message.heading) && !answered[n] {
+            out.unlinked += 1;
+        }
+    }
+    out
+}
+
+/// 球を持っていた区間 1 つ（ミリ秒）。`to` が無ければ、今も持っている。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Span {
+    pub from: i64,
+    pub to: Option<i64>,
+    pub holder: Holder,
+}
+
+/// 球の持ち手の帯: 時間ごとの、開いている往復の持ち手（重なる時は [`Holder`] の並びの前の者）。隣り合う同じ持ち手はまとめる。
+/// 誰も持っていない間は、区間が無い。
+pub fn ball(messages: &[Message], exchanges: &[Exchange]) -> Vec<Span> {
+    let from = |e: &Exchange| messages[e.request].sent_at;
+    let to = |e: &Exchange| e.closed_by().map_or(i64::MAX, |n| messages[n].sent_at);
+    let mut edges: Vec<i64> = exchanges.iter().flat_map(|e| [from(e), to(e)]).collect();
+    edges.sort_unstable();
+    edges.dedup();
+    let mut out: Vec<Span> = Vec::new();
+    for pair in edges.windows(2) {
+        let (start, end) = (pair[0], pair[1]);
+        let open = exchanges
+            .iter()
+            .filter(|e| from(e) <= start && to(e) >= end);
+        let Some(holder) = open.map(|e| e.holder).min() else {
+            continue;
+        };
+        let end = Some(end).filter(|end| *end != i64::MAX);
+        match out.last_mut() {
+            Some(last) if last.holder == holder && last.to == Some(start) => last.to = end,
+            _ => out.push(Span {
+                from: start,
+                to: end,
+                holder,
+            }),
+        }
+    }
+    out
+}
