@@ -479,7 +479,7 @@ fn 行を詰めて_1_行ずつ見て_開ける() {
     harness.run();
     let dense = pitch(&harness);
     assert!(dense < wide / 2.0, "{wide} → {dense}");
-    let saved = Effect::Save("density", "dense".to_owned());
+    let saved = Effect::Save("lightboard-density", "dense".to_owned());
     assert!(harness.state_mut().take_effects().contains(&saved));
 
     // 詰めた行も、開くと、みな出る。
@@ -499,8 +499,8 @@ fn 行を詰めて_1_行ずつ見て_開ける() {
 #[test]
 fn 覚えた密度で始める() {
     let mut app = App::new(Lang::Ja, "/messages", "");
-    app.restore("density", "dense");
-    app.restore("density", "知らない値");
+    app.restore("lightboard-density", "dense");
+    app.restore("lightboard-density", "知らない値");
     app.restore("unknown", "dense");
     answer_fetch(&mut app, API, json(&answer(vec![message("m-1")], None)));
     let harness = harness(app);

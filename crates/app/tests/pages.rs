@@ -502,24 +502,47 @@ fn 未読は_初めて開いた時より後のまだ開いていないページ_
     let rows = answer(vec![at(3, NOW + 2), at(2, NOW + 1), at(1, NOW - 1)], None);
     let mut harness = open("", API, &rows);
     // 初めて開いた時を覚える。前から在った物は、未読にしない。
-    let since = Effect::Save("pages-since", NOW.to_string());
+    let since = Effect::Save(
+        "callboard.pages.since",
+        "2026-11-23T03:34:56.789Z".to_owned(),
+    );
     assert!(effects(&mut harness).contains(&since));
     assert_eq!(seen(&harness, "● 未読"), 2);
+    // 打って絞っている間は、見えている行だけを数える。
     // 上から順に、次の未読を開く。
     harness.get_by_label("次の未読を開く（2）").click();
     let done = effects(&mut harness);
     let opened = "/pages/?open=%2Fgarden%2FT-7%2Fplan-3.html".to_owned();
     assert!(done.contains(&Effect::Push(opened)), "{done:?}");
-    let saved = Effect::Save("pages-seen", "/garden/T-7/plan-3.html".to_owned());
+    let saved = Effect::Save(
+        "callboard.pages.seen",
+        r#"["/garden/T-7/plan-3.html"]"#.to_owned(),
+    );
     assert!(done.contains(&saved), "{done:?}");
     assert_eq!(seen(&harness, "● 未読"), 1);
     // ほかのタブで開いた物も、読んだ物になる。
     harness
         .state_mut()
-        .restore("pages-seen", "/garden/T-7/plan-2.html");
+        .restore("callboard.pages.seen", r#"["/garden/T-7/plan-2.html"]"#);
     harness.run();
     assert_eq!(seen(&harness, "● 未読"), 0);
     assert_eq!(harness.query_all_by_label_contains("次の未読").count(), 0);
+}
+
+#[test]
+fn 次の未読は_その場の絞りで見えている行だけを数える() {
+    let at = |n| Page {
+        created_at: NOW + 1,
+        ..page("plan", n)
+    };
+    let mut harness = open("", API, &answer(vec![at(3), at(2)], None));
+    assert_eq!(seen(&harness, "次の未読を開く（2）"), 1);
+    harness.key_press(Key::Slash);
+    harness.run();
+    let field = harness.get_all_by_role(Role::TextInput).next().unwrap();
+    field.type_text("plan 2");
+    harness.run();
+    assert_eq!(seen(&harness, "次の未読を開く（1）"), 1);
 }
 
 #[test]
