@@ -1,10 +1,9 @@
 //! `GET /api/messages` の答え: メッセージの記録の一覧（pagetray が持つ物。新しい順）。時刻は UNIX のミリ秒。
-use std::collections::HashSet;
-
 use serde::{Deserialize, Serialize};
 
 use crate::clock;
 use crate::find::hits;
+use crate::rows::{Batch, Row};
 use crate::screen::is_task_key;
 use crate::section::Section;
 
@@ -76,14 +75,27 @@ impl Message {
         task_of(self.key.as_deref()?)
     }
 
-    /// 1 つに決まる名（project と id）。
-    pub fn name(&self) -> (&str, &str) {
-        (&self.project, &self.id)
-    }
-
     /// 渡し直した数。
     pub fn again(&self) -> i32 {
         (self.deliveries.unwrap_or_default() - 1).max(0)
+    }
+}
+
+impl Row for Message {
+    fn name(&self) -> (&str, &str) {
+        (&self.project, &self.id)
+    }
+}
+
+impl Batch for Messages {
+    type Row = Message;
+
+    fn rows(&self) -> &[Message] {
+        &self.messages
+    }
+
+    fn next(&self) -> Option<&str> {
+        self.next.as_deref()
     }
 }
 
@@ -123,38 +135,6 @@ impl Change {
 pub fn task_of(key: &str) -> Option<&str> {
     let task = key.split('.').next()?;
     is_task_key(task).then_some(task)
-}
-
-/// 読み直した頭 `fresh` と、前に読んだ `old` の間に、読んでいない記録が在るかもしれないか。同じ記録が 1 つでも在れば、
-/// つながっている。
-pub fn gap(old: &[Message], fresh: &Messages) -> bool {
-    let read: HashSet<_> = old.iter().map(Message::name).collect();
-    let mut again = fresh.messages.iter();
-    fresh.next.is_some() && !old.is_empty() && !again.any(|row| read.contains(&row.name()))
-}
-
-/// 読み直した頭 `fresh` を、前に読んだ `old` の続きにつなぐ。つなげた続きが在れば `true`。
-///
-/// `fresh` の終わりの物が `old` に無ければ、間を読んでいないかもしれないので、`old` は捨てる。
-pub fn refresh(mut old: Vec<Message>, mut fresh: Vec<Message>) -> (Vec<Message>, bool) {
-    let last = fresh.last().map(Message::name);
-    let Some(at) = old.iter().position(|row| Some(row.name()) == last) else {
-        return (fresh, false);
-    };
-    let read = fresh.len();
-    append(&mut fresh, old.split_off(at + 1));
-    let kept = fresh.len() > read;
-    (fresh, kept)
-}
-
-/// 続き `more` を足す（もう在る物は飛ばす。読む間に新しい記録が入ると、続きの頭が重なる）。
-pub fn append(rows: &mut Vec<Message>, more: Vec<Message>) {
-    let read: HashSet<(String, String)> = rows
-        .iter()
-        .map(|row| (row.project.clone(), row.id.clone()))
-        .collect();
-    let new = |row: &Message| !read.contains(&(row.project.clone(), row.id.clone()));
-    rows.extend(more.into_iter().filter(new));
 }
 
 /// 本文をそのまま出す長さ（字の数と行の数）と、長い本文の頭として見せる字の数。

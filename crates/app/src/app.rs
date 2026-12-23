@@ -216,7 +216,7 @@ impl App {
             }
             Some(Screen::Messages) => {
                 let url = self.messages.url();
-                self.fetch(&url, |app| &mut app.messages.first);
+                self.fetch(&url, |app| &mut app.messages.feed.first);
             }
             Some(Screen::Tasks) => {
                 let url = self.tasks.url();
@@ -262,7 +262,7 @@ impl App {
             ("home", self.home.state().to_owned()),
             ("usage", self.usage.usage.state().to_owned()),
             ("fourKeys", self.four_keys.state().to_owned()),
-            ("messages", self.messages.first.state().to_owned()),
+            ("messages", self.messages.feed.first.state().to_owned()),
             ("tasks", self.tasks.tasks.state().to_owned()),
             ("task", self.task.thread.state().to_owned()),
         ])
@@ -331,7 +331,7 @@ impl App {
             self.reload();
         }
         if let Some(url) = more {
-            self.fetch(&url, |app| &mut app.messages.more);
+            self.fetch(&url, |app| &mut app.messages.feed.more);
         }
         for follow in follow {
             self.follow(follow);

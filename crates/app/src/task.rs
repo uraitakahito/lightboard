@@ -12,6 +12,7 @@ use lightboard_core::exchanges::{Close, Exchange};
 use lightboard_core::messages::Message;
 use lightboard_core::number::count;
 use lightboard_core::query::{self, Pairs};
+use lightboard_core::rows::Row as _;
 use lightboard_core::screen::Screen as PageScreen;
 use lightboard_core::tasks::{Status, Thread, chips, gist};
 

@@ -7,8 +7,7 @@ use egui::{
     Ui, WidgetInfo, pos2,
 };
 use lightboard_core::clock;
-use lightboard_core::messages::{Change, Count, Counts, Message, Messages, WAITING};
-use lightboard_core::messages::{append, gap, head_of, refresh};
+use lightboard_core::messages::{Change, Count, Counts, Message, Messages, WAITING, head_of};
 use lightboard_core::number::count;
 use lightboard_core::query::{self, Pairs};
 use lightboard_core::screen::Screen as PageScreen;
@@ -16,11 +15,11 @@ use lightboard_core::section::Section;
 use lightboard_core::tasks::{body, gist, shared_head};
 use lightboard_core::text::Text;
 
+use crate::feed::{Feed, Sift, Words};
 use crate::i18n::{t, t_with, text};
 use crate::link::{Follow, choice, link, link_as};
-use crate::list::List;
-use crate::parts::{find, heading, marked, note, over, remote, side};
-use crate::remote::{Failure, Remote};
+use crate::parts::{find, heading, marked, note, side};
+use crate::remote::Failure;
 use crate::tasks::kind;
 use crate::theme::{Colors, colors};
 
@@ -33,37 +32,20 @@ pub const DENSITY: &str = "density";
 /// メッセージの画面の状態。
 #[derive(Default)]
 pub struct Screen {
-    /// 頭（いちばん新しい所）の読みと、続きの読み。
-    pub first: Remote<Messages>,
-    pub more: Remote<Messages>,
+    pub feed: Feed<Messages>,
     view: View,
-    /// 読んだ記録と、出す行の印。印の終わりに、一覧の足（続きの様子）の分が 1 つ在る。
-    rows: Vec<Message>,
-    ids: Vec<Id>,
-    /// 続きの印。
-    next: Option<String>,
     /// 絞り込みの候補。絞りを替えて読み直している間も、選べるように残す。
     counts: Option<Counts>,
     /// いちばん新しい読みで、候補だけが読めなかった訳。
     uncounted: Option<Text>,
     /// 探す欄に打っている字。
     typed: String,
-    /// 今の印（[`Self::ids`]）を組んだ時の、その場の絞りの字と、絞った後の行の番。
-    sifted: String,
-    shown: Vec<usize>,
     /// 行を詰めて見る。
     dense: bool,
-    /// 下へ送っている間に、頭に足された行の数。
-    news: usize,
-    /// 読み直した頭と、読んである行の間が空いた。下へ送っている間は差し替えず、押すまで待つ。
-    held: bool,
     /// 本文を開いた行。
     open: HashSet<Id>,
     /// 続きを待つ間に来た知らせ（続きの答えは、知らせより前の姿のことがある）。
     changes: Vec<Change>,
-    list: List,
-    /// 一覧の足が見えている（続きを読む時）。
-    at_foot: bool,
 }
 
 /// 絞り（空の値と、知らない引数・状態は落としてある）。
@@ -172,19 +154,21 @@ impl Screen {
 
     /// 続きを読む URL（今、読む時なら）。
     pub fn more_url(&self) -> Option<String> {
-        let next = self.next.as_ref().filter(|_| self.at_foot)?;
-        if self.more.state() == "loading" || self.more.failed().is_some() {
-            return None;
-        }
+        let next = self.feed.wanted()?;
         let mut pairs = self.view.with("at", None).0;
-        pairs.push(("at".to_owned(), next.clone()));
+        pairs.push(("at".to_owned(), next.to_owned()));
         Some(query::url("/api/messages", &pairs))
     }
 
     /// 読みの答えを受ける。頭を読めたら `true`。
     pub fn answered(&mut self, id: u64, answer: &Result<Vec<u8>, Failure>) -> bool {
-        let read = self.first.answered(id, answer);
-        if read && let Some(fresh) = self.first.data() {
+        let needle = self.local().to_owned();
+        let read = self
+            .feed
+            .answered(id, answer, &sift(&needle, &fits(&needle)));
+        if read.first
+            && let Some(fresh) = self.feed.first.data()
+        {
             // 読めなかった時は、前の候補を残す（消すと、「まだ届いていない」が 0 件に見える）。
             match &fresh.counts {
                 Some(Section::Ready(counts)) => {
@@ -194,51 +178,21 @@ impl Screen {
                 Some(Section::Failed(why)) => self.uncounted = Some(why.clone()),
                 None => {}
             }
-            self.held = !self.list.at_top() && gap(&self.rows, fresh);
-            if !self.held {
-                self.renew();
-            }
         }
-        if self.more.answered(id, answer)
-            && let Some(more) = self.more.data()
-        {
-            append(&mut self.rows, more.messages.clone());
+        if read.more {
             for change in self.changes.drain(..) {
-                change.apply(&mut self.rows);
+                change.apply(self.feed.rows_mut());
             }
-            self.next.clone_from(&more.next);
-            self.sift();
         }
-        read
-    }
-
-    /// 読み直した頭を、一覧に入れる。
-    fn renew(&mut self) {
-        self.held = false;
-        let Some(fresh) = self.first.data() else {
-            return;
-        };
-        let (rows, kept) = refresh(std::mem::take(&mut self.rows), fresh.messages.clone());
-        self.rows = rows;
-        if !kept {
-            self.next.clone_from(&fresh.next);
-            self.more = Remote::default();
-        }
-        let before = std::mem::take(&mut self.ids);
-        self.sift();
-        if !before.is_empty() && !self.list.at_top() {
-            // 同じ記録の知らせは何度も来るので、知らせの数でなく、足された行を数える。
-            let before: HashSet<Id> = before.into_iter().collect();
-            self.news += self.ids.iter().filter(|id| !before.contains(id)).count();
-        }
+        read.first
     }
 
     /// 新着の知らせの中身を受ける。読み直すのは頭だけなので、その先の行の状態は、ここで替える。
     pub fn heard(&mut self, data: &str) {
         // 読めない中身は、読み直しに任せる。
         if let Ok(change) = serde_json::from_str::<Change>(data) {
-            change.apply(&mut self.rows);
-            if self.more.state() == "loading" {
+            change.apply(self.feed.rows_mut());
+            if self.feed.more.state() == "loading" {
                 self.changes.push(change);
             }
         }
@@ -246,7 +200,7 @@ impl Screen {
 
     /// 頭を読んでいるか。
     pub fn loading(&self) -> bool {
-        self.first.state() == "loading"
+        self.feed.first.state() == "loading"
     }
 
     /// 新着の知らせを聞くか。途中から見ている時は、頭に足されても替わらないので、聞かない。
@@ -262,21 +216,6 @@ impl Screen {
         } else {
             self.typed.trim()
         }
-    }
-
-    /// 読んだ記録を、その場で絞り、出す行を決める（見る所は、pagetray の探し方と同じ、本文と送り手と受け手）。
-    fn sift(&mut self) {
-        let needle = self.local().to_owned();
-        let fits = |row: &Message| {
-            [&row.text, &row.from, &row.to]
-                .iter()
-                .any(|text| text.contains(&needle))
-        };
-        let rows = self.rows.iter().enumerate();
-        self.shown = rows.filter(|(_, row)| fits(row)).map(|(n, _)| n).collect();
-        let ids = self.shown.iter().map(|n| Id::unique(self.rows[*n].name()));
-        self.ids = ids.chain([Id::unique("messages-foot")]).collect();
-        self.sifted = needle;
     }
 
     /// 行の密度の、覚える時の字。
@@ -358,85 +297,31 @@ impl Screen {
 
     /// 描く。`cut` は、新着の知らせが切れているか。頭を読み直すなら `true`。
     pub fn show(&mut self, ui: &mut Ui, cut: bool, follow: &mut Vec<Follow>) -> bool {
-        if self.list.at_top() {
-            self.news = 0;
-            if self.held {
-                self.renew();
-            }
-        }
         self.toolbar(ui, follow);
-        if self.local() != self.sifted {
-            self.sift();
-            self.list.to_top();
-        }
-        if !self.sifted.is_empty() {
-            let all = count(self.rows.len() as i64);
-            let shown = count(self.shown.len() as i64);
+        let needle = self.local().to_owned();
+        self.feed.settle(&sift(&needle, &fits(&needle)));
+        if !needle.is_empty() {
+            let all = count(self.feed.rows().len() as i64);
+            let shown = count(self.feed.shown() as i64);
             let text = t_with(
                 "messages-sifted",
                 [("all", all.into()), ("shown", shown.into())],
             );
             note(ui, text);
         }
-        self.news(ui, cut);
-        self.at_foot = false;
-        let Self {
-            first,
-            more,
-            view,
-            rows,
-            ids,
-            next,
-            typed,
-            sifted,
-            shown,
-            dense,
-            open,
-            list,
-            at_foot,
-            ..
-        } = self;
+        let words = Words {
+            empty: t("messages-empty"),
+            end: t("messages-end"),
+        };
         let mut table = Rows {
-            view,
-            needle: typed.trim(),
-            dense: *dense,
-            open,
+            view: &self.view,
+            needle: self.typed.trim(),
+            dense: self.dense,
+            open: &mut self.open,
             follow,
         };
-        let mut again = false;
-        let reload = remote(ui, first, |ui, _| {
-            if rows.is_empty() {
-                ui.label(RichText::new(t("messages-empty")).color(colors(ui).mute));
-                return;
-            }
-            list.show(ui, "messages", ids, |ui, n| {
-                if let Some(row) = shown.get(n) {
-                    table.row(ui, &rows[*row], ids[n]);
-                } else if sifted.is_empty() {
-                    *at_foot = true;
-                    again = foot(ui, more, next.is_some());
-                }
-            });
-        });
-        if again {
-            *more = Remote::default();
-        }
-        reload
-    }
-
-    /// 新着の印（押すと先頭へ）と、知らせが切れている事。一覧の右上に重ねて出す（場所を取ると、読んでいる行が下がる）。
-    fn news(&mut self, ui: &Ui, cut: bool) {
-        let label = if self.held {
-            let read = self.first.data().map_or(0, |fresh| fresh.messages.len());
-            let read = count(read as i64);
-            Some(t_with("messages-news-many", [("count", read.into())]))
-        } else {
-            let news = count(self.news as i64);
-            (self.news > 0).then(|| t_with("messages-news", [("count", news.into())]))
-        };
-        if over(ui, label, cut) {
-            self.list.to_top();
-        }
+        let draw = |ui: &mut Ui, message: &Message, id| table.row(ui, message, id);
+        self.feed.show(ui, cut, &words, draw)
     }
 
     /// 上の帯: 探す欄・行の密度・まだ届いていない数・課題の一覧への link・列に候補の無い絞り。
@@ -490,22 +375,16 @@ impl Screen {
     }
 }
 
-/// 一覧の足: 続きの様子。読み直すなら `true`。
-fn foot(ui: &mut Ui, more: &Remote<Messages>, on: bool) -> bool {
-    ui.add_space(8.0);
-    let mute = colors(ui).mute;
-    if let Some(why) = more.failed() {
-        // 1 行に並べる（下に足すと、終わりまで送った画面では、釦が隠れる）。
-        let line = ui.horizontal(|ui| {
-            let again = ui.button(t("reload")).clicked();
-            ui.label(RichText::new(text(why)).color(colors(ui).bad));
-            again
-        });
-        return line.inner;
+/// 読んだ記録の、その場の絞り。見る所は、pagetray の探し方と同じ、本文と送り手と受け手。
+fn fits(needle: &str) -> impl Fn(&Message) -> bool + '_ {
+    move |row| {
+        let mut texts = [&row.text, &row.from, &row.to].into_iter();
+        texts.any(|text| text.contains(needle))
     }
-    let text = if on { t("loading") } else { t("messages-end") };
-    ui.label(RichText::new(text).color(mute));
-    false
+}
+
+fn sift<'a>(key: &'a str, fits: &'a dyn Fn(&Message) -> bool) -> Sift<'a, Message> {
+    Sift { key, fits }
 }
 
 /// 行を描く時に、どの行も使う物。
