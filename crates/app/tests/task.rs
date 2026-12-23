@@ -206,3 +206,63 @@ fn 読めない所と_ほかの_project_の注を出す() {
     let pushed = |effect: &Effect| matches!(effect, Effect::Push(pushed) if *pushed == url);
     assert!(effects.iter().any(pushed), "{effects:?}");
 }
+
+/// 知らせを受けて読み直した頼みに、`messages` を渡す。
+fn renew(harness: &mut Harness<'_, App>, messages: Vec<Message>) {
+    let state = harness.state_mut();
+    state.take_effects();
+    state.noticed(Notice::Event("message-record".to_owned()));
+    harness.step();
+    answer_fetch(harness.state_mut(), API, json(&thread(messages)));
+    harness.run();
+}
+
+#[test]
+fn 先頭で全文を読んでいる時に新着が来ても_読んでいる所は動かない() {
+    let mut harness = open("", &thread(messages()));
+    let reading = |harness: &Harness<'_, App>| {
+        let labels = harness.query_all_by_role(Role::Label);
+        let whole = |text: String| text.contains("m-6 の話\n");
+        let mut whole = labels.filter(|label| label.accesskit_node().value().is_some_and(whole));
+        whole.next().unwrap().rect().top()
+    };
+    let before = reading(&harness);
+    let mut more = messages();
+    more.extend((7..10).map(|n| note(&format!("m-{n}"), "notify", ("tpm", "R-1"), 9, None)));
+    renew(&mut harness, more.clone());
+    assert!((reading(&harness) - before).abs() < 1.0);
+    // 足された分は、数で知らせ、押すと先頭へ。
+    harness.get_by_label("● 新着 3 件（上へ）").click();
+    harness.run();
+    assert!(reading(&harness) > before + 50.0);
+    assert_eq!(harness.query_all_by_label_contains("新着").count(), 0);
+
+    // 何も開いていなければ、先頭に留まり、足された行を見せる。
+    harness.get_by_label("みな畳む").click();
+    harness.run();
+    let head = |harness: &Harness<'_, App>| texts(harness, " の話 ")[0].clone();
+    more.push(note("m-0", "notify", ("tpm", "R-1"), 1, None));
+    renew(&mut harness, more);
+    assert_eq!(head(&harness), "m-0 の話 m-0 の続き");
+    assert_eq!(harness.query_all_by_label_contains("新着").count(), 0);
+}
+
+#[test]
+fn 名指した行が絞りに残らなければ_絞りを外して見せる() {
+    let mut harness = open("", &thread(messages()));
+    let find = harness.get_by_role_and_label(Role::TextInput, "本文から探す（/）");
+    find.focus();
+    harness.run();
+    harness.event(egui::Event::Text("どこにも無い字".to_owned()));
+    harness.run();
+    harness.get_by_label("合う記録はありません");
+    harness.get_by_label("TPMの返事待ち 3 時間 20 分").click();
+    harness.run();
+    assert!(opened(&harness).contains(&"m-2".to_owned()));
+    // 残る絞りは、外さない。
+    harness.get_by_label("往復だけ").click();
+    harness.run();
+    harness.get_by_label("TPMの返事待ち 3 時間 20 分").click();
+    harness.run();
+    assert!(texts(&harness, "m-4").is_empty());
+}
