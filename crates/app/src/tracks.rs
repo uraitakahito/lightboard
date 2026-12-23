@@ -126,6 +126,14 @@ impl Tracks {
         }
     }
 
+    /// この物に、前後の余白を付けて寄せる。まだ終わっていない（`now` まで続く）物なら、全体の終わりまで見せる。
+    pub fn near(mut axis: Axis, whole: Axis, now: i64) -> Self {
+        if axis.to >= now {
+            axis.to = whole.to;
+        }
+        Self::of(axis.around(whole), whole)
+    }
+
     /// 真ん中を留めて広げる。終わりまで見えている時は、終わりを留める（いちばん見たい、今の動きを外へ出さない）。
     fn step(self, by: f64, whole: Axis) -> Self {
         let axis = self.axis(whole);
@@ -320,5 +328,20 @@ mod tests {
         let closer = Tracks::At(Axis::new(15 * hour, 25 * hour));
         assert_eq!(before.step(STEP, whole(100 * hour)), closer);
         assert_eq!(closer.axis(whole(101 * hour)).to, 25 * hour);
+    }
+
+    #[test]
+    fn 終わっていない短い物に寄せても_今に付いていく() {
+        let hour = 60 * 60 * 1000;
+        // 全体の終わりには、今の後ろに余白が在る。
+        let whole = |now| Axis::new(-2 * hour, now + 2 * hour);
+        let now = 100 * hour;
+        let near = Tracks::near(Axis::new(now - hour, now), whole(now), now);
+        assert!(matches!(near, Tracks::Last(_)), "{near:?}");
+        let later = near.axis(whole(now + hour));
+        assert_eq!(later.to, now + 3 * hour);
+        // 終わった物なら、動かない。
+        let near = Tracks::near(Axis::new(50 * hour, 60 * hour), whole(now), now);
+        assert_eq!(near, Tracks::At(Axis::new(49 * hour, 61 * hour)));
     }
 }

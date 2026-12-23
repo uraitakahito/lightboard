@@ -43,8 +43,8 @@ pub struct Screen {
     exchanges_only: bool,
     open: HashSet<Id>,
     list: List,
-    /// 先頭に居ない間に、上に足された行の数。
-    news: usize,
+    /// 新しい記録が入った行のうち、まだ見えていない物。
+    news: HashSet<Id>,
     tracks: Tracks,
 }
 
@@ -130,24 +130,24 @@ impl Screen {
 
     /// 読みの答えを受ける。
     pub fn answered(&mut self, id: u64, answer: &Result<Vec<u8>, Failure>) {
-        let before = self.ids();
+        let before = self.rows();
         if !self.thread.answered(id, answer) || !self.begun {
             return;
         }
         if self.list.seen().any(|row| self.open.contains(row)) {
             self.list.hold();
         }
-        if !self.list.at_top() {
-            let before: HashSet<Id> = before.into_iter().collect();
-            self.news += self.ids().iter().filter(|id| !before.contains(id)).count();
-        }
+        // 足された行と、返事の付いた行。
+        let news = self.rows().into_iter().filter(|row| !before.contains(row));
+        self.news.extend(news.map(|(id, _)| id));
     }
 
-    /// 出す行。
-    fn ids(&self) -> Vec<Id> {
+    /// 出す行と、返事が付いているか。
+    fn rows(&self) -> HashSet<(Id, bool)> {
         let items = self.thread.data().map(Item::all).unwrap_or_default();
         let fits = |item: &&Item<'_>| item.fits(self.typed.trim(), self.exchanges_only);
-        items.iter().filter(fits).map(Item::id).collect()
+        let row = |item: &Item<'_>| (item.id(), item.reply.is_some());
+        items.iter().filter(fits).map(row).collect()
     }
 
     /// 初めて読めた時に、いちばん新しい 1 通を開き、名指された記録（URL の `at`・待たせている頼み）へ送る。
@@ -179,8 +179,7 @@ impl Screen {
             }
             self.open.insert(item.id());
             self.list.to(item.id());
-            let whole = whole(thread, now);
-            self.tracks = Tracks::of(item.span(now).around(whole), whole);
+            self.tracks = Tracks::near(item.span(now), whole(thread, now), now);
         }
     }
 
@@ -189,14 +188,9 @@ impl Screen {
         self.begin(now);
         let mut open_all = None;
         self.toolbar(ui, now, &mut open_all, follow);
-        if self.list.at_top() {
-            self.news = 0;
-        }
-        let news = count(self.news as i64);
-        let news = (self.news > 0).then(|| t_with("messages-news", [("count", news.into())]));
-        if over(ui, news, cut) {
-            self.list.to_top();
-        }
+        // 新着の印は、一覧を描いた後に出す（描いて初めて、どの行が見えているかが分かる）。
+        let area = UiBuilder::new().max_rect(ui.available_rect_before_wrap());
+        let corner = ui.new_child(area);
         if let Some(thread) = self.thread.data() {
             notes(ui, thread, |project| href(&self.key, project, None), follow);
         }
@@ -207,11 +201,13 @@ impl Screen {
             exchanges_only,
             open,
             list,
+            news,
             tracks,
             ..
         } = self;
         let needle = typed.trim();
-        remote(ui, thread, |ui, thread| {
+        let mut unseen = Vec::new();
+        let again = remote(ui, thread, |ui, thread| {
             let mut items = Item::all(thread);
             items.retain(|item| item.fits(needle, *exchanges_only));
             let ids: Vec<Id> = items.iter().map(Item::id).collect();
@@ -241,9 +237,21 @@ impl Screen {
                 table.row(ui, &items[n], &href);
             });
             if let Some(axis) = table.look {
-                *tracks = Tracks::of(axis.around(whole), whole);
+                *tracks = Tracks::near(axis, whole, now);
             }
-        })
+            for row in list.seen() {
+                news.remove(row);
+            }
+            unseen = ids.into_iter().filter(|row| news.contains(row)).collect();
+        });
+        let n = count(unseen.len() as i64);
+        let mark = unseen
+            .first()
+            .map(|_| t_with("task-news", [("count", n.into())]));
+        if over(&corner, mark, cut) {
+            list.to(unseen[0]);
+        }
+        again
     }
 
     /// 上の帯: Key・今の様子・探す欄・片道を隠す・みな開く・ほかの画面への link。

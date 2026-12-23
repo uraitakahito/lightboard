@@ -356,6 +356,7 @@ task-unlinked = 返事の先の無い古い記録が { $count } 通あります�
 task-partial = 記録を読み切れていません（これより古い記録が在ります）
 task-unsure = 古い課題なので、メンバーの記録が漏れているかもしれません
 task-ball = 球の持ち手
+task-news = ● 新着 { $count } 件（見る）
 task-empty = 合う記録はありません
 task-waiting = 返事待ち
 task-cancelled = 取り消した
