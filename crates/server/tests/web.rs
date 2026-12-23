@@ -14,13 +14,14 @@ use common::{HOST, get, settings, with_host};
 use http_body_util::BodyExt;
 use tower::ServiceExt;
 
-const ASSETS: [(&str, &str); 5] = [
+const ASSETS: [(&str, &str); 6] = [
     ("/static/app.css", "text/css; charset=utf-8"),
     ("/static/boot.js", "text/javascript; charset=utf-8"),
     ("/static/icon.svg", "image/svg+xml"),
     ("/static/lightboard.js", "text/javascript; charset=utf-8"),
     // ブラウザは、この型の答えだけを、読みながら組む（`WebAssembly.instantiateStreaming`）。
     ("/static/lightboard_bg.wasm", "application/wasm"),
+    ("/static/licenses.txt", "text/plain; charset=utf-8"),
 ];
 
 fn app() -> Router {
