@@ -45,13 +45,16 @@ async fn serve() -> Result<(), Box<dyn std::error::Error>> {
         settings.four_keys.as_deref().unwrap_or("-"),
         settings.actions_stopwatch.as_deref().unwrap_or("-"),
     );
-    axum::serve(listener, lightboard::app(&settings))
+    let config = lightboard::Config::new(&settings);
+    let closing = config.closing.clone();
+    axum::serve(listener, lightboard::app_with(&settings, &config))
         .with_graceful_shutdown(async move {
             let name = tokio::select! {
                 _ = term.recv() => "SIGTERM",
                 _ = int.recv() => "SIGINT",
             };
             tracing::info!("signal {name}");
+            closing.cancel();
         })
         .await?;
     Ok(())

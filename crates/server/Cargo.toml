@@ -26,16 +26,20 @@ aws-smithy-http-client = { version = "1.5.3", default-features = false, features
 aws-smithy-runtime-api = { version = "1", features = ["client", "http-1x"] }
 aws-smithy-types = "1.9.4"
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "query", "tokio"] }
-# 数の決まっていない問いを、並べて待つ。
-futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
+# 数の決まっていない問いを並べて待つ・新着の知らせの流れを混ぜる。
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
 # 守りの層が、本文を上限まで読む・HEAD の答えの本文の大きさを見る。
 http-body = "1"
 http-body-util = "0.1"
+# 新着の知らせの流れを、上流から受ける（TLS の無い HTTP/1.1）。
+hyper-util = { version = "0.1", default-features = false, features = ["client-legacy", "http1", "tokio"] }
 serde_json = "1"
 # 配る物の ETag（中身の SHA-256 の頭）。
 sha2 = "0.11"
 time = { version = "0.3", features = ["formatting", "parsing"] }
 tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "net", "signal", "time"] }
+# 止める合図（流し続ける答えを閉じる）。
+tokio-util = { version = "0.7", default-features = false }
 # `Accept-Encoding: gzip` の問いに gzip で返す層。
 tower-http = { version = "0.7", default-features = false, features = ["compression-gzip"] }
 tracing = { version = "0.1", default-features = false, features = ["std"] }
