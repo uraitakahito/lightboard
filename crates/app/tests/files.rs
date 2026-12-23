@@ -58,8 +58,11 @@ fn json(files: Option<Section<Files>>) -> Result<Vec<u8>, Failure> {
 
 /// Key の画面を開く。
 fn open(all: Vec<File>) -> Harness<'static, App> {
-    let mut app = App::new(Lang::Ja, "/pages/", SEARCH);
-    answer_fetch(&mut app, API, json(Some(Section::Ready(files(all)))));
+    open_with(App::new(Lang::Ja, "/pages/", SEARCH), files(all))
+}
+
+fn open_with(mut app: App, files: Files) -> Harness<'static, App> {
+    answer_fetch(&mut app, API, json(Some(Section::Ready(files))));
     harness(app)
 }
 
@@ -80,7 +83,7 @@ fn press(harness: &mut Harness<'_, App>, label: &str) {
 /// 手元の file を選び、中身を渡す。
 fn choose(harness: &mut Harness<'_, App>, name: &str, body: &[u8], picture: Option<ColorImage>) {
     let app = harness.state_mut();
-    let id = app.chosen(name, body.len() as i64).unwrap();
+    let id = app.chosen(name, body.len() as i64, 0).unwrap();
     app.taken(id, Some(body.to_vec()), picture);
     harness.run();
 }
@@ -105,9 +108,14 @@ fn send(harness: &mut Harness<'_, App>) -> (u64, String, String, Arc<Vec<u8>>) {
     sent.next().expect("送っていない")
 }
 
-fn read_again(harness: &mut Harness<'_, App>) -> bool {
-    let of = |effect: &Effect| matches!(effect, Effect::Fetch(fetch) if fetch.url == API);
-    effects(harness).iter().any(of)
+/// 並びを読み直していれば、その頼みの番号。
+fn read_again(harness: &mut Harness<'_, App>) -> Option<u64> {
+    effects(harness)
+        .into_iter()
+        .find_map(|effect| match effect {
+            Effect::Fetch(fetch) if fetch.url == API => Some(fetch.id),
+            _ => None,
+        })
 }
 
 #[test]
@@ -165,11 +173,11 @@ fn 選んだ_file_は_見て印を付けてから送る() {
     // 送っている間は、閉じず、ほかの file も受けない。
     harness.key_press(Key::Escape);
     harness.run();
-    assert_eq!(harness.state_mut().chosen("a.txt", 1), None);
+    assert_eq!(harness.state_mut().chosen("a.txt", 1, 0), None);
 
     let placed = serde_json::to_vec(&file("log-1.txt", "text/plain")).unwrap();
     harness.state_mut().answered(id, Ok(placed));
-    assert!(read_again(&mut harness));
+    assert!(read_again(&mut harness).is_some());
     assert!(has(
         &harness,
         "上げました。ページからは files/log-1.txt で参照します"
@@ -188,16 +196,35 @@ fn 見せられない中身は_そう書き_図は見せる() {
     let picture = ColorImage::filled([8, 4], egui::Color32::RED);
     choose(&mut harness, "a.png", b"x", Some(picture));
     assert!(!has(&harness, unseen));
-    // 字は、頭だけを出したなら、そう書く。
-    let long = "x\n".repeat(21);
-    for (body, cut) in [(&long[2..], false), (&long[..], true)] {
-        choose(&mut harness, "a.txt", body.as_bytes(), None);
-        assert_eq!(has(&harness, "頭の 20 行だけです"), cut);
+    assert!(!has(&harness, "縮めて出しています"));
+    // 縮めた図は、そう書く。読む時に縮めた物も。
+    let read = ColorImage::filled([8, 4], egui::Color32::RED);
+    let read = read.with_source_size(egui::vec2(4000.0, 2000.0));
+    for (picture, sides) in [
+        (read, "元は 4,000 × 2,000"),
+        (
+            ColorImage::filled([1900, 100], egui::Color32::RED),
+            "元は 1,900 × 100",
+        ),
+    ] {
+        choose(&mut harness, "a.png", b"x", Some(picture));
+        assert!(has(&harness, sides), "{sides}");
+    }
+    // 字は、長い行も切らずに折って出す。頭だけを出したなら、そう書く。
+    let mut max = files(Vec::new());
+    max.max_bytes = 1024 * 1024;
+    let app = App::new(Lang::Ja, "/pages/", SEARCH);
+    let mut harness = open_with(app, max);
+    for (size, cut) in [(64 * 1024, false), (64 * 1024 + 1, true)] {
+        let line = format!("{}終わり", "x".repeat(size - "終わり".len()));
+        choose(&mut harness, "a.txt", line.as_bytes(), None);
+        assert_eq!(has(&harness, "頭の 64.0 KiB だけです"), cut);
+        assert_eq!(has(&harness, "終わり"), !cut);
     }
     // 前に選んだ物の中身が遅れて届いても、替わらない。
     let app = harness.state_mut();
-    let old = app.chosen("old.txt", 3).unwrap();
-    let new = app.chosen("new.txt", 3).unwrap();
+    let old = app.chosen("old.txt", 3, 0).unwrap();
+    let new = app.chosen("new.txt", 3, 0).unwrap();
     app.taken(old, Some(b"old".to_vec()), None);
     assert_eq!(app.status()["upload"], "reading");
     app.taken(new, None, None);
@@ -217,7 +244,7 @@ fn 受けない_file_は_読まずに訳を出し_やめられる() {
             "4.9 KiB は大きすぎます。1 つ 4.0 KiB までです",
         ),
     ] {
-        assert_eq!(harness.state_mut().chosen(name, size), None, "{name}");
+        assert_eq!(harness.state_mut().chosen(name, size, 0), None, "{name}");
         harness.run();
         assert!(has(&harness, why), "{why}");
         press(&mut harness, "やめる");
@@ -241,13 +268,40 @@ fn 送れなかったら訳を出し_置かれたかもしれない時は_並び
         choose(&mut harness, "a.txt", b"x", None);
         let (id, ..) = send(&mut harness);
         harness.state_mut().answered(id, Err(failure));
-        assert_eq!(read_again(&mut harness), unsure);
+        let again = read_again(&mut harness);
+        assert_eq!(again.is_some(), unsure);
         assert!(has(&harness, "上げられませんでした: "));
         assert_eq!(has(&harness, maybe), unsure);
+        // 並びの読み直しに失敗しても、窓と注は残る。
+        if let Some(again) = again {
+            let failed = Section::Failed(Text::new("upstream-slow"));
+            harness.state_mut().answered(again, json(Some(failed)));
+            harness.run();
+            assert!(has(&harness, "file を読めませんでした: "));
+            assert!(has(&harness, maybe));
+        }
         // 同じ物を、送り直せる。
         press(&mut harness, "送る");
         assert_eq!(harness.state().status()["upload"], "sending");
     }
+}
+
+#[test]
+fn 一緒に落とした_ほかの_file_は_受けていないと書く() {
+    let mut harness = open(Vec::new());
+    for (left, told) in [(2, true), (0, false)] {
+        harness.state_mut().chosen("a.txt", 1, left).unwrap();
+        harness.run();
+        let words = "一緒に落とした 2 件は、受けていません";
+        assert_eq!(has(&harness, words), told);
+    }
+}
+
+/// 画面の上に、file を持って来る。
+fn bring(harness: &mut Harness<'_, App>) {
+    harness.input_mut().hovered_files = vec![egui::HoveredFile::default()];
+    // 持って来ている間、egui はずっと描き直す。
+    harness.run_steps(3);
 }
 
 #[test]
@@ -257,7 +311,7 @@ fn file_が置かれた知らせは_今の_key_の物だけ読み直す() {
         let data = format!(r#"{{"project": "garden", "key": "{key}", "path": "x"}}"#);
         let notice = Notice::Event("file".to_owned(), data);
         harness.state_mut().noticed(notice);
-        read_again(&mut harness)
+        read_again(&mut harness).is_some()
     };
     assert!(!heard("T-8"));
     assert!(heard("T-7"));
@@ -269,7 +323,9 @@ fn key_を選んでいない画面では_file_を受けない() {
     answer_fetch(&mut app, "/api/pages?project=garden", json(None));
     let mut harness = harness(app);
     assert!(!has(&harness, "file を上げる…"));
-    assert_eq!(harness.state_mut().chosen("a.txt", 1), None);
+    assert_eq!(harness.state_mut().chosen("a.txt", 1, 0), None);
+    bring(&mut harness);
+    assert!(has(&harness, "Key を 1 つ選ぶと、file を上げられます"));
     // file だけが読めない時も、ページの一覧は出し、訳を書く。
     let mut app = App::new(Lang::Ja, "/pages/", SEARCH);
     let failed = Section::Failed(Text::new("upstream-slow"));
