@@ -1,7 +1,8 @@
 //! 使用量の画面: セッションごとの、トークンの数と額。全体・model と役割の行列・役割ごと・課題ごとの表。
 use egui::{
-    Align, CollapsingHeader, ComboBox, Key, Label, Layout, Panel, RichText, ScrollArea, Sense,
-    TextEdit, TextStyle, TextWrapMode, Ui, UiBuilder, Vec2, WidgetText, vec2,
+    Align, CollapsingHeader, ComboBox, Id, Key, Label, Layout, Panel, PopupCloseBehavior, RichText,
+    ScrollArea, Sense, TextEdit, TextStyle, TextWrapMode, Ui, UiBuilder, Vec2, WidgetInfo,
+    WidgetText, vec2,
 };
 use lightboard_core::clock;
 use lightboard_core::number::{count, dollars, kilo, per_request, percent};
@@ -27,6 +28,8 @@ use crate::theme::colors;
 /// 絞り込みの列の幅と、列を畳む画面の幅。
 const FILTERS_WIDTH: f32 = 250.0;
 const NARROW: f32 = 720.0;
+/// 候補がこれより多ければ、名で絞る欄を出す。
+const SEARCHABLE: usize = 10;
 
 /// 使用量の画面の状態。
 #[derive(Default)]
@@ -85,7 +88,10 @@ impl Screen {
     /// 読みの答えを受ける。
     pub fn answered(&mut self, id: u64, answer: &Result<Vec<u8>, Failure>) {
         self.usage.answered(id, answer);
-        if let Some(usage) = self.usage.data() {
+        // 候補を引けなかった答えの候補は、空。
+        if let Some(usage) = self.usage.data()
+            && usage.efforts != Efforts::Unread
+        {
             self.choices = usage.choices.clone();
         }
     }
@@ -151,23 +157,57 @@ fn select(ui: &mut Ui, name: String, value: &mut Option<String>, choices: &[Choi
         .iter()
         .find(|choice| Some(&choice.value) == value.as_ref())
         .map_or_else(|| t("filters-all"), |choice| choice.name.clone());
-    ComboBox::from_id_salt(name)
+    // 絞る字は、開いている間だけ持つ。
+    let needle_id = ui.scope_id().with((&name, "needle"));
+    let combo = ComboBox::from_id_salt(name)
         .selected_text(shown)
         .width(ui.available_width())
         .truncate()
+        .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
         .show_ui(ui, |ui| {
-            ui.selectable_value(value, None, t("filters-all"));
-            for choice in choices {
-                ui.selectable_value(
-                    value,
-                    Some(choice.value.clone()),
-                    choice_text(choice, &choice.name),
-                );
+            let needle = if choices.len() > SEARCHABLE {
+                needle(ui, needle_id)
+            } else {
+                String::new()
+            };
+            if needle.is_empty() {
+                ui.selectable_value(value, None, t("filters-all"));
             }
-        })
-        .response
-        .labelled_by(label.id);
+            for choice in choices {
+                if choice.name.to_lowercase().contains(&needle) {
+                    let text = choice_text(choice, &choice.name);
+                    ui.selectable_value(value, Some(choice.value.clone()), text);
+                }
+            }
+            if *value != before {
+                ui.close();
+            }
+        });
+    if combo.inner.is_none() {
+        ui.data_mut(|data| data.remove::<String>(needle_id));
+    }
+    combo.response.labelled_by(label.id);
     *value != before
+}
+
+/// 候補を名で絞る欄。開いた時に、すぐ打てるようにする。返すのは、小文字にした字。
+fn needle(ui: &mut Ui, id: Id) -> String {
+    let before = ui.data(|data| data.get_temp::<String>(id));
+    let opened = before.is_none();
+    let mut text = before.unwrap_or_default();
+    let edit = TextEdit::singleline(&mut text)
+        .hint_text(t("filters-search"))
+        .desired_width(f32::INFINITY);
+    let edit = ui.add(edit);
+    edit.widget_info(|| {
+        WidgetInfo::labeled(egui::accesskit::Role::TextInput, true, t("filters-search"))
+    });
+    if opened {
+        edit.request_focus();
+    }
+    let needle = text.trim().to_lowercase();
+    ui.data_mut(|data| data.insert_temp(id, text));
+    needle
 }
 
 /// 候補の字（`name` と、セッションの数）。
@@ -185,15 +225,23 @@ fn choice_text(choice: &Choice, name: &str) -> String {
 /// 「ほかのラベル」の欄（今の値と、空の欄 1 つ）。Enter を押すか、候補を選んだら `true`。
 fn others(ui: &mut Ui, values: &mut Vec<String>, choices: &[Choice]) -> bool {
     let mut submit = false;
-    values.retain(|value| !value.is_empty());
-    values.push(String::new());
+    // 打っている間に欄を詰めると、入力の先が隣の欄に移るので、どの欄も打っていない時に詰める。
+    let base = ui.scope_id().with("others");
+    let focused = ui.memory(|memory| memory.focused());
+    if !(0..values.len()).any(|n| focused == Some(base.with(n))) {
+        values.retain(|value| !value.is_empty());
+    }
+    if values.last().is_none_or(|value| !value.is_empty()) {
+        values.push(String::new());
+    }
     let label = ui.label(
         RichText::new(t("filters-other"))
             .small()
             .color(colors(ui).mute),
     );
-    for value in values.iter_mut() {
+    for (n, value) in values.iter_mut().enumerate() {
         let edit = TextEdit::singleline(value)
+            .id(base.with(n))
             .hint_text("tpm.key:t-23zs")
             .desired_width(f32::INFINITY);
         let edit = ui.add(edit).labelled_by(label.id);
@@ -400,16 +448,19 @@ fn trend(ui: &mut Ui, window: Window, spans: &[Span]) {
     Line {
         about: &about,
         points: &points,
-        tick: &|value| {
-            if value >= 1.0 || value == 0.0 {
-                format!("${}", count(value.round() as i64))
-            } else {
-                format!("${value:.2}")
-            }
-        },
+        tick: &tick,
         color: colors(ui).cost,
     }
     .show(ui);
+}
+
+/// 縦の目盛りの字。小数の桁は、刻みで決める（どの目盛りも同じ桁で、隣と同じ字にならない）。
+fn tick(value: f64, step: f64) -> String {
+    if step >= 1.0 {
+        return format!("${}", count(value.round() as i64));
+    }
+    let digits = (-step.log10()).ceil().max(2.0) as usize;
+    format!("${value:.digits$}")
 }
 
 /// 行列の地の色の見方。
@@ -678,5 +729,29 @@ fn described(name: String, about: Option<String>) -> Cell {
         marked: about.is_some(),
         about: Some(about.unwrap_or_else(|| t("usage-no-about"))),
         ..Cell::new(name)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::chart::ticks;
+
+    #[test]
+    fn 縦の目盛りの字は_どれも違う() {
+        for (largest, want) in [
+            (0.0, "$0 $1"),
+            (0.013, "$0.000 $0.005 $0.010 $0.015"),
+            (0.3, "$0.00 $0.10 $0.20 $0.30"),
+            (1.7, "$0.00 $0.50 $1.00 $1.50 $2.00"),
+            (22.1, "$0 $10 $20 $30"),
+            (4_100.0, "$0 $2,000 $4,000 $6,000"),
+        ] {
+            let (step, steps) = ticks(largest);
+            let labels: Vec<_> = (0..=steps)
+                .map(|n| tick(step * f64::from(n), step))
+                .collect();
+            assert_eq!(labels.join(" "), want, "{largest}");
+        }
     }
 }

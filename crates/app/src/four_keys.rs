@@ -5,7 +5,7 @@ use lightboard_core::four_keys::{
 };
 use lightboard_core::number::{count, dollars};
 use lightboard_core::screen::Screen;
-use lightboard_core::text::Text;
+use lightboard_core::section::Section;
 use lightboard_core::usage::Cut;
 use lightboard_core::{clock, links::Links};
 
@@ -74,7 +74,7 @@ fn failed(ui: &mut Ui, why: String) {
 
 fn weeks(ui: &mut Ui, report: &Report, recorded: bool) {
     match &report.metrics {
-        Ok(Metrics { weeks, .. }) => {
+        Section::Ready(Metrics { weeks, .. }) => {
             let table = by_week(ui, weeks);
             copyable(ui, t("four-keys-weeks"), &table);
             bars(ui, weeks);
@@ -90,7 +90,7 @@ fn weeks(ui: &mut Ui, report: &Report, recorded: bool) {
             }
             table.show(ui, "weeks");
         }
-        Err(why) => {
+        Section::Failed(why) => {
             heading(ui, t("four-keys-weeks"));
             failed(ui, text(why));
         }
@@ -169,7 +169,7 @@ fn bars(ui: &mut Ui, weeks: &[Week]) {
         about: &about,
         bars: &bars,
         // デプロイは数えられる物なので、端数の目盛りには字を付けない。
-        tick: &|value| match value.fract() {
+        tick: &|value, _| match value.fract() {
             0.0 => count(value as i64),
             _ => String::new(),
         },
@@ -203,10 +203,10 @@ fn by_week(ui: &Ui, weeks: &[Week]) -> Table {
 
 fn repos(ui: &mut Ui, report: &Report) {
     match &report.metrics {
-        Ok(Metrics { repos, .. }) => {
+        Section::Ready(Metrics { repos, .. }) => {
             section(ui, "repos", t("four-keys-repos"), &by_repo(ui, repos));
         }
-        Err(why) => {
+        Section::Failed(why) => {
             heading(ui, t("four-keys-repos"));
             failed(ui, text(why));
         }
@@ -256,7 +256,7 @@ fn now(ui: &mut Ui, report: &Report) {
         about: Some(clock::iso(at)),
         ..Cell::new(clock::local(at))
     };
-    let incidents = report.incidents.as_ref().map(|incidents| Table {
+    let incidents = report.incidents.by_ref().map(|incidents| Table {
         columns: vec![
             Column::text(t("four-keys-repo")),
             Column::text(t("four-keys-title")),
@@ -275,7 +275,7 @@ fn now(ui: &mut Ui, report: &Report) {
         foot: Vec::new(),
     });
     listed(ui, "incidents", t("four-keys-incidents"), incidents);
-    let gaps = report.gaps.as_ref().map(|gaps| Table {
+    let gaps = report.gaps.by_ref().map(|gaps| Table {
         columns: vec![
             Column::text(t("four-keys-repo")),
             Column::text(t("four-keys-gap")),
@@ -305,7 +305,7 @@ fn now(ui: &mut Ui, report: &Report) {
 
     heading(ui, t("four-keys-synced"));
     match &report.synced {
-        Ok(synced) => {
+        Section::Ready(synced) => {
             if let Some((at, repo)) = &synced.oldest {
                 let text = t_with(
                     "four-keys-synced-at",
@@ -324,21 +324,21 @@ fn now(ui: &mut Ui, report: &Report) {
                 ui.label(t_with("four-keys-never", [("repos", repos.into())]));
             }
         }
-        Err(why) => failed(ui, text(why)),
+        Section::Failed(why) => failed(ui, text(why)),
     }
 }
 
 /// 表の節。行が無ければ「ありません」、聞けなければ訳。
-fn listed(ui: &mut Ui, id: &str, title: String, table: Result<Table, &Text>) {
+fn listed(ui: &mut Ui, id: &str, title: String, table: Section<Table>) {
     match table {
-        Ok(table) if !table.rows.is_empty() => section(ui, id, title, &table),
-        Ok(_) => {
+        Section::Ready(table) if !table.rows.is_empty() => section(ui, id, title, &table),
+        Section::Ready(_) => {
             heading(ui, title);
             ui.label(t("four-keys-none"));
         }
-        Err(why) => {
+        Section::Failed(why) => {
             heading(ui, title);
-            failed(ui, text(why));
+            failed(ui, text(&why));
         }
     }
 }

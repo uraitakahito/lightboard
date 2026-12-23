@@ -23,8 +23,8 @@ pub struct Line<'a> {
     /// 読み上げの名（何の図かと、いちばん大きい値）。
     pub about: &'a str,
     pub points: &'a [Point],
-    /// 縦の目盛りの字。
-    pub tick: &'a dyn Fn(f64) -> String,
+    /// 縦の目盛りの字（値と、刻みから）。
+    pub tick: &'a dyn Fn(f64, f64) -> String,
     pub color: Color32,
 }
 
@@ -43,7 +43,7 @@ pub struct Bar {
 pub struct Bars<'a> {
     pub about: &'a str,
     pub bars: &'a [Bar],
-    pub tick: &'a dyn Fn(f64) -> String,
+    pub tick: &'a dyn Fn(f64, f64) -> String,
     /// 積む順の色。
     pub colors: [Color32; 2],
 }
@@ -74,7 +74,7 @@ impl Plot {
         rect: Rect,
         names: impl ExactSizeIterator<Item = &'n str>,
         largest: f64,
-        tick: &dyn Fn(f64) -> String,
+        tick: &dyn Fn(f64, f64) -> String,
         above: f32,
     ) -> Self {
         let colors = colors(ui);
@@ -85,7 +85,7 @@ impl Plot {
         // 縦の目盛り。いちばん大きい値を含む、切りのよい刻み。
         let (step, steps) = ticks(largest);
         let labels: Vec<_> = (0..=steps)
-            .map(|n| layout(tick(step * f64::from(n))))
+            .map(|n| layout(tick(step * f64::from(n), step)))
             .collect();
         let line_height = labels.first().map_or(12.0, |label| label.size().y);
         let gutter = labels.iter().map(|l| l.size().x).fold(0.0, f32::max) + 8.0;
@@ -262,7 +262,7 @@ fn wash(dots: &[Pos2], bottom: f32, color: Color32) -> Shape {
 }
 
 /// 0 から `largest` までの目盛りの、刻み（1・2・5 × 10 の何乗か）と数（4 つまで）。
-fn ticks(largest: f64) -> (f64, u32) {
+pub fn ticks(largest: f64) -> (f64, u32) {
     if largest <= 0.0 {
         return (1.0, 1);
     }

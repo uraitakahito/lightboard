@@ -6,7 +6,7 @@ mod common;
 use std::collections::HashMap;
 
 use common::{NOW, answer_fetch, harness};
-use egui::{Key, OutputCommand, accesskit::Role};
+use egui::{Event, Key, Modifiers, OutputCommand, accesskit::Role};
 use egui_kittest::{
     Harness,
     kittest::{NodeT as _, Queryable as _},
@@ -350,7 +350,15 @@ fn choice(value: &str, sessions: usize) -> Choice {
 /// 絞り込みの候補が在る答えで、`search` を開いた画面。
 fn filtered(search: &str) -> Harness<'static, App> {
     let mut app = App::new(Lang::Ja, "/usage/", search);
-    let usage = Usage {
+    let url = format!("/api/usage{search}");
+    let answer = serde_json::to_vec(&choosable()).unwrap();
+    answer_fetch(&mut app, &url, Ok(answer));
+    harness(app)
+}
+
+/// 絞り込みの候補が在る答え。
+fn choosable() -> Usage {
+    Usage {
         choices: Choices {
             roles: vec![
                 choice("tpm.role:software-engineer", 12),
@@ -360,10 +368,7 @@ fn filtered(search: &str) -> Harness<'static, App> {
             others: vec![choice("tpm.key:t-1", 5), choice("tpm.key:t-2", 1)],
         },
         ..usage()
-    };
-    let url = format!("/api/usage{search}");
-    answer_fetch(&mut app, &url, Ok(serde_json::to_vec(&usage).unwrap()));
-    harness(app)
+    }
 }
 
 /// 履歴に積んだ URL（無ければ `None`）。
@@ -496,6 +501,88 @@ fn ほかのラベルは_候補からも選べる() {
         pushed(&mut harness).as_deref(),
         Some("/usage/?label=tpm.key:t-2")
     );
+}
+
+#[test]
+fn ほかのラベルを消し切っても_入力の先は次の欄に移らない() {
+    let mut harness = filtered("?label=tpm.key:t-9&label=project:x");
+    let edits = |harness: &Harness<'_, App>| -> Vec<String> {
+        harness
+            .query_all_by_role_and_label(Role::TextInput, "ほかのラベル")
+            .map(|node| node.accesskit_node().value().unwrap_or_default())
+            .collect()
+    };
+    harness
+        .query_all_by_role_and_label(Role::TextInput, "ほかのラベル")
+        .next()
+        .unwrap()
+        .focus();
+    harness.run();
+    harness.key_press_modifiers(Modifiers::COMMAND, Key::A);
+    harness.key_press(Key::Backspace);
+    harness.run();
+    harness.event(Event::Text("tpm.key:t-8".to_owned()));
+    harness.run();
+    assert_eq!(edits(&harness), ["tpm.key:t-8", "project:x", ""]);
+    // 空けた欄は、欄を離れると詰める。
+    harness.key_press_modifiers(Modifiers::COMMAND, Key::A);
+    harness.key_press(Key::Backspace);
+    harness.run();
+    assert_eq!(edits(&harness), ["", "project:x", ""]);
+    harness.key_press(Key::Escape);
+    harness.run();
+    assert_eq!(edits(&harness), ["project:x", ""]);
+}
+
+#[test]
+fn 候補を引けなかった答えでは_前の候補を残す() {
+    let mut harness = filtered("");
+    harness.state_mut().reload();
+    let unread = Usage {
+        efforts: Efforts::Unread,
+        ..usage()
+    };
+    let unread = serde_json::to_vec(&unread).unwrap();
+    answer_fetch(harness.state_mut(), "/api/usage", Ok(unread));
+    harness.run();
+    harness
+        .get_by_role_and_label(Role::ComboBox, "役割")
+        .click();
+    harness.run();
+    harness.get_by_label("gardener（3 セッション）");
+}
+
+#[test]
+fn 候補が多ければ_名で絞ってから選べる() {
+    let mut many = choosable();
+    many.choices.subjects = (1..=30)
+        .map(|n| choice(&format!("tpm.subject:T-{n}"), 1))
+        .collect();
+    let mut app = App::new(Lang::Ja, "/usage/", "");
+    let many = serde_json::to_vec(&many).unwrap();
+    answer_fetch(&mut app, "/api/usage", Ok(many));
+    let mut harness = harness(app);
+    // 少ない候補には、絞る欄を出さない。
+    let combo = |harness: &mut Harness<'_, App>, name: &str| {
+        harness.get_by_role_and_label(Role::ComboBox, name).click();
+        harness.run();
+    };
+    combo(&mut harness, "役割");
+    assert_eq!(count(&harness, "名で絞る"), 0);
+    combo(&mut harness, "役割");
+    combo(&mut harness, "課題");
+    // 開くと、すぐ打てる。大文字と小文字は分けない。
+    harness.event(Event::Text("t-27".to_owned()));
+    harness.run();
+    assert_eq!(count(&harness, "T-1（1 セッション）"), 0);
+    harness.get_by_label("T-27（1 セッション）").click();
+    assert_eq!(
+        pushed(&mut harness).as_deref(),
+        Some("/usage/?label=tpm.subject:T-27")
+    );
+    // 次に開く時は、みな出る。
+    combo(&mut harness, "課題");
+    harness.get_by_label("T-1（1 セッション）");
 }
 
 #[test]

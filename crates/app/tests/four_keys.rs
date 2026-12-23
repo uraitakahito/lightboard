@@ -11,6 +11,7 @@ use lightboard_core::four_keys::{
     week_name,
 };
 use lightboard_core::period::Window;
+use lightboard_core::section::Section;
 use lightboard_core::text::Text;
 use lightboard_core::usage::Cut;
 
@@ -63,25 +64,25 @@ fn report() -> Report {
         },
     };
     Report {
-        metrics: Ok(Metrics {
+        metrics: Section::Ready(Metrics {
             weeks,
             repos: vec![repo("few")],
         }),
         inferred_unread: None,
         lead_time_unread: None,
         cost_gap: None,
-        incidents: Ok(vec![Incident {
+        incidents: Section::Ready(vec![Incident {
             repo: "o/few".to_owned(),
             title: "壊れた版".to_owned(),
             started_at: MONDAY,
         }]),
-        gaps: Ok(vec![Gap {
+        gaps: Section::Ready(vec![Gap {
             repo: "o/many".to_owned(),
             kind: "open-too-long".to_owned(),
             what: Some("v3.0.1".to_owned()),
             at: MONDAY,
         }]),
-        synced: Ok(Synced {
+        synced: Section::Ready(Synced {
             oldest: Some((MONDAY, "o/few".to_owned())),
             never: vec!["o/new".to_owned()],
         }),
@@ -202,7 +203,7 @@ fn 聞けない所には_その所にだけ訳を出す() {
             inferred_unread: Some(why()),
             lead_time_unread: Some(why()),
             cost_gap: Some(CostGap::Unread(why())),
-            incidents: Err(why()),
+            incidents: Section::Failed(why()),
             ..report()
         }),
     );
@@ -219,7 +220,7 @@ fn 聞けない所には_その所にだけ訳を出す() {
     let harness = shown(
         Lang::Ja,
         Some(Report {
-            metrics: Err(why()),
+            metrics: Section::Failed(why()),
             cost_gap: Some(CostGap::Cut {
                 cut: Cut::Rows,
                 read: 50_000,
@@ -236,9 +237,9 @@ fn 無い物は_無いと出し_設定が無ければ_設定の名を出す() {
     let harness = shown(
         Lang::Ja,
         Some(Report {
-            incidents: Ok(Vec::new()),
-            gaps: Ok(Vec::new()),
-            synced: Ok(Synced::default()),
+            incidents: Section::Ready(Vec::new()),
+            gaps: Section::Ready(Vec::new()),
+            synced: Section::Ready(Synced::default()),
             ..report()
         }),
     );
