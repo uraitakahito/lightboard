@@ -3,6 +3,7 @@
 //! ここには、native でも WebAssembly でも build できる物だけを置く（HTTP・時計・file には触れない）。
 
 pub mod clock;
+pub mod find;
 pub mod four_keys;
 pub mod home;
 pub mod links;
