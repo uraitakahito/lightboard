@@ -1,0 +1,203 @@
+//! `GET /api/tasks` と `GET /api/tasks/{key}`: どこまで読むか・どの Key を読むか・誤り。まとめ方は core の試験で見る。
+mod common;
+
+use std::collections::HashMap;
+
+use axum::Router;
+use axum::extract::Query;
+use axum::http::StatusCode;
+use axum::routing::get as on_get;
+use common::castlist::asked;
+use common::pagetray::{FACETS, facets, fixed, list, message};
+use common::{Fake, NOWHERE, get, problem, read, send, settings_with};
+use lightboard_core::exchanges::{Close, Holder};
+use lightboard_core::query::one;
+use lightboard_core::tasks::{DAY_MS, Status, Tasks, Thread};
+use lightboard_core::text::Text;
+use serde_json::{Value, json};
+use time::format_description::well_known::Rfc3339;
+use time::{Duration, OffsetDateTime};
+
+fn app(url: &str) -> Router {
+    lightboard::app(&settings_with(&[("LIGHTBOARD_PAGETRAY_URL", url)]))
+}
+
+/// 今から `hours` 時間前。
+fn ago(hours: i64) -> String {
+    let at = OffsetDateTime::now_utc() - Duration::hours(hours);
+    at.format(&Rfc3339).unwrap()
+}
+
+/// `hours` 時間前の依頼書。
+fn brief(id: &str, key: &str, hours: i64) -> Value {
+    let more =
+        json!({"key": key, "heading": "brief", "from": "tpm", "to": key, "sentAt": ago(hours)});
+    message("p", id, more)
+}
+
+/// 続きの印（`nextToken`）の、番の答えを返す pagetray。
+fn pages(pages: Vec<Vec<Value>>) -> Router {
+    let route = on_get(
+        move |Query(query): Query<HashMap<String, String>>| async move {
+            let n: usize = query.get("nextToken").map_or(0, |at| at.parse().unwrap());
+            let mut page = json!({ "messages": pages[n] });
+            if n + 1 < pages.len() {
+                page["nextToken"] = json!((n + 1).to_string());
+            }
+            common::json(StatusCode::OK, &page.to_string())
+        },
+    );
+    Router::new().route("/api/messages", route)
+}
+
+fn keys(tasks: &Tasks) -> Vec<&str> {
+    tasks.tasks.iter().map(|t| t.key.as_str()).collect()
+}
+
+#[tokio::test]
+async fn 期間の始めまで続きを読み_それより前は読まない() {
+    let pagetray = Fake::start(pages(vec![
+        vec![brief("m-4", "A-1", 1), brief("m-3", "B-2", 30)],
+        vec![brief("m-2", "C-3", 60), brief("m-1", "D-4", 24 * 5)],
+        vec![brief("m-0", "E-5", 24 * 40)],
+    ]))
+    .await;
+    let app = app(&pagetray.url());
+    let answer: Tasks = read(&app, "/api/tasks?days=3&project=p").await;
+    assert_eq!(keys(&answer), ["A-1", "B-2", "C-3"]);
+    assert_eq!((answer.read, answer.partial), (3, false));
+    let now = lightboard_core::clock::millis(OffsetDateTime::now_utc());
+    assert!((now - 3 * DAY_MS - answer.from).abs() < 60_000);
+    let asked = asked(&pagetray, "/api/messages");
+    assert_eq!(asked.len(), 2, "期間より前の続きは聞かない");
+    for query in &asked {
+        assert_eq!(one(query, "project"), Some("p"));
+        assert_eq!(one(query, "maxResults"), Some("1000"));
+    }
+
+    // 既定は 7 日。30 日なら、終わりまで読む。
+    let answer: Tasks = read(&app, "/api/tasks").await;
+    assert_eq!(keys(&answer), ["A-1", "B-2", "C-3", "D-4"]);
+    let answer: Tasks = read(&app, "/api/tasks?days=14").await;
+    assert_eq!(answer.read, 4);
+}
+
+#[tokio::test]
+async fn 返事の先を付け始める前の頼みは_返事待ちにしない() {
+    let messages = json!({"messages": [brief("m-2", "A-1", 1), brief("m-1", "B-2", 10)]});
+    let pagetray = Fake::start(list(messages)).await;
+    let since = ago(5);
+    let settings = settings_with(&[
+        ("LIGHTBOARD_PAGETRAY_URL", &pagetray.url()),
+        ("LIGHTBOARD_EXCHANGES_SINCE", &since),
+    ]);
+    let answer: Tasks = read(&lightboard::app(&settings), "/api/tasks").await;
+    let holders: Vec<_> = answer.tasks.iter().map(|t| t.status.holder()).collect();
+    assert_eq!(holders, [Some(Holder::Member), None]);
+}
+
+#[tokio::test]
+async fn 課題_1_つは_メンバーの_key_の記録も読む() {
+    let route = on_get(|Query(query): Query<HashMap<String, String>>| async move {
+        let messages = match query["key"].as_str() {
+            "A-1" => vec![
+                message(
+                    "p",
+                    "q",
+                    json!({"key": "A-1", "heading": "ask-review", "from": "A-1", "to": "A-1.staff", "sentAt": ago(3)}),
+                ),
+                brief("b", "A-1", 5),
+            ],
+            "A-1.staff" => vec![message(
+                "p",
+                "v",
+                json!({"key": "A-1.staff", "heading": "review", "from": "A-1.staff", "to": "A-1", "sentAt": ago(2), "replyTo": "q"}),
+            )],
+            "A-1.api" => vec![brief("c", "A-1.api", 4)],
+            other => panic!("聞かないはずの Key: {other}"),
+        };
+        common::json(StatusCode::OK, &json!({ "messages": messages }).to_string())
+    });
+    let mut counts = facets();
+    counts["keys"] = json!([
+        {"value": "A-1", "count": 2}, {"value": "A-1.api", "count": 1},
+        {"value": "A-1.staff", "count": 1}, {"value": "A-12", "count": 9},
+    ]);
+    let routes = Router::new().route("/api/messages", route);
+    let pagetray = Fake::start(routes.merge(fixed(FACETS, StatusCode::OK, counts))).await;
+    let thread: Thread = read(&app(&pagetray.url()), "/api/tasks/A-1").await;
+    let ids: Vec<_> = thread.messages.iter().map(|m| m.id.as_str()).collect();
+    assert_eq!(ids, ["b", "c", "q", "v"]);
+    let closes: Vec<_> = thread.built.exchanges.iter().map(|e| e.close).collect();
+    assert_eq!(closes, [Close::Waiting, Close::Waiting, Close::Replied(3)]);
+    assert!(matches!(thread.status, Status::Waiting(w) if w.count == 2));
+    assert!(!thread.partial);
+    assert_eq!(one(&asked(&pagetray, FACETS)[0], "key"), Some("A-1"));
+}
+
+#[tokio::test]
+async fn 候補が引けない時と_候補に入りきらない古い課題は_漏れの印を付けて返す() {
+    let messages = || list(json!({"messages": [brief("b", "A-1", 5)]}));
+    let refused = fixed(FACETS, StatusCode::INTERNAL_SERVER_ERROR, json!({}));
+    let mut many = facets();
+    let count = |n| json!({"value": format!("K-{n}"), "count": 1});
+    many["keys"] = (0..101).map(count).collect();
+    for facets in [refused, fixed(FACETS, StatusCode::OK, many)] {
+        let pagetray = Fake::start(messages().merge(facets)).await;
+        let thread: Thread = read(&app(&pagetray.url()), "/api/tasks/A-1?project=p").await;
+        // どの Key を聞いても同じ記録を返す偽の pagetray。同じ記録は 1 つにする。
+        assert_eq!((thread.messages.len(), thread.partial), (1, true));
+        for query in asked(&pagetray, "/api/messages") {
+            assert_eq!(one(&query, "project"), Some("p"));
+        }
+    }
+}
+
+#[tokio::test]
+async fn 記録の無い課題と_課題の_key_でない名は_404() {
+    let empty = list(json!({"messages": []}));
+    let pagetray = Fake::start(empty.merge(fixed(FACETS, StatusCode::OK, facets()))).await;
+    let app = app(&pagetray.url());
+    for (path, key) in [("/api/tasks/A-9", "A-9"), ("/api/tasks/A.staff", "A.staff")] {
+        let (status, headers, body) = send(&app, get(path)).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(
+            problem(&headers, &body, "NotFound").why,
+            Text::new("tasks-none").with("key", key)
+        );
+    }
+    let asked = asked(&pagetray, "/api/messages");
+    assert!(
+        asked
+            .iter()
+            .all(|query| one(query, "key") != Some("A.staff"))
+    );
+}
+
+#[tokio::test]
+async fn 知らない引数と_期間の候補に無い日数は_400() {
+    let app = app(NOWHERE);
+    for path in ["/api/tasks?days=2", "/api/tasks?days=x"] {
+        let (status, headers, body) = send(&app, get(path)).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        let known = ["3", "7", "14", "30"];
+        let why = Text::new("params-days").with("name", "days");
+        assert_eq!(
+            problem(&headers, &body, "ValidationException").why,
+            why.with("known", known.as_slice())
+        );
+    }
+    for path in ["/api/tasks?waiting=1", "/api/tasks/A-1?at=x"] {
+        assert_eq!(send(&app, get(path)).await.0, StatusCode::BAD_REQUEST);
+    }
+}
+
+#[tokio::test]
+async fn pagetray_が止まっていれば_訳を添えて返す() {
+    let app = app(NOWHERE);
+    for path in ["/api/tasks", "/api/tasks/A-1"] {
+        let (status, headers, body) = send(&app, get(path)).await;
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+        problem(&headers, &body, "Unavailable");
+    }
+}

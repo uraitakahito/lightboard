@@ -57,6 +57,7 @@ errors-internal = lightboard failed inside
 params-unknown = Unknown parameter: { $name } (use { $known })
 params-once = Give { $name } only once
 params-true = { $name } can only be true
+params-days = { $name } is one of { $known }
 params-label = Write a label as “key:value” ({ $value })
 params-time = Cannot read the date and time of { $name ->
     [from] “From”
@@ -292,3 +293,7 @@ via-prompt = at human input
 via-max-deliveries = exceeded the redelivery limit
 via-ttl = expired by TTL
 via-closed = the session was closed
+
+# Tasks
+
+tasks-none = There are no records of the task { $key }

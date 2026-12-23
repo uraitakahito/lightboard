@@ -134,9 +134,11 @@ pub fn summarize(messages: Vec<Message>, since: Option<i64>) -> Vec<Task> {
     tasks
 }
 
-/// 送った時刻の順（同じ時刻は id の順）に並べる。
-pub fn order(messages: &mut [Message]) {
-    messages.sort_by(|a, b| (a.sent_at, &a.id).cmp(&(b.sent_at, &b.id)));
+/// 送った時刻の順（同じ時刻は id の順）に並べ、同じ記録は 1 つにする。
+fn order(messages: &mut Vec<Message>) {
+    let place = |m: &Message| (m.sent_at, m.id.clone(), m.project.clone());
+    messages.sort_by_cached_key(place);
+    messages.dedup_by(|a, b| a.name() == b.name());
 }
 
 /// 課題 1 つのやりとり。

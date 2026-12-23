@@ -59,6 +59,7 @@ errors-internal = lightboard の中で失敗しました
 params-unknown = 知らない引数: { $name }（使えるのは { $known }）
 params-once = { $name } は 1 つだけ付けます
 params-true = { $name } に付けられるのは true だけです
+params-days = { $name } は { $known } のどれかです
 params-label = ラベルは「鍵:値」の形で書きます（{ $value }）
 params-time = { $name ->
     [from] 「期間（から）」
@@ -286,3 +287,7 @@ via-prompt = 人の入力の時
 via-max-deliveries = 渡し直しの上限を超えた
 via-ttl = 期限で消えた
 via-closed = セッションを閉じた
+
+# 課題
+
+tasks-none = 課題 { $key } の記録はありません

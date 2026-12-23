@@ -41,10 +41,14 @@ impl Upstream<Client> {
             .map_err(|e| self.failure(&e))
     }
 
-    /// 絞り込みの候補と、その記録の数（置き場の全部）。
-    pub async fn message_facets(&self) -> Result<GetMessageFacetsOutput, Failure> {
+    /// 絞り込みの候補と、その記録の数（置き場の全部）。`key` は、候補に必ず入れる Key。
+    pub async fn message_facets(
+        &self,
+        key: Option<&str>,
+    ) -> Result<GetMessageFacetsOutput, Failure> {
         self.client
             .get_message_facets()
+            .set_key(key.map(str::to_owned))
             .customize()
             .mutate_request(ask())
             .send()

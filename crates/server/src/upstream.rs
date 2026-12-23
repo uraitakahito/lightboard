@@ -87,6 +87,8 @@ pub struct Upstreams {
     pub artifact_shelf: Upstream<artifact_shelf_client::Client>,
     pub four_keys: Option<Upstream<four_keys_client::Client>>,
     pub actions_stopwatch: Option<Upstream<actions_stopwatch_client::Client>>,
+    /// メッセージを送る側が、返事の先を付け始めた時刻（設定）。
+    pub exchanges_since: Option<i64>,
 }
 
 /// 生成した crate の client を作る。設定の型は crate ごとに別なので、関数でなく macro にする。
@@ -130,6 +132,7 @@ impl Upstreams {
                 .actions_stopwatch
                 .as_deref()
                 .map(|api| connect!(actions_stopwatch_client, "actions-stopwatch", api)),
+            exchanges_since: settings.exchanges_since,
         }
     }
 }
