@@ -3,6 +3,7 @@
 //! どの道の前にも、守りの層（`guard`）を掛ける。
 pub mod config;
 mod errors;
+mod four_keys;
 mod guard;
 mod lang;
 mod params;
@@ -81,6 +82,7 @@ pub fn app(settings: &Settings) -> Router {
 pub fn app_with(settings: &Settings, config: &Config) -> Router {
     let routes = Router::new()
         .route("/healthz", get(healthz))
+        .route("/api/four-keys", get(four_keys::four_keys))
         .route("/api/home", get(home))
         .route("/api/usage", get(usage::usage))
         .fallback(page)

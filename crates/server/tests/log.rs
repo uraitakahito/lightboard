@@ -49,6 +49,7 @@ async fn 聞けない訳を記録に_1_行残し_答えの本文は出さない(
     // 届かない: つながらない訳が、鎖の終わりまで出る。
     let line = ask(NOWHERE.to_owned()).await;
     assert!(line.contains("upstream=\"castlist\""), "{line}");
+    assert!(line.contains("operation=\"ListUsage\""), "{line}");
     assert!(line.contains(NOWHERE), "{line}");
     assert!(line.to_lowercase().contains("connect"), "{line}");
     // 誤りの答え: 状態と、誤りの型の名まで。
@@ -69,13 +70,20 @@ async fn 聞けない訳を記録に_1_行残し_答えの本文は出さない(
         "{line}"
     );
     assert!(!line.contains("SECRET"), "{line}");
-    // 読めない答え。
-    let broken = Fake::start(Router::new().route(
-        "/api/usage",
-        route(|| async { json(StatusCode::OK, r#"{"usage": "SECRET-BODY"}"#) }),
-    ))
-    .await;
-    let line = ask(broken.url()).await;
-    assert!(line.contains("200"), "{line}");
-    assert!(!line.contains("SECRET"), "{line}");
+    // 読めない答え: 状態と、何が合わないかまで。
+    for (body, why) in [
+        (r#"{"usage": "SECRET-BODY"}"#, "expected"),
+        (r#"{"usage": [{"model": "SECRET-BODY"#, "end of stream"),
+        ("<p>SECRET-BODY</p>", "expected"),
+    ] {
+        let broken = Fake::start(Router::new().route(
+            "/api/usage",
+            route(move || async move { json(StatusCode::OK, body) }),
+        ))
+        .await;
+        let line = ask(broken.url()).await;
+        assert!(line.contains("200"), "{line}");
+        assert!(line.contains(why), "{line}");
+        assert!(!line.contains("SECRET"), "{line}");
+    }
 }
