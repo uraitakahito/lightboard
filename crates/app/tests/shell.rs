@@ -1,61 +1,18 @@
 //! 画面の骨: 上の帯・画面の行き来・入口・読みの成否・言語。
 #![cfg(not(target_arch = "wasm32"))]
 
+mod common;
+
+use common::{answer_fetch, harness, opened};
 use egui::{
     Modifiers, PointerButton,
     accesskit::{Role, Toggled},
 };
-use egui_kittest::{
-    Harness,
-    kittest::{NodeT as _, Queryable as _},
-};
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use lightboard_app::{App, Effect, Failure, Lang};
 use lightboard_core::home::{Home, Service, Status};
 use lightboard_core::problem::Problem;
 use lightboard_core::text::Text;
-
-const LINKS: &str = r#"{
-    "artifactShelf": "http://127.0.0.1:8801",
-    "heptascope": "http://127.0.0.1:8804",
-    "authzdesk": "http://127.0.0.1:8805"
-}"#;
-
-/// 画面を、試験の枠に載せる。日本語の字は試験の font に無いので、幅は見ない。
-fn harness(app: App) -> Harness<'static, App> {
-    let mut harness = Harness::builder()
-        .with_size(egui::vec2(1280.0, 800.0))
-        .allow_missing_glyphs()
-        .build_ui_state(|ui, app: &mut App| app.ui(ui), app);
-    harness.run();
-    harness
-}
-
-/// path を開き、初めの読み（`url`）に `answer` を渡した画面。
-fn opened(path: &str, url: &str, answer: Result<Vec<u8>, Failure>) -> Harness<'static, App> {
-    let mut app = App::new(Lang::Ja, path, "");
-    answer_fetch(&mut app, url, answer);
-    harness(app)
-}
-
-/// 頼まれた読みのうち、`url` の物に答える（外の画面の URL の読みにも、在れば答える）。
-fn answer_fetch(app: &mut App, url: &str, answer: Result<Vec<u8>, Failure>) {
-    let effects = app.take_effects();
-    for effect in &effects {
-        if let Effect::Fetch(fetch) = effect
-            && fetch.url == "/api/links"
-        {
-            app.answered(fetch.id, Ok(LINKS.as_bytes().to_vec()));
-        }
-    }
-    let id = effects
-        .iter()
-        .find_map(|effect| match effect {
-            Effect::Fetch(fetch) if fetch.url == url => Some(fetch.id),
-            _ => None,
-        })
-        .unwrap_or_else(|| panic!("{url} を読んでいない: {effects:?}"));
-    app.answered(id, answer);
-}
 
 fn home() -> Vec<u8> {
     let service = |id: &str, status| Service {
@@ -296,4 +253,55 @@ fn 狭い幅でも_上の帯の項目がみな在る() {
             "{label}: {rect:?}"
         );
     }
+}
+
+#[test]
+fn 今と同じ_url_の_link_は_履歴に積まずに読み直す() {
+    let mut harness = opened("/", "/api/home", Ok(home()));
+    harness.get_by_role_and_label(Role::Link, "入口").click();
+    harness.run();
+    let effects = harness.state_mut().take_effects();
+    assert!(
+        !effects.iter().any(|e| matches!(e, Effect::Push(_))),
+        "{effects:?}"
+    );
+    assert!(
+        effects
+            .iter()
+            .any(|e| matches!(e, Effect::Fetch(f) if f.url == "/api/home")),
+        "{effects:?}"
+    );
+}
+
+#[test]
+fn 読み直しに失敗しても_前の答えを残して_訳を添える() {
+    let mut harness = opened("/", "/api/home", Ok(home()));
+    harness.state_mut().reload();
+    assert_eq!(harness.state().status()["home"], "loading");
+    answer_fetch(harness.state_mut(), "/api/home", Err(Failure::Unreachable));
+    harness.run();
+    harness.get_by_label("castlist");
+    harness.get_by_label("lightboard に届きません");
+    assert_eq!(harness.state().status()["home"], "failed");
+}
+
+#[test]
+fn 外の画面の_url_を読めていなければ_読み直す時に一緒に読む() {
+    let mut app = App::new(Lang::Ja, "/", "");
+    for effect in app.take_effects() {
+        if let Effect::Fetch(fetch) = effect {
+            app.answered(fetch.id, Err(Failure::Unreachable));
+        }
+    }
+    let asked = |app: &mut App| {
+        app.reload();
+        app.take_effects()
+            .iter()
+            .any(|e| matches!(e, Effect::Fetch(f) if f.url == "/api/links"))
+    };
+    assert!(asked(&mut app));
+    // 読めた後は、読み直さない。
+    app.reload();
+    answer_fetch(&mut app, "/api/home", Ok(home()));
+    assert!(!asked(&mut app));
 }

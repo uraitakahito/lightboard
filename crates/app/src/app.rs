@@ -20,7 +20,7 @@ pub enum Effect {
     Fetch(Fetch),
     /// 今の URL をこの path に替え、履歴に 1 つ積む。
     Push(String),
-    /// 新しいタブで開く。
+    /// 新しいタブで開く（`http://`・`https://` の URL か、`/` で始まる path だけ）。
     Open(String),
     /// この URL を写す（path なら、頭に今の origin を足す）。
     CopyUrl(String),
@@ -33,6 +33,9 @@ pub enum Effect {
 /// 画面の全部。
 pub struct App {
     lang: Lang,
+    /// 今の URL（path と、頭の `?` を除いた引数）。
+    path: String,
+    search: String,
     /// 今の画面（知らない path なら `None`）。
     screen: Option<Screen>,
     home: Remote<Home>,
@@ -47,13 +50,14 @@ impl App {
     pub fn new(lang: Lang, path: &str, search: &str) -> Self {
         let mut app = Self {
             lang,
+            path: String::new(),
+            search: String::new(),
             screen: None,
-            home: Remote::new("/api/home"),
-            links: Remote::new("/api/links"),
+            home: Remote::default(),
+            links: Remote::default(),
             effects: Vec::new(),
             next_id: 0,
         };
-        app.fetch(|app| &mut app.links);
         app.moved(path, search);
         app
     }
@@ -70,26 +74,35 @@ impl App {
     }
 
     /// URL が替わった（開いた・移った・ブラウザの戻ると進む）。
-    pub fn moved(&mut self, path: &str, _search: &str) {
+    pub fn moved(&mut self, path: &str, search: &str) {
+        path.clone_into(&mut self.path);
+        search
+            .strip_prefix('?')
+            .unwrap_or(search)
+            .clone_into(&mut self.search);
         self.screen = Screen::parse(path);
         self.title();
         self.reload();
     }
 
-    /// 今の画面を読み直す。
+    /// 今の画面を読み直す（外の画面の URL も、まだ読めていなければ読む）。
     pub fn reload(&mut self) {
+        if self.links.data().is_none() {
+            self.fetch("/api/links", |app| &mut app.links);
+        }
         if self.screen == Some(Screen::Home) {
-            self.fetch(|app| &mut app.home);
+            self.fetch("/api/home", |app| &mut app.home);
         }
     }
 
     fn fetch<T: serde::de::DeserializeOwned>(
         &mut self,
+        url: &str,
         which: impl Fn(&mut Self) -> &mut Remote<T>,
     ) {
         let id = self.next_id;
         self.next_id += 1;
-        let fetch = which(self).fetch(id);
+        let fetch = which(self).fetch(id, url);
         self.effects.push(Effect::Fetch(fetch));
     }
 
@@ -169,7 +182,7 @@ impl App {
             };
             tab(ui, &name(&screen), current, &screen.path(), follow);
         }
-        if let Some(Ok(links)) = self.links.answer() {
+        if let Some(links) = self.links.data() {
             ui.separator();
             for (name, href) in [
                 ("heptascope", &links.heptascope),
@@ -186,19 +199,35 @@ impl App {
 
     fn follow(&mut self, follow: Follow) {
         match follow {
-            // 画面の path だけを、この画面の中で移る。
-            Follow::Go(href) => {
-                let (path, search) = href.split_once('?').unwrap_or((&href, ""));
-                if Screen::parse(path).is_some() {
-                    let (path, search) = (path.to_owned(), search.to_owned());
-                    self.effects.push(Effect::Push(href));
-                    self.moved(&path, &search);
-                } else {
-                    self.effects.push(Effect::Open(href));
-                }
-            }
-            Follow::Open(href) => self.effects.push(Effect::Open(href)),
+            Follow::Go(href) => self.go(href),
+            Follow::Open(href) => self.open(href),
             Follow::Copy(href) => self.effects.push(Effect::CopyUrl(href)),
+        }
+    }
+
+    /// 移る。画面の path だけを、この画面の中で移り、ほかは新しいタブで開く。
+    fn go(&mut self, href: String) {
+        let (path, search) = href.split_once('?').unwrap_or((&href, ""));
+        if Screen::parse(path).is_none() {
+            self.open(href);
+        } else if (path, search) == (&self.path, &self.search) {
+            // 今と同じ URL は、ブラウザの link と同じく、履歴に積まずに読み直す。
+            self.reload();
+        } else {
+            let (path, search) = (path.to_owned(), search.to_owned());
+            self.effects.push(Effect::Push(href));
+            self.moved(&path, &search);
+        }
+    }
+
+    /// 新しいタブで開く。開くのは `http://`・`https://` の URL と、この server の path だけ（本文の中の `javascript:` などの
+    /// 字を、画面ごとに気を付けなくても開かない）。
+    fn open(&mut self, href: String) {
+        if ["http://", "https://", "/"]
+            .iter()
+            .any(|head| href.starts_with(head))
+        {
+            self.effects.push(Effect::Open(href));
         }
     }
 }
@@ -217,26 +246,26 @@ fn name(screen: &Screen) -> String {
     }
 }
 
-/// 読んだ物を出す。まだなら「読み込み中」、読めなければ訳と「読み直す」。読み直すを押したら `true`。
+/// 読んだ物を出す。まだ無ければ「読み込み中」。読めなければ、訳と「読み直す」（前の答えが在れば、その上に添える）。
+/// 読み直すを押したら `true`。
 fn remote<T: serde::de::DeserializeOwned>(
     ui: &mut Ui,
     remote: &Remote<T>,
     show: impl FnOnce(&mut Ui, &T),
 ) -> bool {
-    match remote.answer() {
-        None => {
-            ui.label(RichText::new(t("loading")).color(colors(ui).mute));
-            false
-        }
-        Some(Ok(data)) => {
-            show(ui, data);
-            false
-        }
-        Some(Err(why)) => {
+    let mut reload = false;
+    if let Some(why) = remote.failed() {
+        ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new(text(why)).color(colors(ui).bad));
-            ui.button(t("reload")).clicked()
-        }
+            reload = ui.button(t("reload")).clicked();
+        });
     }
+    if let Some(data) = remote.data() {
+        show(ui, data);
+    } else if remote.failed().is_none() {
+        ui.label(RichText::new(t("loading")).color(colors(ui).mute));
+    }
+    reload
 }
 
 /// 入口の、上流 1 つ。
@@ -266,4 +295,24 @@ fn service(ui: &mut Ui, service: &Service) {
         });
         ui.label(RichText::new(status).color(color));
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn 開くのは_http_の_url_と_この_server_の_path_だけ() {
+        let mut app = App::new(Lang::Ja, "/", "");
+        app.take_effects();
+        for href in ["javascript:alert(1)", "data:text/html,x", "file:///etc", ""] {
+            app.follow(Follow::Go(href.to_owned()));
+            app.follow(Follow::Open(href.to_owned()));
+        }
+        assert_eq!(app.take_effects(), []);
+        for href in ["https://example.com/", "http://127.0.0.1:8804/", "/usage/"] {
+            app.follow(Follow::Open(href.to_owned()));
+            assert_eq!(app.take_effects(), [Effect::Open(href.to_owned())]);
+        }
+    }
 }
