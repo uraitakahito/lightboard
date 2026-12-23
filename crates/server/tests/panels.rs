@@ -384,7 +384,7 @@ async fn 期間のセッションを読み切れなければ_印を付ける() {
 #[tokio::test]
 async fn pagetray_に聞けなければ_メッセージの節にだけ訳を入れる() {
     let castlist = Fake::start(drawn()).await;
-    let silent = Router::new().fallback(|| std::future::pending::<StatusCode>());
+    let silent = Router::new().fallback(std::future::pending::<StatusCode>);
     let silent = Fake::start(silent).await;
     let path = format!("/api/network/tasks/APP-12?{DAY}");
     for (url, reason) in [
