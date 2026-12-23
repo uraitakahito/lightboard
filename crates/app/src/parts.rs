@@ -5,7 +5,7 @@ use egui::{
     Sense, TextEdit, TextStyle, Ui, vec2,
 };
 use lightboard_core::clock;
-use lightboard_core::find::Needle;
+use lightboard_core::find::hits;
 use serde::de::DeserializeOwned;
 
 use crate::i18n::{t, text};
@@ -105,12 +105,12 @@ pub fn span(ui: &mut Ui, text: String, from: i64, to: i64) {
 }
 
 /// 字に、探す字 `needle` の所の地の色を付けた物。`ink` は、ほかの所の字の色。
-pub fn marked(ui: &Ui, text: &str, needle: &Needle, ink: Color32) -> LayoutJob {
+pub fn marked(ui: &Ui, text: &str, needle: &str, ink: Color32) -> LayoutJob {
     let colors = colors(ui);
     let font = TextStyle::Body.resolve(ui.style());
     let mut job = LayoutJob::default();
     let mut from = 0;
-    for hit in needle.hits(text) {
+    for hit in hits(text, needle) {
         let plain = TextFormat::simple(font.clone(), ink);
         job.append(&text[from..hit.start], 0.0, plain);
         let found = TextFormat {

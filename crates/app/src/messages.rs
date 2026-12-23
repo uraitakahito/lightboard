@@ -7,7 +7,6 @@ use egui::{
     pos2,
 };
 use lightboard_core::clock;
-use lightboard_core::find::Needle;
 use lightboard_core::messages::{Count, Counts, Message, Messages, WAITING};
 use lightboard_core::messages::{append, head_of, refresh};
 use lightboard_core::number::count;
@@ -45,7 +44,7 @@ pub struct Screen {
     /// 探す欄に打っている字。
     typed: String,
     /// 今の印（[`Self::ids`]）を組んだ時の、その場の絞りの字と、絞った後の行の番。
-    sifted: Needle,
+    sifted: String,
     shown: Vec<usize>,
     /// 行を詰めて見る。
     dense: bool,
@@ -141,8 +140,14 @@ impl Screen {
     pub fn moved(&mut self, query: &Pairs) {
         let view = View::read(query);
         if view != self.view {
+            // 探す字が替わらないなら（ほかの絞りを押した時など）、打ちかけの字を残す。
+            let typed = if view.get("q") == self.view.get("q") {
+                std::mem::take(&mut self.typed)
+            } else {
+                view.get("q").unwrap_or_default().to_owned()
+            };
             *self = Self {
-                typed: view.get("q").unwrap_or_default().to_owned(),
+                typed,
                 view,
                 counts: self.counts.take(),
                 dense: self.dense,
@@ -215,22 +220,22 @@ impl Screen {
     }
 
     /// 打った字が、今の URL の探す字と違う（まだ全部からは探していない）なら、その字。
-    fn local(&self) -> Needle {
+    fn local(&self) -> &str {
         let applied = self.view.get("q").unwrap_or_default();
         if self.typed.trim() == applied {
-            Needle::default()
+            ""
         } else {
-            Needle::new(&self.typed)
+            self.typed.trim()
         }
     }
 
     /// 読んだ記録を、その場で絞り、出す行を決める（見る所は、pagetray の探し方と同じ、本文と送り手と受け手）。
     fn sift(&mut self) {
-        let needle = self.local();
+        let needle = self.local().to_owned();
         let fits = |row: &Message| {
             [&row.text, &row.from, &row.to]
                 .iter()
-                .any(|t| needle.is_in(t))
+                .any(|text| text.contains(&needle))
         };
         let rows = self.rows.iter().enumerate();
         self.shown = rows.filter(|(_, row)| fits(row)).map(|(n, _)| n).collect();
@@ -349,7 +354,7 @@ impl Screen {
         } = self;
         let mut table = Rows {
             view,
-            needle: Needle::new(typed),
+            needle: typed.trim(),
             dense: *dense,
             open,
             follow,
@@ -457,7 +462,7 @@ fn foot(ui: &mut Ui, more: &Remote<Messages>, on: bool) -> bool {
 struct Rows<'a> {
     view: &'a View,
     /// 色を付ける字。
-    needle: Needle,
+    needle: &'a str,
     dense: bool,
     open: &'a mut HashSet<Id>,
     follow: &'a mut Vec<Follow>,
@@ -507,8 +512,8 @@ impl Rows<'_> {
                 state_label(ui, message);
             }
             let head = message.text.lines().collect::<Vec<_>>().join(" ");
-            let head = head_of(&message.text, &self.needle).unwrap_or(head);
-            let head = marked(ui, &head, &self.needle, colors(ui).fg);
+            let head = head_of(&message.text, self.needle).unwrap_or(head);
+            let head = marked(ui, &head, self.needle, colors(ui).fg);
             ui.add(Label::new(head).truncate());
         });
     }
@@ -540,9 +545,9 @@ impl Rows<'_> {
                 ui.label(small(t_with("messages-again", [("count", again.into())])));
             }
         });
-        let head = head_of(&message.text, &self.needle);
+        let head = head_of(&message.text, self.needle);
         let shown = head.as_ref().filter(|_| !opened).unwrap_or(&message.text);
-        let shown = marked(ui, shown, &self.needle, colors(ui).fg);
+        let shown = marked(ui, shown, self.needle, colors(ui).fg);
         let body = ui.add(Label::new(shown).wrap());
         body.context_menu(|ui| {
             if ui.button(t("messages-copy-text")).clicked() {
@@ -605,7 +610,7 @@ impl Rows<'_> {
     /// 送り手・受け手の名。押すと、その名で絞る。
     fn name(&mut self, ui: &mut Ui, param: &str, name: &str) -> Response {
         let href = self.view.with(param, Some(name)).href();
-        let label = marked(ui, name, &self.needle, colors(ui).accent);
+        let label = marked(ui, name, self.needle, colors(ui).accent);
         link_as(ui, label, &href, self.follow)
     }
 }

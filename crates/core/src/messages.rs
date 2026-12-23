@@ -3,7 +3,7 @@ use std::collections::HashSet;
 
 use serde::{Deserialize, Serialize};
 
-use crate::find::Needle;
+use crate::find::hits;
 use crate::screen::is_task_key;
 use crate::section::Section;
 
@@ -125,13 +125,13 @@ const HEAD_CHARS: usize = 120;
 const BEFORE: usize = 40;
 
 /// 長い本文の頭（改行は空白にする）。探す字が頭に無くて後ろに在れば、その周り。そのまま出せる長さなら無い。
-pub fn head_of(text: &str, needle: &Needle) -> Option<String> {
+pub fn head_of(text: &str, needle: &str) -> Option<String> {
     if text.chars().count() <= TEXT_CHARS && text.lines().count() <= TEXT_LINES {
         return None;
     }
     let line = text.lines().collect::<Vec<_>>().join(" ");
     // 探す字の始まりと終わりが、何字目か。
-    let hit = needle.hits(&line).next().map(|hit| {
+    let hit = hits(&line, needle).next().map(|hit| {
         let from = line[..hit.start].chars().count();
         (from, from + line[hit].chars().count())
     });

@@ -1,5 +1,4 @@
 //! メッセージの記録 1 件から引く物。
-use lightboard_core::find::Needle;
 use lightboard_core::messages::{Message, append, head_of, refresh, task_of};
 
 fn message(key: Option<&str>, deliveries: Option<i32>) -> Message {
@@ -88,7 +87,7 @@ fn 続きは_重なる物を飛ばして足す() {
 
 #[test]
 fn 長い本文は_頭だけを見せる() {
-    let head_of = |text: &str| head_of(text, &Needle::default());
+    let head_of = |text: &str| head_of(text, "");
     assert_eq!(head_of(&"あ".repeat(200)), None);
     assert_eq!(head_of("1\n2\n3\n4\n5"), None);
     assert_eq!(
@@ -103,13 +102,13 @@ fn 長い本文は_頭だけを見せる() {
 fn 探す字が後ろに在れば_その周りを見せる() {
     let text = format!("{}ここ{}", "あ".repeat(300), "い".repeat(300));
     let around = format!("…{}ここ{}…", "あ".repeat(40), "い".repeat(78));
-    assert_eq!(head_of(&text, &Needle::new("ここ")), Some(around));
+    assert_eq!(head_of(&text, "ここ"), Some(around));
     // 終わりの近く。
     let end = format!("{}ここ", "あ".repeat(300));
     let around = format!("…{}ここ", "あ".repeat(40));
-    assert_eq!(head_of(&end, &Needle::new("ここ")), Some(around));
+    assert_eq!(head_of(&end, "ここ"), Some(around));
     // 頭の中に在る・どこにも無いなら、頭。
     let head = Some("あ".repeat(120) + "…");
-    assert_eq!(head_of(&text, &Needle::new("あ")), head);
-    assert_eq!(head_of(&text, &Needle::new("無い")), head);
+    assert_eq!(head_of(&text, "あ"), head);
+    assert_eq!(head_of(&text, "無い"), head);
 }
