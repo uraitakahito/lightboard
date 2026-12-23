@@ -260,7 +260,7 @@ impl Screen {
                 Some(Section::Failed(why)) => self.uncounted = Some(why.clone()),
                 None => {}
             }
-            reviewed(&mut self.reviews, &mut self.unreviewed[0], fresh);
+            self.unreviewed[0] = reviewed(&mut self.reviews, fresh);
             if self.feed.more.data().is_none() {
                 // 頭から読み直して、続きの行は無くなった。
                 self.unreviewed[1] = None;
@@ -268,7 +268,9 @@ impl Screen {
         }
         if read.more {
             if let Some(more) = self.feed.more.data() {
-                reviewed(&mut self.reviews, &mut self.unreviewed[1], more);
+                // その次の続きが読めても、前の続きの行の分は、読めていないまま。
+                let failed = reviewed(&mut self.reviews, more);
+                self.unreviewed[1] = failed.or(self.unreviewed[1].take());
             }
             for mark in std::mem::take(&mut self.marks) {
                 self.mark(&mark);
@@ -652,11 +654,10 @@ fn group(
     }
 }
 
-/// 答え `answer` の行の、見たレビューを覚える。
-fn reviewed(all: &mut HashMap<String, Vec<Review>>, failed: &mut Option<Text>, answer: &Pages) {
+/// 答え `answer` の行の、見たレビューを覚える。読めていなければ、その訳を返す。
+fn reviewed(all: &mut HashMap<String, Vec<Review>>, answer: &Pages) -> Option<Text> {
     match &answer.reviews {
         Section::Ready(reviews) => {
-            *failed = None;
             for page in &answer.pages {
                 all.remove(&page.path);
             }
@@ -665,8 +666,9 @@ fn reviewed(all: &mut HashMap<String, Vec<Review>>, failed: &mut Option<Text>, a
                     .or_default()
                     .push(review.clone());
             }
+            None
         }
-        Section::Failed(why) => *failed = Some(why.clone()),
+        Section::Failed(why) => Some(why.clone()),
     }
 }
 

@@ -456,6 +456,22 @@ fn 候補やレビューが読めなくても_一覧は出す() {
 }
 
 #[test]
+fn 続きの行のレビューが読めなかった訳は_次の続きが読めても残す() {
+    let mut harness = open("", API, &answer(vec![page("plan", 3)], Some("n1")));
+    let mut failed = answer(vec![page("plan", 2)], Some("n2"));
+    failed.reviews = Section::Failed(Text::new("upstream-slow"));
+    let last = answer(vec![page("plan", 1)], None);
+    for (at, more) in [("n1", failed), ("n2", last)] {
+        let url = format!("{API}?at={at}");
+        answer_fetch(harness.state_mut(), &url, json(&more));
+        harness.run();
+    }
+    assert_eq!(seen(&harness, "花壇の plan 1"), 1);
+    let why = harness.query_all_by_label_contains("レビューの印を読めませんでした");
+    assert_eq!(why.count(), 1);
+}
+
+#[test]
 fn 新着の印は_上に足された行だけを数える() {
     let many = |from: u32, to: u32| (from..=to).map(|n| page("plan", n)).collect::<Vec<_>>();
     let news = |search: &str, rows: Vec<Page>, fresh: Vec<Page>| {
