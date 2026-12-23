@@ -5,9 +5,9 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use egui::{
-    Align, Align2, Area, ColorImage, FontId, Frame, Id, Image, Layout, Modal, Order, Response,
-    RichText, ScrollArea, Sense, TextStyle, TextWrapMode, TextureHandle, TextureOptions, Ui, Vec2,
-    vec2,
+    Align, Align2, Area, ColorImage, FontId, Frame, Id, Image, Label, Layout, Modal, Order,
+    Response, RichText, ScrollArea, Sense, TextStyle, TextWrapMode, TextureHandle, TextureOptions,
+    Ui, Vec2, vec2,
 };
 use lightboard_core::clock;
 use lightboard_core::links::Links;
@@ -33,9 +33,7 @@ const ROWS: f32 = 2.5;
 /// 上げる窓の幅の上限と、見本のほかに要る高さ。見本は、写り込みを確かめられるように、画面に入る限り大きく出す。
 const DIALOG: f32 = 1000.0;
 const REST: f32 = 220.0;
-/// 字の見本に出す行の数。
-const LINES: usize = 20;
-/// 字の見本に読む長さ（バイト）。
+/// 字の見本に出す長さ（バイト）。
 const HEAD: usize = 64 * 1024;
 
 /// Key の file の状態。
@@ -85,6 +83,10 @@ struct Upload {
     size: i64,
     /// 上げられる物の名と種類か、上げられない訳。
     ready: Result<Ready, Text>,
+    /// 選ぶ窓に出す種類（並びを読めない間も、選び直せるように持つ）。
+    accept: String,
+    /// 一緒に落とした、受けなかった file の数。
+    left: usize,
     /// 読んだ中身。読めるまでは無い。
     body: Option<Arc<Vec<u8>>>,
     sample: Sample,
@@ -101,14 +103,22 @@ struct Upload {
 /// 上げる前の見本。
 enum Sample {
     None,
-    Picture(Picture),
-    /// 頭の行と、その先が在るか。
+    /// 図と、元の大きさ（点の数）。
+    Picture(Picture, Vec2),
+    /// 頭の字と、その先が在るか。
     Text(String, bool),
 }
 
 impl Shelf {
     /// 手元の file を選んだ（落とした）。中身を読むなら `true`（読んだら [`Self::taken`] に渡す）。
-    pub fn chosen(&mut self, id: u64, files: &Files, original: &str, size: i64) -> bool {
+    /// `left` は、一緒に落とした、受けない file の数。
+    pub fn chosen(
+        &mut self,
+        id: u64,
+        files: &Files,
+        (original, size): (&str, i64),
+        left: usize,
+    ) -> bool {
         if self.upload.as_ref().is_some_and(|upload| upload.sending) {
             return false;
         }
@@ -120,6 +130,8 @@ impl Shelf {
             original: original.to_owned(),
             size,
             ready,
+            accept: accept(files),
+            left,
             body: None,
             sample: Sample::None,
             reviewed: false,
@@ -140,16 +152,14 @@ impl Shelf {
             upload.ready = Err(Text::new("upload-unreadable"));
             return;
         };
-        upload.sample = if picture.is_some() {
-            Sample::Picture(Picture::new(picture))
+        upload.sample = if let Some(picture) = picture {
+            let whole = picture.source_size();
+            Sample::Picture(Picture::Read(picture), whole)
         } else if ready.media.starts_with("image/") || ready.media == "application/pdf" {
             Sample::None
         } else {
             let head = String::from_utf8_lossy(&body[..body.len().min(HEAD)]);
-            let mut lines = head.lines();
-            let shown: Vec<&str> = lines.by_ref().take(LINES).collect();
-            let more = lines.next().is_some() || body.len() > HEAD;
-            Sample::Text(shown.join("\n"), more)
+            Sample::Text(head.into_owned(), body.len() > HEAD)
         };
         upload.body = Some(Arc::new(body));
     }
@@ -212,7 +222,7 @@ impl Shelf {
             let title = t_with("files-heading", [("count", count(n).into())]);
             ui.label(RichText::new(title).size(17.0));
             if ui.button(t("files-upload")).clicked() {
-                effects.push(choose(files));
+                effects.push(Effect::Choose(accept(files)));
             }
             note(ui, t("files-drop-hint"));
             if files.cut {
@@ -254,8 +264,6 @@ impl Shelf {
                 });
         }
         ui.separator();
-        self.over(ui, key);
-        self.dialog(ui, (project, key), files, effects);
     }
 
     /// file 1 つ: 見本と、名・大きさ・時刻・役割・送り手。
@@ -334,8 +342,8 @@ impl Shelf {
         response
     }
 
-    /// 画面の上に file を持って来ている間、落とすと起きる事を出す。
-    fn over(&self, ui: &Ui, key: &str) {
+    /// 画面の上に file を持って来ている間、落とすと起きる事を出す（Key を選んでいなければ、選ぶように言う）。
+    pub fn over(&self, ui: &Ui, key: Option<&str>) {
         if self.upload.is_some() || ui.input(|input| input.raw.hovered_files.is_empty()) {
             return;
         }
@@ -344,20 +352,18 @@ impl Shelf {
             .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
             .show(ui.ctx(), |ui| {
                 Frame::popup(ui.style()).inner_margin(24.0).show(ui, |ui| {
-                    let drop = t_with("files-drop", [("key", key.into())]);
+                    let drop = match key {
+                        Some(key) => t_with("files-drop", [("key", key.into())]),
+                        None => t("files-drop-nowhere"),
+                    };
                     ui.label(RichText::new(drop).size(17.0));
                 });
             });
     }
 
-    /// 上げる窓: 見本を見て、秘密が写っていないかを確かめてから、送る。
-    fn dialog(
-        &mut self,
-        ui: &Ui,
-        (project, key): (&str, &str),
-        files: &Files,
-        effects: &mut Vec<Effect>,
-    ) {
+    /// 上げる窓: 見本を見て、秘密が写っていないかを確かめてから、送る。file の並びを読めない間も出す（置き場が応えない時ほど、
+    /// 「置かれたかもしれない」が要る）。
+    pub fn dialog(&mut self, ui: &Ui, (project, key): (&str, &str), effects: &mut Vec<Effect>) {
         let Some(upload) = &mut self.upload else {
             return;
         };
@@ -373,7 +379,7 @@ impl Shelf {
                 }
                 let rest = ui.add_enabled_ui(!upload.sending, |ui| {
                     if ui.button(t("upload-other")).clicked() {
-                        effects.push(choose(files));
+                        effects.push(Effect::Choose(upload.accept.clone()));
                     }
                     ui.button(t("upload-cancel")).clicked()
                 });
@@ -391,6 +397,10 @@ impl Upload {
     /// 名・大きさと、見本か、上げられない訳。
     fn contents(&mut self, ui: &mut Ui) {
         let size = bytes(self.size);
+        if self.left > 0 {
+            let left = t_with("upload-left", [("count", count(self.left as i64).into())]);
+            ui.label(RichText::new(left).color(colors(ui).warn));
+        }
         let ready = match &self.ready {
             Ok(ready) => ready,
             Err(why) => {
@@ -412,12 +422,22 @@ impl Upload {
             ui.label(t("upload-reading"));
             return;
         }
+        let height = (ui.ctx().content_rect().height() - REST).max(THUMB.y);
         match &mut self.sample {
-            Sample::Picture(picture) => {
+            Sample::Picture(picture, whole) => {
                 if let Some(texture) = picture.texture(ui, "upload") {
-                    let height = ui.ctx().content_rect().height() - REST;
-                    let most = vec2(ui.available_width(), height.max(THUMB.y));
-                    ui.image((texture.id(), fit(texture.resolution_vec2(), most)));
+                    let most = vec2(ui.available_width(), height);
+                    let size = fit(texture.resolution_vec2(), most);
+                    ui.image((texture.id(), size));
+                    // 画面の 1 点に、図の何点が入っているか。
+                    if whole.x > size.x * ui.pixels_per_point() + 1.0 {
+                        let [width, height] = [whole.x, whole.y].map(|side| count(side as i64));
+                        let shrunk = t_with(
+                            "upload-shrunk",
+                            [("width", width.into()), ("height", height.into())],
+                        );
+                        ui.label(RichText::new(shrunk).color(colors(ui).warn));
+                    }
                 }
             }
             Sample::Text(head, more) => {
@@ -426,13 +446,15 @@ impl Upload {
                     .inner_margin(8.0)
                     .show(ui, |ui| {
                         ui.set_width(ui.available_width());
-                        ui.style_mut().wrap_mode = Some(TextWrapMode::Truncate);
-                        head.lines().for_each(|line| {
-                            ui.monospace(line);
+                        // 長い行も切らずに折る。
+                        ScrollArea::vertical().max_height(height).show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            let text = RichText::new(head.as_str()).monospace();
+                            ui.add(Label::new(text).wrap_mode(TextWrapMode::Wrap));
                         });
                     });
                 if *more {
-                    let more = t_with("upload-head", [("count", count(LINES as i64).into())]);
+                    let more = t_with("upload-head", [("size", bytes(HEAD as i64).into())]);
                     ui.label(RichText::new(more).color(colors(ui).warn));
                 }
             }
@@ -485,10 +507,10 @@ impl Upload {
     }
 }
 
-/// 手元の file を選ぶ窓を開く（上げられる種類だけを出す）。
-fn choose(files: &Files) -> Effect {
+/// 手元の file を選ぶ窓に出す、上げられる種類。
+fn accept(files: &Files) -> String {
     let kinds: Vec<_> = files.types.iter().map(|k| format!(".{}", k.ext)).collect();
-    Effect::Choose(kinds.join(","))
+    kinds.join(",")
 }
 
 /// 図の中継の URL。

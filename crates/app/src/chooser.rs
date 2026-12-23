@@ -10,7 +10,8 @@ use web_sys::{Blob, DataTransfer, DragEvent, File, HtmlInputElement};
 
 pub struct Chooser {
     input: HtmlInputElement,
-    chosen: Receiver<File>,
+    /// 受けた file と、一緒に落とした、受けない file の数。
+    chosen: Receiver<(File, usize)>,
     /// 画面の上に、file を持って来ている。
     over: Rc<Cell<bool>>,
 }
@@ -28,7 +29,7 @@ impl Chooser {
             let (input, tell, ctx) = (input.clone(), tell.clone(), ctx.clone());
             move || {
                 if let Some(file) = input.files().and_then(|files| files.get(0)) {
-                    tell.send(file).ok();
+                    tell.send((file, 0)).ok();
                 }
                 // 同じ file を、もう 1 度選べるようにする。
                 input.set_value("");
@@ -52,9 +53,10 @@ impl Chooser {
                 let left = kind == "dragleave" && event.related_target().is_none();
                 over.set(kind != "drop" && !left);
                 if kind == "drop"
-                    && let Some(file) = data.files().and_then(|files| files.get(0))
+                    && let Some(files) = data.files()
+                    && let Some(file) = files.get(0)
                 {
-                    tell.send(file).ok();
+                    tell.send((file, files.length() as usize - 1)).ok();
                 }
                 ctx.request_repaint();
             }
@@ -79,8 +81,8 @@ impl Chooser {
         self.input.click();
     }
 
-    /// 選んだか、落とした file。
-    pub fn take(&self) -> Option<File> {
+    /// 選んだか、落とした file と、一緒に落とした、受けない file の数。
+    pub fn take(&self) -> Option<(File, usize)> {
         self.chosen.try_iter().last()
     }
 

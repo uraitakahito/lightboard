@@ -1,5 +1,5 @@
 //! 図を、画面に描ける点の並びにする（wasm の時だけ）。解くのも縮めるのも、ブラウザがする。
-use egui::ColorImage;
+use egui::{ColorImage, vec2};
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::JsFuture;
 use web_sys::{Blob, ImageBitmap, OffscreenCanvas, OffscreenCanvasRenderingContext2d, Response};
@@ -18,6 +18,7 @@ pub async fn fetch(url: &str, most: [u32; 2]) -> Result<ColorImage, JsValue> {
 }
 
 /// `blob` の図を、形を保って、`most`（幅と高さの点の数）に収まる大きさに縮める。
+/// 元の大きさは、`source_size` に入れる。
 pub async fn read(blob: &Blob, most: [u32; 2]) -> Result<ColorImage, JsValue> {
     let window = web_sys::window().ok_or("window が無い")?;
     let bitmap = JsFuture::from(window.create_image_bitmap_with_blob(blob)?).await?;
@@ -43,5 +44,6 @@ fn shrink(bitmap: &ImageBitmap, most: [u32; 2]) -> Result<ColorImage, JsValue> {
     context.draw_image_with_image_bitmap_and_dw_and_dh(bitmap, 0.0, 0.0, width, height)?;
     let data = context.get_image_data(0.0, 0.0, width, height)?;
     let size = [width as usize, height as usize];
-    Ok(ColorImage::from_rgba_unmultiplied(size, &data.data()))
+    let whole = vec2(bitmap.width() as f32, bitmap.height() as f32);
+    Ok(ColorImage::from_rgba_unmultiplied(size, &data.data()).with_source_size(whole))
 }

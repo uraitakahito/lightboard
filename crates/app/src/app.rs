@@ -277,11 +277,12 @@ impl App {
     }
 
     /// 手元の file（名と、バイトの大きさ）を選んだ（落とした）。番号が返ったら、中身を読んで [`Self::taken`] に渡す。
-    pub fn chosen(&mut self, name: &str, size: i64) -> Option<u64> {
+    /// `left` は、一緒に落とした、受けない file の数。
+    pub fn chosen(&mut self, name: &str, size: i64, left: usize) -> Option<u64> {
         let id = self.next_id;
         self.next_id += 1;
         let on = self.screen == Some(Screen::Pages);
-        (on && self.pages.chosen(id, name, size)).then_some(id)
+        (on && self.pages.chosen(id, (name, size), left)).then_some(id)
     }
 
     /// 選んだ file の中身（読めなければ無い）と、図ならその見本を受ける。

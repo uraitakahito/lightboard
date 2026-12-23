@@ -335,11 +335,12 @@ impl Screen {
     }
 
     /// 手元の file を選んだ（落とした）。中身を読むなら `true`。file の並びが出ていない画面では、何もしない。
-    pub fn chosen(&mut self, id: u64, name: &str, size: i64) -> bool {
+    /// `left` は、一緒に落とした、受けない file の数。
+    pub fn chosen(&mut self, id: u64, file: (&str, i64), left: usize) -> bool {
         let Some(files) = self.files().filter(|_| !self.alone).cloned() else {
             return false;
         };
-        self.shelf.chosen(id, &files, name, size)
+        self.shelf.chosen(id, &files, file, left)
     }
 
     /// 頭を読んでいるか。
@@ -503,6 +504,11 @@ impl Screen {
                 ui.label(RichText::new(why).color(colors(ui).bad));
             }
             _ => {}
+        }
+        let folder = self.view.get("project").zip(self.view.get("key"));
+        self.shelf.over(ui, folder.map(|(_, key)| key));
+        if let Some(folder) = folder {
+            self.shelf.dialog(ui, folder, effects);
         }
         let needle = self.local().to_owned();
         self.feed.settle(&sift(&needle, &fits(&needle)));

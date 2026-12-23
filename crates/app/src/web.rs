@@ -109,7 +109,7 @@ impl Shell {
         Self {
             app,
             live: Live::new(ctx),
-            frame: PageFrame::new(cc.embedded_views().clone()),
+            frame: PageFrame::new(ctx, cc.embedded_views().clone()),
             chooser: Chooser::new(ctx)
                 .inspect_err(|error| log::error!("file を選ぶ窓を作れない: {error:?}"))
                 .ok(),
@@ -204,9 +204,9 @@ impl Shell {
     }
 
     /// 手元の file を選んだ（落とした）。画面が要ると言えば、中身を読んで渡す。
-    fn chosen(&mut self, file: web_sys::File, ctx: &egui::Context) {
+    fn chosen(&mut self, (file, left): (web_sys::File, usize), ctx: &egui::Context) {
         // 大きさは整数で、2^53 より小さい。
-        let Some(id) = self.app.chosen(&file.name(), file.size() as i64) else {
+        let Some(id) = self.app.chosen(&file.name(), file.size() as i64, left) else {
             return;
         };
         self.later(ctx, async move {
