@@ -1,5 +1,5 @@
 //! メッセージの記録 1 件から引く物。
-use lightboard_core::messages::{Message, Messages, append, gap, head_of, refresh, task_of};
+use lightboard_core::messages::{Change, Message, Messages, append, gap, head_of, refresh, task_of};
 
 fn message(key: Option<&str>, deliveries: Option<i32>) -> Message {
     Message {
@@ -130,4 +130,33 @@ fn 探す字が後ろに在れば_その周りを見せる() {
     let head = Some("あ".repeat(120) + "…");
     assert_eq!(head_of(&text, "あ"), head);
     assert_eq!(head_of(&text, "無い"), head);
+}
+
+#[test]
+fn 知らせの中身で_その行の後から替わる欄だけを替える() {
+    let mut read = rows(&["m-1", "m-2"]);
+    let change = |id: &str, at: &str| -> Change {
+        let data = format!(
+            r#"{{"project":"p","id":"{id}","heading":"request","sender":{{"ref":"x"}},"state":"waiting","via":"wake",
+                "deliveries":2,"deliveredAt":"1970-01-01T00:00:01.5Z","updatedAt":"{at}"}}"#
+        );
+        serde_json::from_str(&data).unwrap()
+    };
+    change("m-2", "1970-01-01T00:00:02Z").apply(&mut read);
+    assert_eq!(read[0], rows(&["m-1"])[0]);
+    let after = Message {
+        state: "waiting".to_owned(),
+        via: Some("wake".to_owned()),
+        deliveries: Some(2),
+        delivered_at: Some(1500),
+        updated_at: 2000,
+        ..rows(&["m-2"])[0].clone()
+    };
+    assert_eq!(read[1], after);
+    // 前の知らせ・在らない行・読めない時刻では、替えない。
+    let old = read.clone();
+    change("m-2", "1970-01-01T00:00:01Z").apply(&mut read);
+    change("m-9", "1970-01-01T00:00:03Z").apply(&mut read);
+    change("m-1", "いつか").apply(&mut read);
+    assert_eq!(read, old);
 }

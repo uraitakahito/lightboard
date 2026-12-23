@@ -178,7 +178,7 @@ fn 新着で読み直しても_開いた行はそのまま() {
     let state = harness.state_mut();
     assert!(state.listening());
     state.take_effects();
-    state.noticed(Notice::Event("message-record".to_owned()));
+    state.noticed(Notice::Event("message-record".to_owned(), String::new()));
     harness.step();
     let mut more = messages();
     more.push(note("m-7", "answer", ("tpm", "R-1"), 1, Some("m-2")));

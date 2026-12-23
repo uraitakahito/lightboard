@@ -258,7 +258,7 @@ fn 新着で読み直し_読み切れない時と空の時は_訳を出す() {
     harness.get_by_label_contains("より後だけを読みました");
     assert!(harness.state().listening());
     harness.state_mut().take_effects();
-    let notice = Notice::Event("message-record".to_owned());
+    let notice = Notice::Event("message-record".to_owned(), String::new());
     harness.state_mut().noticed(notice);
     harness.step();
     assert_eq!(fetches(&mut harness), [API]);

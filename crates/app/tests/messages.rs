@@ -512,7 +512,7 @@ fn 覚えた密度で始める() {
 fn renew(harness: &mut Harness<'_, App>, answer: Messages) {
     harness
         .state_mut()
-        .noticed(Notice::Event("message-record".to_owned()));
+        .noticed(Notice::Event("message-record".to_owned(), String::new()));
     let asked = wait(harness);
     harness.state_mut().answered(asked.id, json(&answer));
     harness.step();
@@ -640,7 +640,7 @@ fn 続けて来た知らせは_1_度の読み直しにまとめる() {
     let one = answer(rows(0..1), None);
     let mut harness = open("", API, &one);
     harness.state_mut().take_effects();
-    let notice = || Notice::Event("message-record".to_owned());
+    let notice = || Notice::Event("message-record".to_owned(), String::new());
     for _ in 0..5 {
         harness.state_mut().noticed(notice());
     }
@@ -664,7 +664,7 @@ fn 続けて来た知らせは_1_度の読み直しにまとめる() {
     harness.state_mut().take_effects();
     harness
         .state_mut()
-        .noticed(Notice::Event("page".to_owned()));
+        .noticed(Notice::Event("page".to_owned(), String::new()));
     harness.step();
     assert_eq!(fetched(&mut harness), []);
 }
@@ -691,4 +691,26 @@ fn 知らせを聞くのは_新着を出す画面だけ_つながるたびに読
     assert!(!middle.state().listening());
     harness.state_mut().moved("/four-keys/", "");
     assert!(!harness.state().listening());
+}
+
+#[test]
+fn 読み直す頭より古い行も_知らせの中身で状態が替わる() {
+    let mut harness = open("", API, &answer(rows(0..1), None));
+    let id = rows(0..1)[0].id.clone();
+    let text = |state: &str| {
+        let project = &rows(0..1)[0].project;
+        format!(
+            r#"{{"project":"{project}","id":"{id}","state":"{state}","updatedAt":"2099-01-01T00:00:00Z"}}"#
+        )
+    };
+    let gone = |harness: &Harness<'_, App>| harness.query_all_by_label("期限切れ").count();
+    let before = gone(&harness);
+    // 読めない中身は、読み直しに任せる。
+    for data in ["{}", &text("expired")] {
+        assert_eq!(gone(&harness), before);
+        let notice = Notice::Event("message-record".to_owned(), data.to_owned());
+        harness.state_mut().noticed(notice);
+        harness.step();
+    }
+    assert_eq!(gone(&harness), before + 1);
 }
