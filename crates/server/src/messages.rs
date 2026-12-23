@@ -39,7 +39,7 @@ pub async fn messages(
         match search.at {
             Some(_) => None,
             None => {
-                let asked = tokio::time::timeout(CANDIDATE_TIMEOUT, pagetray.message_facets());
+                let asked = tokio::time::timeout(CANDIDATE_TIMEOUT, pagetray.message_facets(None));
                 Some(asked.await.unwrap_or_else(|_| {
                     tracing::warn!("メッセージの絞り込みの候補を、時間内に引けない");
                     Err(Failure::Unavailable(slow()))
@@ -71,7 +71,7 @@ fn counts(counts: Vec<FacetCount>) -> Vec<Count> {
     counts.into_iter().map(count).collect()
 }
 
-fn message(record: Record) -> Message {
+pub fn message(record: Record) -> Message {
     Message {
         project: record.project,
         id: record.id,
