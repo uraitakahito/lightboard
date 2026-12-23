@@ -62,7 +62,7 @@ pub struct Config {
 
 impl Config {
     pub fn new(settings: &Settings) -> Self {
-        let csp = csp(&settings.artifact_shelf_link);
+        let csp = csp(&settings.links.artifact_shelf);
         Self {
             timeout: REQUEST_TIMEOUT,
             csp: HeaderValue::from_str(&csp).expect("設定の URL は header に書ける字だけ"),
