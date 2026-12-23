@@ -170,16 +170,20 @@ fn select(ui: &mut Ui, name: String, value: &mut Option<String>, choices: &[Choi
             } else {
                 String::new()
             };
+            let mut chosen = false;
             if needle.is_empty() {
-                ui.selectable_value(value, None, t("filters-all"));
+                let all = ui.selectable_value(value, None, t("filters-all"));
+                chosen |= all.clicked();
             }
             for choice in choices {
                 if choice.name.to_lowercase().contains(&needle) {
                     let text = choice_text(choice, &choice.name);
-                    ui.selectable_value(value, Some(choice.value.clone()), text);
+                    let one = ui.selectable_value(value, Some(choice.value.clone()), text);
+                    chosen |= one.clicked();
                 }
             }
-            if *value != before {
+            // 今の値をもう 1 度選んだ時も閉じる。
+            if chosen {
                 ui.close();
             }
         });
