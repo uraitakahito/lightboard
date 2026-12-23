@@ -1,5 +1,6 @@
 //! lightboard の画面（egui）。WebAssembly にして、server が配る。
 mod app;
+mod chart;
 pub mod i18n;
 mod link;
 mod period;

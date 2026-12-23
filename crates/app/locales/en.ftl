@@ -106,6 +106,13 @@ usage-window-defaulted = . No period was set, so this shows the last { $days } d
 usage-helper = { $requests } (cost { $cost })
 usage-helper-share = { $requests } (cost { $cost }; { $share } of the total cost)
 usage-agent = Subagent: { $name }
+usage-trend = Cost over time ({ $hours ->
+    [1] per hour
+    [24] per day
+   *[other] per { $hours } hours
+})
+usage-trend-value = { $cost } ({ $requests })
+usage-trend-about = { $title }. The largest is { $cost }, from { $at }
 usage-count-requests = { $count ->
     [one] { $shown } request
    *[other] { $shown } requests

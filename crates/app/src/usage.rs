@@ -5,15 +5,17 @@ use egui::{
 };
 use lightboard_core::clock;
 use lightboard_core::number::{count, dollars, kilo, per_request, percent};
-use lightboard_core::period::DEFAULT_DAYS;
+use lightboard_core::period::{DEFAULT_DAYS, Window};
 use lightboard_core::query::{self, Pairs};
 use lightboard_core::screen::Screen as PageScreen;
 use lightboard_core::usage::labels::{Choice, Choices, Picked, pick};
 use lightboard_core::usage::summary::{
-    BUCKET_WIDTH, Cell as Amount, HEAT, Matrix, MatrixRow, Role, Subject, Summary, Total, heat,
+    BUCKET_WIDTH, Cell as Amount, HEAT, Matrix, MatrixRow, Role, Span, Subject, Summary, Total,
+    heat, span_hours, spans,
 };
 use lightboard_core::usage::{CANDIDATE_LIMIT, Cut, Efforts, Tables, Usage};
 
+use crate::chart::{Line, Point};
 use crate::i18n::{t, t_with};
 use crate::link::{Follow, link};
 use crate::period::{self, Period};
@@ -225,7 +227,7 @@ pub fn show(ui: &mut Ui, usage: &Usage) {
             ui.label(RichText::new(why).color(colors(ui).bad));
         }
         match &usage.tables {
-            Some(tables) => sections(ui, tables, usage.efforts),
+            Some(tables) => sections(ui, tables, usage),
             None => {
                 ui.label(RichText::new(t("usage-empty")).color(colors(ui).mute));
             }
@@ -251,7 +253,7 @@ fn window(ui: &mut Ui, usage: &Usage) {
     note(ui, text).on_hover_text(format!("{} – {}", clock::iso(from), clock::iso(to)));
 }
 
-fn sections(ui: &mut Ui, tables: &Tables, efforts: Efforts) {
+fn sections(ui: &mut Ui, tables: &Tables, usage: &Usage) {
     let Summary {
         total,
         roles,
@@ -260,9 +262,10 @@ fn sections(ui: &mut Ui, tables: &Tables, efforts: Efforts) {
     heading(ui, t("usage-total"));
     facts(ui, total);
     note(ui, t("usage-total-note"));
+    trend(ui, usage.window, &spans(usage.window, &tables.hours));
 
     section(ui, "models", t("usage-models"), &matrix(ui, &tables.matrix));
-    match efforts {
+    match usage.efforts {
         Efforts::All => {}
         Efforts::Partial => {
             let sessions = count(CANDIDATE_LIMIT.into());
@@ -363,6 +366,59 @@ fn fact(ui: &mut Ui, name: &str, value: &str) {
                 ui.add(Label::new(RichText::new(value).size(18.0)).extend());
             });
         });
+}
+
+/// 額の移り変わりの図。
+fn trend(ui: &mut Ui, window: Window, spans: &[Span]) {
+    let hours = span_hours(window);
+    let title = t_with("usage-trend", [("hours", hours.into())]);
+    heading(ui, title.clone());
+    let points: Vec<Point> = spans
+        .iter()
+        .map(|span| {
+            let from = clock::short(span.from);
+            let (day, time) = from.split_once(' ').unwrap_or((&from, ""));
+            let whole_day = hours >= 24 || window.to - window.from > 3 * 24 * 3_600_000;
+            Point {
+                name: if whole_day { day } else { time }.to_owned(),
+                value: span.total.cost as f64 / 1e6,
+                tip: [
+                    format!("{from} 〜 {}", clock::short(span.to)),
+                    t_with(
+                        "usage-trend-value",
+                        [
+                            ("cost", dollars(span.total.cost).into()),
+                            ("requests", requests(span.total.api_request_count).into()),
+                        ],
+                    ),
+                ],
+            }
+        })
+        .collect();
+    let Some(largest) = spans.iter().max_by_key(|span| span.total.cost) else {
+        return;
+    };
+    let about = t_with(
+        "usage-trend-about",
+        [
+            ("title", title.into()),
+            ("at", clock::short(largest.from).into()),
+            ("cost", dollars(largest.total.cost).into()),
+        ],
+    );
+    Line {
+        about: &about,
+        points: &points,
+        tick: &|value| {
+            if value >= 1.0 || value == 0.0 {
+                format!("${}", count(value.round() as i64))
+            } else {
+                format!("${value:.2}")
+            }
+        },
+        color: colors(ui).cost,
+    }
+    .show(ui);
 }
 
 /// 行列の地の色の見方。

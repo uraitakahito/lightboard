@@ -17,7 +17,7 @@ use lightboard_core::period::Window;
 use lightboard_core::problem::Problem;
 use lightboard_core::text::Text;
 use lightboard_core::usage::labels::{Choice, Choices};
-use lightboard_core::usage::summary::{Bucket, Row, Session, by_model, summarize};
+use lightboard_core::usage::summary::{Bucket, Row, Session, by_hour, by_model, summarize};
 use lightboard_core::usage::{Cut, Efforts, Tables, Usage};
 
 /// 2026-11-23 09:00（日本の時刻）。
@@ -44,8 +44,8 @@ fn row(
 ) -> Row {
     Row {
         session_id: session.to_owned(),
-        from_at: NOON / 1000,
-        to_at: NOON / 1000 + 600,
+        from_at: NOON,
+        to_at: NOON + HOUR + 600_000,
         model: model.to_owned(),
         agent: agent.map(str::to_owned),
         api_request_count: buckets.iter().map(|b| b.1).sum(),
@@ -87,6 +87,7 @@ fn tables() -> Tables {
     Tables {
         summary: summarize(&rows, &sessions),
         matrix: by_model(&rows, &sessions, &efforts),
+        hours: by_hour(&rows),
     }
 }
 
@@ -525,4 +526,21 @@ fn 狭い幅では_絞り込みを畳んで_表の上に置く() {
     harness.get_by_label("絞り込み").click();
     harness.run();
     harness.get_by_label("絞り込む");
+}
+
+#[test]
+fn 額の図は_区切りごとの額を_重ねた所で読める() {
+    let mut harness = shown(Lang::Ja, &usage());
+    // 読み上げの名に、区切りの長さと、いちばん大きい額と時刻を入れる。
+    let chart = "額の移り変わり（1 時間ごと）。いちばん大きいのは 11-23 10:00 からの $22.10";
+    let rect = harness.get_by_label(chart).rect();
+    // 期間 3 時間の、真ん中の 1 時間。
+    harness.hover_at(rect.center());
+    harness.run();
+    harness.get_by_label("11-23 10:00 〜 11-23 11:00");
+    harness.get_by_label("$22.10（20 リクエスト）");
+    // 右の端は、行の無い 1 時間。
+    harness.hover_at(rect.right_center() - egui::vec2(12.0, 0.0));
+    harness.run();
+    harness.get_by_label("$0.00（0 リクエスト）");
 }

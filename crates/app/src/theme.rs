@@ -19,6 +19,8 @@ pub struct Colors {
     pub good: Color32,
     pub warn: Color32,
     pub bad: Color32,
+    /// 図の、額の線。
+    pub cost: Color32,
     /// 額の濃さの段（薄い・中ほど・濃い）。
     heat: [Color32; 3],
 }
@@ -41,6 +43,7 @@ const DARK: Colors = Colors {
     good: Color32::from_rgb(111, 211, 160),
     warn: Color32::from_rgb(240, 192, 96),
     bad: Color32::from_rgb(242, 140, 134),
+    cost: Color32::from_rgb(51, 140, 237),
     heat: [
         Color32::from_rgb(24, 38, 60),
         Color32::from_rgb(28, 58, 100),
@@ -59,6 +62,7 @@ const LIGHT: Colors = Colors {
     good: Color32::from_rgb(31, 122, 77),
     warn: Color32::from_rgb(138, 90, 0),
     bad: Color32::from_rgb(179, 38, 30),
+    cost: Color32::from_rgb(37, 125, 224),
     heat: [
         Color32::from_rgb(232, 241, 253),
         Color32::from_rgb(198, 221, 250),
@@ -140,6 +144,8 @@ mod tests {
                     assert!(ratio >= 4.5, "{name} と {ground:?}: {ratio:.2}");
                 }
             }
+            // 図の線は、字でない物の線（3:1）。
+            assert!(contrast(colors.cost, colors.panel) >= 3.0);
             // 濃さの段の上に出す字と、段どうしの見分け。
             for step in 1..=3 {
                 let ground = colors.heat(step);

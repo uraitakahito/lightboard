@@ -105,6 +105,12 @@ usage-window-defaulted = 。期間が無いので、直近 { $days } 日を表�
 usage-helper = { $requests }（額 { $cost }）
 usage-helper-share = { $requests }（額 { $cost }。全体の額の { $share }）
 usage-agent = subagent: { $name }
+usage-trend = 額の移り変わり（{ $hours ->
+    [24] 1 日
+   *[other] { $hours } 時間
+}ごと）
+usage-trend-value = { $cost }（{ $requests }）
+usage-trend-about = { $title }。いちばん大きいのは { $at } からの { $cost }
 usage-count-requests = { $count ->
    *[other] { $shown } リクエスト
 }
