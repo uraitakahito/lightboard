@@ -92,10 +92,12 @@ pub fn task_of(key: &str) -> Option<&str> {
     is_task_key(task).then_some(task)
 }
 
-/// 読み直した頭 `fresh` と、前に読んだ `old` の間に、読んでいない記録が在るかもしれないか。
+/// 読み直した頭 `fresh` と、前に読んだ `old` の間に、読んでいない記録が在るかもしれないか。同じ記録が 1 つでも在れば、
+/// つながっている。
 pub fn gap(old: &[Message], fresh: &Messages) -> bool {
-    let last = fresh.messages.last().map(Message::name);
-    fresh.next.is_some() && !old.is_empty() && old.iter().all(|row| Some(row.name()) != last)
+    let read: HashSet<_> = old.iter().map(Message::name).collect();
+    let mut again = fresh.messages.iter();
+    fresh.next.is_some() && !old.is_empty() && !again.any(|row| read.contains(&row.name()))
 }
 
 /// 読み直した頭 `fresh` を、前に読んだ `old` の続きにつなぐ。つなげた続きが在れば `true`。

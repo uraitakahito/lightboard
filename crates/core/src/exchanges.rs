@@ -206,3 +206,12 @@ pub fn ball(messages: &[Message], exchanges: &[Exchange]) -> Vec<Span> {
     }
     out
 }
+
+/// 持ち手（[`Holder::ALL`] の並び）ごとの、球を持っていた長さ（ミリ秒）。
+pub fn held(spans: &[Span], now: i64) -> [i64; Holder::ALL.len()] {
+    Holder::ALL.map(|holder| {
+        let own = spans.iter().filter(|span| span.holder == holder);
+        own.map(|span| (span.to.unwrap_or(now) - span.from).max(0))
+            .sum()
+    })
+}

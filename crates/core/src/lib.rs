@@ -2,6 +2,7 @@
 //!
 //! ここには、native でも WebAssembly でも build できる物だけを置く（HTTP・時計・file には触れない）。
 
+pub mod axis;
 pub mod clock;
 pub mod exchanges;
 pub mod find;

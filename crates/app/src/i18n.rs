@@ -98,6 +98,25 @@ fn must(key: &str, args: &FluentArgs<'_>) -> String {
     })
 }
 
+/// 長さ（ミリ秒）の字。大きい方から 2 つの単位まで（待っている長さを、ひと目で比べる物）。
+pub fn lasted(millis: i64) -> String {
+    let minutes = millis.max(0) / 60_000;
+    let (hours, days) = (minutes / 60, minutes / (24 * 60));
+    if days > 0 {
+        t_with(
+            "lasted-days",
+            [("days", days.into()), ("hours", (hours % 24).into())],
+        )
+    } else if hours > 0 {
+        t_with(
+            "lasted-hours",
+            [("hours", hours.into()), ("minutes", (minutes % 60).into())],
+        )
+    } else {
+        t_with("lasted-minutes", [("minutes", minutes.into())])
+    }
+}
+
 /// server が書いた訳。
 pub fn text(text: &Text) -> String {
     match text {

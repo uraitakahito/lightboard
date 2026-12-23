@@ -290,6 +290,38 @@ via-max-deliveries = 渡し直しの上限を超えた
 via-ttl = 期限で消えた
 via-closed = セッションを閉じた
 
-# 課題
+# 球の持ち手
+holder-pm = PM
+holder-staff = Staff（レビュー）
+holder-tpm = TPM
+holder-member = メンバー
+status-waiting = { $who }の返事待ち
+status-idle = 次の依頼待ち
+status-done = 済み
+lasted-days = { $days } 日 { $hours } 時間
+lasted-hours = { $hours } 時間 { $minutes } 分
+lasted-minutes = { $minutes ->
+    [0] 1 分未満
+   *[other] { $minutes } 分
+}
 
+# 時間の軸
+tracks-in = 時間の軸を広げる（Ctrl か Cmd を押しながら送っても、指を広げても）
+tracks-out = 時間の軸を縮める
+tracks-recent = 24 時間
+tracks-whole = 全体
+tracks-now = 今も
+
+# 課題
+tasks-status = 様子
+tasks-project = project
+tasks-waiting = 返事待ちの全部
+tasks-find = Key・本文の頭から探す（/）
+tasks-days = { $days } 日
+tasks-days-note = これより前の頼みは、返事待ちでも出ません
+tasks-messages = 1 通ずつ
+tasks-others = ほかに返事待ち { $count }
+tasks-count = { $count } 通
+tasks-empty = 合う課題はありません
+tasks-partial = 記録が多く、{ $from } より後だけを読みました
 tasks-none = 課題 { $key } の記録はありません
