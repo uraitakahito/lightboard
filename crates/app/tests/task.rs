@@ -211,7 +211,7 @@ fn 読めない所と_ほかの_project_の注を出す() {
 fn renew(harness: &mut Harness<'_, App>, messages: Vec<Message>) {
     let state = harness.state_mut();
     state.take_effects();
-    state.noticed(Notice::Event("message-record".to_owned()));
+    state.noticed(Notice::Event("message-record".to_owned(), String::new()));
     harness.step();
     answer_fetch(harness.state_mut(), API, json(&thread(messages)));
     harness.run();
