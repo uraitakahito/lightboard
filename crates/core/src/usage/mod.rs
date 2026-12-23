@@ -60,5 +60,5 @@ pub enum Efforts {
     Unread,
 }
 
-/// 絞り込みの候補と effort を引くセッションの数の上限（castlist の 1 頁の上限）。
+/// 絞り込みの候補と effort を引くセッションの数の上限（castlist の 1 ページの上限）。
 pub const CANDIDATE_LIMIT: i32 = 1000;
