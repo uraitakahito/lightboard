@@ -15,15 +15,12 @@ use axum::http::{HeaderValue, Request, StatusCode, header};
 use axum::response::Response;
 use futures_util::StreamExt;
 use futures_util::stream::{self, BoxStream};
-use hyper_util::client::legacy::Client;
-use hyper_util::client::legacy::connect::HttpConnector;
-use hyper_util::rt::TokioExecutor;
 use lightboard_core::text::Text;
 
 use crate::Closing;
 use crate::config::Settings;
 use crate::errors::Refusal;
-use crate::upstream::{Failure, chain, slow};
+use crate::upstream::{Failure, RawClient, chain, raw_client, slow};
 
 /// 知らせ 1 つの大きさの上限。空の行が来ないままこれを超えたら、その流れを誤りで終える（溜める所が、上限なく育たないように）。
 /// 上流の知らせ 1 つは、記録 1 件の JSON の 1 行（数 KiB）。
@@ -40,7 +37,7 @@ type Events = BoxStream<'static, Result<Bytes, axum::Error>>;
 pub struct Feeds {
     /// 上流の名と、聞く先（`http://<host>:<port>`）。
     sources: [(&'static str, String); 2],
-    client: Client<HttpConnector, Body>,
+    client: RawClient,
     /// 上流の答えの頭を待つ長さ。
     wait: Duration,
     closing: Closing,
@@ -53,9 +50,7 @@ impl Feeds {
                 ("pagetray", settings.pagetray.clone()),
                 ("artifact-shelf", settings.artifact_shelf.clone()),
             ],
-            client: Client::builder(TokioExecutor::new())
-                .pool_max_idle_per_host(0)
-                .build_http(),
+            client: raw_client(),
             wait,
             closing,
         }

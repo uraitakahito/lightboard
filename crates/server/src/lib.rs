@@ -4,6 +4,7 @@
 pub mod config;
 mod errors;
 mod events;
+mod files;
 mod four_keys;
 mod guard;
 mod lang;
@@ -18,11 +19,11 @@ mod web;
 use std::sync::Arc;
 use std::time::Duration;
 
-use axum::extract::State;
+use axum::extract::{DefaultBodyLimit, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, Uri, header};
 use axum::middleware;
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
+use axum::routing::{get, post};
 use axum::{Json, Router};
 use lightboard_core::home::{Home, Service};
 use lightboard_core::links::Links;
@@ -59,6 +60,9 @@ pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// 本文の上限。超えれば 413 で返す。
 pub const BODY_LIMIT: usize = 2 * 1024 * 1024;
+
+/// 上げる file と、中継する図の上限（artifact-shelf の受ける大きさと同じ）。
+pub const UPLOAD_LIMIT: usize = 16 * 1024 * 1024;
 
 /// 守りの層の設定。
 #[derive(Clone, Debug)]
@@ -99,6 +103,12 @@ pub fn app_with(settings: &Settings, config: &Config) -> Router {
         .route("/api/home", get(home))
         .route("/api/messages", get(messages::messages))
         .route("/api/pages", get(pages::pages))
+        // 守りの層（[`guard::limit`]）が、道ごとの上限まで読んでいる。
+        .route(
+            files::UPLOAD,
+            post(files::upload).layer(DefaultBodyLimit::disable()),
+        )
+        .route(files::IMAGE, get(files::image))
         .route("/api/tasks", get(tasks::tasks))
         .route("/api/tasks/{key}", get(tasks::thread))
         .route("/api/usage", get(usage::usage))

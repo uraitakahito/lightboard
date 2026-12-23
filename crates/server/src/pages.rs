@@ -3,6 +3,7 @@
 //! 値の形は artifact-shelf が確かめる（断られたら、その訳を添えて 400）。続きは、答えの `next` を `at` に入れて聞く。一覧の
 //! ほかは、読めなくても・遅くても、そこに訳を入れて一覧を返す。
 use std::sync::Arc;
+use std::time::Duration;
 
 use artifact_shelf_client::Client;
 use artifact_shelf_client::types::{
@@ -16,7 +17,9 @@ use lightboard_core::pages::{
     takes_files,
 };
 use lightboard_core::section::Section;
+use tokio::time::Instant;
 
+use crate::REQUEST_TIMEOUT;
 use crate::errors::Refusal;
 use crate::params::Params;
 use crate::upstream::artifact_shelf::Search;
@@ -24,6 +27,10 @@ use crate::upstream::{CANDIDATE_TIMEOUT, Failure, Upstream, Upstreams, millis, s
 
 /// 1 度に返すページの数と、file の数。
 const PAGE_SIZE: i32 = 200;
+
+/// 守りの層の時間切れ（[`REQUEST_TIMEOUT`]）より、これだけ先に答えを組み始める（一覧が遅かった時も、レビューの印を待って、
+/// 一覧ごと落とさない）。
+const ANSWER_MARGIN: Duration = Duration::from_millis(500);
 
 /// 画面の URL の `sort` の値（古い順）と、artifact-shelf の値。ほかの値は、そのまま渡して断らせる。
 const OLDEST: (&str, &str) = ("created_at", "createdAt");
@@ -74,18 +81,19 @@ pub async fn pages(
         }
         _ => None,
     };
+    let deadline = Instant::now() + REQUEST_TIMEOUT - ANSWER_MARGIN;
     let found = async {
         let found = shelf.pages(search).await?;
         let paths: Vec<_> = found.pages.iter().map(|page| page.path.clone()).collect();
         let reviews = match paths.is_empty() {
             true => Section::Ready(Vec::new()),
-            false => extra(shelf, "レビュー", shelf.reviews(paths)).await,
+            false => extra(shelf, "レビュー", deadline, shelf.reviews(paths)).await,
         };
         Ok::<_, Failure>((found, reviews))
     };
     let counted = async {
         match first {
-            true => Some(extra(shelf, "絞り込みの候補", shelf.page_facets()).await),
+            true => Some(extra(shelf, "絞り込みの候補", deadline, shelf.page_facets()).await),
             false => None,
         }
     };
@@ -93,7 +101,7 @@ pub async fn pages(
         let (project, key) = folder?;
         let both =
             async { tokio::try_join!(shelf.files(&project, &key, PAGE_SIZE), shelf.file_rules()) };
-        Some(extra(shelf, "file", both).await)
+        Some(extra(shelf, "file", deadline, both).await)
     };
     let (found, counts, files) = tokio::join!(found, counted, filed);
     let (found, reviews) = found.map_err(|e| e.refusal(shelf.name))?;
@@ -139,13 +147,15 @@ pub async fn pages(
     }))
 }
 
-/// 一覧に添える物を、[`CANDIDATE_TIMEOUT`] の内に引く。`what` は、記録に書く名。
+/// 一覧に添える物を、[`CANDIDATE_TIMEOUT`] と `deadline` の、早い方までに引く。`what` は、記録に書く名。
 async fn extra<T>(
     shelf: &Upstream<Client>,
     what: &str,
+    deadline: Instant,
     asked: impl Future<Output = Result<T, Failure>>,
 ) -> Section<T> {
-    let answer = tokio::time::timeout(CANDIDATE_TIMEOUT, asked).await;
+    let until = deadline.min(Instant::now() + CANDIDATE_TIMEOUT);
+    let answer = tokio::time::timeout_at(until, asked).await;
     let answer = answer.unwrap_or_else(|_| {
         tracing::warn!(what, "ページの一覧に添える物を、時間内に引けない");
         Err(Failure::Unavailable(slow()))
@@ -188,7 +198,7 @@ fn page(record: Record) -> Page {
 }
 
 /// 送り手。生成した client は、答えに無い欄を空の字で埋めるので、id か名の空のセッションは、確かめられなかった物とする。
-fn sender(placed: Placed) -> Sender {
+pub(crate) fn sender(placed: Placed) -> Sender {
     let session = placed.session.map(|session| Session {
         id: session.id,
         name: session.name,
