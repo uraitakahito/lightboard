@@ -3,6 +3,7 @@ use std::collections::HashSet;
 
 use serde::{Deserialize, Serialize};
 
+use crate::clock;
 use crate::find::hits;
 use crate::screen::is_task_key;
 use crate::section::Section;
@@ -83,6 +84,38 @@ impl Message {
     /// 渡し直した数。
     pub fn again(&self) -> i32 {
         (self.deliveries.unwrap_or_default() - 1).max(0)
+    }
+}
+
+/// 記録が置かれた・書き足された知らせの中身（pagetray の記録そのもの）の、後から替わる欄。
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Change {
+    project: String,
+    id: String,
+    state: String,
+    delivered_at: Option<String>,
+    via: Option<String>,
+    deliveries: Option<i32>,
+    updated_at: String,
+}
+
+impl Change {
+    /// 読んである行に写す（その行が無いか、行の方が新しければ、何もしない）。
+    pub fn apply(self, rows: &mut [Message]) {
+        let Some(updated_at) = clock::parse(&self.updated_at) else {
+            return;
+        };
+        let row = rows
+            .iter_mut()
+            .find(|row| row.id == self.id && row.project == self.project);
+        if let Some(row) = row.filter(|row| row.updated_at < updated_at) {
+            row.state = self.state;
+            row.delivered_at = self.delivered_at.as_deref().and_then(clock::parse);
+            row.via = self.via;
+            row.deliveries = self.deliveries;
+            row.updated_at = updated_at;
+        }
     }
 }
 

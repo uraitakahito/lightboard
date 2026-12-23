@@ -7,7 +7,7 @@ use egui::{
     pos2,
 };
 use lightboard_core::clock;
-use lightboard_core::messages::{Count, Counts, Message, Messages, WAITING};
+use lightboard_core::messages::{Change, Count, Counts, Message, Messages, WAITING};
 use lightboard_core::messages::{append, gap, head_of, refresh};
 use lightboard_core::number::count;
 use lightboard_core::query::{self, Pairs};
@@ -220,6 +220,14 @@ impl Screen {
             // 同じ記録の知らせは何度も来るので、知らせの数でなく、足された行を数える。
             let before: HashSet<Id> = before.into_iter().collect();
             self.news += self.ids.iter().filter(|id| !before.contains(id)).count();
+        }
+    }
+
+    /// 新着の知らせの中身を受ける。読み直すのは頭だけなので、その先の行の状態は、ここで替える。
+    pub fn heard(&mut self, data: &str) {
+        // 読めない中身は、読み直しに任せる。
+        if let Ok(change) = serde_json::from_str::<Change>(data) {
+            change.apply(&mut self.rows);
         }
     }
 

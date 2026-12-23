@@ -19,6 +19,11 @@ pub fn millis(at: OffsetDateTime) -> i64 {
     at.unix_timestamp() * 1000 + i64::from(at.millisecond())
 }
 
+/// RFC 3339 の字をミリ秒にする。
+pub fn parse(text: &str) -> Option<i64> {
+    OffsetDateTime::parse(text, &Rfc3339).ok().map(millis)
+}
+
 /// 日本の時刻。扱える範囲の外なら、1970 年の初め。
 pub fn japan(millis: i64) -> OffsetDateTime {
     at(millis)

@@ -1,5 +1,7 @@
 //! メッセージの記録 1 件から引く物。
-use lightboard_core::messages::{Change, Message, Messages, append, gap, head_of, refresh, task_of};
+use lightboard_core::messages::{
+    Change, Message, Messages, append, gap, head_of, refresh, task_of,
+};
 
 fn message(key: Option<&str>, deliveries: Option<i32>) -> Message {
     Message {
