@@ -4,7 +4,7 @@ struct U {
     clip: mat4x4<f32>,
     // 目の位置。w は時刻（秒）。
     eye: vec4<f32>,
-    // 画面の右・上・手前の向き。
+    // 画面の右・上・手前の向き。右の w は、画面の点あたりの画素の数。
     right: vec4<f32>,
     up: vec4<f32>,
     back: vec4<f32>,
@@ -62,8 +62,8 @@ fn beam_vs(@builtin(vertex_index) v: u32, @location(0) a: vec4<f32>, @location(1
     let dir = select(vec2<f32>(1.0, 0.0), line / max(long, 1e-4), long > 1e-3);
     let c = corner(v);
     var at = select(p, q, c.x > 0.0);
-    // 細い棒は、太さの代わりに濃さを落とす（遠くでちらつかない）。
-    let r = a.w * u.size.z / at.w;
+    // 細い棒は、太さの代わりに濃さを落とす（遠くでちらつかない）。線（半径が 1 に満たない棒）は、寄っても太らせない。
+    let r = min(a.w * u.size.z / at.w, select(60.0, 1.2, a.w < 1.0) * u.right.w);
     let wide = max(r, 0.7);
     let reach = wide + 1.0;
     // 短い棒も、点として見える長さにする。
@@ -72,7 +72,9 @@ fn beam_vs(@builtin(vertex_index) v: u32, @location(0) a: vec4<f32>, @location(1
     at = vec4<f32>(at.xy + off / half_size * at.w, at.zw);
     out.pos = at;
     out.shape = vec4<f32>(c.y * reach, wide, select(ta, tb, c.x > 0.0) * distance(a.xyz, b.xyz), b.w);
-    out.ink = vec4<f32>(linear(color.rgb) * power, color.a * min(r / 0.7, 1.0));
+    // 目のすぐ前を横切る棒は、消していく。
+    let away = smoothstep(near, near + 60.0, at.w);
+    out.ink = vec4<f32>(linear(color.rgb) * power, color.a * min(r / 0.7, 1.0) * away);
     return out;
 }
 
@@ -240,7 +242,7 @@ fn spark_vs(@builtin(vertex_index) v: u32, @location(0) a: vec4<f32>, @location(
     let k = corner(v);
     var out: Spark;
     out.pos = u.clip * vec4<f32>(at, 1.0);
-    let r = max(b.w * grow(at) * u.size.z / max(out.pos.w, 0.01), 1.2);
+    let r = clamp(b.w * grow(at) * u.size.z / max(out.pos.w, 0.01), 1.2, 9.0 * u.right.w);
     out.pos = vec4<f32>(out.pos.xy + k * r / (u.size.xy * 0.5) * out.pos.w, out.pos.zw);
     out.at = k;
     // 両端で、点の中から現れて点の中へ消える。
