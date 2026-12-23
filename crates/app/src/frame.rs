@@ -5,6 +5,7 @@
 //! - ページを替える時は、iframe ごと作り直す（`src` を替えると、ブラウザの戻るが、画面でなく枠の中を戻す）。
 use std::cell::Cell;
 use std::rc::Rc;
+use std::time::Duration;
 
 use egui::{Context, EmbeddedViewOutput};
 use wasm_bindgen::prelude::*;
@@ -57,6 +58,7 @@ impl PageFrame {
         }
         let zoom = ctx.zoom_factor();
         let rect = view.rect * zoom;
+        self.left(ctx);
         // 枠の上に持って来た file も、画面が受ける。枠はほかの origin の物で、持って来た事を画面に知らせないので、マウスが
         // 外に在る間から、枠に受けさせないでおく（file は、外から持って来る）。
         let dragged = ctx.input(|input| !input.raw.hovered_files.is_empty());
@@ -83,6 +85,22 @@ impl PageFrame {
                 log::error!("本文の枠を動かせない: {error:?}");
             }
             *written = style;
+        }
+    }
+
+    /// 枠の中に焦点が在る間は、ほかの窓に移っても、画面に知らせが来ない。1 秒ごとに、タブの焦点が残っているかを見る。
+    fn left(&self, ctx: &Context) {
+        let document = web_sys::window().and_then(|window| window.document());
+        let Some((document, (frame, ..))) = document.zip(self.shown.as_ref()) else {
+            return;
+        };
+        if self.away.get() || document.active_element().as_ref() != Some(frame) {
+            return;
+        }
+        if document.has_focus().unwrap_or(true) {
+            ctx.request_repaint_after(Duration::from_secs(1));
+        } else {
+            self.away.set(true);
         }
     }
 

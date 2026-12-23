@@ -42,6 +42,8 @@ pub struct Shelf {
     /// 図の見本（鍵は、中継の URL）。
     pictures: HashMap<String, Picture>,
     upload: Option<Upload>,
+    /// 上げられる種類と大きさの上限（並びは空）。
+    rules: Option<Files>,
     /// 今、上げ終えた file。
     placed: Option<File>,
 }
@@ -83,8 +85,6 @@ struct Upload {
     size: i64,
     /// 上げられる物の名と種類か、上げられない訳。
     ready: Result<Ready, Text>,
-    /// 選ぶ窓に出す種類（並びを読めない間も、選び直せるように持つ）。
-    accept: String,
     /// 一緒に落とした、受けなかった file の数。
     left: usize,
     /// 読んだ中身。読めるまでは無い。
@@ -110,19 +110,35 @@ enum Sample {
 }
 
 impl Shelf {
+    /// 読めた並びの決まり（種類と大きさの上限）を覚える。どの Key でも同じなので、次に並びを読めない間も、選べる。
+    pub fn learn(&mut self, files: &Files) {
+        let known =
+            |rules: &Files| (&rules.types, rules.max_bytes) == (&files.types, files.max_bytes);
+        if !self.rules.as_ref().is_some_and(known) {
+            self.rules = Some(Files {
+                files: Vec::new(),
+                ..files.clone()
+            });
+        }
+    }
+
+    /// 手元の file を選ぶ窓に出す、上げられる種類（まだ知らなければ、空の字で、絞らない）。
+    fn accept(&self) -> String {
+        let types = self.rules.iter().flat_map(|rules| &rules.types);
+        let kinds: Vec<_> = types.map(|kind| format!(".{}", kind.ext)).collect();
+        kinds.join(",")
+    }
+
     /// 手元の file を選んだ（落とした）。中身を読むなら `true`（読んだら [`Self::taken`] に渡す）。
     /// `left` は、一緒に落とした、受けない file の数。
-    pub fn chosen(
-        &mut self,
-        id: u64,
-        files: &Files,
-        (original, size): (&str, i64),
-        left: usize,
-    ) -> bool {
+    pub fn chosen(&mut self, id: u64, (original, size): (&str, i64), left: usize) -> bool {
         if self.upload.as_ref().is_some_and(|upload| upload.sending) {
             return false;
         }
-        let ready = upload::check(files, original, size);
+        let ready = match &self.rules {
+            Some(rules) => upload::check(rules, original, size),
+            None => Err(Text::new("upload-not-yet")),
+        };
         let read = ready.is_ok();
         self.placed = None;
         self.upload = Some(Upload {
@@ -130,7 +146,6 @@ impl Shelf {
             original: original.to_owned(),
             size,
             ready,
-            accept: accept(files),
             left,
             body: None,
             sample: Sample::None,
@@ -203,6 +218,7 @@ impl Shelf {
             Some(upload) if upload.failed.is_some() => "failed",
             Some(upload) if upload.ready.is_err() => "refused",
             Some(upload) if upload.body.is_none() => "reading",
+            Some(upload) if upload.reviewed => "reviewed",
             Some(_) => "ready",
         }
     }
@@ -222,7 +238,7 @@ impl Shelf {
             let title = t_with("files-heading", [("count", count(n).into())]);
             ui.label(RichText::new(title).size(17.0));
             if ui.button(t("files-upload")).clicked() {
-                effects.push(Effect::Choose(accept(files)));
+                effects.push(Effect::Choose(self.accept()));
             }
             note(ui, t("files-drop-hint"));
             if files.cut {
@@ -364,6 +380,7 @@ impl Shelf {
     /// 上げる窓: 見本を見て、秘密が写っていないかを確かめてから、送る。file の並びを読めない間も出す（置き場が応えない時ほど、
     /// 「置かれたかもしれない」が要る）。
     pub fn dialog(&mut self, ui: &Ui, (project, key): (&str, &str), effects: &mut Vec<Effect>) {
+        let accept = self.accept();
         let Some(upload) = &mut self.upload else {
             return;
         };
@@ -379,7 +396,7 @@ impl Shelf {
                 }
                 let rest = ui.add_enabled_ui(!upload.sending, |ui| {
                     if ui.button(t("upload-other")).clicked() {
-                        effects.push(Effect::Choose(upload.accept.clone()));
+                        effects.push(Effect::Choose(accept.clone()));
                     }
                     ui.button(t("upload-cancel")).clicked()
                 });
@@ -505,12 +522,6 @@ impl Upload {
             body: body.clone(),
         })
     }
-}
-
-/// 手元の file を選ぶ窓に出す、上げられる種類。
-fn accept(files: &Files) -> String {
-    let kinds: Vec<_> = files.types.iter().map(|k| format!(".{}", k.ext)).collect();
-    kinds.join(",")
 }
 
 /// 図の中継の URL。

@@ -9,7 +9,7 @@ use lightboard_core::clock;
 use lightboard_core::links::Links;
 use lightboard_core::number::count;
 use lightboard_core::pages::{
-    Address, Choice, Counts, Files, Mark, Page, Pages, Party, Reply, Review, Sender, link_label,
+    Address, Choice, Counts, Mark, Page, Pages, Party, Reply, Review, Sender, link_label,
 };
 use lightboard_core::query::{self, Pairs};
 use lightboard_core::screen::Screen as PageScreen;
@@ -274,6 +274,9 @@ impl Screen {
                 Some(Section::Failed(why)) => self.uncounted = Some(why.clone()),
                 None => {}
             }
+            if let Some(Section::Ready(files)) = &fresh.files {
+                self.shelf.learn(files);
+            }
             self.unreviewed[0] = reviewed(&mut self.reviews, fresh);
             if self.feed.more.data().is_none() {
                 // 頭から読み直して、続きの行は無くなった。
@@ -326,21 +329,10 @@ impl Screen {
         Some((self.view.get("project")?, self.view.get("key")?))
     }
 
-    /// 選んでいる Key の file（読めた時だけ）。
-    fn files(&self) -> Option<&Files> {
-        match self.feed.first.data()?.files.as_ref()? {
-            Section::Ready(files) => Some(files),
-            Section::Failed(_) => None,
-        }
-    }
-
-    /// 手元の file を選んだ（落とした）。中身を読むなら `true`。file の並びが出ていない画面では、何もしない。
+    /// 手元の file を選んだ（落とした）。中身を読むなら `true`。上げる先の Key が決まっていない画面では、何もしない。
     /// `left` は、一緒に落とした、受けない file の数。
     pub fn chosen(&mut self, id: u64, file: (&str, i64), left: usize) -> bool {
-        let Some(files) = self.files().filter(|_| !self.alone).cloned() else {
-            return false;
-        };
-        self.shelf.chosen(id, &files, file, left)
+        !self.alone && self.folder().is_some() && self.shelf.chosen(id, file, left)
     }
 
     /// 頭を読んでいるか。

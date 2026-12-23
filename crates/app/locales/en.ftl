@@ -436,6 +436,7 @@ upload-reading = Reading…
 upload-unreadable = Cannot read the file on this computer
 upload-unseen = The contents cannot be shown here. Open the file elsewhere to check it
 upload-head = Only the first { $size } is shown. Open the file elsewhere to check the rest
+upload-not-yet = The rules of the shelf (types and size) have not been read yet, so nothing can be uploaded now
 upload-shrunk = The picture is shown smaller (the original is { $width } × { $height }). Open it elsewhere to check small text
 upload-left = Files are uploaded one at a time. Not taken: { $count }
 upload-reviewed = I checked that it shows no secrets (tokens, keys, personal data, other people's screens)
