@@ -204,6 +204,7 @@ four-keys-none = ありません
 four-keys-chart = 週ごとのデプロイの数。いちばん多いのは { $week } の { $deployments }
 four-keys-key-recorded = 記したデプロイ
 four-keys-key-inferred = 推し量りのデプロイ
+four-keys-key-all = デプロイ（推し量りの分は分けられません）
 four-keys-week = 週
 four-keys-week-current = { $week } 途中
 four-keys-week-from = { $week }（{ $monday } から）
