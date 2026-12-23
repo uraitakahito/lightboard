@@ -9,6 +9,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use wasm_bindgen::prelude::*;
 
 use crate::app::SAVED;
+use crate::live::Live;
 use crate::{App, Effect, Failure, Fetch, Lang, theme};
 
 /// 開いたページに、`window.opener` も referrer も渡さない。
@@ -56,6 +57,7 @@ type Answer = (u64, Result<Vec<u8>, Failure>);
 /// 画面と、それを外につなぐ物。
 struct Shell {
     app: App,
+    live: Live,
     answers: (Sender<Answer>, Receiver<Answer>),
     /// ブラウザの戻る・進むが起きた印。
     popped: Rc<Cell<bool>>,
@@ -91,6 +93,7 @@ impl Shell {
         }
         Self {
             app,
+            live: Live::new(ctx),
             answers: channel(),
             popped,
             _popstate: popstate,
@@ -183,6 +186,9 @@ impl eframe::App for Shell {
         while let Ok((id, answer)) = self.answers.1.try_recv() {
             self.app.answered(id, answer);
         }
+        for notice in self.live.take() {
+            self.app.noticed(notice);
+        }
         if self.popped.take() {
             let (path, search) = here();
             self.app.moved(&path, &search);
@@ -193,6 +199,7 @@ impl eframe::App for Shell {
         for effect in self.app.take_effects() {
             self.perform(effect, &ctx);
         }
+        self.live.keep(self.app.listening(), &ctx);
         self.report();
     }
 }

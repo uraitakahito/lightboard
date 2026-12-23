@@ -5,6 +5,7 @@ list-separator = ・
 title = { $screen } · lightboard
 loading = 読み込み中…
 reload = 読み直す
+events-cut = 新着の知らせが切れています。つなぎ直しています
 not-built = この画面は、まだ作っていません
 
 no-record = 記録なし
@@ -250,6 +251,7 @@ messages-waiting = まだ届いていない { $count } 件
 messages-by-task = 課題ごと
 messages-from-middle = 途中から表示しています。新しい記録から見る
 messages-reset = 絞り込みを外す
+messages-news = ● 新着 { $count } 件（上へ）
 messages-empty = 合うメッセージはありません
 messages-end = これより古い記録はありません
 messages-key = Key: { $value }

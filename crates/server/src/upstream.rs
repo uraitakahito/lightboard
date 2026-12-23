@@ -300,8 +300,13 @@ where
             return out + code.unwrap_or("（型の名が無い）");
         }
     }
-    out.push_str(&e.to_string());
-    let mut source = std::error::Error::source(e);
+    out + &chain(e)
+}
+
+/// 誤りと、その訳の鎖（`client error (Connect): tcp connect error: …`）。
+pub(crate) fn chain(e: &dyn std::error::Error) -> String {
+    let mut out = e.to_string();
+    let mut source = e.source();
     while let Some(e) = source {
         out.push_str(": ");
         out.push_str(&e.to_string());

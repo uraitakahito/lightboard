@@ -23,7 +23,7 @@ use lightboard_core::text::Text;
 use crate::Closing;
 use crate::config::Settings;
 use crate::errors::Refusal;
-use crate::upstream::{Failure, slow};
+use crate::upstream::{Failure, chain, slow};
 
 /// 知らせ 1 つの大きさの上限。空の行が来ないままこれを超えたら、その流れを誤りで終える（溜める所が、上限なく育たないように）。
 /// 上流の知らせ 1 つは、記録 1 件の JSON の 1 行（数 KiB）。
@@ -77,7 +77,7 @@ impl Feeds {
         let response = tokio::time::timeout(self.wait, self.client.request(request))
             .await
             .map_err(|_| failed(&"timeout", slow()))?
-            .map_err(|e| failed(&e, unreachable()))?;
+            .map_err(|e| failed(&chain(&e), unreachable()))?;
         let status = response.status();
         if status != StatusCode::OK {
             let why = Text::new("upstream-returned").with("status", status.as_u16());
@@ -138,7 +138,11 @@ fn split(events: Events, name: &'static str, limit: usize) -> Events {
                 }
                 match events.next().await {
                     Some(Ok(bytes)) => buf.extend_from_slice(&bytes),
-                    Some(Err(e)) => return Some((Err(e), (events, Vec::new(), true))),
+                    Some(Err(e)) => {
+                        let error = chain(&e);
+                        tracing::warn!(upstream = name, operation = "events", %error, "上流の知らせの流れが壊れた");
+                        return Some((Err(e), (events, Vec::new(), true)));
+                    }
                     None => return None,
                 }
             }

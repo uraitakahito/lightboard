@@ -49,6 +49,8 @@ pub struct Screen {
     shown: Vec<usize>,
     /// 行を詰めて見る。
     dense: bool,
+    /// 下へ送っている間に、頭に足された行の数。
+    news: usize,
     /// 本文を開いた行。
     open: HashSet<Id>,
     list: List,
@@ -191,9 +193,25 @@ impl Screen {
             self.next.clone_from(&more.next);
         }
         if read || more {
+            let before = std::mem::take(&mut self.ids);
             self.sift();
+            if read && !before.is_empty() && !self.list.at_top() {
+                // 同じ記録の知らせは何度も来るので、知らせの数でなく、足された行を数える。
+                let before: HashSet<Id> = before.into_iter().collect();
+                self.news += self.ids.iter().filter(|id| !before.contains(id)).count();
+            }
         }
         read
+    }
+
+    /// 頭を読んでいるか。
+    pub fn loading(&self) -> bool {
+        self.first.state() == "loading"
+    }
+
+    /// 新着の知らせを聞くか。途中から見ている時は、頭に足されても替わらないので、聞かない。
+    pub fn listening(&self) -> bool {
+        self.view.get("at").is_none()
     }
 
     /// 打った字が、今の URL の探す字と違う（まだ全部からは探していない）なら、その字。
@@ -293,9 +311,12 @@ impl Screen {
         }
     }
 
-    /// 描く。頭を読み直すなら `true`。
-    pub fn show(&mut self, ui: &mut Ui, follow: &mut Vec<Follow>) -> bool {
-        self.toolbar(ui, follow);
+    /// 描く。`cut` は、新着の知らせが切れているか。頭を読み直すなら `true`。
+    pub fn show(&mut self, ui: &mut Ui, cut: bool, follow: &mut Vec<Follow>) -> bool {
+        if self.list.at_top() {
+            self.news = 0;
+        }
+        self.toolbar(ui, cut, follow);
         if self.local() != self.sifted {
             self.sift();
             self.list.to_top();
@@ -355,7 +376,7 @@ impl Screen {
     }
 
     /// 上の帯: 探す欄・行の密度・まだ届いていない数・課題の一覧への link・列に候補の無い絞り。
-    fn toolbar(&mut self, ui: &mut Ui, follow: &mut Vec<Follow>) {
+    fn toolbar(&mut self, ui: &mut Ui, cut: bool, follow: &mut Vec<Follow>) {
         ui.horizontal_wrapped(|ui| {
             if find(ui, "find", t("messages-find"), &mut self.typed) {
                 let q = Some(self.typed.trim()).filter(|q| !q.is_empty());
@@ -363,6 +384,14 @@ impl Screen {
             }
             ui.selectable_value(&mut self.dense, false, t("messages-wide"));
             ui.selectable_value(&mut self.dense, true, t("messages-dense"));
+            // 帯の中に出す（一覧の上に足すと、読んでいる行が下がる）。
+            if self.news > 0 {
+                let news = count(self.news as i64);
+                let label = t_with("messages-news", [("count", news.into())]);
+                if ui.button(label).clicked() {
+                    self.list.to_top();
+                }
+            }
             let view = &self.view;
             let waiting = self.waiting();
             if waiting > 0 {
@@ -397,6 +426,9 @@ impl Screen {
             }
             if *view != View::default() {
                 link(ui, &t("messages-reset"), &View::default().href(), follow);
+            }
+            if cut {
+                note(ui, t("events-cut"));
             }
         });
         ui.add_space(4.0);

@@ -38,6 +38,20 @@ pub enum Effect {
     Save(&'static str, String),
 }
 
+/// 新着の知らせ（`GET /api/events`）の流れで起きた事。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Notice {
+    /// つながった（切れていた間の知らせは来ないので、読み直す）。
+    Opened,
+    /// 切れた。
+    Closed,
+    /// 知らせ。値は、その名（[`EVENTS`]）。
+    Event(String),
+}
+
+/// 聞く知らせの名。`message-record` は、pagetray がメッセージの記録を書いた・替えた時の物。
+pub const EVENTS: [&str; 1] = ["message-record"];
+
 /// 覚える見せ方の名。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 pub const SAVED: [&str; 1] = [messages::DENSITY];
@@ -58,6 +72,10 @@ pub struct App {
     effects: Vec<Effect>,
     /// 次の読みの頼みの番号。
     next_id: u64,
+    /// 新着の知らせを受けて、まだ読み直していない。
+    stale: bool,
+    /// 新着の知らせの流れが切れている。
+    cut: bool,
 }
 
 impl App {
@@ -75,6 +93,8 @@ impl App {
             messages: messages::Screen::default(),
             effects: Vec::new(),
             next_id: 0,
+            stale: false,
+            cut: false,
         };
         app.moved(path, search);
         app
@@ -84,6 +104,20 @@ impl App {
     pub fn restore(&mut self, name: &str, value: &str) {
         if name == messages::DENSITY {
             self.messages.restore(value);
+        }
+    }
+
+    /// 新着の知らせを聞く画面か（聞くのは、今の画面が使う時だけ。つなぎは、ブラウザの同じ相手への枠を 1 本使い続ける）。
+    pub fn listening(&self) -> bool {
+        self.screen == Some(Screen::Messages) && self.messages.listening()
+    }
+
+    /// 新着の知らせを受ける。
+    pub fn noticed(&mut self, notice: Notice) {
+        match notice {
+            Notice::Opened => (self.cut, self.stale) = (false, true),
+            Notice::Closed => self.cut = true,
+            Notice::Event(name) => self.stale |= EVENTS.contains(&name.as_str()),
         }
     }
 
@@ -114,6 +148,9 @@ impl App {
             Some(Screen::Messages) => self.messages.moved(&self.query),
             _ => {}
         }
+        // 聞かない画面に移れば、つなぎは閉じる。次は、つながった所から始まる。
+        self.cut &= self.listening();
+        self.stale = false;
         self.title();
         self.reload();
     }
@@ -192,6 +229,11 @@ impl App {
             _ => {}
         }
         let mut reload = false;
+        // 読んでいる間に来た知らせは、読み終えてから、まとめて 1 度読み直す。
+        if self.stale && self.listening() && !self.messages.loading() {
+            self.stale = false;
+            self.reload();
+        }
         let mut more = None;
         CentralPanel::default().show(ui, |ui| match &self.screen {
             Some(Screen::Home) => {
@@ -209,7 +251,7 @@ impl App {
             }
             Some(Screen::Messages) => {
                 let density = self.messages.density();
-                reload = self.messages.show(ui, &mut follow);
+                reload = self.messages.show(ui, self.cut, &mut follow);
                 // 続きは、足が見えた時だけ読む（足は、描いた時に分かる）。
                 more = self.messages.more_url();
                 if self.messages.density() != density {

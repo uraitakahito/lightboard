@@ -42,6 +42,7 @@ web-sys = { version = "0.3", features = [
   "DomStringMap",
   "Element",
   "Event",
+  "EventSource",
   "EventTarget",
   "History",
   "HtmlCanvasElement",
