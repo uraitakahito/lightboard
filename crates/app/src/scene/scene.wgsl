@@ -1,0 +1,258 @@
+// 図の物（棒・立体・札・粒）を、光の強さのまま自前の絵に描く。明るさのまとめと滲みは finish.wgsl。
+
+struct U {
+    clip: mat4x4<f32>,
+    // 目の位置。w は時刻（秒）。
+    eye: vec4<f32>,
+    // 画面の右・上・手前の向き。右の w は、画面の点あたりの画素の数。
+    right: vec4<f32>,
+    up: vec4<f32>,
+    back: vec4<f32>,
+    // 絵の幅と高さ（画素）・奥行き 1 の所の長さ 1 の画素の数・描く手前の限り。
+    size: vec4<f32>,
+};
+@group(0) @binding(0) var<uniform> u: U;
+
+fn linear(c: vec3<f32>) -> vec3<f32> {
+    let high = pow((c + 0.055) / 1.055, vec3<f32>(2.4));
+    return select(high, c / 12.92, c < vec3<f32>(0.04045));
+}
+
+fn depth(at: vec3<f32>) -> f32 {
+    return dot(u.eye.xyz - at, u.back.xyz);
+}
+
+// Rust の grow と同じ。
+fn grow(at: vec3<f32>) -> f32 {
+    return clamp(depth(at) / 700.0, 1.0, 2.5);
+}
+
+fn corner(v: u32) -> vec2<f32> {
+    return vec2<f32>(f32(v & 1u), f32(v >> 1u)) * 2.0 - 1.0;
+}
+
+// ---- 棒 ----
+
+struct Beam {
+    @builtin(position) pos: vec4<f32>,
+    // 芯からの離れと、棒の半分の太さ（画素）・始まりからの長さ・破線の 1 節。
+    @location(0) shape: vec4<f32>,
+    @location(1) ink: vec4<f32>,
+};
+
+@vertex
+fn beam_vs(@builtin(vertex_index) v: u32, @location(0) a: vec4<f32>, @location(1) b: vec4<f32>,
+           @location(2) color: vec4<f32>, @location(3) power: f32) -> Beam {
+    var out: Beam;
+    let near = u.size.w;
+    let da = depth(a.xyz);
+    let db = depth(b.xyz);
+    if (max(da, db) < near) {
+        out.pos = vec4<f32>(2.0, 2.0, 2.0, 1.0);
+        return out;
+    }
+    // 目の後ろへ抜ける分は、手前で切る。
+    let ta = select(0.0, (near - da) / (db - da), da < near);
+    let tb = select(1.0, (near - da) / (db - da), db < near);
+    let p = u.clip * vec4<f32>(mix(a.xyz, b.xyz, ta), 1.0);
+    let q = u.clip * vec4<f32>(mix(a.xyz, b.xyz, tb), 1.0);
+    let half_size = u.size.xy * 0.5;
+    let line = (q.xy / q.w - p.xy / p.w) * half_size;
+    let long = length(line);
+    let dir = select(vec2<f32>(1.0, 0.0), line / max(long, 1e-4), long > 1e-3);
+    let c = corner(v);
+    var at = select(p, q, c.x > 0.0);
+    // 細い棒は、太さの代わりに濃さを落とす（遠くでちらつかない）。線（半径が 1 に満たない棒）は、寄っても太らせない。
+    let r = min(a.w * u.size.z / at.w, select(60.0, 1.2, a.w < 1.0) * u.right.w);
+    let wide = max(r, 0.7);
+    let reach = wide + 1.0;
+    // 短い棒も、点として見える長さにする。
+    let stretch = max(1.2 - long, 0.0) * 0.5;
+    let off = vec2<f32>(-dir.y, dir.x) * c.y * reach + dir * c.x * stretch;
+    at = vec4<f32>(at.xy + off / half_size * at.w, at.zw);
+    out.pos = at;
+    out.shape = vec4<f32>(c.y * reach, wide, select(ta, tb, c.x > 0.0) * distance(a.xyz, b.xyz), b.w);
+    // 目のすぐ前を横切る棒は、消していく。
+    let away = smoothstep(near, near + 60.0, at.w);
+    out.ink = vec4<f32>(linear(color.rgb) * power, color.a * min(r / 0.7, 1.0) * away);
+    return out;
+}
+
+@fragment
+fn beam_fs(i: Beam) -> @location(0) vec4<f32> {
+    if (i.shape.w > 0.0 && fract(i.shape.z / i.shape.w) > 0.6) {
+        discard;
+    }
+    let far = abs(i.shape.x);
+    let cover = clamp(i.shape.y + 0.5 - far, 0.0, 1.0);
+    let across = min(far / max(i.shape.y, 0.7), 1.0);
+    // 管の丸み: 芯が明るく、縁が暗い。
+    let lit = 0.45 + 0.75 * sqrt(1.0 - across * across);
+    let a = i.ink.a * cover;
+    // 重なりは、隠すより光を足す方に寄せる（描く順で見え方が変わりにくい）。
+    return vec4<f32>(i.ink.rgb * lit * a, a * 0.6);
+}
+
+// ---- 立体 ----
+
+struct Solid {
+    @builtin(position) pos: vec4<f32>,
+    @location(0) normal: vec3<f32>,
+    @location(1) ink: vec3<f32>,
+};
+
+@vertex
+fn solid_vs(@location(0) corner: vec3<f32>, @location(1) normal: vec3<f32>, @location(2) at: vec4<f32>,
+            @location(3) color: vec4<f32>, @location(4) power: f32) -> Solid {
+    // 形は、どこから見ても同じ向きを目に見せる。
+    let p = corner * at.w * grow(at.xyz);
+    var out: Solid;
+    out.pos = u.clip * vec4<f32>(at.xyz + u.right.xyz * p.x + u.up.xyz * p.y + u.back.xyz * p.z, 1.0);
+    out.normal = normal;
+    out.ink = linear(color.rgb) * power * color.a;
+    return out;
+}
+
+@fragment
+fn solid_fs(i: Solid) -> @location(0) vec4<f32> {
+    let n = normalize(i.normal);
+    let lit = max(dot(n, normalize(vec3<f32>(-0.45, 0.75, 0.55))), 0.0);
+    // 縁の照り返し。
+    let rim = pow(1.0 - clamp(n.z, 0.0, 1.0), 3.0);
+    return vec4<f32>(i.ink * (0.22 + 0.95 * lit + 0.5 * rim), 1.0);
+}
+
+// ---- 札 ----
+
+struct Mark {
+    @builtin(position) pos: vec4<f32>,
+    // 札の中の位置（半径が 1）。
+    @location(0) at: vec2<f32>,
+    @location(1) ink: vec4<f32>,
+    // 絵の番号・値・1 画素の長さ。
+    @location(2) kind: vec3<f32>,
+};
+
+const REACH: f32 = 2.2;
+
+@vertex
+fn mark_vs(@builtin(vertex_index) v: u32, @location(0) at: vec4<f32>, @location(1) shift: vec2<f32>,
+           @location(2) kind: vec2<f32>, @location(3) color: vec4<f32>, @location(4) power: f32) -> Mark {
+    // 形に付く札（輪と点）は、形と一緒に大きくなる。
+    let scale = select(1.0, grow(at.xyz), kind.x > 0.5 && kind.x < 3.5);
+    let c = corner(v) * REACH;
+    let p = (shift + c * at.w) * scale;
+    let world = at.xyz + u.right.xyz * p.x + u.up.xyz * p.y;
+    var out: Mark;
+    out.pos = u.clip * vec4<f32>(world, 1.0);
+    // 札は、同じ所の形より手前に。
+    out.pos.z -= 0.0002 * out.pos.w;
+    out.at = c;
+    out.ink = vec4<f32>(linear(color.rgb) * power, color.a);
+    out.kind = vec3<f32>(kind, out.pos.w / max(u.size.z * at.w * scale, 1e-4));
+    return out;
+}
+
+fn band(d: f32, width: f32, px: f32) -> f32 {
+    return clamp((width - abs(d)) / px + 0.5, 0.0, 1.0);
+}
+
+fn stroke(p: vec2<f32>, a: vec2<f32>, b: vec2<f32>, width: f32, px: f32) -> f32 {
+    let t = clamp(dot(p - a, b - a) / dot(b - a, b - a), 0.0, 1.0);
+    return band(distance(p, mix(a, b, t)), width, px);
+}
+
+@fragment
+fn mark_fs(i: Mark) -> @location(0) vec4<f32> {
+    let p = i.at;
+    let d = length(p);
+    let px = i.kind.z;
+    let time = u.eye.w;
+    var rgb = i.ink.rgb;
+    var a = 0.0;
+    // 地を隠す割合（0 なら、光を足すだけ）。
+    var solid = 0.0;
+    switch (i32(i.kind.x + 0.5)) {
+        case 0: {
+            a = pow(max(1.0 - d / REACH, 0.0), 3.0);
+        }
+        case 1: {
+            let t = fract(time * 0.45 + i.kind.y);
+            a = band(d - 1.0, 0.06, px) + band(d - 1.0 - t * 1.1, 0.05, px) * (1.0 - t) * (1.0 - t);
+        }
+        case 2: {
+            let turn = atan2(p.y, p.x) / 6.2831853 + time * 0.05;
+            let gap = select(0.0, 1.0, fract(turn * 4.0) < 0.72);
+            a = band(d - 1.0, 0.09, px) * gap + band(d - 1.28, 0.04, px);
+        }
+        case 3: {
+            let n = i.kind.y;
+            let slot = clamp(round(p.x / 0.5 + (n - 1.0) * 0.5), 0.0, n - 1.0);
+            let center = (slot - (n - 1.0) * 0.5) * 0.5;
+            a = clamp((0.17 - distance(p, vec2<f32>(center, 0.0))) / px + 0.5, 0.0, 1.0);
+        }
+        case 4: {
+            // 横を向いても、線 1 本の幅は残す。
+            let turn = cos(time * 1.6 + i.kind.y);
+            let q = vec2<f32>(p.x / max(abs(turn), 0.08), p.y);
+            let r = length(q);
+            solid = clamp((1.0 - r) / px + 0.5, 0.0, 1.0);
+            let rim = band(r - 0.9, 0.1, px) + band(r - 0.72, 0.03, px);
+            let s = distance(q, vec2<f32>(0.0, sign(q.y) * 0.17));
+            let bowl = band(s - 0.17, 0.055, px) * select(1.0, 0.0, q.x * sign(q.y) > 0.06 && abs(q.y) < 0.28);
+            let sign_ink = min(bowl + stroke(q, vec2<f32>(0.0, -0.46), vec2<f32>(0.0, 0.46), 0.035, px), 1.0);
+            // 回る時に、照り返しが横切る。
+            let shine = pow(max(1.0 - abs(q.x + q.y * 0.4 - turn * 2.0), 0.0), 3.0);
+            rgb = rgb * (0.62 + 0.3 * min(rim, 1.0) + 0.9 * shine) * (1.0 - 0.72 * sign_ink);
+            a = solid;
+        }
+        case 5: {
+            let lit = max(sin(time * 3.0 + i.kind.y), 0.0);
+            let q = abs(p) / max(lit, 0.05);
+            a = max(1.0 - (sqrt(q.x) + sqrt(q.y)), 0.0) * 2.0 + max(1.0 - length(q) * 4.0, 0.0);
+            a = min(a, 1.0) * lit;
+        }
+        default: {
+            let q = abs(p);
+            a = stroke(q, vec2<f32>(0.0, 0.0), vec2<f32>(0.7, 0.7), 0.16, px);
+            solid = a;
+        }
+    }
+    a = min(a, 1.0) * i.ink.a;
+    if (a <= 0.001) {
+        discard;
+    }
+    return vec4<f32>(rgb * a, solid * i.ink.a);
+}
+
+// ---- 流れる粒 ----
+
+struct Spark {
+    @builtin(position) pos: vec4<f32>,
+    @location(0) at: vec2<f32>,
+    @location(1) ink: vec4<f32>,
+};
+
+@vertex
+fn spark_vs(@builtin(vertex_index) v: u32, @location(0) a: vec4<f32>, @location(1) b: vec4<f32>,
+            @location(2) c: vec4<f32>, @location(3) color: vec4<f32>, @location(4) power: f32) -> Spark {
+    let t = fract(u.eye.w * c.w + a.w);
+    let s = 1.0 - t;
+    let at = s * s * a.xyz + 2.0 * s * t * b.xyz + t * t * c.xyz;
+    let k = corner(v);
+    var out: Spark;
+    out.pos = u.clip * vec4<f32>(at, 1.0);
+    let r = clamp(b.w * grow(at) * u.size.z / max(out.pos.w, 0.01), 1.2, 9.0 * u.right.w);
+    out.pos = vec4<f32>(out.pos.xy + k * r / (u.size.xy * 0.5) * out.pos.w, out.pos.zw);
+    out.at = k;
+    // 両端で、点の中から現れて点の中へ消える。
+    let ends = smoothstep(0.0, 0.06, t) * smoothstep(0.0, 0.06, s);
+    out.ink = vec4<f32>(linear(color.rgb) * power, color.a * ends);
+    return out;
+}
+
+@fragment
+fn spark_fs(i: Spark) -> @location(0) vec4<f32> {
+    let a = pow(max(1.0 - length(i.at), 0.0), 1.5) * i.ink.a;
+    return vec4<f32>(i.ink.rgb * a, 0.0);
+}
