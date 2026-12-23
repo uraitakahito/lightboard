@@ -1,0 +1,126 @@
+//! 画面の色と、egui の見た目の決まり。明るい組と暗い組を持ち、OS の設定に合わせる。
+use egui::{Color32, Context, Stroke, Style, Theme, ThemePreference, Ui, Vec2, vec2};
+
+/// 色の組。
+#[derive(Clone, Copy, Debug)]
+pub struct Colors {
+    /// 地（一覧・図の後ろ）。
+    pub bg: Color32,
+    /// 盤（上の帯・左の列）。
+    pub panel: Color32,
+    /// 部品。
+    pub card: Color32,
+    pub line: Color32,
+    pub fg: Color32,
+    /// 控えめな字。
+    pub mute: Color32,
+    /// 押せる字と、選んだ物。青は、押すと何かが起きる物だけに使う。
+    pub accent: Color32,
+    pub good: Color32,
+    pub warn: Color32,
+    pub bad: Color32,
+}
+
+const DARK: Colors = Colors {
+    bg: Color32::from_rgb(13, 16, 22),
+    panel: Color32::from_rgb(20, 24, 32),
+    card: Color32::from_rgb(28, 33, 44),
+    line: Color32::from_rgb(48, 56, 72),
+    fg: Color32::from_rgb(226, 232, 242),
+    mute: Color32::from_rgb(138, 148, 166),
+    accent: Color32::from_rgb(86, 168, 255),
+    good: Color32::from_rgb(111, 211, 160),
+    warn: Color32::from_rgb(240, 192, 96),
+    bad: Color32::from_rgb(242, 140, 134),
+};
+
+const LIGHT: Colors = Colors {
+    bg: Color32::from_rgb(255, 255, 255),
+    panel: Color32::from_rgb(247, 248, 250),
+    card: Color32::from_rgb(233, 237, 243),
+    line: Color32::from_rgb(208, 214, 224),
+    fg: Color32::from_rgb(29, 36, 48),
+    mute: Color32::from_rgb(91, 101, 117),
+    accent: Color32::from_rgb(33, 92, 173),
+    good: Color32::from_rgb(31, 122, 77),
+    warn: Color32::from_rgb(138, 90, 0),
+    bad: Color32::from_rgb(179, 38, 30),
+};
+
+/// 今の色の組。
+pub fn colors(ui: &Ui) -> &'static Colors {
+    of(ui.theme())
+}
+
+fn of(theme: Theme) -> &'static Colors {
+    match theme {
+        Theme::Dark => &DARK,
+        Theme::Light => &LIGHT,
+    }
+}
+
+/// 見た目を決める（起こす時に 1 度）。
+pub fn apply(ctx: &Context) {
+    ctx.set_theme(ThemePreference::System);
+    for theme in [Theme::Dark, Theme::Light] {
+        ctx.style_mut_of(theme, |style| paint(style, of(theme)));
+    }
+}
+
+fn paint(style: &mut Style, colors: &Colors) {
+    let visuals = &mut style.visuals;
+    visuals.panel_fill = colors.panel;
+    visuals.window_fill = colors.panel;
+    visuals.extreme_bg_color = colors.bg;
+    visuals.override_text_color = Some(colors.fg);
+    visuals.hyperlink_color = colors.accent;
+    visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0, colors.line);
+    visuals.widgets.inactive.weak_bg_fill = colors.card;
+    visuals.widgets.inactive.bg_fill = colors.card;
+    visuals.selection.bg_fill = colors.accent.gamma_multiply(0.35);
+    style.spacing.item_spacing = Vec2::splat(8.0);
+    style.spacing.button_padding = vec2(8.0, 4.0);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 相対の輝度（WCAG）。
+    fn luminance(color: Color32) -> f32 {
+        let channel = |c: u8| {
+            let c = f32::from(c) / 255.0;
+            if c <= 0.04045 {
+                c / 12.92
+            } else {
+                ((c + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * channel(color.r()) + 0.7152 * channel(color.g()) + 0.0722 * channel(color.b())
+    }
+
+    fn contrast(a: Color32, b: Color32) -> f32 {
+        let (a, b) = (luminance(a), luminance(b));
+        (a.max(b) + 0.05) / (a.min(b) + 0.05)
+    }
+
+    #[test]
+    fn 字の色は_どの地の上でも読める() {
+        // WCAG AA の、ふつうの大きさの字の線。
+        for colors in [DARK, LIGHT] {
+            for ground in [colors.bg, colors.panel, colors.card] {
+                for (name, ink) in [
+                    ("fg", colors.fg),
+                    ("mute", colors.mute),
+                    ("accent", colors.accent),
+                    ("good", colors.good),
+                    ("warn", colors.warn),
+                    ("bad", colors.bad),
+                ] {
+                    let ratio = contrast(ink, ground);
+                    assert!(ratio >= 4.5, "{name} と {ground:?}: {ratio:.2}");
+                }
+            }
+        }
+    }
+}

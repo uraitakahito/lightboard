@@ -31,7 +31,9 @@ fn 聞く先の_3_つだけを書けば_ほかは既定() {
     assert_eq!(settings.artifact_shelf, "http://artifact-shelf.box:8080");
     assert_eq!(settings.four_keys, None);
     assert_eq!(settings.actions_stopwatch, None);
-    assert_eq!(settings.artifact_shelf_link, "http://127.0.0.1:8801");
+    assert_eq!(settings.links.artifact_shelf, "http://127.0.0.1:8801");
+    assert_eq!(settings.links.heptascope, "http://127.0.0.1:8804");
+    assert_eq!(settings.links.authzdesk, "http://127.0.0.1:8805");
     assert_eq!(settings.exchanges_since, None);
 }
 

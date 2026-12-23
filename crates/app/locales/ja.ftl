@@ -1,0 +1,52 @@
+# 画面の字（日本語）。en.ftl と同じ鍵を持つ（tests/locales.rs が、鍵と変数の名を突き合わせる）。
+# 鍵のうち、errors-・upstream- で始まる物は、server が答えに書く訳の鍵。
+
+list-separator = ・
+title = { $screen } · lightboard
+loading = 読み込み中…
+reload = 読み直す
+not-built = この画面は、まだ作っていません
+
+# 上の帯
+nav-home = 入口
+nav-board = 盤面
+nav-network = 相関図
+nav-usage = 使用量
+nav-four-keys = Four Keys
+nav-messages = メッセージ
+nav-tasks = 課題
+nav-pages = ページ
+
+# link の右クリックの menu
+link-open = 新しいタブで開く
+link-copy = URL を写す
+
+# 入口
+home-up = つながっています（版 { $version }）
+home-down = 届きません（{ $why }）
+home-unset = 設定がありません
+home-castlist = セッションの台帳と使用量
+home-artifact-shelf = ページと file の置き場
+home-pagetray = メッセージの記録
+home-four-keys = 開発の 4 つの数
+home-actions-stopwatch = CI の待ちと実行の時間
+
+# lightboard の server を読めない
+server-unreachable = lightboard に届きません
+server-returned = lightboard が { $status } を返しました
+server-unreadable = 答えを読めません。画面を読み直してください
+
+# server が断った
+errors-host = Host は 127.0.0.1 か localhost だけを受けます
+errors-origin = ブラウザの中のページからは書けません
+errors-not-found = { $path } はありません
+errors-too-slow = 時間がかかりすぎました（{ $seconds } 秒）。少し待ってから読み直してください
+errors-too-slow-milliseconds = 時間がかかりすぎました（{ $milliseconds } ミリ秒）。少し待ってから読み直してください
+errors-too-large = 本文は { $mebibytes } MiB までです
+errors-unreadable-body = 本文を読めません
+
+# 上流を読めない
+upstream-slow = 時間内に答えがありません
+upstream-unreachable = つながりません
+upstream-unreadable = 答えを読めません
+upstream-returned = { $status } が返りました

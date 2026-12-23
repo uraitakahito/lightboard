@@ -176,7 +176,7 @@ async fn 時間切れを過ぎた問い合わせは_503_で返す() {
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{body}");
     assert_eq!(
         problem(&headers, &body, "Unavailable").why,
-        Text::new("errors-too-slow").with("milliseconds", 50)
+        Text::new("errors-too-slow-milliseconds").with("milliseconds", 50)
     );
 }
 

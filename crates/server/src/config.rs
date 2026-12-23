@@ -9,19 +9,24 @@
 //! | `LIGHTBOARD_FOUR_KEYS_URL` | four-keys に聞く先（開発の 4 つの数） | 無い（任意） |
 //! | `LIGHTBOARD_ACTIONS_STOPWATCH_URL` | actions-stopwatch に聞く先（CI の待ちと実行の時間） | 無い（任意） |
 //! | `LIGHTBOARD_ARTIFACT_SHELF_LINK_URL` | ブラウザがページの本文と file を開く URL の頭 | `http://127.0.0.1:8801` |
+//! | `LIGHTBOARD_HEPTASCOPE_LINK_URL` | 上の帯から heptascope を開く URL の頭 | `http://127.0.0.1:8804` |
+//! | `LIGHTBOARD_AUTHZDESK_LINK_URL` | 上の帯から authzdesk を開く URL の頭 | `http://127.0.0.1:8805` |
 //! | `LIGHTBOARD_EXCHANGES_SINCE` | メッセージを送る側が、返事の先を付け始めた時刻（RFC 3339） | 無い |
 //!
 //! 聞く先と link の頭は別に持つ。lightboard は container の中から聞き（`http://castlist.box:8080` など）、link は人が host の
 //! ブラウザで開くので、届く所が違う。どちらも `http://<host>:<port>` の形だけを受ける。
 //!
 //! 名と中身は callboard の `CALLBOARD_…` と揃えてある（入れ替える時に、値をそのまま写せるように）。
+use lightboard_core::links::Links;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
 /// 待ち受ける所の既定（container の中）。
 const DEFAULT_LISTEN: &str = "0.0.0.0:8080";
-/// artifact-shelf を、host のブラウザから開く所の既定。
+/// 外の画面を、host のブラウザから開く所の既定。
 const DEFAULT_ARTIFACT_SHELF_LINK: &str = "http://127.0.0.1:8801";
+const DEFAULT_HEPTASCOPE_LINK: &str = "http://127.0.0.1:8804";
+const DEFAULT_AUTHZDESK_LINK: &str = "http://127.0.0.1:8805";
 
 /// 読んだ設定。URL は、どれも `http://<host>:<port>`（後ろの `/` は無い）。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -34,8 +39,8 @@ pub struct Settings {
     pub four_keys: Option<String>,
     /// 任意の聞く先。
     pub actions_stopwatch: Option<String>,
-    /// ブラウザがページの本文と file を開く URL の頭。
-    pub artifact_shelf_link: String,
+    /// ブラウザが開く URL の頭。
+    pub links: Links,
     /// 送る側が返事の先を付け始めた時刻（UNIX のミリ秒）。
     pub exchanges_since: Option<i64>,
 }
@@ -58,6 +63,9 @@ impl Settings {
             optional(name)?
                 .ok_or_else(|| format!("{name} が無い（聞く先を http://<host>:<port> の形で書く）"))
         };
+        let link = |name: &str, default: &str| -> Result<String, String> {
+            Ok(optional(name)?.unwrap_or_else(|| default.to_owned()))
+        };
         let pagetray = needed("LIGHTBOARD_PAGETRAY_URL")?;
         let artifact_shelf = needed("LIGHTBOARD_ARTIFACT_SHELF_URL")?;
         // 2 つは別の server。scheme と host は字の大小を見ない。
@@ -73,8 +81,14 @@ impl Settings {
             artifact_shelf,
             four_keys: optional("LIGHTBOARD_FOUR_KEYS_URL")?,
             actions_stopwatch: optional("LIGHTBOARD_ACTIONS_STOPWATCH_URL")?,
-            artifact_shelf_link: optional("LIGHTBOARD_ARTIFACT_SHELF_LINK_URL")?
-                .unwrap_or_else(|| DEFAULT_ARTIFACT_SHELF_LINK.to_owned()),
+            links: Links {
+                artifact_shelf: link(
+                    "LIGHTBOARD_ARTIFACT_SHELF_LINK_URL",
+                    DEFAULT_ARTIFACT_SHELF_LINK,
+                )?,
+                heptascope: link("LIGHTBOARD_HEPTASCOPE_LINK_URL", DEFAULT_HEPTASCOPE_LINK)?,
+                authzdesk: link("LIGHTBOARD_AUTHZDESK_LINK_URL", DEFAULT_AUTHZDESK_LINK)?,
+            },
             exchanges_since: get("LIGHTBOARD_EXCHANGES_SINCE")
                 .map(|at| {
                     millis(&at)

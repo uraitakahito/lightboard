@@ -14,7 +14,7 @@
       },
       {
         "name": "clippy-wasm",
-        "run": ["cargo", "clippy", "--locked", "--target", "wasm32-unknown-unknown", "-p", "lightboard-core", "--", "-D", "warnings"],
+        "run": ["cargo", "clippy", "--locked", "--target", "wasm32-unknown-unknown", "-p", "lightboard-core", "-p", "lightboard-app", "--", "-D", "warnings"],
       },
     ],
   },

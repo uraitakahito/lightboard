@@ -19,11 +19,29 @@ jobs:
       - run: cargo fmt --all --check
       # 塞ぐ呼び出し（clippy.toml の disallowed-methods）と、鍵を握ったままの await も、ここで落ちる。
       - run: cargo clippy --locked --all-targets -- -D warnings
-      # core は画面（WebAssembly）も使うので、wasm で組めない物が入っていないかも見る。
-      - run: cargo clippy --locked --target wasm32-unknown-unknown -p lightboard-core -- -D warnings
       - run: cargo test --locked
       # 上流を呼ぶ crate（既定の cargo の命令からは外してある）の、定義の例から作った試験も流す。
       - run: cargo test --locked --workspace
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # rust-toolchain.toml の版と、wasm32-unknown-unknown の target が入る。
+      - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+      # wasm の時だけ build する code（ブラウザの入口）と、画面も使う core を、wasm の clippy で見る。
+      - run: cargo clippy --locked --target wasm32-unknown-unknown -p lightboard-core -p lightboard-app -- -D warnings
+      # wasm-bindgen の CLI（ci/build-web.sh が、版と digest を固め、使うたびに見る）。
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/lightboard-wasm-bindgen
+          key: wasm-bindgen-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('ci/build-web.sh') }}
+      # 画面を WebAssembly にして、server が埋め込む置き場に置く。
+      - run: ci/build-web.sh
+      # その画面を埋め込んだ server の試験（job test は、代わりの物を埋め込んで流す）。
+      - run: cargo test --locked -p lightboard
+        env:
+          LIGHTBOARD_EXPECT_WEB: built
   model:
     runs-on: ubuntu-latest
     timeout-minutes: 10

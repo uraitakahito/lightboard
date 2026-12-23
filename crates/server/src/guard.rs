@@ -86,16 +86,13 @@ pub async fn timeout(State(limit): State<Duration>, request: Request, next: Next
     }
 }
 
-/// 時間切れの訳。長さは、秒で割り切れれば秒、ほかはミリ秒（名で分ける。単位の字は言語で替わる）。
+/// 時間切れの訳。長さは、秒で割り切れれば秒、ほかはミリ秒（単位の字は言語で替わるので、鍵を分ける）。
 fn too_slow(limit: Duration) -> Text {
-    let why = Text::new("errors-too-slow");
     if limit.subsec_nanos() == 0 {
-        why.with("seconds", limit.as_secs())
+        Text::new("errors-too-slow").with("seconds", limit.as_secs())
     } else {
-        why.with(
-            "milliseconds",
-            u64::try_from(limit.as_millis()).unwrap_or(u64::MAX),
-        )
+        let milliseconds = u64::try_from(limit.as_millis()).unwrap_or(u64::MAX);
+        Text::new("errors-too-slow-milliseconds").with("milliseconds", milliseconds)
     }
 }
 
