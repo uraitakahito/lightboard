@@ -107,8 +107,8 @@ fn tables(read: UsageRows, efforts: &HashMap<String, String>) -> Option<Tables> 
         .into_iter()
         .map(|(session_id, row)| summary::Row {
             session_id,
-            from_at: row.from_at.secs(),
-            to_at: row.to_at.secs(),
+            from_at: row.from_at.to_millis().unwrap_or_default(),
+            to_at: row.to_at.to_millis().unwrap_or_default(),
             model: row.model,
             agent: row.agent,
             api_request_count: row.api_request_count,
@@ -136,5 +136,6 @@ fn tables(read: UsageRows, efforts: &HashMap<String, String>) -> Option<Tables> 
     Some(usage::Tables {
         summary: summary::summarize(&rows, &sessions),
         matrix: summary::by_model(&rows, &sessions, efforts),
+        hours: summary::by_hour(&rows),
     })
 }

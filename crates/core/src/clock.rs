@@ -19,9 +19,16 @@ pub fn millis(at: OffsetDateTime) -> i64 {
     at.unix_timestamp() * 1000 + i64::from(at.millisecond())
 }
 
+/// 日本の時刻。扱える範囲の外なら、1970 年の初め。
+pub fn japan(millis: i64) -> OffsetDateTime {
+    at(millis)
+        .checked_to_offset(OFFSET)
+        .unwrap_or_else(|| OffsetDateTime::UNIX_EPOCH.to_offset(OFFSET))
+}
+
 /// 日本の時刻の字（`2026-11-23 09:00:00`）。
 pub fn local(millis: i64) -> String {
-    let t = at(millis).to_offset(OFFSET);
+    let t = japan(millis);
     format!(
         "{:04}-{:02}-{:02} {:02}:{:02}:{:02}",
         t.year(),
@@ -41,10 +48,7 @@ pub fn short(millis: i64) -> String {
 
 /// RFC 3339 の字（日本の時刻。`2026-11-23T09:00:00+09:00`）。URL に書く。
 pub fn rfc3339(millis: i64) -> String {
-    at(millis)
-        .to_offset(OFFSET)
-        .format(&Rfc3339)
-        .unwrap_or_default()
+    japan(millis).format(&Rfc3339).unwrap_or_default()
 }
 
 /// ISO 8601 の字（UTC・ミリ秒まで。`2026-11-23T00:00:00.000Z`）。時刻に重ねた時に出す。

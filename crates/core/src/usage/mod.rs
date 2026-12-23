@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::period::Window;
 use labels::Choices;
-use summary::{Matrix, Summary};
+use summary::{Hour, Matrix, Summary};
 
 /// `GET /api/usage` の答え。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -36,6 +36,8 @@ pub struct Usage {
 pub struct Tables {
     pub summary: Summary,
     pub matrix: Matrix,
+    /// 時ごとの数（時の順。行の無い時は無い）。
+    pub hours: Vec<Hour>,
 }
 
 /// 行を読むのを、途中で止めた訳。
