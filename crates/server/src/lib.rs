@@ -6,12 +6,13 @@ mod errors;
 mod guard;
 mod lang;
 pub mod upstream;
+mod web;
 
 use std::sync::Arc;
 use std::time::Duration;
 
 use axum::extract::State;
-use axum::http::{StatusCode, Uri, header};
+use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, Uri, header};
 use axum::middleware;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
@@ -20,6 +21,7 @@ use lightboard_core::home::{Home, Service};
 use lightboard_core::text::Text;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
+use tower_http::compression::CompressionLayer;
 
 use crate::config::Settings;
 use crate::upstream::Upstreams;
@@ -27,11 +29,20 @@ use crate::upstream::Upstreams;
 /// この server の版（`Cargo.toml` の workspace の版）。
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// 画面（HTML）の答えに付ける Content-Security-Policy。callboard の値に、2 つを足した物:
+/// 画面（HTML）の答えに付ける Content-Security-Policy。どの画面も同じ値にする: 画面は 1 枚の HTML の中で移るので、初めに
+/// 開いた時の値が、読み直すまで効き続ける。
+///
+/// callboard の値に、3 つを足した物:
 /// - `'wasm-unsafe-eval'`: 画面は WebAssembly で配るので、wasm を組んで動かすことだけを許す。
-/// - `style-src-attr 'unsafe-inline'`: 要素の `style` 属性だけを許す（`<style>` は断る）。egui の Web 版（eframe）は、字を受ける
-///   隠した入力の欄と、画面の中に置く枠（iframe）の位置を、`style` 属性に書く。断ると、枠の上に重ねた窓が枠の下に隠れる。
-pub const CSP: &str = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+/// - `style-src-attr 'unsafe-inline'`: 要素の `style` 属性だけを許す（`<style>` は断る）。egui の Web 版（eframe）は、画面の
+///   中に置く枠（iframe）の入れ物と、枠の上で pointer を受ける見えない要素の位置を、`style` 属性に書く。断ると、枠の上に
+///   重ねた窓が枠の下に隠れる。
+/// - `frame-src`: ページの本文を出す枠が開く、artifact-shelf の URL の頭（`shelf`）。
+pub fn csp(shelf: &str) -> String {
+    format!(
+        "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self'; connect-src 'self'; frame-src {shelf}; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+    )
+}
 
 /// 1 つの問い合わせにかけてよい長さ。過ぎれば 503 で返す。
 pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
@@ -39,24 +50,28 @@ pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
 /// 本文の上限。超えれば 413 で返す。
 pub const BODY_LIMIT: usize = 2 * 1024 * 1024;
 
-/// 守りの層の設定（試験が、短くして渡す）。
+/// 守りの層の設定。
 #[derive(Clone, Debug)]
 pub struct Config {
-    /// 1 つの問い合わせにかけてよい長さ。
+    /// 1 つの問い合わせにかけてよい長さ（既定は [`REQUEST_TIMEOUT`]。試験は短くする）。
     pub timeout: Duration,
+    /// 画面の答えに付ける CSP（[`csp`]）。
+    pub csp: HeaderValue,
 }
 
-impl Default for Config {
-    fn default() -> Self {
+impl Config {
+    pub fn new(settings: &Settings) -> Self {
+        let csp = csp(&settings.artifact_shelf_link);
         Self {
             timeout: REQUEST_TIMEOUT,
+            csp: HeaderValue::from_str(&csp).expect("設定の URL は header に書ける字だけ"),
         }
     }
 }
 
 /// 動かす Router。
 pub fn app(settings: &Settings) -> Router {
-    app_with(settings, &Config::default())
+    app_with(settings, &Config::new(settings))
 }
 
 /// 動かす Router（守りの層の設定を渡す）。
@@ -64,7 +79,7 @@ pub fn app_with(settings: &Settings, config: &Config) -> Router {
     let routes = Router::new()
         .route("/healthz", get(healthz))
         .route("/api/home", get(home))
-        .fallback(not_found)
+        .fallback(page)
         .with_state(Arc::new(Upstreams::new(settings)))
         // 画面の言語を決めて、上流への頼みに付けられるようにする（道のすぐ外）。
         .layer(middleware::from_fn(lang::scope));
@@ -74,6 +89,8 @@ pub fn app_with(settings: &Settings, config: &Config) -> Router {
 /// `routes` に、守りの層を掛ける。
 pub fn protect(routes: Router, config: &Config) -> Router {
     routes
+        // `Accept-Encoding: gzip` の問いに gzip で返す。守りの層より内に置く（守りの層が断る答えは縮めない）。
+        .layer(CompressionLayer::new())
         .layer(middleware::from_fn(guard::limit))
         .layer(middleware::from_fn_with_state(
             config.timeout,
@@ -81,7 +98,10 @@ pub fn protect(routes: Router, config: &Config) -> Router {
         ))
         .layer(middleware::from_fn(guard::guard))
         // 一番外に置く。guard が断った答えにも付く。
-        .layer(middleware::from_fn(guard::stamp))
+        .layer(middleware::from_fn_with_state(
+            config.csp.clone(),
+            guard::stamp,
+        ))
 }
 
 /// `GET /healthz`: lightboard 自身が生きているか。上流には聞かない（上流が止まっていても、生きていると答える）。
@@ -89,6 +109,7 @@ async fn healthz() -> Response {
     let body = serde_json::json!({
         "status": "ok",
         "version": VERSION,
+        "web": web::KIND,
         "now": OffsetDateTime::now_utc().format(&Rfc3339).unwrap_or_default(),
     });
     (
@@ -112,8 +133,13 @@ async fn home(State(upstreams): State<Arc<Upstreams>>) -> Json<Home> {
     })
 }
 
-/// 無い道。
-async fn not_found(uri: Uri) -> Response {
+/// API でない道: 画面と、画面が読む物。どちらでもなければ 404。
+async fn page(method: Method, uri: Uri, headers: HeaderMap) -> Response {
+    if method == Method::GET
+        && let Some(response) = web::serve(uri.path(), &headers)
+    {
+        return response;
+    }
     errors::reply(
         StatusCode::NOT_FOUND,
         "NotFound",

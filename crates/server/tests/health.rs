@@ -18,5 +18,5 @@ async fn 上流が止まっていても_ok_と版と今の時刻を返す() {
         time::OffsetDateTime::parse(now, &time::format_description::well_known::Rfc3339).is_ok(),
         "{now}"
     );
-    assert_eq!(json.as_object().unwrap().len(), 3, "{body}");
+    assert_eq!(json.as_object().unwrap().len(), 4, "{body}");
 }

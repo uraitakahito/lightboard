@@ -1,3 +1,5 @@
 /target
+# 画面を build した物（wasm と、それを読む JavaScript。ci/build-web.sh が置く）。
+/crates/server/web/
 # 定義から crate を作り直す時の、作業の folder（ci/gen.sh）。
 /model/build

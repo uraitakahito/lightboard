@@ -17,8 +17,8 @@ use axum::response::Response;
 use http_body_util::{BodyExt, LengthLimitError, Limited};
 use lightboard_core::text::Text;
 
+use crate::BODY_LIMIT;
 use crate::errors::reply;
-use crate::{BODY_LIMIT, CSP};
 
 /// host（lightboard を動かす環境）の中からの要求だけを受ける。
 /// - `Host` が 127.0.0.1・localhost でなければ断る（外の site が名前を付け替えて届ける要求を防ぐ）。
@@ -124,8 +124,8 @@ pub async fn limit(request: Request, next: Next) -> Response {
     }
 }
 
-/// どの答えにも、型の推し量りを止める header と、referrer を送らせない header を付け、HTML の答えには CSP を付ける。
-pub async fn stamp(request: Request, next: Next) -> Response {
+/// どの答えにも、型の推し量りを止める header と、referrer を送らせない header を付け、HTML の答えには CSP（`csp`）を付ける。
+pub async fn stamp(State(csp): State<HeaderValue>, request: Request, next: Next) -> Response {
     let mut response = next.run(request).await;
     let headers = response.headers_mut();
     headers.insert(
@@ -141,10 +141,7 @@ pub async fn stamp(request: Request, next: Next) -> Response {
         .and_then(|v| v.to_str().ok())
         .is_some_and(|v| v.starts_with("text/html"));
     if html {
-        headers.insert(
-            header::CONTENT_SECURITY_POLICY,
-            HeaderValue::from_static(CSP),
-        );
+        headers.insert(header::CONTENT_SECURITY_POLICY, csp);
     }
     response
 }

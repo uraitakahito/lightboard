@@ -102,7 +102,7 @@ fn 時間切れは_5_秒_本文の上限は_2_mib() {
     assert_eq!(lightboard::REQUEST_TIMEOUT, Duration::from_secs(5));
     assert_eq!(lightboard::BODY_LIMIT, 2 * 1024 * 1024);
     assert_eq!(
-        lightboard::Config::default().timeout,
+        lightboard::Config::new(&settings()).timeout,
         lightboard::REQUEST_TIMEOUT
     );
 }
@@ -170,6 +170,7 @@ async fn 時間切れを過ぎた問い合わせは_503_で返す() {
     );
     let config = lightboard::Config {
         timeout: Duration::from_millis(50),
+        ..lightboard::Config::new(&settings())
     };
     let (status, headers, body) = send(&lightboard::protect(slow, &config), get("/slow")).await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{body}");
@@ -199,12 +200,12 @@ async fn html_の答えにだけ_csp_を付ける() {
             "/data",
             route(|| async { ([(header::CONTENT_TYPE, "application/json")], "{}") }),
         );
-    let app = lightboard::protect(pages, &lightboard::Config::default());
+    let app = lightboard::protect(pages, &lightboard::Config::new(&settings()));
     let (_, headers, _) = send(&app, get("/page")).await;
     assert_eq!(
         headers[header::CONTENT_SECURITY_POLICY],
-        // callboard の値に、WebAssembly を組む許しと、要素の style 属性の許しを足した物（訳は lightboard::CSP の注）。
-        "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+        // callboard の値に、3 つを足した物（訳は lightboard::csp の注）。
+        "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self'; connect-src 'self'; frame-src http://127.0.0.1:8801; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
     );
     let (_, headers, _) = send(&app, get("/data")).await;
     assert_eq!(headers.get(header::CONTENT_SECURITY_POLICY), None);
