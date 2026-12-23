@@ -156,21 +156,24 @@ pub struct Thread {
     pub built: Exchanges,
     pub status: Status,
     pub ball: Vec<Span>,
-    /// 読み切れていないかもしれない（記録が多い・セッションの Key を引き切れない古い課題）。
+    /// 記録を読み切れていない（多い・続きが読めない）。古い方が無い。
     pub partial: bool,
+    /// メンバーの Key を引き切れていない（候補に入らない古い課題）。メンバーの記録が漏れているかもしれない。
+    pub unsure: bool,
 }
 
 impl Thread {
-    /// 記録（1 つの Key の物。どの順でもよい）から組む。いくつもの project の記録が在る時は、最新の記録の在る project を出す。
-    /// 記録が無ければ無い。
+    /// 記録（1 つの Key の物。どの順でもよい）から、読み切れた物として組む。いくつもの project の記録が在る時は、名指した
+    /// `project`（無ければ、最新の記録の在る project）を出す。出す記録が無ければ無い。
     pub fn new(
         key: &str,
+        project: Option<&str>,
         mut messages: Vec<Message>,
         since: Option<i64>,
-        partial: bool,
     ) -> Option<Self> {
         order(&mut messages);
-        let project = messages.last()?.project.clone();
+        let wanted = |m: &&Message| project.is_none_or(|project| m.project == project);
+        let project = messages.iter().rfind(wanted)?.project.clone();
         let mut projects: Vec<String> = messages.iter().map(|m| m.project.clone()).collect();
         projects.sort_unstable();
         projects.dedup();
@@ -184,7 +187,8 @@ impl Thread {
             ball: ball(&messages, &built.exchanges),
             built,
             messages,
-            partial,
+            partial: false,
+            unsure: false,
         })
     }
 }
