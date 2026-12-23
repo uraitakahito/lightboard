@@ -318,6 +318,7 @@ tasks-project = project
 tasks-waiting = 返事待ちの全部
 tasks-find = Key・本文の頭から探す（/）
 tasks-days = { $days } 日
+tasks-days-note = これより前の頼みは、返事待ちでも出ません
 tasks-messages = 1 通ずつ
 tasks-others = ほかに返事待ち { $count }
 tasks-count = { $count } 通

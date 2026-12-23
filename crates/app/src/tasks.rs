@@ -206,6 +206,15 @@ fn rows<'a>(tasks: &[&'a Task]) -> Vec<Row<'a>> {
     rows
 }
 
+/// 名を並べる project（答えに在る物と、絞っている物）。左の列と行で、同じ頭を省く。
+fn projects<'a>(tasks: &'a [Task], view: &'a View) -> Vec<&'a str> {
+    let own = tasks.iter().map(|task| task.project.as_str());
+    let mut projects: Vec<&str> = own.chain(view.project.as_deref()).collect();
+    projects.sort_unstable();
+    projects.dedup();
+    projects
+}
+
 /// 課題のやりとりの URL。
 fn thread(task: &Task) -> String {
     let pairs = [("project".to_owned(), task.project.clone())];
@@ -252,10 +261,7 @@ impl Screen {
                 let n = count(counted(only) as i64);
                 choice(ui, &name, &n, selected, &next.href(), follow);
             }
-            let mut projects: Vec<&str> = tasks.iter().map(|task| task.project.as_str()).collect();
-            projects.extend(self.view.project.as_deref());
-            projects.sort_unstable();
-            projects.dedup();
+            let projects = projects(tasks, &self.view);
             let shared = shared_head(&projects);
             heading(ui, t("tasks-project"));
             for project in projects {
@@ -287,7 +293,7 @@ impl Screen {
         let needle = typed.trim();
         remote(ui, tasks, |ui, data| {
             let found = |task: &&Task| {
-                let texts = [&task.key, &task.project, &task.heading, &task.head];
+                let texts = [&task.key, &task.heading, &task.head];
                 view.fits(task) && texts.iter().any(|text| text.contains(needle))
             };
             let shown: Vec<&Task> = data.tasks.iter().filter(found).collect();
@@ -305,10 +311,9 @@ impl Screen {
             let track = tracks.head(ui, Axis::new(data.from, now), now);
             let rows = rows(&shown);
             let ids: Vec<Id> = rows.iter().map(Row::id).collect();
-            let mut projects: Vec<&str> = data.tasks.iter().map(|t| t.project.as_str()).collect();
-            projects.dedup();
+            let projects = projects(&data.tasks, view);
             // project が 1 つだけなら、行ごとに書かない。
-            let many = view.project.is_none() && projects.iter().any(|p| *p != projects[0]);
+            let many = view.project.is_none() && projects.len() > 1;
             let table = Table {
                 needle,
                 now,
@@ -336,6 +341,9 @@ impl Screen {
                     follow.push(Follow::Go(view.href()));
                 }
             }
+            // いちばん長く待たせている物から消えるので、読んでいない所が在る事を書く。
+            let outside = RichText::new(t("tasks-days-note")).small();
+            ui.label(outside.color(colors(ui).mute));
             let messages = PageScreen::Messages.path();
             link(ui, &t("tasks-messages"), &messages, follow);
             entered
@@ -350,7 +358,10 @@ fn go(needle: &str, shown: &[&Task], follow: &mut Vec<Follow>) {
     let same = shown.iter().find(|task| task.key == needle);
     let href = match (same, shown) {
         (Some(task), _) | (None, [task]) => thread(task),
-        (None, []) if is_task_key(needle) => PageScreen::Task(needle.to_owned()).path(),
+        // ただの語で、無い課題を開きに行かない（`AI-82`・`t-x7k2` のように、Key には `-` が入る）。
+        (None, []) if needle.contains('-') && is_task_key(needle) => {
+            PageScreen::Task(needle.to_owned()).path()
+        }
         _ => return,
     };
     follow.push(Follow::Go(href));
