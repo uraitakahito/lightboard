@@ -34,7 +34,13 @@ pub enum Effect {
     Title(String),
     /// 選んだ言語を覚える。
     Lang(Lang),
+    /// 選んだ見せ方（名と値）を覚える。次に開いた時に [`App::restore`] に渡す。
+    Save(&'static str, String),
 }
+
+/// 覚える見せ方の名。
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+pub const SAVED: [&str; 1] = [messages::DENSITY];
 
 /// 画面の全部。
 pub struct App {
@@ -72,6 +78,13 @@ impl App {
         };
         app.moved(path, search);
         app
+    }
+
+    /// 覚えた見せ方を戻す。知らない名と値は、何もしない。
+    pub fn restore(&mut self, name: &str, value: &str) {
+        if name == messages::DENSITY {
+            self.messages.restore(value);
+        }
     }
 
     /// 頼みたいことを取り出す。
@@ -193,7 +206,14 @@ impl App {
                     four_keys::show(ui, data, self.links.data(), &mut follow);
                 });
             }
-            Some(Screen::Messages) => reload = self.messages.show(ui, &mut follow),
+            Some(Screen::Messages) => {
+                let density = self.messages.density();
+                reload = self.messages.show(ui, &mut follow);
+                if self.messages.density() != density {
+                    let density = self.messages.density().to_owned();
+                    self.effects.push(Effect::Save(messages::DENSITY, density));
+                }
+            }
             _ => {
                 ui.label(t("not-built"));
             }

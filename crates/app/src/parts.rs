@@ -1,8 +1,11 @@
 //! どの画面も使う、小さい部品。
+use egui::text::{LayoutJob, TextFormat};
 use egui::{
-    CollapsingHeader, Color32, Label, Panel, Response, RichText, ScrollArea, Sense, Ui, vec2,
+    CollapsingHeader, Color32, Event, Key, Label, Modifiers, Panel, Response, RichText, ScrollArea,
+    Sense, TextEdit, TextStyle, Ui, vec2,
 };
 use lightboard_core::clock;
+use lightboard_core::find::Needle;
 use serde::de::DeserializeOwned;
 
 use crate::i18n::{t, text};
@@ -13,6 +16,8 @@ use crate::theme::colors;
 /// 絞り込みの列の幅と、列を畳む画面の幅。
 const SIDE: f32 = 250.0;
 const NARROW: f32 = 720.0;
+/// 探す欄の幅。
+const FIND: f32 = 220.0;
 
 /// 絞り込みの列（狭い画面では、畳んで上に置く）。
 pub fn side(ui: &mut Ui, id: &'static str, show: impl FnOnce(&mut Ui)) {
@@ -97,4 +102,50 @@ pub fn legend(ui: &mut Ui, keys: impl IntoIterator<Item = (Color32, String)>) {
 /// 期間の注。重ねると、UTC の時刻を出す。
 pub fn span(ui: &mut Ui, text: String, from: i64, to: i64) {
     note(ui, text).on_hover_text(format!("{} – {}", clock::iso(from), clock::iso(to)));
+}
+
+/// 字に、探す字 `needle` の所の地の色を付けた物。`ink` は、ほかの所の字の色。
+pub fn marked(ui: &Ui, text: &str, needle: &Needle, ink: Color32) -> LayoutJob {
+    let colors = colors(ui);
+    let font = TextStyle::Body.resolve(ui.style());
+    let mut job = LayoutJob::default();
+    let mut from = 0;
+    for hit in needle.hits(text) {
+        let plain = TextFormat::simple(font.clone(), ink);
+        job.append(&text[from..hit.start], 0.0, plain);
+        let found = TextFormat {
+            background: colors.found,
+            ..TextFormat::simple(font.clone(), colors.fg)
+        };
+        job.append(&text[hit.clone()], 0.0, found);
+        from = hit.end;
+    }
+    job.append(&text[from..], 0.0, TextFormat::simple(font, ink));
+    job
+}
+
+/// 探す欄。`/` か Cmd-F（Ctrl-F）で、ここに移る。Enter を押したら `true`。
+pub fn find(ui: &mut Ui, id: &str, hint: String, text: &mut String) -> bool {
+    let id = ui.scope_id().with(id);
+    let typing = ui.memory(|memory| memory.focused().is_some());
+    let called = ui.input_mut(|input| {
+        let slash = !typing && input.consume_key(Modifiers::NONE, Key::Slash);
+        if slash {
+            // 移った欄に、斜線が打たれないようにする。
+            let typed = |event: &Event| matches!(event, Event::Text(text) if text == "/");
+            input.events.retain(|event| !typed(event));
+        }
+        slash || input.consume_key(Modifiers::COMMAND, Key::F)
+    });
+    let edit = TextEdit::singleline(text)
+        .id(id)
+        .hint_text(hint.clone())
+        .desired_width(FIND);
+    if called {
+        ui.memory_mut(|memory| memory.request_focus(id));
+    }
+    let edit = ui.add(edit);
+    ui.ctx()
+        .accesskit_node_builder(id, |node| node.set_label(hint.clone()));
+    edit.lost_focus() && ui.input(|input| input.key_pressed(Key::Enter))
 }
