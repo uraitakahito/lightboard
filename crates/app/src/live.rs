@@ -49,9 +49,8 @@ impl Live {
             move || {
                 if hidden() {
                     stream.take();
-                } else {
-                    ctx.request_repaint();
                 }
+                ctx.request_repaint();
             }
         });
         if let Some(document) = web_sys::window().and_then(|window| window.document()) {
@@ -145,7 +144,7 @@ impl Live {
     }
 }
 
-fn hidden() -> bool {
+pub fn hidden() -> bool {
     let document = web_sys::window().and_then(|window| window.document());
     document.is_some_and(|document| document.hidden())
 }

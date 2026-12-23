@@ -5,12 +5,13 @@ use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::mpsc::{Receiver, Sender, channel};
+use std::time::Duration;
 
 use wasm_bindgen::prelude::*;
 
-use crate::app::SAVED;
+use crate::app::{AWAY, SAVED};
 use crate::frame::PageFrame;
-use crate::live::Live;
+use crate::live::{Live, hidden};
 use crate::unread::SEEN;
 use crate::{App, Effect, Failure, Fetch, Lang, theme};
 
@@ -191,10 +192,24 @@ impl Shell {
 }
 
 impl eframe::App for Shell {
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    /// 描く前と、隠れたタブで呼ばれる（隠れている間は、[`Self::ui`] は呼ばれない）。
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         while let Ok((id, answer)) = self.answers.1.try_recv() {
             self.app.answered(id, answer);
         }
+        let hidden = hidden();
+        self.app.away(hidden, now());
+        if hidden {
+            for effect in self.app.take_effects() {
+                self.perform(effect, ctx);
+            }
+            if self.app.counted() {
+                ctx.request_repaint_after(Duration::from_millis(AWAY as u64));
+            }
+        }
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         for notice in self.live.take() {
             self.app.noticed(notice);
         }
@@ -208,8 +223,7 @@ impl eframe::App for Shell {
             let (path, search) = here();
             self.app.moved(&path, &search);
         }
-        // 1970 年からのミリ秒（小数）。i64 に収まる。
-        self.app.ui(ui, js_sys::Date::now() as i64);
+        self.app.ui(ui, now());
         let ctx = ui.ctx().clone();
         for effect in self.app.take_effects() {
             self.perform(effect, &ctx);
@@ -222,6 +236,12 @@ impl eframe::App for Shell {
         let views = &output.platform_output.embedded_views;
         self.frame.place(ctx, self.app.page_view(), views);
     }
+}
+
+/// 今の時刻（UNIX のミリ秒）。
+fn now() -> i64 {
+    // 小数の付いたミリ秒。i64 に収まる。
+    js_sys::Date::now() as i64
 }
 
 /// ほかのタブが、覚える所（localStorage）に書いた物を聞く。

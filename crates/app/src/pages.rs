@@ -311,15 +311,23 @@ impl Screen {
         if typed == applied { "" } else { typed }
     }
 
-    /// tab の題。返事待ちが在れば、その数を頭に出す。
-    pub fn title(&self) -> String {
+    /// tab の題。返事待ちの数と、タブが隠れた時刻（`away`）より後に置かれた数を、頭に出す。
+    pub fn title(&self, away: Option<i64>) -> String {
         let name = t("nav-pages");
-        match self.counts.as_ref().map_or(0, |counts| counts.waiting) {
+        let title = match self.counts.as_ref().map_or(0, |counts| counts.waiting) {
             0 => name,
             n => {
                 let waiting = t_with("pages-waiting", [("count", count(n).into())]);
                 format!("{waiting} ・ {name}")
             }
+        };
+        let placed = away.map_or(0, |away| {
+            let rows = self.feed.rows().iter();
+            rows.filter(|page| page.created_at > away).count()
+        });
+        match placed {
+            0 => title,
+            n => format!("({n}) {title}"),
         }
     }
 

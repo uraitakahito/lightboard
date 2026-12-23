@@ -494,3 +494,25 @@ fn 未読は_初めて開いた時より後のまだ開いていないページ_
     assert_eq!(seen(&harness, "● 未読"), 0);
     assert_eq!(harness.query_all_by_label_contains("次の未読").count(), 0);
 }
+
+#[test]
+fn 隠れたタブでも_1_分ごとに読み直し_その間に置かれた数を題に出す() {
+    let at = |n, created_at| Page {
+        created_at,
+        ..page("plan", n)
+    };
+    let mut harness = open("", API, &answer(vec![at(1, NOW - 1)], None));
+    let app = harness.state_mut();
+    app.take_effects();
+    app.away(true, NOW);
+    app.away(true, NOW + 59_000);
+    assert_eq!(app.take_effects(), []);
+    app.away(true, NOW + 60_000);
+    let fresh = answer(vec![at(3, NOW + 2), at(2, NOW + 1), at(1, NOW - 1)], None);
+    answer_fetch(app, API, json(&fresh));
+    let title = |title: &str| Effect::Title(format!("{title} · lightboard"));
+    assert_eq!(app.take_effects(), [title("(2) 返事待ち 2 件 ・ ページ")]);
+    // 見に戻ると、数は消える。
+    app.away(false, NOW + 61_000);
+    assert_eq!(app.take_effects(), [title("返事待ち 2 件 ・ ページ")]);
+}

@@ -79,6 +79,9 @@ pub const SAVED: [&str; 4] = [
     unread::SEEN,
 ];
 
+/// 隠れたタブで、題の数のために読み直す間（ミリ秒）。
+pub const AWAY: i64 = 60_000;
+
 /// 画面の全部。
 pub struct App {
     lang: Lang,
@@ -104,6 +107,8 @@ pub struct App {
     renewed: Option<f64>,
     /// 新着の知らせの流れが切れている。
     cut: bool,
+    /// タブが隠れた時刻と、その後に読み直した時刻（UNIX のミリ秒）。
+    away: Option<(i64, i64)>,
 }
 
 impl App {
@@ -127,6 +132,7 @@ impl App {
             stale: false,
             renewed: None,
             cut: false,
+            away: None,
         };
         app.moved(path, search);
         app
@@ -202,6 +208,27 @@ impl App {
             url: format!("{}{path}", self.links.data()?.artifact_shelf),
             title: t("pages-body"),
         })
+    }
+
+    /// 題に、数を出す画面か（隠れたタブでも、時々読み直す）。
+    pub fn counted(&self) -> bool {
+        matches!(self.screen, Some(Screen::Messages | Screen::Pages))
+    }
+
+    /// タブが隠れているか（`away`）を伝える。隠れている間は知らせを聞かないので、題の数のために [`AWAY`] ごとに読み直す。
+    pub fn away(&mut self, away: bool, now: i64) {
+        match self.away {
+            Some(_) if !away => {
+                self.away = None;
+                self.title();
+            }
+            Some((since, read)) if self.counted() && now - read >= AWAY => {
+                self.away = Some((since, now));
+                self.reload();
+            }
+            None if away => self.away = Some((now, now)),
+            _ => {}
+        }
     }
 
     /// 頼みたいことを取り出す。
@@ -299,7 +326,7 @@ impl App {
         let name = match &self.screen {
             Some(Screen::Task(key)) => key.clone(),
             Some(Screen::Messages) => self.messages.title(),
-            Some(Screen::Pages) => self.pages.title(),
+            Some(Screen::Pages) => self.pages.title(self.away.map(|(since, _)| since)),
             Some(screen) => name(screen),
             None => return,
         };
