@@ -1,0 +1,22 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+# action は commit の SHA で固定する（tag は後から中身が替わりうる）。
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    # runner が黙って固まった job を、既定の 6 時間は待たない。
+    # 上限は step でなく job に付ける: step の上限は runner が数えるので、runner ごと固まると効かない。
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # rust-toolchain.toml の版が入る。
+      - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+      - run: cargo fmt --all --check
+      # 塞ぐ呼び出し（clippy.toml の disallowed-methods）と、鍵を握ったままの await も、ここで落ちる。
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked

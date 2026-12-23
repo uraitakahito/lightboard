@@ -1,0 +1,17 @@
+// この repo で、roster でメンバーを起こしたときの設定。書いていない欄は既定のまま。
+{
+  // roster push が、push の前に流す確かめ。CI（.github/workflows/ci.yml の job test）の中で、手元で速く流せる物。
+  // 試験は CI に任せる。
+  "push": {
+    "checks": [
+      {
+        "name": "fmt",
+        "run": ["cargo", "fmt", "--all", "--check"],
+      },
+      {
+        "name": "clippy",
+        "run": ["cargo", "clippy", "--locked", "--all-targets", "--", "-D", "warnings"],
+      },
+    ],
+  },
+}
