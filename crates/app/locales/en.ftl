@@ -394,6 +394,7 @@ pages-fold = Fold
 pages-close = ← Only the list
 pages-open-tab = Open in a new tab
 pages-by-key = Filter by this key
+pages-from-top = See from the start to use the filters
 pages-untitled = (no title)
 pages-seen = Reviewed:
 pages-to-see = To review:

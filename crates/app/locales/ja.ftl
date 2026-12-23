@@ -388,6 +388,7 @@ pages-fold = 畳む
 pages-close = ← 一覧だけにする
 pages-open-tab = 別のタブで開く
 pages-by-key = この Key のページに絞る
+pages-from-top = 初めから見ると、絞り込めます
 pages-untitled = （題なし）
 pages-seen = 見た物:
 pages-to-see = 見る物:
