@@ -24,6 +24,14 @@ impl<T> Section<T> {
         }
     }
 
+    /// 中身を借りる（`Option::as_ref` と同じ。訳は写す）。
+    pub fn by_ref(&self) -> Section<&T> {
+        match self {
+            Self::Ready(data) => Section::Ready(data),
+            Self::Failed(why) => Section::Failed(why.clone()),
+        }
+    }
+
     /// 読めた中身。
     pub fn ready(&self) -> Option<&T> {
         match self {

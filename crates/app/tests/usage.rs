@@ -586,6 +586,26 @@ fn 候補が多ければ_名で絞ってから選べる() {
 }
 
 #[test]
+fn 今の値をもう_1_度選ぶと_一覧を閉じるだけ() {
+    let mut harness = filtered("");
+    harness
+        .get_by_role_and_label(Role::ComboBox, "役割")
+        .click();
+    harness.run();
+    // 開く前から在る「すべて」は、欄の中の字。一覧の中の物は、押せる釦。
+    let all = |harness: &Harness<'_, App>| {
+        let all = harness.query_all_by_role_and_label(Role::Button, "すべて");
+        all.count()
+    };
+    assert_eq!(all(&harness), 1);
+    harness
+        .get_by_role_and_label(Role::Button, "すべて")
+        .click();
+    assert_eq!(pushed(&mut harness), None);
+    assert_eq!(all(&harness), 0);
+}
+
+#[test]
 fn 日付は_暦からも選べる() {
     let mut harness = filtered("?from=2026-11-20T09:30");
     harness.get_by_label("期間（から）の日付を選ぶ").click();

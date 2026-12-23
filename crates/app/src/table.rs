@@ -22,6 +22,21 @@ pub struct Column {
     pub number: bool,
 }
 
+impl Column {
+    /// 字の列。
+    pub fn text(head: String) -> Self {
+        Self {
+            head,
+            number: false,
+        }
+    }
+
+    /// 数の列。
+    pub fn number(head: String) -> Self {
+        Self { head, number: true }
+    }
+}
+
 /// 升。
 #[derive(Clone, Debug, Default)]
 pub struct Cell {
