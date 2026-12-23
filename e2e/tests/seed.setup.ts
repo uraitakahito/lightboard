@@ -4,7 +4,7 @@
 //   ページ: EA-1 の計画（Product Manager の返事待ち）と、それを見たレビュー（よい）
 //   メッセージ: 課題 EA-1（依頼書 → 結果 → 片付け → 終わり）と EA-2（依頼書 → PM への確認。返事待ち）
 import { test as setup } from '@playwright/test';
-import { CASTLIST, FOUR_KEYS, ago, mark, putMessage, putPage, send } from './helpers';
+import { CASTLIST, FOUR_KEYS, PROJECT, ago, mark, putMessage, putPage, send } from './helpers';
 
 setup('見本の記録を置く', async ({ request }) => {
   const by = 'claude.session:s-e2e';
@@ -12,7 +12,7 @@ setup('見本の記録を置く', async ({ request }) => {
     issuer: 'tpm',
     kind: 'ai',
     namePrefix: 'ea-1-swe',
-    labels: { project: 'e2e-garden', 'tpm.key': 'EA-1' },
+    labels: { project: PROJECT, 'tpm.project': PROJECT, 'tpm.key': 'EA-1' },
     bindings: [{ type: 'claude.session', value: 's-e2e' }],
     settings: { model: 'claude-opus-5-5', effort: 'high' },
     sentAt: ago(0),
