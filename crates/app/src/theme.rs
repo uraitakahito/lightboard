@@ -28,6 +28,8 @@ pub struct Colors {
     pub inferred_ground: Color32,
     /// 探した字の地。
     pub found: Color32,
+    /// 球の持ち手（Product Manager・Staff・TPM・課題のメンバー）。
+    pub holders: [Color32; 4],
     /// 額の濃さの段（薄い・中ほど・濃い）。
     heat: [Color32; 3],
 }
@@ -55,6 +57,12 @@ const DARK: Colors = Colors {
     inferred: Color32::from_rgb(210, 142, 5),
     inferred_ground: Color32::from_rgb(70, 54, 14),
     found: Color32::from_rgb(104, 78, 0),
+    holders: [
+        Color32::from_rgb(231, 102, 36),
+        Color32::from_rgb(152, 135, 239),
+        Color32::from_rgb(0, 168, 136),
+        Color32::from_rgb(98, 110, 132),
+    ],
     heat: [
         Color32::from_rgb(24, 38, 60),
         Color32::from_rgb(28, 58, 100),
@@ -78,6 +86,12 @@ const LIGHT: Colors = Colors {
     inferred: Color32::from_rgb(242, 166, 0),
     inferred_ground: Color32::from_rgb(255, 240, 200),
     found: Color32::from_rgb(255, 206, 64),
+    holders: [
+        Color32::from_rgb(217, 90, 20),
+        Color32::from_rgb(106, 76, 226),
+        Color32::from_rgb(0, 149, 122),
+        Color32::from_rgb(130, 142, 160),
+    ],
     heat: [
         Color32::from_rgb(232, 241, 253),
         Color32::from_rgb(198, 221, 250),
@@ -161,6 +175,10 @@ mod tests {
             }
             // 図の線は、字でない物の線（3:1）。
             assert!(contrast(colors.cost, colors.panel) >= 3.0);
+            // 球の持ち手の帯。
+            for ink in colors.holders {
+                assert!(contrast(ink, colors.panel) >= 3.0, "{ink:?}");
+            }
             // 推し量りを含む数の升。
             assert!(contrast(colors.fg, colors.inferred_ground) >= 4.5);
             // 探した字と、その地が周りから見分けられること。

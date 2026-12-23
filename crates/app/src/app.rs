@@ -16,6 +16,7 @@ use crate::link::{Follow, link, tab};
 use crate::messages;
 use crate::parts::remote;
 use crate::remote::{Failure, Fetch, Remote};
+use crate::tasks;
 use crate::theme::colors;
 use crate::usage;
 
@@ -69,6 +70,7 @@ pub struct App {
     usage: usage::Screen,
     four_keys: Remote<FourKeys>,
     messages: messages::Screen,
+    tasks: tasks::Screen,
     effects: Vec<Effect>,
     /// 次の読みの頼みの番号。
     next_id: u64,
@@ -91,6 +93,7 @@ impl App {
             usage: usage::Screen::default(),
             four_keys: Remote::default(),
             messages: messages::Screen::default(),
+            tasks: tasks::Screen::default(),
             effects: Vec::new(),
             next_id: 0,
             stale: false,
@@ -109,7 +112,20 @@ impl App {
 
     /// 新着の知らせを聞く画面か（聞くのは、今の画面が使う時だけ。つなぎは、ブラウザの同じ相手への枠を 1 本使い続ける）。
     pub fn listening(&self) -> bool {
-        self.screen == Some(Screen::Messages) && self.messages.listening()
+        match self.screen {
+            Some(Screen::Messages) => self.messages.listening(),
+            Some(Screen::Tasks) => true,
+            _ => false,
+        }
+    }
+
+    /// 新着で読み直す物を、今、読んでいるか。
+    fn loading(&self) -> bool {
+        match self.screen {
+            Some(Screen::Messages) => self.messages.loading(),
+            Some(Screen::Tasks) => self.tasks.tasks.state() == "loading",
+            _ => false,
+        }
     }
 
     /// 新着の知らせを受ける。
@@ -132,6 +148,7 @@ impl App {
         self.links.answered(id, &answer);
         self.usage.answered(id, &answer);
         self.four_keys.answered(id, &answer);
+        self.tasks.tasks.answered(id, &answer);
         if self.messages.answered(id, &answer) && self.screen == Some(Screen::Messages) {
             // 題に、まだ届いていない数を出す。
             self.title();
@@ -146,6 +163,7 @@ impl App {
         match self.screen {
             Some(Screen::Usage) => self.usage.moved(&self.query),
             Some(Screen::Messages) => self.messages.moved(&self.query),
+            Some(Screen::Tasks) => self.tasks.moved(&self.query),
             _ => {}
         }
         // 聞かない画面に移れば、つなぎは閉じる。次は、つながった所から始まる。
@@ -174,6 +192,10 @@ impl App {
             Some(Screen::Messages) => {
                 let url = self.messages.url();
                 self.fetch(&url, |app| &mut app.messages.first);
+            }
+            Some(Screen::Tasks) => {
+                let url = self.tasks.url();
+                self.fetch(&url, |app| &mut app.tasks.tasks);
             }
             _ => {}
         }
@@ -212,6 +234,7 @@ impl App {
             ("usage", self.usage.usage.state().to_owned()),
             ("fourKeys", self.four_keys.state().to_owned()),
             ("messages", self.messages.first.state().to_owned()),
+            ("tasks", self.tasks.tasks.state().to_owned()),
         ])
     }
 
@@ -226,11 +249,12 @@ impl App {
         match self.screen {
             Some(Screen::Usage) => self.usage.filters(ui, now, &mut follow),
             Some(Screen::Messages) => self.messages.filters(ui, &mut follow),
+            Some(Screen::Tasks) => self.tasks.filters(ui, &mut follow),
             _ => {}
         }
         let mut reload = false;
         // 読んでいる間に来た知らせは、読み終えてから、まとめて 1 度読み直す。
-        if self.stale && self.listening() && !self.messages.loading() {
+        if self.stale && self.listening() && !self.loading() {
             self.stale = false;
             self.reload();
         }
@@ -259,6 +283,7 @@ impl App {
                     self.effects.push(Effect::Save(messages::DENSITY, density));
                 }
             }
+            Some(Screen::Tasks) => reload = self.tasks.show(ui, now, self.cut, &mut follow),
             _ => {
                 ui.label(t("not-built"));
             }

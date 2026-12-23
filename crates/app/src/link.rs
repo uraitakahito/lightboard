@@ -62,7 +62,8 @@ pub fn link_as(
     response
 }
 
-fn act(response: &Response, href: &str, follow: &mut Vec<Follow>) {
+/// `response` を、`href` への link として動かす。
+pub fn act(response: &Response, href: &str, follow: &mut Vec<Follow>) {
     if response.clicked_with_open_in_background() {
         follow.push(Follow::Open(href.to_owned()));
     } else if response.clicked() {

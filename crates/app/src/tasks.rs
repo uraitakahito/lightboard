@@ -1,0 +1,450 @@
+//! 課題の一覧: 今、誰の返事を待っているかでまとめ、待ちの長い物から並べる。右の列に、球の持ち手の移り変わりを、
+//! どの課題も同じ時間の軸で並べる。
+use egui::{CornerRadius, Id, Label, Margin, Rangef, RichText, Sense, Stroke, Ui, UiBuilder, vec2};
+use lightboard_core::axis::Axis;
+use lightboard_core::clock;
+use lightboard_core::exchanges::Holder;
+use lightboard_core::number::count;
+use lightboard_core::query::{self, Pairs};
+use lightboard_core::screen::{Screen as PageScreen, is_task_key};
+use lightboard_core::tasks::{DAYS, DEFAULT_DAYS, Status, Task, Tasks};
+
+use crate::i18n::{lasted, t, t_with};
+use crate::link::{Follow, act, choice, link, link_as};
+use crate::list::List;
+use crate::parts::{find, heading, marked, note, remote, side};
+use crate::remote::Remote;
+use crate::theme::colors;
+use crate::tracks::{Track, Tracks, holder, ink, sums};
+
+/// 課題の一覧の状態。
+#[derive(Default)]
+pub struct Screen {
+    pub tasks: Remote<Tasks>,
+    view: View,
+    /// 探す欄の字。
+    typed: String,
+    list: List,
+    tracks: Tracks,
+}
+
+/// 様子の組（並べる順）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Group {
+    /// この者の返事待ち。
+    Waiting(Holder),
+    Idle,
+    Done,
+}
+
+impl Group {
+    const ALL: [Self; 6] = [
+        Self::Waiting(Holder::Pm),
+        Self::Waiting(Holder::Staff),
+        Self::Waiting(Holder::Tpm),
+        Self::Waiting(Holder::Member),
+        Self::Idle,
+        Self::Done,
+    ];
+
+    fn of(status: &Status) -> Self {
+        match status {
+            Status::Waiting(waiting) => Self::Waiting(waiting.holder),
+            Status::Idle => Self::Idle,
+            Status::Done => Self::Done,
+        }
+    }
+
+    /// URL に書く字。
+    fn id(self) -> &'static str {
+        match self {
+            Self::Waiting(Holder::Pm) => "pm",
+            Self::Waiting(Holder::Staff) => "staff",
+            Self::Waiting(Holder::Tpm) => "tpm",
+            Self::Waiting(Holder::Member) => "member",
+            Self::Idle => "idle",
+            Self::Done => "done",
+        }
+    }
+
+    fn name(self) -> String {
+        match self {
+            Self::Waiting(who) => t_with("status-waiting", [("who", holder(who).into())]),
+            Self::Idle => t("status-idle"),
+            Self::Done => t("status-done"),
+        }
+    }
+}
+
+/// 様子の絞り。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Only {
+    /// 誰の返事でも、返事待ち。
+    Waiting,
+    Group(Group),
+}
+
+impl Only {
+    fn read(text: &str) -> Option<Self> {
+        if text == "waiting" {
+            return Some(Self::Waiting);
+        }
+        let group = Group::ALL.into_iter().find(|group| group.id() == text)?;
+        Some(Self::Group(group))
+    }
+
+    fn id(self) -> &'static str {
+        match self {
+            Self::Waiting => "waiting",
+            Self::Group(group) => group.id(),
+        }
+    }
+
+    fn fits(self, group: Group) -> bool {
+        match self {
+            Self::Waiting => matches!(group, Group::Waiting(_)),
+            Self::Group(only) => only == group,
+        }
+    }
+}
+
+/// 絞り（URL の引数）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct View {
+    project: Option<String>,
+    only: Option<Only>,
+    days: i64,
+}
+
+impl Default for View {
+    fn default() -> Self {
+        Self {
+            project: None,
+            only: None,
+            days: DEFAULT_DAYS,
+        }
+    }
+}
+
+impl View {
+    /// 知らない引数と値は、無いのと同じ。`waiting=1` は callboard の物。
+    fn read(query: &Pairs) -> Self {
+        let get = |name| query::one(query, name).map(str::trim);
+        let days = get("days").and_then(|days| days.parse().ok());
+        let waiting = get("waiting").filter(|value| *value == "1");
+        Self {
+            project: get("project").filter(|p| !p.is_empty()).map(str::to_owned),
+            only: get("status")
+                .and_then(Only::read)
+                .or(waiting.map(|_| Only::Waiting)),
+            days: days
+                .filter(|days| DAYS.contains(days))
+                .unwrap_or(DEFAULT_DAYS),
+        }
+    }
+
+    fn href(&self) -> String {
+        let mut pairs = Pairs::new();
+        let mut push = |name: &str, value: &str| pairs.push((name.to_owned(), value.to_owned()));
+        if let Some(project) = &self.project {
+            push("project", project);
+        }
+        if let Some(only) = self.only {
+            push("status", only.id());
+        }
+        if self.days != DEFAULT_DAYS {
+            push("days", &self.days.to_string());
+        }
+        query::url(&PageScreen::Tasks.path(), &pairs)
+    }
+
+    fn fits(&self, task: &Task) -> bool {
+        self.in_project(task) && self.in_status(task)
+    }
+
+    fn in_project(&self, task: &Task) -> bool {
+        self.project.as_ref().is_none_or(|p| *p == task.project)
+    }
+
+    fn in_status(&self, task: &Task) -> bool {
+        let group = Group::of(&task.status);
+        self.only.is_none_or(|only| only.fits(group))
+    }
+}
+
+/// 一覧の行。
+enum Row<'a> {
+    Head(Group, usize),
+    Task(&'a Task),
+}
+
+impl Row<'_> {
+    fn id(&self) -> Id {
+        match self {
+            Self::Head(group, _) => Id::unique(("group", group.id())),
+            Self::Task(task) => Id::unique((&task.project, &task.key)),
+        }
+    }
+}
+
+/// 組ごとに、見出しと課題を並べる。返事待ちは待ちの長い順、ほかは新しい順（答えの順）。
+fn rows<'a>(tasks: &[&'a Task]) -> Vec<Row<'a>> {
+    let mut rows = Vec::new();
+    for group in Group::ALL {
+        let own = tasks.iter().filter(|task| Group::of(&task.status) == group);
+        let mut own: Vec<&Task> = own.copied().collect();
+        if own.is_empty() {
+            continue;
+        }
+        own.sort_by_key(|task| match task.status {
+            Status::Waiting(waiting) => waiting.since,
+            Status::Idle | Status::Done => 0,
+        });
+        rows.push(Row::Head(group, own.len()));
+        rows.extend(own.into_iter().map(Row::Task));
+    }
+    rows
+}
+
+/// 課題のやりとりの URL。
+fn thread(task: &Task) -> String {
+    let pairs = [("project".to_owned(), task.project.clone())];
+    query::url(&PageScreen::Task(task.key.clone()).path(), &pairs)
+}
+
+impl Screen {
+    /// URL の引数が替わった。
+    pub fn moved(&mut self, query: &Pairs) {
+        let view = View::read(query);
+        if view != self.view {
+            self.view = view;
+            self.list.to_top();
+        }
+    }
+
+    /// 読む URL。project と様子は、画面の中で絞る（件数を、絞った後も出せるように）。
+    pub fn url(&self) -> String {
+        let pairs = [("days".to_owned(), self.view.days.to_string())];
+        query::url("/api/tasks", &pairs)
+    }
+
+    /// 絞り込みの列: 様子と project。どちらの件数も、もう一方の絞りの内の数。
+    pub fn filters(&self, ui: &mut Ui, follow: &mut Vec<Follow>) {
+        let tasks = self.tasks.data().map_or(&[][..], |data| &data.tasks);
+        side(ui, "tasks-filters", |ui| {
+            let counted = |only: Only| {
+                let own = tasks.iter().filter(|task| self.view.in_project(task));
+                own.filter(|task| only.fits(Group::of(&task.status)))
+                    .count()
+            };
+            heading(ui, t("tasks-status"));
+            let groups = Group::ALL.map(Only::Group);
+            for only in [Only::Waiting].into_iter().chain(groups) {
+                let name = match only {
+                    Only::Waiting => t("tasks-waiting"),
+                    Only::Group(group) => group.name(),
+                };
+                let selected = self.view.only == Some(only);
+                let next = View {
+                    only: (!selected).then_some(only),
+                    ..self.view.clone()
+                };
+                let n = count(counted(only) as i64);
+                choice(ui, &name, &n, selected, &next.href(), follow);
+            }
+            let mut projects: Vec<&str> = tasks.iter().map(|task| task.project.as_str()).collect();
+            projects.extend(self.view.project.as_deref());
+            projects.sort_unstable();
+            projects.dedup();
+            heading(ui, t("tasks-project"));
+            for project in projects {
+                let own = tasks.iter().filter(|task| task.project == project);
+                let n = own.filter(|task| self.view.in_status(task)).count();
+                let selected = self.view.project.as_deref() == Some(project);
+                let next = View {
+                    project: (!selected).then(|| project.to_owned()),
+                    ..self.view.clone()
+                };
+                let n = count(n as i64);
+                choice(ui, project, &n, selected, &next.href(), follow);
+            }
+        });
+    }
+
+    /// 描く。読み直すなら `true`。
+    pub fn show(&mut self, ui: &mut Ui, now: i64, cut: bool, follow: &mut Vec<Follow>) -> bool {
+        let entered = self.toolbar(ui, cut, follow);
+        let Self {
+            tasks,
+            view,
+            typed,
+            list,
+            tracks,
+        } = self;
+        let needle = typed.trim();
+        remote(ui, tasks, |ui, data| {
+            let found = |task: &&Task| {
+                let texts = [&task.key, &task.project, &task.heading, &task.head];
+                view.fits(task) && texts.iter().any(|text| text.contains(needle))
+            };
+            let shown: Vec<&Task> = data.tasks.iter().filter(found).collect();
+            if entered {
+                go(needle, &shown, follow);
+            }
+            if data.partial {
+                let from = clock::short(data.from);
+                note(ui, t_with("tasks-partial", [("from", from.into())]));
+            }
+            if shown.is_empty() {
+                ui.label(RichText::new(t("tasks-empty")).color(colors(ui).mute));
+                return;
+            }
+            let track = tracks.head(ui, Axis::new(data.from, now), now);
+            let rows = rows(&shown);
+            let ids: Vec<Id> = rows.iter().map(Row::id).collect();
+            let mut many = data.tasks.iter().map(|task| &task.project);
+            let first = many.next();
+            let table = Table {
+                needle,
+                now,
+                track,
+                // project が 1 つだけなら、行ごとに書かない。
+                project: view.project.is_none() && many.any(|p| Some(p) != first),
+            };
+            list.show(ui, "tasks", &ids, |ui, n| match rows[n] {
+                Row::Head(group, n) => head(ui, group, n),
+                Row::Task(task) => table.row(ui, task, follow),
+            });
+        })
+    }
+
+    /// 上の帯: 探す欄・期間・メッセージの一覧への link。Enter を押したら `true`。
+    fn toolbar(&mut self, ui: &mut Ui, cut: bool, follow: &mut Vec<Follow>) -> bool {
+        let line = ui.horizontal_wrapped(|ui| {
+            let entered = find(ui, "tasks-find", t("tasks-find"), &mut self.typed);
+            for days in DAYS {
+                let label = t_with("tasks-days", [("days", days.into())]);
+                if ui.selectable_label(self.view.days == days, label).clicked() {
+                    let view = View {
+                        days,
+                        ..self.view.clone()
+                    };
+                    follow.push(Follow::Go(view.href()));
+                }
+            }
+            let messages = PageScreen::Messages.path();
+            link(ui, &t("tasks-messages"), &messages, follow);
+            if cut {
+                note(ui, t("events-cut"));
+            }
+            entered
+        });
+        ui.add_space(4.0);
+        line.inner
+    }
+}
+
+/// 探す欄の Enter: 1 つに決まれば、その課題を開く。一覧に無くても、Key をそのまま打てば開ける（期間より古い課題）。
+fn go(needle: &str, shown: &[&Task], follow: &mut Vec<Follow>) {
+    let same = shown.iter().find(|task| task.key == needle);
+    let href = match (same, shown) {
+        (Some(task), _) | (None, [task]) => thread(task),
+        (None, []) if is_task_key(needle) => PageScreen::Task(needle.to_owned()).path(),
+        _ => return,
+    };
+    follow.push(Follow::Go(href));
+}
+
+/// 組の見出し。
+fn head(ui: &mut Ui, group: Group, n: usize) {
+    ui.add_space(14.0);
+    ui.horizontal(|ui| {
+        if let Group::Waiting(who) = group {
+            let (rect, _) = ui.allocate_exact_size(vec2(10.0, 14.0), Sense::hover());
+            let color = ink(colors(ui), who);
+            ui.painter().circle_filled(rect.center(), 5.0, color);
+        }
+        ui.label(RichText::new(group.name()).size(16.0));
+        let n = count(n as i64);
+        ui.label(RichText::new(n).color(colors(ui).mute));
+    });
+    ui.add_space(2.0);
+}
+
+/// 行を描く時に、どの行も使う物。
+struct Table<'a> {
+    needle: &'a str,
+    now: i64,
+    track: Option<Track>,
+    project: bool,
+}
+
+impl Table<'_> {
+    /// 課題 1 つ。行のどこを押しても、やりとりを開く。
+    fn row(&self, ui: &mut Ui, task: &Task, follow: &mut Vec<Follow>) {
+        let colors = colors(ui);
+        let sense = UiBuilder::new().sense(Sense::click());
+        let row = ui.scope_builder(sense, |ui| {
+            let around = ui.max_rect();
+            if ui.response().contains_pointer() {
+                let rect = ui.response().rect;
+                ui.painter()
+                    .rect_filled(rect, CornerRadius::same(4), colors.card);
+            }
+            let margin = Margin::symmetric(10, 7);
+            let inside = egui::Frame::new().inner_margin(margin).show(ui, |ui| {
+                let right = self
+                    .track
+                    .map_or(around.right(), |track| track.x.min - 16.0);
+                ui.set_max_width(right - ui.max_rect().left());
+                self.text(ui, task, follow);
+            });
+            let rect = inside.response.rect;
+            ui.expand_to_include_x(around.right());
+            if let Some(track) = &self.track {
+                let y = Rangef::point(rect.center().y).expand(6.0);
+                track.ball(ui, y, &task.ball);
+            }
+            let line = Stroke::new(1.0, colors.line);
+            ui.painter().hline(around.x_range(), rect.bottom(), line);
+        });
+        act(&row.response, &thread(task), follow);
+    }
+
+    fn text(&self, ui: &mut Ui, task: &Task, follow: &mut Vec<Follow>) {
+        let colors = colors(ui);
+        let small = |text: String| RichText::new(text).small().color(colors.mute);
+        ui.horizontal(|ui| {
+            let key = marked(ui, &task.key, self.needle, colors.accent);
+            link_as(ui, key, &thread(task), follow);
+            if self.project {
+                ui.label(small(task.project.clone()));
+            }
+            if let Status::Waiting(waiting) = task.status {
+                let since = lasted(self.now - waiting.since);
+
+                ui.label(since).on_hover_text(clock::local(waiting.since));
+                if waiting.count > 1 {
+                    let others = count(waiting.count as i64 - 1);
+                    ui.label(small(t_with("tasks-others", [("count", others.into())])));
+                }
+            }
+            let n = count(task.count as i64);
+            let n = t_with("tasks-count", [("count", n.into())]);
+            let last = clock::short(task.last);
+            let times = ui.label(small(format!("{n} ・ {last}")));
+            times.on_hover_ui(|ui| {
+                let span = [task.first, task.last].map(clock::local);
+                ui.label(span.join(" – "));
+                for (who, lasted) in sums(&task.ball, self.now) {
+                    ui.label(format!("{}: {lasted}", holder(who)));
+                }
+            });
+        });
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(&task.heading).strong().small());
+            let head = marked(ui, &task.head, self.needle, colors.mute);
+            ui.add(Label::new(head).truncate());
+        });
+    }
+}

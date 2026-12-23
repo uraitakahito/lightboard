@@ -1,0 +1,235 @@
+//! 時間の軸の上の帯: 行の右の列に置き、どの行も同じ軸で見比べる。
+//!
+//! 軸は、その場で広げてずらせる（Ctrl か Cmd を押して送る・指を広げる・つかんで動かす・横に送る・釦）。二度押すと、全体に戻る。
+use egui::{
+    Align2, Color32, CursorIcon, Rangef, Rect, Response, Sense, Stroke, StrokeKind, TextStyle, Ui,
+    UiBuilder, pos2, vec2,
+};
+use lightboard_core::axis::Axis;
+use lightboard_core::clock;
+use lightboard_core::exchanges::{Holder, Span, held};
+
+use crate::i18n::{lasted, t};
+use crate::parts::legend;
+use crate::theme::{Colors, colors};
+
+/// 列を出さない、画面の幅。
+const NARROW: f32 = 760.0;
+/// 列の幅の、画面の幅に対する比。
+const SHARE: f32 = 0.45;
+/// 字と列の間・列の右の余白。
+const GAP: f32 = 16.0;
+const RIGHT: f32 = 16.0;
+/// 目盛りの字 1 つに要る幅。
+const LABEL: f32 = 64.0;
+/// 目盛りの字の高さ。
+const LINE: f32 = 22.0;
+/// 棒の、いちばん狭い幅。
+const LEAST: f32 = 3.0;
+/// 釦 1 つで広げる倍率。
+const STEP: f64 = 2.0;
+
+/// 持ち手の名。
+pub fn holder(holder: Holder) -> String {
+    match holder {
+        Holder::Pm => t("holder-pm"),
+        Holder::Staff => t("holder-staff"),
+        Holder::Tpm => t("holder-tpm"),
+        Holder::Member => t("holder-member"),
+    }
+}
+
+/// 持ち手の色。Product Manager が目に入るように、課題のメンバー（いつも作業している）は控えめにする。
+pub fn ink(colors: &Colors, holder: Holder) -> Color32 {
+    colors.holders[match holder {
+        Holder::Pm => 0,
+        Holder::Staff => 1,
+        Holder::Tpm => 2,
+        Holder::Member => 3,
+    }]
+}
+
+/// 軸の、見ている所。
+#[derive(Default)]
+pub struct Tracks {
+    /// 広げて見ている範囲（無ければ全体）。
+    view: Option<Axis>,
+}
+
+/// 描く間の、列の所と軸。
+#[derive(Clone, Copy)]
+pub struct Track {
+    pub axis: Axis,
+    pub x: Rangef,
+    /// 今の時刻（終わっていない棒の右の端）。
+    pub now: i64,
+}
+
+impl Tracks {
+    /// 列の頭（色の見方と、目盛り）を描き、残りの高さに目盛りの線を引く。狭い画面では、列を出さない。
+    pub fn head(&mut self, ui: &mut Ui, whole: Axis, now: i64) -> Option<Track> {
+        let rect = ui.available_rect_before_wrap();
+        if rect.width() < NARROW {
+            return None;
+        }
+        let right = rect.right() - RIGHT;
+        let x = Rangef::new(right - rect.width() * SHARE, right);
+
+        let left = Rect::from_min_max(rect.min, pos2(x.min - GAP, rect.bottom()));
+        let mut side = ui.new_child(UiBuilder::new().max_rect(left));
+        side.horizontal_wrapped(|ui| self.controls(ui, whole));
+        let height = side.min_rect().height().max(LINE);
+        ui.allocate_space(vec2(rect.width(), height));
+
+        let bottom = ui.max_rect().bottom();
+        let area = Rect::from_x_y_ranges(x, rect.top()..=bottom);
+        let response = ui.interact(area, ui.scope_id().with("tracks"), Sense::click_and_drag());
+        self.steer(ui, &response, x, whole);
+
+        let track = Track {
+            axis: self.view.map_or(whole, |view| view.within(whole)),
+            x,
+            now,
+        };
+        track.ticks(ui, Rangef::new(rect.top(), rect.top() + height), bottom);
+        Some(track)
+    }
+
+    fn controls(&mut self, ui: &mut Ui, whole: Axis) {
+        let colors = colors(ui);
+        let keys = Holder::ALL.map(|each| (ink(colors, each), holder(each)));
+        legend(ui, keys);
+        let axis = self.view.unwrap_or(whole);
+        let wider = ui.small_button("－").on_hover_text(t("tracks-out"));
+        let closer = ui.small_button("＋").on_hover_text(t("tracks-in"));
+        if wider.clicked() {
+            self.view = Some(axis.zoomed(0.5, 1.0 / STEP, whole));
+        }
+        if closer.clicked() {
+            // 今に近い方を残す。
+            self.view = Some(axis.zoomed(1.0, STEP, whole));
+        }
+        if self.view.is_some_and(|view| view != whole) && ui.small_button(t("tracks-all")).clicked()
+        {
+            self.view = None;
+        }
+    }
+
+    /// つかむ・送る・指を広げる・二度押す。
+    fn steer(&mut self, ui: &Ui, response: &Response, x: Rangef, whole: Axis) {
+        let width = f64::from(x.span());
+        let mut axis = self.view.map_or(whole, |view| view.within(whole));
+        if response.contains_pointer()
+            && let Some(at) = response.hover_pos()
+        {
+            let (zoom, side) = ui.input(|i| (i.zoom_delta(), i.smooth_scroll_delta().x));
+            if (zoom - 1.0).abs() > f32::EPSILON {
+                let place = f64::from(at.x - x.min) / width;
+                axis = axis.zoomed(place, zoom.into(), whole);
+            }
+            axis = axis.moved(f64::from(-side) / width, whole);
+        }
+        if response.dragged() {
+            axis = axis.moved(f64::from(-response.drag_delta().x) / width, whole);
+        }
+        if response.double_clicked() {
+            axis = whole;
+        }
+        if axis != whole {
+            let icon = if response.dragged() {
+                CursorIcon::Grabbing
+            } else {
+                CursorIcon::Grab
+            };
+            response.clone().on_hover_cursor(icon);
+        }
+        // 全体を見ている間は、「今」が進むのに付いていく。
+        self.view = Some(axis).filter(|axis| *axis != whole);
+    }
+}
+
+impl Track {
+    fn at(&self, at: i64) -> f32 {
+        self.x.min + self.axis.place(at) as f32 * self.x.span()
+    }
+
+    fn ticks(&self, ui: &Ui, head: Rangef, bottom: f32) {
+        let colors = colors(ui);
+        let font = TextStyle::Small.resolve(ui.style());
+        let most = (self.x.span() / LABEL).max(1.0) as usize;
+        for tick in self.axis.ticks(most) {
+            let x = self.at(tick.at);
+            let line = Stroke::new(1.0, colors.line.gamma_multiply(0.6));
+            ui.painter().vline(x, head.max..=bottom, line);
+            let label = pos2(x, head.max - 4.0);
+            let painter = ui.painter();
+            painter.text(
+                label,
+                Align2::CENTER_BOTTOM,
+                tick.label,
+                font.clone(),
+                colors.mute,
+            );
+        }
+    }
+
+    /// 棒 1 つ。`to` が無ければ今まで延ばし、縁を付ける（まだ終わっていない）。見えていなければ、描かない。
+    pub fn bar(&self, ui: &Ui, y: Rangef, from: i64, to: Option<i64>, color: Color32) {
+        let (left, right) = (self.at(from), self.at(to.unwrap_or(self.now)));
+        if right < self.x.min || left > self.x.max {
+            return;
+        }
+        let left = left.clamp(self.x.min, self.x.max - LEAST);
+        let right = right.clamp(left + LEAST, self.x.max);
+        let rect = Rect::from_x_y_ranges(left..=right, y);
+        ui.painter().rect_filled(rect, 2.0, color);
+        if to.is_none() {
+            let line = Stroke::new(1.5, colors(ui).fg);
+            ui.painter()
+                .rect_stroke(rect, 2.0, line, StrokeKind::Inside);
+        }
+    }
+
+    /// 球の持ち手の帯。重ねると、その時の持ち手と長さを書く。
+    pub fn ball(&self, ui: &mut Ui, y: Rangef, spans: &[Span]) {
+        let colors = colors(ui);
+        for span in spans {
+            self.bar(ui, y, span.from, span.to, ink(colors, span.holder));
+        }
+        let rect = Rect::from_x_y_ranges(self.x, y).expand2(vec2(0.0, 4.0));
+        let response = ui.interact(rect, ui.scope_id().with("ball"), Sense::hover());
+        let Some(pointer) = response.hover_pos() else {
+            return;
+        };
+        let place = f64::from((pointer.x - self.x.min) / self.x.span());
+        let at = self.axis.at(place);
+        // 狭い棒も指せるように、描いた幅で当てる。
+        let least = self.axis.at(f64::from(LEAST / self.x.span())) - self.axis.from;
+        let under = spans.iter().find(|span| {
+            let to = span.to.unwrap_or(self.now).max(span.from + least);
+            (span.from..=to).contains(&at)
+        });
+        response.on_hover_ui_at_pointer(|ui| match under {
+            Some(span) => {
+                let to = span.to.unwrap_or(self.now);
+                ui.strong(format!(
+                    "{} {}",
+                    holder(span.holder),
+                    lasted(to - span.from)
+                ));
+                let to = span.to.map_or_else(|| t("tracks-now"), clock::short);
+                ui.label(format!("{} – {to}", clock::short(span.from)));
+            }
+            None => {
+                ui.label(clock::short(at));
+            }
+        });
+    }
+}
+
+/// 持ち手ごとの、持っていた長さの字（持っていない者は書かない）。
+pub fn sums(spans: &[Span], now: i64) -> Vec<(Holder, String)> {
+    let sums = Holder::ALL.into_iter().zip(held(spans, now));
+    let sums = sums.filter(|(_, held)| *held > 0);
+    sums.map(|(each, held)| (each, lasted(held))).collect()
+}
