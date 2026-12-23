@@ -83,6 +83,7 @@ filters-apply = 絞り込む
 filters-clear = 条件を消す
 filters-other = ほかのラベル
 filters-other-choices = ラベルの候補
+filters-search = 名で絞る
 filters-choice = { $name }（{ $count } セッション）
 
 # 期間

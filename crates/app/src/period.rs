@@ -110,9 +110,8 @@ fn field(ui: &mut Ui, name: String, day: String, text: &mut String, now: i64) ->
 
 /// 暦。日を選ぶと、欄の日付を替えて（時刻は残す）`true`。
 fn calendar(ui: &mut Ui, id: Id, text: &mut String, now: i64) -> bool {
-    let day = |at: i64| clock::at(at).to_offset(OFFSET);
-    let chosen = period::parse(text).map(day);
-    let today = day(now).date();
+    let chosen = period::parse(text).map(clock::japan);
+    let today = clock::japan(now).date();
     let first = |date: Date| date.replace_day(1).unwrap_or(date);
     let mut month = ui
         .data(|data| data.get_temp::<Option<Date>>(id).flatten())

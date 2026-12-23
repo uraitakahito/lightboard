@@ -81,6 +81,7 @@ filters-apply = Apply
 filters-clear = Clear filters
 filters-other = Other labels
 filters-other-choices = Known labels
+filters-search = Filter by name
 filters-choice = { $name } ({ $count ->
     [one] { $count } session
    *[other] { $count } sessions
