@@ -25,6 +25,8 @@ jobs:
       # rust-toolchain.toml の版が入る。
       - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
       - run: cargo fmt --all --check
+      # 3D の図の試験（crates/app/tests/scene.rs）が描く先。runner に GPU は無いので、CPU で動く Vulkan（lavapipe）を入れる。
+      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends libvulkan1 mesa-vulkan-drivers
       # 塞ぐ呼び出し（clippy.toml の disallowed-methods）と、鍵を握ったままの await も、ここで落ちる。
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
