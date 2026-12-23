@@ -1,8 +1,9 @@
-//! build した画面（`web/lightboard.js` と `web/lightboard_bg.wasm`。`ci/build-web.sh` が置く）を、server に埋め込む支度。
+//! build した画面（`web/lightboard.js` と `web/lightboard_bg.wasm`。`ci/build-web.sh` が置く）と、画面に入る第三者の crate の許しの文
+//! （`web/licenses.txt`。image の build が置く）を、server に埋め込む支度。
 //!
 //! 2 つとも在れば、それを `OUT_DIR` に写す。無ければ、代わりの物（画面がまだ build されていないことを書いた小さな
 //! JavaScript と、中身の無い wasm）を `OUT_DIR` に書く。だから `cargo test`・`cargo clippy` は、wasm の道具が無くても通る。
-//! どちらを埋め込んだかは、環境変数 `LIGHTBOARD_WEB`（`built`・`placeholder`）で server に渡す（`/healthz` の `web` の欄）。
+//! 許しの文も、無ければ代わりの 1 行を書く。画面のどちらを埋め込んだかは、環境変数 `LIGHTBOARD_WEB`（`built`・`placeholder`）で server に渡す（`/healthz` の `web` の欄）。
 // build の時に 1 度動く同期の道具（async の中ではないので、糸を塞いでも困らない）。
 #![allow(clippy::disallowed_methods)]
 
@@ -11,6 +12,9 @@ use std::{env, fs};
 
 /// 代わりの物に書く字。
 const NOT_BUILT: &str = "画面はまだ build されていません（ci/build-web.sh を流す）";
+/// 許しの文の代わりに書く字。
+const NO_LICENSES: &str =
+    "第三者の許しの文の一覧は、配る image にだけ入ります（Containerfile が作る）";
 
 fn main() {
     let web = Path::new(&env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR")).join("web");
@@ -36,6 +40,9 @@ fn main() {
         fs::write(out.join("lightboard_bg.wasm"), placeholder_wasm())
             .expect("lightboard_bg.wasm を書く");
     }
+    let licenses = fs::read_to_string(web.join("licenses.txt"));
+    let licenses = licenses.unwrap_or_else(|_| format!("{NO_LICENSES}\n"));
+    fs::write(out.join("licenses.txt"), licenses).expect("licenses.txt を書く");
     println!(
         "cargo:rustc-env=LIGHTBOARD_WEB={}",
         if built { "built" } else { "placeholder" }

@@ -43,6 +43,8 @@ pub struct Screen {
     exchanges_only: bool,
     open: HashSet<Id>,
     list: List,
+    /// 先頭に居ない間に、上に足された行の数。
+    news: usize,
     tracks: Tracks,
 }
 
@@ -73,6 +75,12 @@ impl<'a> Item<'a> {
         let mut all: Vec<Self> = exchanges.chain(singles).collect();
         all.sort_by_key(|item| std::cmp::Reverse((item.message.sent_at, &item.message.id)));
         all
+    }
+
+    /// 探す字に当たり、「往復だけ」に残るか。
+    fn fits(&self, needle: &str, exchanges_only: bool) -> bool {
+        (self.exchange.is_some() || !exchanges_only)
+            && self.parts().any(|part| part.text.contains(needle))
     }
 
     fn id(&self) -> Id {
@@ -122,18 +130,31 @@ impl Screen {
 
     /// 読みの答えを受ける。
     pub fn answered(&mut self, id: u64, answer: &Result<Vec<u8>, Failure>) {
-        self.thread.answered(id, answer);
+        let before = self.ids();
+        if !self.thread.answered(id, answer) || !self.begun {
+            return;
+        }
+        if self.list.seen().any(|row| self.open.contains(row)) {
+            self.list.hold();
+        }
+        if !self.list.at_top() {
+            let before: HashSet<Id> = before.into_iter().collect();
+            self.news += self.ids().iter().filter(|id| !before.contains(id)).count();
+        }
     }
 
-    /// この課題の画面の URL（`at` は、見せる記録）。
-    fn href(&self, project: &str, at: Option<&str>) -> String {
-        let mut pairs = vec![("project".to_owned(), project.to_owned())];
-        pairs.extend(at.map(|at| ("at".to_owned(), at.to_owned())));
-        query::url(&PageScreen::Task(self.key.clone()).path(), &pairs)
+    /// 出す行。
+    fn ids(&self) -> Vec<Id> {
+        let items = self.thread.data().map(Item::all).unwrap_or_default();
+        let fits = |item: &&Item<'_>| item.fits(self.typed.trim(), self.exchanges_only);
+        items.iter().filter(fits).map(Item::id).collect()
     }
 
-    /// 初めて読めた時に、いちばん新しい 1 通を開き、URL が名指した記録へ送る。
+    /// 初めて読めた時に、いちばん新しい 1 通を開き、名指された記録（URL の `at`・待たせている頼み）へ送る。
     fn begin(&mut self, now: i64) {
+        if self.begun && self.at.is_none() {
+            return;
+        }
         let Some(thread) = self.thread.data() else {
             return;
         };
@@ -151,9 +172,15 @@ impl Screen {
             );
         }
         if let Some(item) = self.at.take().and_then(|at| holding(&at)) {
+            // 絞りに残らないなら、外す（残すと、押しても何も起きないように見える）。
+            if !item.fits(self.typed.trim(), self.exchanges_only) {
+                self.typed.clear();
+                self.exchanges_only &= item.exchange.is_some();
+            }
             self.open.insert(item.id());
             self.list.to(item.id());
-            self.tracks = Tracks::At(item.span(now).around(whole(thread, now)));
+            let whole = whole(thread, now);
+            self.tracks = Tracks::of(item.span(now).around(whole), whole);
         }
     }
 
@@ -162,16 +189,19 @@ impl Screen {
         self.begin(now);
         let mut open_all = None;
         self.toolbar(ui, now, &mut open_all, follow);
-        over(ui, None, cut);
-        let whole_href = |project: &str| self.href(project, None);
-        if let Some(thread) = self.thread.data() {
-            notes(ui, thread, whole_href, follow);
+        if self.list.at_top() {
+            self.news = 0;
         }
-        let hrefs = Self {
-            key: self.key.clone(),
-            ..Self::default()
-        };
+        let news = count(self.news as i64);
+        let news = (self.news > 0).then(|| t_with("messages-news", [("count", news.into())]));
+        if over(ui, news, cut) {
+            self.list.to_top();
+        }
+        if let Some(thread) = self.thread.data() {
+            notes(ui, thread, |project| href(&self.key, project, None), follow);
+        }
         let Self {
+            key,
             thread,
             typed,
             exchanges_only,
@@ -182,12 +212,8 @@ impl Screen {
         } = self;
         let needle = typed.trim();
         remote(ui, thread, |ui, thread| {
-            let fits = |item: &Item<'_>| {
-                let texts = |part: &Message| part.text.contains(needle);
-                (item.exchange.is_some() || !*exchanges_only) && item.parts().any(texts)
-            };
             let mut items = Item::all(thread);
-            items.retain(fits);
+            items.retain(|item| item.fits(needle, *exchanges_only));
             let ids: Vec<Id> = items.iter().map(Item::id).collect();
             match open_all {
                 Some(true) => open.extend(&ids),
@@ -211,11 +237,11 @@ impl Screen {
             };
             list.show(ui, "task", &ids, |ui, n| {
                 let at = &items[n].message.id;
-                let href = hrefs.href(&thread.project, Some(at));
+                let href = href(key, &thread.project, Some(at));
                 table.row(ui, &items[n], &href);
             });
             if let Some(axis) = table.look {
-                *tracks = Tracks::At(axis.around(whole));
+                *tracks = Tracks::of(axis.around(whole), whole);
             }
         })
     }
@@ -263,6 +289,13 @@ impl Screen {
             link(ui, &t("tasks-messages"), &messages, follow);
         });
     }
+}
+
+/// 課題 `key` の画面の URL（`at` は、見せる記録）。
+fn href(key: &str, project: &str, at: Option<&str>) -> String {
+    let mut pairs = vec![("project".to_owned(), project.to_owned())];
+    pairs.extend(at.map(|at| ("at".to_owned(), at.to_owned())));
+    query::url(&PageScreen::Task(key.to_owned()).path(), &pairs)
 }
 
 /// 課題の全部の範囲（終わっていなければ、今まで）。端の棒が切れないように、余白を足す。

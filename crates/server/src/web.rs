@@ -37,7 +37,7 @@ macro_rules! asset {
     };
 }
 
-static ASSETS: [Asset; 5] = [
+static ASSETS: [Asset; 6] = [
     asset!(
         "/static/app.css",
         "text/css; charset=utf-8",
@@ -58,6 +58,12 @@ static ASSETS: [Asset; 5] = [
         "/static/lightboard_bg.wasm",
         "application/wasm",
         concat!(env!("OUT_DIR"), "/lightboard_bg.wasm")
+    ),
+    // 画面（ブラウザに配る wasm）に入る、第三者の crate の許しの文。
+    asset!(
+        "/static/licenses.txt",
+        "text/plain; charset=utf-8",
+        concat!(env!("OUT_DIR"), "/licenses.txt")
     ),
 ];
 
