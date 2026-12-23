@@ -59,6 +59,8 @@ pub struct Screen {
     held: bool,
     /// 本文を開いた行。
     open: HashSet<Id>,
+    /// 続きを待つ間に来た知らせ（続きの答えは、知らせより前の姿のことがある）。
+    changes: Vec<Change>,
     list: List,
     /// 一覧の足が見えている（続きを読む時）。
     at_foot: bool,
@@ -201,6 +203,9 @@ impl Screen {
             && let Some(more) = self.more.data()
         {
             append(&mut self.rows, more.messages.clone());
+            for change in self.changes.drain(..) {
+                change.apply(&mut self.rows);
+            }
             self.next.clone_from(&more.next);
             self.sift();
         }
@@ -233,6 +238,9 @@ impl Screen {
         // 読めない中身は、読み直しに任せる。
         if let Ok(change) = serde_json::from_str::<Change>(data) {
             change.apply(&mut self.rows);
+            if self.more.state() == "loading" {
+                self.changes.push(change);
+            }
         }
     }
 

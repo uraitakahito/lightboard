@@ -716,6 +716,25 @@ fn 読み直す頭より古い行も_知らせの中身で状態が替わる() {
 }
 
 #[test]
+fn 続きを読んでいる間に来た知らせも_届いた続きの行に写す() {
+    // 足が見えているので、続きを読みに行っている。
+    let mut harness = open("", API, &answer(rows(0..1), Some("n1")));
+    let gone = |harness: &Harness<'_, App>| harness.query_all_by_label("期限切れ").count();
+    let before = gone(&harness);
+    let Message { project, id, .. } = &rows(1..2)[0];
+    let data = format!(
+        r#"{{"project":"{project}","id":"{id}","state":"expired","updatedAt":"2099-01-01T00:00:00Z"}}"#
+    );
+    let notice = Notice::Event("message-record".to_owned(), data);
+    harness.state_mut().noticed(notice);
+    harness.step();
+    let more = json(&answer(rows(1..2), None));
+    answer_fetch(harness.state_mut(), "/api/messages?at=n1", more);
+    harness.step();
+    assert_eq!(gone(&harness), before + 1);
+}
+
+#[test]
 fn 行の頭には_url_でなく_短い名の_link_を出す() {
     let mut review = message("m-1");
     review.heading = "review".to_owned();
