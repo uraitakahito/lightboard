@@ -78,7 +78,10 @@ async fn 上流には_host_127_0_0_1_と言語だけを付け_ブラウザの_he
     assert_eq!(common::send(&app, request).await.0, StatusCode::OK);
     let seen = castlist.seen();
     assert_eq!(seen.len(), 1, "送り直さない: {seen:?}");
-    assert_eq!((seen[0].method.as_str(), seen[0].uri.as_str()), ("GET", "/healthz"));
+    assert_eq!(
+        (seen[0].method.as_str(), seen[0].uri.as_str()),
+        ("GET", "/healthz")
+    );
     assert_eq!(seen[0].header("host"), Some("127.0.0.1"));
     // 言語は、cookie がブラウザの言語より先。
     assert_eq!(seen[0].header("accept-language"), Some("en"));
@@ -119,7 +122,10 @@ async fn 届かない訳を_訳ごとに分ける() {
     );
     // JSON でない・要る欄が無い。
     for body in ["<html>", "{}", r#"{"status":"starting","version":"1"}"#] {
-        let odd = Router::new().route("/healthz", route(move || async move { json(StatusCode::OK, body) }));
+        let odd = Router::new().route(
+            "/healthz",
+            route(move || async move { json(StatusCode::OK, body) }),
+        );
         assert_eq!(
             answers(odd).await,
             down(Text::new("upstream-unreadable")),
