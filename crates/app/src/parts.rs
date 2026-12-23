@@ -1,8 +1,8 @@
 //! どの画面も使う、小さい部品。
 use egui::text::{LayoutJob, TextFormat};
 use egui::{
-    Align2, Area, CollapsingHeader, Color32, Event, Frame, Key, Label, Modifiers, Order, Panel,
-    Response, RichText, ScrollArea, Sense, TextEdit, TextStyle, Ui, vec2,
+    Align2, Area, CollapsingHeader, Color32, Event, Frame, IntoAtoms, Key, Label, Modifiers, Order,
+    Panel, Response, RichText, ScrollArea, Sense, Stroke, TextEdit, TextStyle, Ui, vec2,
 };
 use lightboard_core::clock;
 use lightboard_core::find::hits;
@@ -81,6 +81,16 @@ pub fn over(ui: &Ui, news: Option<String>, cut: bool) -> bool {
         })
     });
     shown.inner.inner
+}
+
+/// 印を付ける四角。egui の四角は枠の線が無く、地に紛れるので、線を引く。
+pub fn check<'a>(ui: &mut Ui, on: &'a mut bool, label: impl IntoAtoms<'a>) -> Response {
+    let line = Stroke::new(1.0, colors(ui).mute);
+    ui.scope(|ui| {
+        ui.visuals_mut().widgets.inactive.bg_stroke = line;
+        ui.checkbox(on, label)
+    })
+    .inner
 }
 
 /// 節の見出し。

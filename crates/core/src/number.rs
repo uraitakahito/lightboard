@@ -46,3 +46,17 @@ pub fn percent(part: i64, whole: i64) -> Option<String> {
 pub fn kilo(tokens: i64) -> String {
     format!("{}k", count(tokens.max(0).saturating_add(500) / 1_000))
 }
+
+/// 大きさ（`512 B`・`1.5 KiB`・`16.0 MiB`。四捨五入）。
+pub fn bytes(size: i64) -> String {
+    let size = size.max(0);
+    let tenths = |unit: i64| {
+        let n = size.saturating_mul(10).saturating_add(unit / 2) / unit;
+        format!("{}.{}", count(n / 10), n % 10)
+    };
+    match size {
+        0..1024 => format!("{size} B"),
+        1024..1_048_576 => format!("{} KiB", tenths(1024)),
+        _ => format!("{} MiB", tenths(1_048_576)),
+    }
+}

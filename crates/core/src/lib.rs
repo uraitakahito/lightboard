@@ -20,4 +20,5 @@ pub mod screen;
 pub mod section;
 pub mod tasks;
 pub mod text;
+pub mod upload;
 pub mod usage;

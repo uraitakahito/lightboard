@@ -44,15 +44,19 @@ impl PageFrame {
         }
         let zoom = ctx.zoom_factor();
         let rect = view.rect * zoom;
+        // 枠の上に持って来た file も、画面が受ける（枠はほかの origin の物で、落とした事を画面に知らせない）。
+        let dragged = ctx.input(|input| !input.raw.hovered_files.is_empty());
+        let pointer = if dragged { "none" } else { "auto" };
         // 地の色を決めていないページが、画面の暗い地に黒い字で出ないように、白い地を敷く。
         let style = format!(
             "position: absolute; left: {}px; top: {}px; width: {}px; height: {}px; border: 0; background: #fff; \
-             z-index: {}; pointer-events: auto;",
+             z-index: {}; pointer-events: {};",
             rect.min.x,
             rect.min.y,
             rect.width(),
             rect.height(),
             view.z_index,
+            pointer,
         );
         if let Some((frame, _, written)) = &mut self.shown
             && *written != style

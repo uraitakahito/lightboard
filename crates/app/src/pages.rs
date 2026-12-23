@@ -9,14 +9,17 @@ use lightboard_core::clock;
 use lightboard_core::links::Links;
 use lightboard_core::number::count;
 use lightboard_core::pages::{
-    Address, Choice, Counts, Mark, Page, Pages, Party, Reply, Review, Sender, link_label,
+    Address, Choice, Counts, Files, Mark, Page, Pages, Party, Reply, Review, Sender, link_label,
 };
 use lightboard_core::query::{self, Pairs};
 use lightboard_core::screen::Screen as PageScreen;
 use lightboard_core::section::Section;
 use lightboard_core::text::Text;
+use serde::Deserialize;
 
+use crate::app::Effect;
 use crate::feed::{Feed, Sift, Words};
+use crate::files::Shelf;
 use crate::i18n::{t, t_with, text};
 use crate::link::{Follow, act, choice, link, link_as};
 use crate::parts::{find, heading, marked, note, side};
@@ -39,6 +42,15 @@ pub const BODY: &str = "page-body";
 /// 印が書かれた時の物。
 pub const PLACED: &str = "message";
 pub const MARKED: [&str; 2] = ["reply", "review"];
+/// file が置かれた知らせの名。
+pub const FILED: &str = "file";
+
+/// file が置かれた知らせの中身の、使う欄。
+#[derive(Deserialize)]
+struct Filed {
+    project: String,
+    key: String,
+}
 
 /// ページの画面の状態。
 #[derive(Default)]
@@ -62,6 +74,8 @@ pub struct Screen {
     marks: Vec<Mark>,
     /// 幅が足りず、一覧の代わりに、開いたページを出す。
     alone: bool,
+    /// 選んだ Key の file。
+    pub shelf: Shelf,
 }
 
 /// 絞りと、開いたページ（空の値と、知らない引数・値は落としてある）。
@@ -301,6 +315,33 @@ impl Screen {
         }
     }
 
+    /// file が置かれた知らせの中身 `data` は、今、選んでいる Key の物か。
+    pub fn filed(&self, data: &str) -> bool {
+        let filed = serde_json::from_str::<Filed>(data).ok();
+        filed.is_some_and(|filed| self.folder() == Some((&filed.project, &filed.key)))
+    }
+
+    /// 選んでいる project と Key（1 つずつ選んだ時だけ）。
+    fn folder(&self) -> Option<(&str, &str)> {
+        Some((self.view.get("project")?, self.view.get("key")?))
+    }
+
+    /// 選んでいる Key の file（読めた時だけ）。
+    fn files(&self) -> Option<&Files> {
+        match self.feed.first.data()?.files.as_ref()? {
+            Section::Ready(files) => Some(files),
+            Section::Failed(_) => None,
+        }
+    }
+
+    /// 手元の file を選んだ（落とした）。中身を読むなら `true`。file の並びが出ていない画面では、何もしない。
+    pub fn chosen(&mut self, id: u64, name: &str, size: i64) -> bool {
+        let Some(files) = self.files().filter(|_| !self.alone).cloned() else {
+            return false;
+        };
+        self.shelf.chosen(id, &files, name, size)
+    }
+
     /// 頭を読んでいるか。
     pub fn loading(&self) -> bool {
         self.feed.first.state() == "loading"
@@ -440,12 +481,29 @@ impl Screen {
         cut: bool,
         links: Option<&Links>,
         follow: &mut Vec<Follow>,
+        effects: &mut Vec<Effect>,
     ) -> bool {
         if let Some(path) = self.view.get("open").filter(|_| self.alone) {
             self.opened(ui, path, links, follow);
             return false;
         }
         self.toolbar(ui, follow);
+        let files = self
+            .feed
+            .first
+            .data()
+            .and_then(|first| first.files.as_ref());
+        match (files, self.view.get("project"), self.view.get("key")) {
+            (Some(Section::Ready(files)), Some(project), Some(key)) => {
+                let folder = (project, key);
+                self.shelf.show(ui, folder, files, links, follow, effects);
+            }
+            (Some(Section::Failed(why)), ..) => {
+                let why = t_with("files-unread", [("why", text(why).into())]);
+                ui.label(RichText::new(why).color(colors(ui).bad));
+            }
+            _ => {}
+        }
         let needle = self.local().to_owned();
         self.feed.settle(&sift(&needle, &fits(&needle)));
         if !needle.is_empty() {
@@ -840,7 +898,7 @@ impl Rows<'_> {
 }
 
 /// 送り手の名。castlist が知るセッションなら、相関図でそのセッションを選ぶ link。付随する id は、重ねると出る。
-fn sent_by(ui: &mut Ui, sender: &Sender, follow: &mut Vec<Follow>) {
+pub fn sent_by(ui: &mut Ui, sender: &Sender, follow: &mut Vec<Follow>) {
     match &sender.session {
         Some(session) => {
             let id = [("session".to_owned(), session.id.clone())];

@@ -1,7 +1,10 @@
 //! lightboard の画面（egui）。WebAssembly にして、server が配る。
 mod app;
 mod chart;
+#[cfg(target_arch = "wasm32")]
+mod chooser;
 mod feed;
+mod files;
 mod four_keys;
 #[cfg(target_arch = "wasm32")]
 mod frame;
@@ -14,6 +17,8 @@ mod messages;
 mod pages;
 mod parts;
 mod period;
+#[cfg(target_arch = "wasm32")]
+mod picture;
 mod remote;
 mod table;
 mod task;
