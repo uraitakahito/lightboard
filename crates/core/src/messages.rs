@@ -92,6 +92,12 @@ pub fn task_of(key: &str) -> Option<&str> {
     is_task_key(task).then_some(task)
 }
 
+/// 読み直した頭 `fresh` と、前に読んだ `old` の間に、読んでいない記録が在るかもしれないか。
+pub fn gap(old: &[Message], fresh: &Messages) -> bool {
+    let last = fresh.messages.last().map(Message::name);
+    fresh.next.is_some() && !old.is_empty() && old.iter().all(|row| Some(row.name()) != last)
+}
+
 /// 読み直した頭 `fresh` を、前に読んだ `old` の続きにつなぐ。つなげた続きが在れば `true`。
 ///
 /// `fresh` の終わりの物が `old` に無ければ、間を読んでいないかもしれないので、`old` は捨てる。

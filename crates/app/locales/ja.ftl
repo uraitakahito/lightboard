@@ -253,6 +253,7 @@ messages-by-task = 課題ごと
 messages-from-middle = 途中から表示しています。新しい記録から見る
 messages-reset = 絞り込みを外す
 messages-news = ● 新着 { $count } 件（上へ）
+messages-news-many = ● 新着 { $count } 件より多く（上へ）
 messages-empty = 合うメッセージはありません
 messages-end = これより古い記録はありません
 messages-key = Key: { $value }
