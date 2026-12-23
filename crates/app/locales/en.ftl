@@ -610,6 +610,7 @@ board-flow = Happening now
 board-placed = { $page } placed
 board-ci = CI (last 3 hours)
 board-ci-live = Running
+board-ci-repos = Recorded repos: { $repos }
 board-ci-unset = actions-stopwatch is not configured
 board-ci-numbers = { $live } running, { $failed } failed, { $all } in all
 board-done = Finished (last 24 hours)

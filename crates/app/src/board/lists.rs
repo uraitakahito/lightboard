@@ -164,6 +164,10 @@ impl Lists<'_> {
             ),
         );
         records(ui, ci);
+        // 記録の無い repo の CI は、ここに出ない。
+        let repos = ci.repos.iter().map(|repo| short(&repo.name));
+        let repos = repos.collect::<Vec<_>>().join("・");
+        note(ui, t_with("board-ci-repos", [("repos", repos.into())]));
         let mut attempts: Vec<&Attempt> = ci.attempts.iter().collect();
         attempts.sort_by_key(|attempt| {
             let at = attempt.end.unwrap_or(attempt.start);
@@ -337,8 +341,7 @@ impl Lists<'_> {
         self.row(ui, ("ci", &again), 1, &attempt.url, |ui| {
             let line = ui.horizontal(|ui| {
                 when(ui, now, until);
-                // 持ち主の名は、どれも同じ。
-                ui.label(name.split_once('/').map_or(&*name, |(_, repo)| repo));
+                ui.label(short(&name));
                 if let Some(state) = state {
                     ui.label(RichText::new(state).small().color(ink));
                 }
@@ -397,6 +400,11 @@ fn unread<'a, T>(ui: &mut Ui, name: String, section: &'a Section<T>) -> Option<&
             None
         }
     }
+}
+
+/// repo の名から、持ち主を外す（どれも同じ）。
+fn short(name: &str) -> &str {
+    name.split_once('/').map_or(name, |(_, repo)| repo)
 }
 
 /// 組の見出しと数（分からなければ、出さない）。

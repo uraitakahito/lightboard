@@ -604,6 +604,7 @@ board-flow = 今の流れ
 board-placed = { $page } を置いた
 board-ci = CI（直近 3 時間）
 board-ci-live = 走っている
+board-ci-repos = 記録の在る repo: { $repos }
 board-ci-unset = actions-stopwatch の設定がありません
 board-ci-numbers = 走っている { $live }・落ちた { $failed }・みなで { $all }
 board-done = 片付いた物（直近 24 時間）

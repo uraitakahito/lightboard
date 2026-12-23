@@ -9,7 +9,9 @@ use lightboard_app::board::plan::plan;
 use lightboard_app::{App, Effect, Lang, Notice};
 use lightboard_core::board::{Board, Done, Flow, Hop, Member, Shelf, Task, Work};
 use lightboard_core::exchanges::Holder;
+use lightboard_core::graph::ci::{Repo, Run, Source, State, build};
 use lightboard_core::pages::Page;
+use lightboard_core::period::Window;
 use lightboard_core::section::Section;
 use lightboard_core::tasks::{Status, Waiting};
 use lightboard_core::text::Text;
@@ -212,6 +214,51 @@ fn 待っている物と_流れと_片付いた物を出す() {
     ] {
         assert!(has(&harness, text), "{text}");
     }
+}
+
+#[test]
+fn ci_は_落ちた物を先に出し_記録の在る_repo_の名を添える() {
+    let run = |run: i64, conclusion: &str, ago: i64| Run {
+        repo: "example/garden".to_owned(),
+        run,
+        attempt: 1,
+        workflow: ".github/workflows/test.yml".to_owned(),
+        status: "completed".to_owned(),
+        conclusion: Some(conclusion.to_owned()),
+        url: format!("https://github.com/example/garden/actions/runs/{run}"),
+        started: NOW - (ago + 2) * MINUTE,
+        ended: Some(NOW - ago * MINUTE),
+        jobs_known: true,
+        seen: NOW,
+        running: vec![(NOW - (ago + 2) * MINUTE, Some(NOW - ago * MINUTE))],
+        ..Run::default()
+    };
+    let repo = |name: &str| Repo {
+        name: name.to_owned(),
+        until: Some(NOW),
+        since: None,
+        failures: 0,
+    };
+    let source = Source {
+        state: State::Running,
+        state_since: None,
+        resumes: None,
+        repos: vec![repo("example/garden"), repo("example/pond")],
+        runs: vec![run(1, "failure", 30), run(2, "success", 3)],
+        truncated: false,
+    };
+    let window = Window {
+        from: NOW - 180 * MINUTE,
+        to: NOW,
+    };
+    let mut board = board();
+    board.ci = Some(Section::Ready(build(&source, window, NOW, [])));
+    let harness = opened(&board);
+    assert!(has(&harness, "走っている 0・落ちた 1・みなで 2"));
+    assert!(has(&harness, "記録の在る repo: garden・pond"));
+    // 新しい方でなく、落ちた方が上。
+    let top = |text: &str| harness.get_by_label(text).rect().top();
+    assert!(top("落ちた") < top("通った"));
 }
 
 #[test]
