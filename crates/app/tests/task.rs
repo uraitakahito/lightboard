@@ -49,7 +49,7 @@ fn messages() -> Vec<Message> {
 }
 
 fn thread(messages: Vec<Message>) -> Thread {
-    Thread::new("R-1", messages, None, false).unwrap()
+    Thread::new("R-1", None, messages, None).unwrap()
 }
 
 fn json(thread: &Thread) -> Result<Vec<u8>, Failure> {
@@ -193,9 +193,11 @@ fn 新着で読み直しても_開いた行はそのまま() {
 fn 読めない所と_ほかの_project_の注を出す() {
     let mut data = thread(messages());
     data.partial = true;
+    data.unsure = true;
     data.projects.push("orchard".to_owned());
     let mut harness = open("", &data);
-    harness.get_by_label_contains("記録に漏れが在るかもしれません");
+    harness.get_by_label_contains("記録を読み切れていません");
+    harness.get_by_label("※");
     harness.state_mut().take_effects();
     harness.get_by_label("orchard").click();
     harness.run();

@@ -291,7 +291,14 @@ fn notes(ui: &mut Ui, thread: &Thread, href: impl Fn(&str) -> String, follow: &m
             ("singles", n(thread.built.singles.len())),
         ],
     );
-    note(ui, format!("{sum} ・ {}", ends.join(" – ")));
+    ui.horizontal(|ui| {
+        note(ui, format!("{sum} ・ {}", ends.join(" – ")));
+        if thread.unsure {
+            // 古い課題の多くに付くので、控えめに。
+            let mark = RichText::new("※").color(colors(ui).mute);
+            ui.label(mark).on_hover_text(t("task-unsure"));
+        }
+    });
     if thread.projects.len() > 1 {
         ui.horizontal_wrapped(|ui| {
             note(ui, t("task-projects"));
@@ -309,7 +316,8 @@ fn notes(ui: &mut Ui, thread: &Thread, href: impl Fn(&str) -> String, follow: &m
         note(ui, t_with("task-unlinked", [("count", count)]));
     }
     if thread.partial {
-        note(ui, t("task-partial"));
+        let text = RichText::new(t("task-partial")).color(colors(ui).warn);
+        ui.label(text);
     }
 }
 
