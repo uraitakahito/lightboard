@@ -19,4 +19,6 @@ jobs:
       - run: cargo fmt --all --check
       # 塞ぐ呼び出し（clippy.toml の disallowed-methods）と、鍵を握ったままの await も、ここで落ちる。
       - run: cargo clippy --locked --all-targets -- -D warnings
+      # core は画面（WebAssembly）も使うので、wasm で組めない物が入っていないかも見る。
+      - run: cargo clippy --locked --target wasm32-unknown-unknown -p lightboard-core -- -D warnings
       - run: cargo test --locked

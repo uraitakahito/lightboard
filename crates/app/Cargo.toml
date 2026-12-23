@@ -13,3 +13,6 @@ publish.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+
+[lints.clippy]
+await_holding_lock = "deny"
