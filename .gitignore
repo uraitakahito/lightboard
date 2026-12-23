@@ -1,1 +1,3 @@
 /target
+# 定義から crate を作り直す時の、作業の folder（ci/gen.sh）。
+/model/build
