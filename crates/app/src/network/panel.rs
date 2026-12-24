@@ -7,12 +7,14 @@ use lightboard_core::clock::{local, short};
 use lightboard_core::graph::Graph;
 use lightboard_core::graph::lanes::fold as same;
 use lightboard_core::graph::panel::{
-    CompactWindow, Event, Family, Messages, Relative, SessionPanel, Setting, TaskPanel, Usage,
+    CompactWindow, Event, Family, Messages, Relative, SessionPanel, Setting, TaskPanel,
 };
 use lightboard_core::number::{count, dollars, kilo};
 use lightboard_core::query;
 use lightboard_core::screen::Screen as PageScreen;
 use lightboard_core::section::Section;
+use lightboard_core::usage::long::Line;
+use lightboard_core::usage::summary::Peak;
 
 use super::describe;
 use super::icon;
@@ -523,12 +525,35 @@ fn used(ui: &mut Ui, panel: &SessionPanel, around: &mut Around<'_>) {
         let largest = kilo(largest);
         ui.label(t_with("panel-largest", [("tokens", largest.into())]));
         let window = panel.compact_window();
-        context(ui, usage, &panel.events, window);
+        let long = &usage.long;
+        let main = Chart {
+            peaks: &usage.peaks,
+            events: &panel.events,
+            window,
+            line: long.main_line.as_ref(),
+            hours: &long.main_hours,
+        };
+        context(ui, &main);
         let keys = match window {
             Some(_) => t("panel-context-keys"),
             None => t("panel-context-keys-unwindowed"),
         };
         note(ui, keys);
+        // subagent に境の在る model の行が在れば、その図も出す。
+        if !long.helper.is_empty() {
+            ui.label(t("panel-helper-context"));
+            let helper = Chart {
+                peaks: &long.helper,
+                events: &[],
+                window: None,
+                line: long.helper_line.as_ref(),
+                hours: &long.helper_hours,
+            };
+            context(ui, &helper);
+        }
+        if long.main_line.is_some() || long.helper_line.is_some() {
+            note(ui, t("panel-long-keys"));
+        }
     }
     note(ui, t("panel-usage-note"));
     let label = panel.key.iter();
@@ -538,9 +563,28 @@ fn used(ui: &mut Ui, panel: &SessionPanel, around: &mut Around<'_>) {
     link(ui, &t("panel-to-usage"), &href, around.follow);
 }
 
-/// 文脈の伸びの図: 時ごとの、最大の total input tokens の段と、要約の起きた時刻と、自動の圧縮の窓（在れば）。
-fn context(ui: &mut Ui, usage: &Usage, events: &[Event], window: Option<CompactWindow>) {
-    let peaks = &usage.peaks;
+/// 文脈の伸びの図に描く物。
+#[derive(Clone, Copy)]
+struct Chart<'a> {
+    peaks: &'a [Peak],
+    /// 要約の時刻を拾う出来事（subagent の図には無い）。
+    events: &'a [Event],
+    window: Option<CompactWindow>,
+    /// 長い入力の割増の境。
+    line: Option<&'a Line>,
+    /// 割増のリクエストの在った時（時の初め）。
+    hours: &'a [i64],
+}
+
+/// 文脈の伸びの図: 時ごとの、最大の total input tokens の段と、要約の起きた時刻と、自動の圧縮の窓・割増の境（在れば）。
+fn context(ui: &mut Ui, chart: &Chart<'_>) {
+    let Chart {
+        peaks,
+        events,
+        window,
+        line,
+        hours,
+    } = *chart;
     // 数の在る間だけを描く。離れた所の要約まで入れると、線が端に縮む。
     let (Some(first), Some(last)) = (peaks.first(), peaks.last()) else {
         return;
@@ -558,7 +602,11 @@ fn context(ui: &mut Ui, usage: &Usage, events: &[Event], window: Option<CompactW
     let painter = ui.painter_at(rect);
     let layout = |text: String| painter.layout_no_wrap(text, font.clone(), colors.mute);
     // 縦の目盛りは、窓の線を含める。
-    let (step, steps) = ticks(largest.max(window.map_or(0, |w| w.tokens)) as f64);
+    // 縦の目盛りは、窓の線と割増の境の線を含める。
+    let lines = window
+        .map_or(0, |w| w.tokens)
+        .max(line.map_or(0, |l| l.tokens));
+    let (step, steps) = ticks(largest.max(lines) as f64);
     let labels: Vec<_> = (0..=steps)
         .map(|n| layout(kilo((step * f64::from(n)) as i64)))
         .collect();
@@ -607,13 +655,37 @@ fn context(ui: &mut Ui, usage: &Usage, events: &[Event], window: Option<CompactW
         };
         painter.galley(pos2(area.right() - name.size().x, top), name, colors.bad);
     }
-    // 記録の無い時では、線を切る。
+    if let Some(line) = line {
+        // 黄の破線（圧縮の窓の赤い実線とは、形と名でも分ける）。
+        let at = y(line.tokens as f64);
+        dashed([pos2(area.left(), at), pos2(area.right(), at)], colors.warn);
+        let tokens = kilo(line.tokens);
+        let name = match line.terms.as_str() {
+            "usage-long-terms-haiku" => {
+                t_with("panel-long-line-haiku", [("tokens", tokens.into())])
+            }
+            "usage-long-terms-astra" => {
+                t_with("panel-long-line-astra", [("tokens", tokens.into())])
+            }
+            _ => t_with("panel-long-line-plain", [("tokens", tokens.into())]),
+        };
+        let name = painter.layout_no_wrap(name, font.clone(), colors.warn);
+        let above = at - name.size().y - 1.0;
+        let top = if above < rect.top() { at + 2.0 } else { above };
+        painter.galley(pos2(area.left() + 4.0, top), name, colors.warn);
+    }
+    // 記録の無い時では、線を切る。割増のリクエストの在った時は赤。
     for run in peaks.chunk_by(|a, b| a.at + HOUR == b.at) {
         let points = run.iter().flat_map(|peak| {
             let y = y(peak.tokens as f64);
             [pos2(x(peak.at), y), pos2(x(peak.at + HOUR), y)]
         });
         painter.line(points.collect(), Stroke::new(2.0, colors.cost));
+        for peak in run.iter().filter(|peak| hours.contains(&peak.at)) {
+            let y = y(peak.tokens as f64);
+            let ends = [pos2(x(peak.at), y), pos2(x(peak.at + HOUR), y)];
+            painter.line_segment(ends, Stroke::new(3.0, colors.bad));
+        }
     }
     for event in &squeezed {
         let x = x(event.at);

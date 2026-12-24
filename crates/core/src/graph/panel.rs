@@ -172,6 +172,9 @@ pub struct Usage {
     pub total: Total,
     /// main の API リクエストの、最大の total input tokens（時ごと）。
     pub peaks: Vec<Peak>,
+    /// 長い入力の割増の、境の線・割増の在った時・subagent の図。
+    #[serde(default)]
+    pub long: crate::usage::long::Panel,
     /// 途中で止めた訳（数は、読めた分だけ）。
     pub cut: Option<Cut>,
 }

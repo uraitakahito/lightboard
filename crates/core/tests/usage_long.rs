@@ -290,7 +290,7 @@ fn 境は欄の値を先に使い_欄の在る倍の違う_model_も余分を出
         600,
         Some(280_000),
     );
-    let long = summarize(&[new.clone()], &sessions);
+    let long = summarize(std::slice::from_ref(&new), &sessions);
     let astra = &long.models[0];
     assert_eq!(
         (
@@ -343,4 +343,111 @@ fn 送り手が境を付けずに数えた行は_割増の無い_model_で_分�
     );
     let long = summarize(&[known], &sessions);
     assert_eq!(long, Long::default());
+}
+
+const HOUR: i64 = 3_600_000;
+
+/// 時を替えた行。
+fn at(mut row: Row, hour: i64) -> Row {
+    row.from_at = hour * HOUR;
+    row.to_at = hour * HOUR + 1_000;
+    row
+}
+
+#[test]
+fn パネルの境の線は_境の在る_model_の側にだけ引き_赤い時は欄か越えたと数える段で決める() {
+    use lightboard_core::usage::long::{Line, panel};
+    use lightboard_core::usage::summary::Peak;
+    let rows = [
+        // main は割増の無い model（線を引かない）。
+        at(
+            row("s", "claude-opus-5-6", None, 400_000, &[(16, 2, 100)]),
+            1,
+        ),
+        // subagent の Haiku: 欄の在る行（時 1 は 1 回越え）・欄の無い前の行（時 2 は越えたと数える段・時 3 はまたぐ段だけ）。
+        at(
+            counted(
+                row(
+                    "s",
+                    "claude-haiku-5-5",
+                    Some("Explore"),
+                    120_000,
+                    &[(4, 1, 10)],
+                ),
+                1,
+                8,
+                Some(100_000),
+            ),
+            1,
+        ),
+        at(
+            row(
+                "s",
+                "claude-haiku-5-5",
+                Some("Explore"),
+                110_000,
+                &[(4, 1, 10)],
+            ),
+            2,
+        ),
+        at(
+            row(
+                "s",
+                "claude-haiku-5-5",
+                Some("Explore"),
+                90_000,
+                &[(3, 1, 10)],
+            ),
+            3,
+        ),
+        // 送り手が境を付けずに数えた subagent の行は、図に入れない。
+        at(
+            counted(
+                row(
+                    "s",
+                    "claude-sonnet-5-6",
+                    Some("Plan"),
+                    500_000,
+                    &[(20, 1, 10)],
+                ),
+                0,
+                0,
+                None,
+            ),
+            4,
+        ),
+    ];
+    let long = panel(&rows);
+    assert_eq!(long.main_line, None);
+    assert!(long.main_hours.is_empty());
+    assert_eq!(
+        long.helper_line,
+        Some(Line {
+            model: "claude-haiku-5-5".to_owned(),
+            tokens: 100_000,
+            terms: "usage-long-terms-haiku".to_owned(),
+        })
+    );
+    assert_eq!(long.helper_hours, vec![HOUR, 2 * HOUR]);
+    let peaks: Vec<Peak> = [(1, 120_000), (2, 110_000), (3, 90_000)]
+        .map(|(h, tokens)| Peak {
+            at: h * HOUR,
+            tokens,
+        })
+        .into();
+    assert_eq!(long.helper, peaks);
+    // main が Codex なら、main に線を引く。欄の境が先。
+    let codex = [at(
+        counted(
+            row("c", "gpt-6.3-astra", None, 300_000, &[(11, 1, 10)]),
+            1,
+            5,
+            Some(280_000),
+        ),
+        5,
+    )];
+    let long = panel(&codex);
+    assert_eq!(long.main_line.map(|l| l.tokens), Some(280_000));
+    assert_eq!(long.main_hours, vec![5 * HOUR]);
+    assert!(long.helper.is_empty());
 }
