@@ -19,16 +19,16 @@ const T = {
     feedResult: '肥料を比べた結果',
     messages: [
       ['b1', 'EA-1', 'brief', false, 240, '花壇に植える依頼書'],
-      ['d1', 'EA-1', 'done', true, 150, '花壇の計画を置いた'],
+      ['d1', 'EA-1', 'done', true, 150, '花壇の計画を置いた', 'b1'],
       ['r1', 'EA-1', 'brief', false, 140, '計画のとおりに植える'],
       ['q1', 'EA-1', 'ask-tpm', true, 70, '球根を植える深さは、どれくらいにするか'],
-      ['a1', 'EA-1', 'notify', false, 65, '10 cm にする'],
+      ['a1', 'EA-1', 'notify', false, 65, '10 cm にする', 'q1'],
       ['m1', 'EA-1', 'merged', true, 20, '1 列目を植えた'],
       ['b2', 'EA-2', 'brief', false, 200, '水やりの時刻を決める依頼書'],
       ['q2', 'EA-2', 'ask-pm', true, 45, '朝と夕の、どちらにするか'],
       ['b3', 'EA-3', 'brief', false, 90, '肥料を選ぶ依頼書'],
       ['t3', 'EA-3', 'ask-tpm', true, 8, '有機と化成の、どちらを先に試すか'],
-      ['n3', 'EA-3', 'notify', false, 3, '有機から試す'],
+      ['n3', 'EA-3', 'notify', false, 3, '有機から試す', 't3'],
     ],
   },
   en: {
@@ -43,16 +43,16 @@ const T = {
     feedResult: 'Fertilizer comparison',
     messages: [
       ['b1', 'EA-1', 'brief', false, 240, 'Brief: plant the flower bed'],
-      ['d1', 'EA-1', 'done', true, 150, 'The plan is up'],
+      ['d1', 'EA-1', 'done', true, 150, 'The plan is up', 'b1'],
       ['r1', 'EA-1', 'brief', false, 140, 'Plant as planned'],
       ['q1', 'EA-1', 'ask-tpm', true, 70, 'How deep should the bulbs go?'],
-      ['a1', 'EA-1', 'notify', false, 65, '10 cm'],
+      ['a1', 'EA-1', 'notify', false, 65, '10 cm', 'q1'],
       ['m1', 'EA-1', 'merged', true, 20, 'Planted the first row'],
       ['b2', 'EA-2', 'brief', false, 200, 'Brief: decide when to water'],
       ['q2', 'EA-2', 'ask-pm', true, 45, 'Morning or evening?'],
       ['b3', 'EA-3', 'brief', false, 90, 'Brief: choose a fertilizer'],
       ['t3', 'EA-3', 'ask-tpm', true, 8, 'Organic or chemical first?'],
-      ['n3', 'EA-3', 'notify', false, 3, 'Start with organic'],
+      ['n3', 'EA-3', 'notify', false, 3, 'Start with organic', 't3'],
     ],
   },
 }[lang];
@@ -141,7 +141,8 @@ setup('写しの見本の記録を置く', async ({ request }) => {
   await mark(request, water, 'reply', { state: 'waiting' });
   await putPage(request, 'EA-3', 'result', T.feedResult);
 
-  for (const [id, key, heading, up, minutes, text] of T.messages) {
-    await putMessage(request, id, key, heading, up, minutes, text);
+  // 返事には返事の先を付ける（無いと、課題の画面が「返事の先の無い古い記録」と知らせる）。
+  for (const [id, key, heading, up, minutes, text, replyTo] of T.messages as readonly (readonly [string, string, string, boolean, number, string, string?])[]) {
+    await putMessage(request, id, key, heading, up, minutes, text, replyTo);
   }
 });

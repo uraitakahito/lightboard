@@ -3,7 +3,7 @@
 # 作る前と後に、次を見る（どれかが外れると 1 で終わる）:
 #   - 2 冊の章の file の名が揃っているか（片方にだけ在る章を作らない）
 #   - 章の中の相対の link が、同じ冊の中の在る file を指すか（src の外の file は site に写らないので、絶対の URL で書く）
-#   - 画面の写し（src/images・en/images）が重すぎないか（1 枚 150 KiB・合わせて 1 MiB まで）
+#   - 本の中の絵（src・en の下の png・webp・jpg・gif）が重すぎないか（1 枚 150 KiB・合わせて 1 MiB まで）
 #   - mdbook が警告を出さないか（閉じていない HTML の tag は、site で字が消える）
 #   - 英語の本の本文と目次（en/SUMMARY.md）に、日本語が残っていないか（本文でわざと残す字は <span lang="ja">…</span> で囲む）
 # 要る道具（PATH に）: mdbook・perl。版は .github/workflows/docs.yml の env。
@@ -55,17 +55,17 @@ build() {
 max_one=$((150 * 1024))
 max_all=$((1024 * 1024))
 total=0
-for image in src/images/* en/images/*; do
-  [ -f "$image" ] || continue
+# 見るのは本の中の絵みな（ci/docs-shots.sh が撮る images/ の写しと、手で撮って置いた物）。
+for image in $(find src en -type f \( -name '*.png' -o -name '*.webp' -o -name '*.jpg' -o -name '*.gif' \) | sort); do
   size=$(wc -c < "$image" | tr -d ' ')
   total=$((total + size))
   if [ "$size" -gt "$max_one" ]; then
-    echo "画面の写しが重い: ${image}（${size} バイト。1 枚 ${max_one} まで）" >&2
+    echo "本の中の絵が重い: ${image}（${size} バイト。1 枚 ${max_one} まで）" >&2
     exit 1
   fi
 done
 if [ "$total" -gt "$max_all" ]; then
-  echo "画面の写しが、合わせて重い（${total} バイト。合わせて ${max_all} まで）" >&2
+  echo "本の中の絵が、合わせて重い（${total} バイト。合わせて ${max_all} まで）" >&2
   exit 1
 fi
 
