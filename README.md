@@ -64,7 +64,7 @@ ci/smoke-image.sh lightboard:local                    # 本物の上流につな
 
 ## 依存の弱点の知らせが出た日
 
-CI の job `advisories`（`cargo deny check advisories`）は、PR ごとと週に 1 度、依存の弱点の知らせ（[RustSec](https://rustsec.org/)）を見る。知らせは commit と関わりなく出るので、変えていない所で赤くなることがある。同じ job の `pnpm audit` は、ブラウザの試験（`e2e/`）の依存を見る。こちらが落ちたら、`e2e/` で直した版に上げる（`pnpm update <名>`）。
+CI の job `advisories`（`cargo deny check advisories`）は、PR ごとと週に 1 度、依存の弱点の知らせ（[RustSec](https://rustsec.org/)）を見る。知らせは commit と関わりなく出るので、変えていない所で赤くなることがある。同じ job の `pnpm audit` は、ブラウザの試験（`e2e/`）の依存を見る。こちらが落ちたら、`e2e/` で直した版に上げる（版は固定して書いてあるので `pnpm update --latest <名>`）。
 
 1. `cargo deny check advisories` を手元で流し、どの crate の・どの使い方の話かを読む。
 2. 直した版が出ていれば、`cargo update -p <crate>` で上げ、その PR だけを先に merge する。公開から 2 日たっていない版は選ばれない（`.cargo/config.toml`）。急ぐ弱点なら、中身を見てから、その版を名指す（`CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow cargo update -p <crate> --precise <版>`）。

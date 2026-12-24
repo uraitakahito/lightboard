@@ -520,7 +520,14 @@ fn 図の課題を押すと_図は読み直さず_パネルだけを読む() {
     harness.state_mut().answered(*id, json(&task_panel()));
     harness.run();
     assert_eq!(harness.state().status()["panel"], "ready");
-    for text in ["期間の額", "$5.00", "往復", "返事待ち", "セッション（1）"] {
+    for text in [
+        "期間の額",
+        "$5.00",
+        "garden",
+        "往復",
+        "返事待ち",
+        "セッション（1）",
+    ] {
         assert!(has(&harness, text), "{text}");
     }
     harness.get_by_label("課題のやりとり").click();

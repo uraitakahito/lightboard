@@ -271,6 +271,8 @@ fn task(ui: &mut Ui, panel: &TaskPanel, around: &mut Around<'_>) {
 fn messages(ui: &mut Ui, messages: &Messages) {
     let number = |n: usize| Some(count(i64::try_from(n).unwrap_or(i64::MAX)));
     facts(ui, "panel-messages", |ui| {
+        // 同じ Key が複数の project に在っても、数えるのは 1 つなので、どれを数えたかを書く。
+        fact(ui, t("messages-project"), Some(messages.project.clone()));
         fact(ui, t("panel-count"), number(messages.count));
         fact(ui, t("panel-exchanges"), number(messages.exchanges));
         fact(ui, t("panel-waiting"), number(messages.waiting));

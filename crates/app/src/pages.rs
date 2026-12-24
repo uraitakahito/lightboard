@@ -831,8 +831,10 @@ impl Rows<'_> {
                 );
             }
             let time = RichText::new(clock::local(page.created_at)).small();
-            ui.label(time.color(colors.mute))
-                .on_hover_text(clock::iso(page.created_at));
+            ui.label(time.color(colors.mute)).on_hover_text(t_with(
+                "page-moment",
+                [("at", clock::iso(page.created_at).into())],
+            ));
             let key = [("project", Some(&*page.project)), ("key", Some(&*page.key))];
             let narrowed = self.view.with(&key).href();
             link(ui, &page.key, &narrowed, self.follow).on_hover_text(t("pages-by-key"));

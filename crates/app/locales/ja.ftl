@@ -12,6 +12,7 @@ no-screen-home = 入口へ
 no-record = 記録なし
 as-of = 表示した時刻: { $at }（時刻は日本時間）
 sent-moment = { $at }（画面の時刻は日本時間。送り手が書いた時刻）
+page-moment = { $at }（画面の時刻は日本時間）
 tokens-from = { $low }〜
 
 # 表
