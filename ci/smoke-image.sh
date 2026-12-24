@@ -133,6 +133,8 @@ grep 'epaint_default_fonts' "$tmp/licenses.txt" >/dev/null
 grep 'Permission is hereby granted' "$tmp/licenses.txt" >/dev/null
 # font Hack の分（crate の許しの式に無いので、about.toml で名指している）。
 grep 'Source Foundry' "$tmp/licenses.txt" >/dev/null
+# 画面に出す GitHub の印の元と商標の断り（NOTICE。頭に置く）。
+grep 'trademarks of GitHub, Inc.' "$tmp/licenses.txt" >/dev/null
 
 # 入口の材料: 5 つの上流に、container の名で届き、Host: 127.0.0.1 で聞けている。起きるまで少し待つ。
 for _ in $(seq 1 40); do

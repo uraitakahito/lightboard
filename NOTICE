@@ -1,0 +1,32 @@
+lightboard — notices
+====================
+
+The GitHub mark
+---------------
+
+The board screen shows the GitHub mark (the Invertocat) next to rows that link
+to GitHub, only to say that those rows open GitHub.
+
+- Source: GitHub Logos/SVG/GitHub_Invertocat_White.svg in GitHub_Logos.zip,
+  downloaded from https://brand.github.com/foundations/logo
+  (zip SHA-256 05273b4e3255e68c82fabe1343c42fc4f8233c38f67a785422959f6d2c47bbcf,
+  svg SHA-256 ccd84c89b1056345608fc3489357f8acc7397e49a3cdc2d418b6c8016911d47b).
+  crates/app/assets/github-mark.alpha is that path filled as it is, at 36 x 36
+  (ci/github-mark.py); the shape is not redrawn.
+- GITHUB(R), the GITHUB(R) logo design and the INVERTOCAT logo design are
+  trademarks of GitHub, Inc. Use of the mark is subject to GitHub's logo
+  guidelines (https://brand.github.com/foundations/logo).
+- GitHub does not endorse, sponsor or have any affiliation with lightboard.
+- The lightboard license (LICENSE) does not apply to the GitHub mark.
+
+GitHub の印
+-----------
+
+現況の画面は、GitHub へ飛ぶ行の横に GitHub の印（Invertocat）を出す。その行が GitHub を開く事を示すためだけに使う。
+
+- 元: https://brand.github.com/foundations/logo から取った GitHub_Logos.zip の GitHub Logos/SVG/GitHub_Invertocat_White.svg
+  （digest は上の英語の節）。crates/app/assets/github-mark.alpha は、その path をそのまま 36 × 36 に塗った物（ci/github-mark.py）で、
+  形は描き直していない。
+- GITHUB®・GITHUB® の logo の意匠・INVERTOCAT の logo の意匠は、GitHub, Inc. の商標。印の使い方は GitHub の logo の決まりに従う。
+- GitHub は lightboard を勧めておらず、関わりも無い。
+- lightboard の license（LICENSE）は、GitHub の印には及ばない。

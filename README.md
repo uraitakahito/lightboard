@@ -33,4 +33,4 @@ data は持たない。Host が `127.0.0.1` か `localhost` の問いだけに�
 
 ## license
 
-[MIT](LICENSE)
+[MIT](LICENSE)。画面に出す GitHub の印は GitHub, Inc. の商標で、この license は及ばない（[NOTICE](NOTICE)）。

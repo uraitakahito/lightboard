@@ -1,5 +1,6 @@
 d ./licenses
 f ./licenses/lightboard-LICENSE
+f ./licenses/lightboard-NOTICE
 f ./licenses/lightboard-app.third-party.txt
 f ./licenses/lightboard-server.third-party.txt
 f ./licenses/musl-COPYRIGHT

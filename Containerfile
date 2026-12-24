@@ -25,7 +25,8 @@ RUN ci/build-web.sh
 # 許しの文: 第三者の crate の一覧（cargo-about。about.toml・about.hbs）を、画面の分と server の分で 1 つずつ。画面の分は、
 # ブラウザに配る物の許しの文なので、server にも埋め込む（/static/licenses.txt）。だから server の build より先に作る。
 # ほかに、Rust の std とその依存（toolchain が持つ COPYRIGHT-library.html）・static に入る musl libc（licenses/musl-COPYRIGHT）・
-# LICENSE も authors も持たない crate の著作権の行（licenses/third-party-holders.txt）・lightboard 自身の LICENSE。
+# LICENSE も authors も持たない crate の著作権の行（licenses/third-party-holders.txt）・lightboard 自身の LICENSE と NOTICE（画面に出す
+# GitHub の印の元と商標の断り。画面に配る物なので、/static/licenses.txt の頭にも置く）。
 # static に入る musl libc は、Rust の self-contained の musl（Rust の版で決まる。今は 1.2.5）で、この段の image（Alpine）の musl は
 # link されない。Rust の版を替える時は、その版の musl の版を見て、替わっていれば licenses/musl-COPYRIGHT を替える。
 # cargo about generate は、許しの式を読めない crate・about.toml の clarify の checksum と違う file があれば --fail で落ちる。
@@ -35,10 +36,11 @@ RUN cargo fetch --locked && mkdir /licenses \
       -o /licenses/lightboard-app.third-party.txt about.hbs \
  && cargo about generate --frozen --fail -c about.toml -m crates/server/Cargo.toml \
       -o /licenses/lightboard-server.third-party.txt about.hbs \
- && cp /licenses/lightboard-app.third-party.txt crates/server/web/licenses.txt \
+ && cat NOTICE /licenses/lightboard-app.third-party.txt > crates/server/web/licenses.txt \
  && cp "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" /licenses/rust-std-COPYRIGHT.html \
  && cp licenses/musl-COPYRIGHT licenses/third-party-holders.txt /licenses/ \
- && cp LICENSE /licenses/lightboard-LICENSE
+ && cp LICENSE /licenses/lightboard-LICENSE \
+ && cp NOTICE /licenses/lightboard-NOTICE
 RUN cargo build --release --locked -p lightboard
 
 FROM scratch

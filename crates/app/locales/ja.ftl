@@ -720,6 +720,7 @@ board-tpm-waits = TPM が待つ
 board-standby = 控え（急がない）
 board-standby-short = 控え・次の依頼まで
 board-turns = 答える番 { $count }
+board-open-github = GitHub で { $name } を開く
 board-asking = 答えを待つ: { $heading }・{ $lasted }
 board-tpm-asking = 待つ → { $to }: { $heading }・{ $lasted }
 board-undelivered = まだ届いていないメッセージ

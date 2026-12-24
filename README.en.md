@@ -33,4 +33,4 @@ The docs are written in `docs/` (Japanese in `docs/src/`, English in `docs/en/`)
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The GitHub mark shown on the board is a trademark of GitHub, Inc., and this license does not apply to it ([NOTICE](NOTICE)).

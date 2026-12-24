@@ -1184,3 +1184,10 @@ fn ページの無い_pm_への問いも_pm_が答える番に数え_行を出�
     assert!(two, "PM が答える番の数が 2 でない");
     assert!(has(&harness, "APP-40"));
 }
+
+#[test]
+fn github_へ飛ぶ行は_行き先を読み上げる() {
+    let harness = opened(&board());
+    let row = harness.get_by_role_and_label(Kind::Link, "GitHub で garden#7 を開く");
+    assert!(row.rect().width() > 100.0);
+}

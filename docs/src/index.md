@@ -51,4 +51,4 @@ docker run --rm -p 127.0.0.1:18810:8080 \
 | [開発](development.md) | crate の作り・確かめ・手元で image を作る・依存の弱点の知らせ・この本を直す |
 | [版を出す](release.md) | release の手順と、落ちた時 |
 
-変えたことは [CHANGELOG](https://github.com/uraitakahito/lightboard/blob/main/CHANGELOG.md)。license は [MIT](https://github.com/uraitakahito/lightboard/blob/main/LICENSE)。
+変えたことは [CHANGELOG](https://github.com/uraitakahito/lightboard/blob/main/CHANGELOG.md)。license は [MIT](https://github.com/uraitakahito/lightboard/blob/main/LICENSE)。画面に出す GitHub の印は GitHub, Inc. の商標で、この license は及ばない（[NOTICE](https://github.com/uraitakahito/lightboard/blob/main/NOTICE)）。
