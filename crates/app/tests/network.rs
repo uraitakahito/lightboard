@@ -689,6 +689,21 @@ fn of_session(panel: &SessionPanel) -> Harness<'static, App> {
 }
 
 #[test]
+fn 使用量の図の横の線は_claude_code_のセッションの圧縮の窓() {
+    let keys = "横の赤い線: 会話が自動で要約される目安";
+    let harness = of_session(&session_panel());
+    assert!(has(&harness, keys));
+    // Codex のセッションには、Claude Code の窓が当たらないので、線を引かない（注もそう言う）。
+    let codex = SessionPanel {
+        cli: Some("codex".to_owned()),
+        ..session_panel()
+    };
+    let harness = of_session(&codex);
+    assert!(!has(&harness, keys));
+    assert!(has(&harness, "要約の目安の線を引かない"));
+}
+
+#[test]
 fn セッションのパネルに_今の様子と_使用量と_起こした線を出す() {
     let mut harness = of_session(&session_panel());
     for text in [
