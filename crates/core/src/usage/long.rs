@@ -28,14 +28,14 @@ pub struct Threshold {
 
 /// 境と倍の表。
 ///
-/// - `claude-haiku-5-5`: 入力が 100,000 tokens を越えると、どの欄も 5 倍（Anthropic の値段の頁
+/// - `claude-haiku-5-5`: 入力が 100,000 tokens を越えると、どの欄も 5 倍（Anthropic の値段のページ
 ///   <https://platform.claude.com/docs/en/about-claude/pricing> の Long context pricing。2026-12-25 に見た）。段の端が境に
 ///   合うので、段 4 から上を越えたと数える。記録の段の額は roster が割増の値段で数えた物なので、余分は額 × 4/5（額 − 額/5）
 ///   （材料の調べで、castlist の記録を数え直して合った）。割増でない値段で数えた行には当たらない。
-/// - `gpt-6.3-astra`: 入力が 272,000 tokens を越えると、入力と cache が 2 倍・出力が 1.5 倍（OpenAI の値段の頁
+/// - `gpt-6.3-astra`: 入力が 272,000 tokens を越えると、入力と cache が 2 倍・出力が 1.5 倍（OpenAI の値段のページ
 ///   <https://developers.openai.com/api/docs/pricing>。2026-12-25 に材料の調べで見た）。倍が欄ごとに違い、記録は欄を分けない
 ///   ので、余分は出せない。段 10（250k〜275k）は境をまたぐ。
-/// - そのほかの Claude（Opus 5.5・Opus 5.6・Sonnet 5.5・Sonnet 5.6・Fable 5.2）: 1M まで割増が無い（同じ Anthropic の頁）。
+/// - そのほかの Claude（Opus 5.5・Opus 5.6・Sonnet 5.5・Sonnet 5.6・Fable 5.2）: 1M まで割増が無い（同じ Anthropic のページ）。
 pub const THRESHOLDS: [Threshold; 7] = [
     Threshold {
         model: "claude-haiku-5-5",
