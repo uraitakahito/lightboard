@@ -129,7 +129,7 @@ fn 上の帯を押すと_画面を替えて_url_を履歴に積む() {
 fn 入口から_どの画面へも_説明を読んで移れる() {
     let mut harness = opened("/", "/api/home", Ok(home()));
     for name in [
-        "盤面",
+        "現況",
         "相関図",
         "使用量",
         "Four Keys",
@@ -271,7 +271,7 @@ fn 狭い幅でも_上の帯の項目がみな在る() {
     harness.run();
     for label in [
         "入口",
-        "盤面",
+        "現況",
         "相関図",
         "使用量",
         "Four Keys",

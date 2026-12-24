@@ -16,7 +16,7 @@ const SCREENS: { path: string; state: string; title: string; api: string; saw: (
   {
     path: '/board',
     state: 'board',
-    title: '盤面',
+    title: '現況',
     api: '/api/board',
     saw: ({ members, messages, pages, ci }) => [
       members.data.map(({ task, wait, still }: any) => [task, wait.kind, wait.text, still.told]),
@@ -179,7 +179,7 @@ test('新しい記録が置かれると、押さなくても読み直す', async
   await again;
 });
 
-test('メッセージを 1 通送ると、盤面で飛び、流れと待ちの数が替わる。開いた時に在った物は飛ばない', async ({ page, request }) => {
+test('メッセージを 1 通送ると、現況で飛び、流れと待ちの数が替わる。開いた時に在った物は飛ばない', async ({ page, request }) => {
   const problems = collectProblems(page);
   const live = page.waitForResponse((r) => r.url().endsWith('/api/events') && r.status() === 200);
   await open(page, '/board', 'board');

@@ -1,4 +1,4 @@
-//! 盤面の計算（[`lightboard_core::board`]）: 宛先の名と、今居るメンバーの結び・返事待ち・片付いた物の数。data は作り物。
+//! 現況の計算（[`lightboard_core::board`]）: 宛先の名と、今居るメンバーの結び・返事待ち・片付いた物の数。data は作り物。
 use std::collections::HashMap;
 
 use lightboard_core::board::{

@@ -15,7 +15,7 @@ lightboard は記録を持たない。上流の server に聞いて、画面に�
 | `LIGHTBOARD_PAGETRAY_URL` | pagetray に聞く先（メッセージの記録） | 無い（要る） |
 | `LIGHTBOARD_ARTIFACT_SHELF_URL` | artifact-shelf に聞く先（ページと file） | 無い（要る） |
 | `LIGHTBOARD_FOUR_KEYS_URL` | four-keys に聞く先（開発の 4 つの数） | 無い（Four Keys の画面に、設定の名を出す） |
-| `LIGHTBOARD_ACTIONS_STOPWATCH_URL` | actions-stopwatch に聞く先（CI の待ちと実行の時間） | 無い（相関図と盤面に CI が出ない） |
+| `LIGHTBOARD_ACTIONS_STOPWATCH_URL` | actions-stopwatch に聞く先（CI の待ちと実行の時間） | 無い（相関図と現況に CI が出ない） |
 | `LIGHTBOARD_ARTIFACT_SHELF_LINK_URL` | ブラウザがページの本文と file を開く URL の頭 | `http://127.0.0.1:8801` |
 | `LIGHTBOARD_HEPTASCOPE_LINK_URL` | 上の帯から heptascope を開く URL の頭 | `http://127.0.0.1:8804` |
 | `LIGHTBOARD_AUTHZDESK_LINK_URL` | 上の帯から authzdesk を開く URL の頭 | `http://127.0.0.1:8805` |
@@ -48,4 +48,4 @@ log は stdout だけに出る（`docker logs <名>`）。出るのは、起き�
 | 403 が返る | log の `refused` の行。`reason="host"` は Host が `127.0.0.1`・`localhost` でない、`reason="origin"` はブラウザの中のページからの書き込み、`reason="screen"` は、この画面でない所から file を上げようとした |
 | 画面が白いまま | ブラウザが WebAssembly と、WebGPU か WebGL2 を使えるか。ブラウザの console に訳が出る |
 | 新しい版にしたのに、画面が前のまま | 開いたままの画面は、読み直すまで前の版で動く |
-| 盤面に、待ちと「手を動かしている」が出ない | castlist が 6.2.0 より前。ほかの画面はそのまま使える |
+| 現況に、待ちと「手を動かしている」が出ない | castlist が 6.2.0 より前。ほかの画面はそのまま使える |
