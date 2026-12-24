@@ -90,8 +90,6 @@ struct Shell {
     audio: Rc<RefCell<Option<web_sys::AudioContext>>>,
     /// 今の画面が、押すと音を鳴らせるようにする画面か（[`App::wants_sound`]）。
     wants_sound: Rc<Cell<bool>>,
-    /// 押した事で、鳴らせるようにした（次の描きで [`App::unlocked`] に伝える）。
-    unlocked: Rc<Cell<bool>>,
     /// `pointerdown` の聞き手（落とすと外れるので、持っておく）。
     _unlock: Closure<dyn FnMut()>,
     /// 鳴らした数（ブラウザの試験が、`data-rung` で読む）。
@@ -113,8 +111,7 @@ impl Shell {
         let saved_elsewhere = hear_saved(ctx);
         let audio = Rc::new(RefCell::new(None));
         let wants_sound = Rc::new(Cell::new(false));
-        let unlocked = Rc::new(Cell::new(false));
-        let unlock = hear_unlock(ctx, &audio, &wants_sound, &unlocked);
+        let unlock = hear_unlock(ctx, &audio, &wants_sound);
         if let Some(window) = web_sys::window() {
             let listener = popstate.as_ref().unchecked_ref();
             if let Err(error) = window.add_event_listener_with_callback("popstate", listener) {
@@ -148,7 +145,6 @@ impl Shell {
             written: RefCell::default(),
             audio,
             wants_sound,
-            unlocked,
             _unlock: unlock,
             rung: Cell::new(0),
         }
@@ -351,9 +347,6 @@ impl eframe::App for Shell {
         while let Ok(answer) = self.answers.1.try_recv() {
             answer(&mut self.app);
         }
-        if self.unlocked.take() {
-            self.app.unlocked();
-        }
         self.app.audible(self.audible());
         self.wants_sound.set(self.app.wants_sound());
         let hidden = hidden();
@@ -454,10 +447,8 @@ fn hear_unlock(
     ctx: &egui::Context,
     audio: &Rc<RefCell<Option<web_sys::AudioContext>>>,
     wants_sound: &Rc<Cell<bool>>,
-    unlocked: &Rc<Cell<bool>>,
 ) -> Closure<dyn FnMut()> {
     let (ctx, audio, wants_sound) = (ctx.clone(), audio.clone(), wants_sound.clone());
-    let unlocked = unlocked.clone();
     let listener = Closure::new(move || {
         if !wants_sound.get() {
             return;
@@ -468,8 +459,7 @@ fn hear_unlock(
         if audio.as_ref().is_some_and(running) {
             return;
         }
-        // 押した時の扱いの中で作ると、作った時にもう鳴らせる事が在る。どちらでも、この押しで鳴らせるようにした。
-        unlocked.set(true);
+        // 押した時の扱いの中で作ると、作った時にもう鳴らせる事が在る。
         let audio = match audio.as_ref() {
             Some(audio) => audio,
             None => match web_sys::AudioContext::new() {

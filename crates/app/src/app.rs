@@ -19,7 +19,7 @@ use crate::link::{self, Follow, link, tab};
 use crate::messages;
 use crate::network::{self, stage::Pick};
 use crate::pages;
-use crate::parts::{Switch, gear, heading, note, remote, switch};
+use crate::parts::{gear, heading, note, remote};
 use crate::remote::{Failure, Fetch, Remote};
 use crate::settings::saved::{self, Group};
 use crate::settings::screen::Forget;
@@ -161,8 +161,6 @@ pub struct App {
     back: Option<String>,
     /// 設定の「みな消す」の確かめの段にいる。
     asking: bool,
-    /// 今の押しで鳴らせるようになったなら [`Sound::Locked`]（その押しが音の印の上でも、入り切りを替えない）。離したら無くす。
-    pressed: Option<Sound>,
 }
 
 impl App {
@@ -194,7 +192,6 @@ impl App {
             settings: Settings::default(),
             calm_system: false,
             audible: false,
-            pressed: None,
             back: None,
             asking: false,
         };
@@ -335,15 +332,6 @@ impl App {
         }
     }
 
-    /// 押した事で、鳴らせるようになった（web の側が、押した時の扱いの中で鳴らせるようにした）。その押しが音の印の上でも、
-    /// 印が「入」に替わった後に離した事で切らない。
-    pub fn unlocked(&mut self) {
-        // 切ってある時の押しは、ふつうに入れる。
-        if self.settings.sound {
-            self.pressed = Some(Sound::Locked);
-        }
-    }
-
     /// 押すと音を鳴らせるようにする画面か（現況。鳴らせるようにするのは web の側で、押した時の扱いの中でする）。
     pub fn wants_sound(&self) -> bool {
         matches!(
@@ -355,18 +343,6 @@ impl App {
     /// 設定の画面の「元の画面へ」の行き先。
     fn back_href(&self) -> String {
         self.back.clone().unwrap_or_else(|| Screen::Board.path())
-    }
-
-    /// 上の帯の音の印を押した（`shown` は、押した時の印の姿。押した事で鳴らせるようになったなら [`Sound::Locked`]）。切ってあれば入れ、入っていれば切る（鳴らせない間は、押した事で
-    /// 鳴らせるようになるので、替えない）。
-    fn toggle_sound(&mut self, shown: Sound) {
-        let next = match shown {
-            Sound::On => "off",
-            Sound::Locked => return,
-            Sound::Off => "on",
-        };
-        self.settings.sound = next == "on";
-        self.save_settings();
     }
 
     /// 新着の知らせを聞く画面か（聞くのは、今の画面が使う時だけ。つなぎは、ブラウザの同じ相手への枠を 1 本使い続ける）。
@@ -700,12 +676,10 @@ impl App {
         }
         let mut follow = Vec::new();
         let mut chosen = self.lang;
-        let mut mark = None;
         let mut geared = false;
         let bar = Panel::top("bar").show(ui, |ui| {
             let row = ui.horizontal_wrapped(|ui| {
                 self.bar(ui, &mut follow);
-                mark = self.sound_mark(ui);
                 // 右の端に歯車。
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let on = matches!(self.screen, Some(Screen::Settings(_)));
@@ -726,19 +700,6 @@ impl App {
                 Screen::Settings(Topic::Sound).path()
             };
             follow.push(Follow::Go(to));
-        }
-        if mark.is_some_and(|mark| mark.clicked()) {
-            let shown = self.pressed.take().unwrap_or(self.sound());
-            self.toggle_sound(shown);
-        }
-        // 指か key を離したら、その押しは済んだ。
-        let released = |input: &egui::InputState| {
-            let key_up =
-                |event: &egui::Event| matches!(event, egui::Event::Key { pressed: false, .. });
-            input.pointer.any_released() || input.events.iter().any(key_up)
-        };
-        if ui.input(released) {
-            self.pressed = None;
         }
         // 帯の枠は、前に描いた時の高さで切られる。段の数が替わったら、その場で描き直す。
         if (bar.inner - self.bar).abs() > 0.5 {
@@ -933,23 +894,6 @@ impl App {
                 link(ui, &format!("{name} ↗"), &format!("{href}/"), follow);
             }
         }
-    }
-
-    /// 上の帯の音の印（音を鳴らす現況だけ）。
-    fn sound_mark(&self, ui: &mut Ui) -> Option<egui::Response> {
-        if self.screen != Some(Screen::Board) {
-            return None;
-        }
-        ui.separator();
-        // 今の状態（つまみと字）と、押すと何が起きるか（重ねた時の字）を分けて言う。色だけに頼らない。
-        let (look, state, why) = match self.sound() {
-            Sound::On => (Switch::On, t("switch-on"), t("sound-on-why")),
-            Sound::Locked => (Switch::Waiting, t("sound-locked"), t("sound-locked-why")),
-            Sound::Off => (Switch::Off, t("switch-off"), t("sound-off-why")),
-        };
-        let name = t("sound-name");
-        ui.label(&name);
-        Some(switch(ui, look, &name, &state).on_hover_text(why))
     }
 
     fn follow(&mut self, follow: Follow) {

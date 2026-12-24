@@ -34,11 +34,6 @@ switch-on = オン
 switch-off = オフ
 switch-label = { $name }、{ $state }
 # 現況だけに出す、音の印（状態はつまみと字、押すと何が起きるかは重ねた時の字）。
-sound-name = 音
-sound-on-why = PM の返事待ちの確認のページか、手の操作の頼みが新しく増えると、読み直しの後に 1 度鳴らす。押すと切る
-sound-locked = オン・まだ鳴らせない
-sound-locked-why = 開き直した後は、ブラウザの決まりで、この画面を 1 度押すまで鳴らせない。画面のどこかを 1 度押すと鳴らせる
-sound-off-why = 押すと入れる（PM の返事待ちが新しく増えた時に鳴らす）
 
 # 設定
 settings-back = ← 元の画面へ（Esc）

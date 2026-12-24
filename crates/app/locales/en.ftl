@@ -32,11 +32,6 @@ switch-on = On
 switch-off = Off
 switch-label = { $name }: { $state }
 # The sound switch, shown on the Board only (the switch and words give the state; the hover text says what a click does).
-sound-name = Sound
-sound-on-why = Plays once after the board refreshes, when a confirmation page or a hands-on request newly waits for the PM. Click to turn off
-sound-locked = On, cannot play yet
-sound-locked-why = After the page is reopened, the browser does not allow sound until you click this screen once. A click anywhere allows it
-sound-off-why = Click to turn on (plays when something newly waits for the PM)
 
 # Settings
 settings-back = ← Back (Esc)

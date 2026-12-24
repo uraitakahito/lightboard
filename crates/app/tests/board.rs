@@ -685,75 +685,32 @@ fn 現況は_返事待ちが増えた読み直しの後に_1_度だけ鳴らす(
 }
 
 #[test]
-fn 音の印は現況の上の帯にだけ出し_押すと入り切りする() {
-    let saved = |harness: &mut Harness<'_, App>| {
-        let effects = harness.state_mut().take_effects().into_iter();
-        let saved = effects.filter_map(|effect| match effect {
-            Effect::Save("sound", value) => Some(value),
-            _ => None,
-        });
-        saved.collect::<Vec<_>>()
-    };
+fn 上の帯には音の印を出さず_現況は押すと鳴らせるようにする画面のまま() {
     let mut harness = opened(&board());
+    // 印はどの画面の帯にも無い。
+    assert_eq!(harness.query_all_by_label_contains("音、").count(), 0);
+    // 押すと鳴らせるようにする（web の側が、画面のどこかを押した時に鳴らせるようにする）のは、現況と設定の音のまま。
     assert!(harness.state().wants_sound());
     assert_eq!(harness.state().status()["sound"], "locked");
-    // 鳴らせない間に押すと、押した事で鳴らせるようになる（web の側）。入り切りは替えない。色だけに頼らず、字で言う。
-    harness.get_by_label("音、オン・まだ鳴らせない").click();
-    harness.run();
-    assert_eq!(saved(&mut harness), Vec::<String>::new());
     harness.state_mut().audible(true);
     harness.run();
-    harness.get_by_label("音、オン").click();
-    harness.run();
-    assert_eq!(saved(&mut harness), ["off"]);
-    harness.run();
-    harness.get_by_label("音、オフ").click();
-    harness.run();
-    assert_eq!(saved(&mut harness), ["on"]);
     assert_eq!(harness.state().status()["sound"], "on");
-
-    // 英語も字で言う。
-    let mut app = App::new(Lang::En, "/board", "");
-    app.calm(true);
-    answer_fetch(&mut app, BOARD, json(&board()));
-    let english = common::harness(app);
-    english.get_by_label("Sound: On, cannot play yet");
-    // ほかの画面には出さず、押しても鳴らせるようにしない。
-    let other = common::harness(App::new(Lang::Ja, "/messages", ""));
-    assert_eq!(other.query_all_by_label_contains("音、").count(), 0);
-    assert!(!other.state().wants_sound());
+    for path in ["/settings/sound", "/messages", "/settings/look"] {
+        let other = common::harness(App::new(Lang::Ja, path, ""));
+        assert_eq!(
+            other.query_all_by_label_contains("音、オン・まだ").count(),
+            0,
+            "{path}"
+        );
+        assert_eq!(
+            other.state().wants_sound(),
+            path == "/settings/sound",
+            "{path}"
+        );
+    }
+    let english = common::harness(App::new(Lang::En, "/board", ""));
+    assert_eq!(english.query_all_by_label_contains("Sound: ").count(), 0);
 }
-
-#[test]
-fn 押した事で鳴らせるようになった押しでは_印の上でも切らない() {
-    let saved = |harness: &mut Harness<'_, App>| {
-        let effects = harness.state_mut().take_effects().into_iter();
-        effects
-            .filter(|e| matches!(e, Effect::Save("sound", _)))
-            .count()
-    };
-    let mut harness = opened(&board());
-    // 印を押した時に、web の側が鳴らせるようにした。押しを受ける描きでは、印はもう「入」に見える。
-    harness.state_mut().audible(true);
-    harness.run();
-    harness.state_mut().unlocked();
-    harness.get_by_label("音、オン").click();
-    harness.run();
-    assert_eq!(saved(&mut harness), 0);
-    assert_eq!(harness.state().status()["sound"], "on");
-    // 次の押しは、ふつうに切る。
-    harness.get_by_label("音、オン").click();
-    harness.run();
-    assert_eq!(saved(&mut harness), 1);
-    assert_eq!(harness.state().status()["sound"], "off");
-    // 切ってある時に、押した事で鳴らせるようになっても、ふつうに入れる。
-    harness.state_mut().unlocked();
-    harness.get_by_label("音、オフ").click();
-    harness.run();
-    assert_eq!(saved(&mut harness), 1);
-    assert_eq!(harness.state().status()["sound"], "on");
-}
-
 #[test]
 fn 音を鳴らせる現況は_隠れたタブでも_時々読み直す() {
     let reads = |app: &mut App| {
@@ -1083,34 +1040,6 @@ fn 広い窓で読み直しが失敗しても_訳と読み直すは図と板に�
 }
 
 #[test]
-fn 上の帯の音の印は_図を窓いっぱいにしても_板に覆われず押せる() {
-    for size in [vec2(1040.0, 700.0), vec2(1920.0, 1080.0)] {
-        let mut harness = opened_in(&board(), Lang::Ja, size);
-        let mark = harness.get_by_label_contains("音、").rect();
-        for card in cards(&harness) {
-            assert!(
-                !card.intersects(mark),
-                "{size:?}: 印 {mark:?} が板 {card:?} に覆われる"
-            );
-        }
-        // 鳴らせるようにする初めの押しは替えない（#62 の作り）。その次の押しで、入り切りが替わる。
-        harness.state_mut().audible(true);
-        harness.run();
-        harness.state_mut().unlocked();
-        harness.get_by_label_contains("音、").click();
-        harness.run();
-        harness.state_mut().take_effects();
-        harness.get_by_label_contains("音、").click();
-        harness.run();
-        let effects = harness.state_mut().take_effects();
-        let saved = effects
-            .iter()
-            .any(|effect| matches!(effect, Effect::Save("sound", _)));
-        assert!(saved, "{size:?}: 押しても替わらない: {effects:?}");
-    }
-}
-
-#[test]
 fn 左の板の見出しは_答える番と_tpm_が待つ物と_控えに分ける() {
     let mut board = board();
     // ops は仕事を終えて次の依頼を待つ（控え）。swe は TPM に問うている（控えではない）。
@@ -1201,15 +1130,12 @@ fn ほかの_tab_でたたみ方を消した後に_この_tab_でたたんでも
 }
 
 #[test]
-fn stopwatch_view_の_link_は設定に在る時だけ出し_狭い帯でも歯車と音の印を押し出さない() {
+fn stopwatch_view_の_link_は設定に在る時だけ出し_狭い帯でも歯車を押し出さない() {
     use egui::accesskit::Role;
     // 設定に無ければ出さない。
     let harness = opened(&board());
     assert!(!has(&harness, "stopwatch-view"));
-    for (lang, gear, sound) in [
-        (Lang::Ja, "設定", "音、"),
-        (Lang::En, "Settings", "Sound: "),
-    ] {
+    for (lang, gear) in [(Lang::Ja, "設定"), (Lang::En, "Settings")] {
         for width in [1280.0, 375.0] {
             let mut app = App::new(lang, "/board", "");
             app.calm(true);
@@ -1222,11 +1148,7 @@ fn stopwatch_view_の_link_は設定に在る時だけ出し_狭い帯でも歯�
             let mut harness = common::sized(app, vec2(width, 900.0));
             harness.run();
             let link = harness.get_by_role_and_label(Role::Link, "stopwatch-view ↗");
-            let rects = [
-                link.rect(),
-                harness.get_by_label(gear).rect(),
-                harness.get_by_label_contains(sound).rect(),
-            ];
+            let rects = [link.rect(), harness.get_by_label(gear).rect()];
             for rect in rects {
                 assert!(
                     rect.max.x <= width && rect.height() < 30.0,
