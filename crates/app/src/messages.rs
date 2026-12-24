@@ -20,7 +20,7 @@ use crate::i18n::{t, t_with, text};
 use crate::link::{Follow, choice, link, link_as};
 use crate::parts::{find, heading, marked, moment, note, side};
 use crate::remote::Failure;
-use crate::tasks::kind;
+use crate::tasks::{kind, way};
 use crate::theme::{Colors, colors};
 
 /// 行に出す、本文の中の link の数。
@@ -242,10 +242,7 @@ impl Screen {
             let states = counts.map_or(&none, |counts| &counts.states);
             self.group(ui, t("messages-state"), "state", states, state_name, follow);
             let projects = counts.map_or(&none, |counts| &counts.projects);
-            let chosen = self.view.get("project");
-            let names = projects.iter().map(|c| c.value.as_str()).chain(chosen);
-            let names: BTreeSet<&str> = names.collect();
-            let shared = shared_head(&names.into_iter().collect::<Vec<_>>());
+            let shared = shared(counts, &self.view);
             let short = |name: &str| name.strip_prefix(shared).unwrap_or(name).to_owned();
             let title = t("messages-project");
             self.group(ui, title, "project", projects, short, follow);
@@ -300,6 +297,7 @@ impl Screen {
         };
         let mut table = Rows {
             view: &self.view,
+            shared: shared(self.counts.as_ref(), &self.view),
             needle: self.typed.trim(),
             dense: self.dense,
             open: &mut self.open,
@@ -370,6 +368,8 @@ fn sift<'a>(key: &'a str, fits: &'a dyn Fn(&Message) -> bool) -> Sift<'a, Messag
 /// 行を描く時に、どの行も使う物。
 struct Rows<'a> {
     view: &'a View,
+    /// project の名から省く頭。
+    shared: &'a str,
     /// 色を付ける字。
     needle: &'a str,
     dense: bool,
@@ -475,10 +475,18 @@ impl Rows<'_> {
             });
         });
         ui.horizontal_wrapped(|ui| {
-            self.name(ui, "from", &message.from)
+            let (project, shared) = (&message.project, self.shared);
+            let [from, to] = way(
+                &message.heading,
+                project,
+                &message.from,
+                &message.to,
+                shared,
+            );
+            self.name(ui, "from", &message.from, &from)
                 .on_hover_text(t("messages-by-sender"));
             ui.label("→");
-            self.name(ui, "to", &message.to)
+            self.name(ui, "to", &message.to, &to)
                 .on_hover_text(t("messages-by-recipient"));
             if let Some(at) = message.delivered_at {
                 let text = t_with("messages-delivered-at", [("at", clock::local(at).into())]);
@@ -559,12 +567,22 @@ impl Rows<'_> {
         }
     }
 
-    /// 送り手・受け手の名。押すと、その名で絞る。
-    fn name(&mut self, ui: &mut Ui, param: &str, name: &str) -> Response {
+    /// 送り手・受け手の名（`shown` と書く）。押すと、その名で絞る。
+    fn name(&mut self, ui: &mut Ui, param: &str, name: &str, shown: &str) -> Response {
         let href = self.view.with(param, Some(name)).href();
-        let label = marked(ui, name, self.needle, colors(ui).accent);
+        let label = marked(ui, shown, self.needle, colors(ui).accent);
         link_as(ui, label, &href, self.follow)
     }
+}
+
+/// project の名に共通の頭（候補と、選んである project の名から）。
+fn shared<'a>(counts: Option<&'a Counts>, view: &'a View) -> &'a str {
+    let projects = counts.into_iter().flat_map(|counts| &counts.projects);
+    let names = projects
+        .map(|c| c.value.as_str())
+        .chain(view.get("project"));
+    let names: BTreeSet<&str> = names.collect();
+    shared_head(&names.into_iter().collect::<Vec<_>>())
 }
 
 fn state_label(ui: &mut Ui, message: &Message) {

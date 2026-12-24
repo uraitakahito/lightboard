@@ -374,6 +374,11 @@ kind-notify = 知らせ
 kind-merged = merge した
 kind-doc-fix = 文書の直し
 kind-incident = 出来事
+kind-ask-other-tpm = ほかの TPM に頼む
+kind-notify-other-tpm = ほかの TPM への知らせ
+# ほかの project の TPM メンバーへ送った物の、送り手と受け手（記録では、どちらも tpm）。
+way-tpm-of = { $project } の TPM
+way-other-tpm = ほかの project の TPM
 
 # 課題 1 つ
 task-find = 本文から探す（/）
@@ -627,10 +632,10 @@ board-members = メンバー
 board-hand = PM の手待ち
 board-busy = 手を動かしている
 board-still = 止まって { $lasted }
-board-still-told = 待ちを替えてから { $lasted }
+board-still-told = この状態になって { $lasted }
 board-still-unknown = 止まっている時間は分からない
 board-active = 最後に道具を呼んだ時刻: { $at }
-board-wait-none = 待ちの記録が無い
+board-wait-none = 状態の記録が無い
 board-wait-work = 作業中
 board-wait-pm = PM の答え待ち
 board-wait-tpm = TPM の答え待ち

@@ -136,8 +136,9 @@ fn is_reply(heading: &str) -> bool {
     matches!(heading, "done" | "end" | "review" | "answer")
 }
 
-/// 記録（送った時刻の順に並べた、1 つの project の物）を、往復と片道に分ける。`since` は、送る側が返事の先を付け始めた時刻、
-/// `left` は、課題のメンバーがみな居なくなった時刻（ミリ秒）。
+/// 記録（送った時刻の順に並べた、1 つの課題の物。ほかの project の TPM メンバーの返事も入る）を、往復と片道に分ける。返事の先は
+/// id だけで引く（記録の id は、roster が UUID で振るので、project をまたいでも重ならない）。`since` は、送る側が返事の先を付け始めた
+/// 時刻、`left` は、課題のメンバーがみな居なくなった時刻（ミリ秒）。
 pub fn build(messages: &[Message], since: Option<i64>, left: Option<i64>) -> Exchanges {
     let places: HashMap<&str, usize> = messages
         .iter()

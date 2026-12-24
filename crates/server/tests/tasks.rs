@@ -35,10 +35,24 @@ fn brief(id: &str, key: &str, hours: i64) -> Value {
     message("p", id, more)
 }
 
+/// ほかの project の TPM メンバーの返事（見出しで読む）を聞かれたか。聞かれたら、偽の pagetray は記録が無いと答える。
+fn replies(query: &HashMap<String, String>) -> bool {
+    query
+        .get("heading")
+        .is_some_and(|heading| heading == "notify-other-tpm")
+}
+
+fn no_messages() -> axum::response::Response {
+    common::json(StatusCode::OK, &json!({"messages": []}).to_string())
+}
+
 /// 続きの印（`nextToken`）の、番の答えを返す pagetray。
 fn pages(pages: Vec<Vec<Value>>) -> Router {
     let route = on_get(
         move |Query(query): Query<HashMap<String, String>>| async move {
+            if replies(&query) {
+                return no_messages();
+            }
             let n: usize = query.get("nextToken").map_or(0, |at| at.parse().unwrap());
             let mut page = json!({ "messages": pages[n] });
             if n + 1 < pages.len() {
@@ -68,8 +82,14 @@ async fn 期間の始めまで続きを読み_それより前は読まない() {
     assert_eq!((answer.read, answer.partial), (3, false));
     let now = lightboard_core::clock::millis(OffsetDateTime::now_utc());
     assert!((now - 3 * DAY_MS - answer.from).abs() < 60_000);
-    let asked = asked(&pagetray, "/api/messages");
+    let (read_replies, asked): (Vec<_>, Vec<_>) = asked(&pagetray, "/api/messages")
+        .into_iter()
+        .partition(|query| one(query, "heading").is_some());
     assert_eq!(asked.len(), 2, "期間より前の続きは聞かない");
+    // ほかの project の TPM メンバーの返事は、見出しで、どの project の物も読む。
+    assert_eq!(read_replies.len(), 1);
+    assert_eq!(one(&read_replies[0], "heading"), Some("notify-other-tpm"));
+    assert_eq!(one(&read_replies[0], "project"), None);
     for query in &asked {
         assert_eq!(one(query, "project"), Some("p"));
         assert_eq!(one(query, "maxResults"), Some("1000"));
@@ -92,6 +112,9 @@ async fn 続きが止まるか誤れば_読めた所までを返す() {
         let wait = second(kind);
         let route = on_get(
             move |Query(query): Query<HashMap<String, String>>| async move {
+                if replies(&query) {
+                    return no_messages();
+                }
                 if !query.contains_key("nextToken") {
                     let page = json!({"messages": [brief("m-2", "A-1", 1)], "nextToken": "1"});
                     return common::json(StatusCode::OK, &page.to_string());
@@ -187,6 +210,97 @@ async fn 課題_1_つは_メンバーの_key_の記録も読む() {
     assert!(matches!(thread.status, Status::Waiting(w) if w.count == 2));
     assert!(!thread.partial && !thread.unsure);
     assert_eq!(one(&asked(&pagetray, FACETS)[0], "key"), Some("A-1"));
+}
+
+#[tokio::test]
+async fn ほかの_project_の_tpm_の返事を見出しで読み_頼みを閉じる() {
+    let route = on_get(|Query(query): Query<HashMap<String, String>>| async move {
+        let ask = |id: &str, key: &str, hours| {
+            let more = json!({"key": key, "heading": "ask-other-tpm", "from": "tpm", "to": "tpm", "sentAt": ago(hours)});
+            message("p", id, more)
+        };
+        // 返事は、課題の Key を付けずに返した物（tpm）も、返した側の課題の Key を付けた物も、見出しで読む。
+        let reply = |id: &str, key: &str, to: &str| {
+            let more = json!({"key": key, "heading": "notify-other-tpm", "from": "tpm", "to": "tpm", "sentAt": ago(1), "replyTo": to});
+            message("o", id, more)
+        };
+        let messages = if replies(&query) {
+            vec![reply("r", "tpm", "a"), reply("k", "O-3", "a2")]
+        } else {
+            match query.get("key").map(String::as_str) {
+                Some("A-1") => vec![
+                    ask("a2", "A-1", 2),
+                    ask("a", "A-1", 3),
+                    brief("b", "A-1", 5),
+                ],
+                None => vec![
+                    ask("u", "tpm", 2),
+                    ask("a2", "A-1", 2),
+                    ask("a", "A-1", 3),
+                    brief("b", "A-1", 5),
+                ],
+                Some(_) => Vec::new(),
+            }
+        };
+        common::json(StatusCode::OK, &json!({ "messages": messages }).to_string())
+    });
+    let routes = Router::new().route("/api/messages", route);
+    let pagetray = Fake::start(routes.merge(fixed(FACETS, StatusCode::OK, facets()))).await;
+    let app = app(&pagetray.url());
+
+    let thread: Thread = read(&app, "/api/tasks/A-1").await;
+    let ids: Vec<_> = thread
+        .messages
+        .iter()
+        .map(|m| (m.project.as_str(), m.id.as_str()))
+        .collect();
+    assert_eq!(
+        ids,
+        [("p", "b"), ("p", "a"), ("p", "a2"), ("o", "k"), ("o", "r")]
+    );
+    assert_eq!(thread.projects, ["p"]);
+    let closes: Vec<_> = thread.built.exchanges.iter().map(|e| e.close).collect();
+    assert_eq!(
+        closes,
+        [Close::Waiting, Close::Replied(4), Close::Replied(3)]
+    );
+    // 返事は、いちばん古い頼みの時刻から後を読む。
+    let read_replies: Vec<_> = asked(&pagetray, "/api/messages")
+        .into_iter()
+        .filter(|q| one(q, "heading").is_some())
+        .collect();
+    assert_eq!(read_replies.len(), 1);
+
+    // 一覧も同じ。project で絞っても、返事はどの project の物も読む。課題の Key を付けずに送った頼み（tpm）は、その project の
+    // TPM メンバーの行（tpm）に出て、返事が無ければ返事待ち。
+    let tasks: Tasks = read(&app, "/api/tasks?project=p").await;
+    // 並びは最新の記録の新しい順（A-1 には、足した返事が最新）。
+    assert_eq!(keys(&tasks), ["A-1", "tpm"]);
+    let holder = |n: usize| tasks.tasks[n].status.holder();
+    assert_eq!(
+        (holder(0), holder(1)),
+        (Some(Holder::Member), Some(Holder::Tpm))
+    );
+}
+
+#[tokio::test]
+async fn ほかの_project_の_tpm_の返事が読めなくても_課題は返事無しで返す() {
+    let route = on_get(|Query(query): Query<HashMap<String, String>>| async move {
+        if replies(&query) {
+            return common::json(StatusCode::INTERNAL_SERVER_ERROR, "{}");
+        }
+        let more = json!({"key": "A-1", "heading": "ask-other-tpm", "from": "tpm", "to": "tpm", "sentAt": ago(3)});
+        let messages = vec![message("p", "a", more)];
+        common::json(StatusCode::OK, &json!({ "messages": messages }).to_string())
+    });
+    let routes = Router::new().route("/api/messages", route);
+    let pagetray = Fake::start(routes.merge(fixed(FACETS, StatusCode::OK, facets()))).await;
+    let app = app(&pagetray.url());
+    let thread: Thread = read(&app, "/api/tasks/A-1").await;
+    assert_eq!((thread.messages.len(), thread.partial), (1, false));
+    assert_eq!(thread.status.holder(), Some(Holder::Tpm));
+    let tasks: Tasks = read(&app, "/api/tasks").await;
+    assert_eq!((keys(&tasks), tasks.partial), (vec!["A-1"], false));
 }
 
 #[tokio::test]

@@ -11,7 +11,7 @@ use axum::extract::{Path, State};
 use axum::http::{StatusCode, Uri};
 use futures_util::future::try_join_all;
 use lightboard_core::clock;
-use lightboard_core::messages::Message;
+use lightboard_core::messages::{ASK_OTHER_TPM, Message, NOTIFY_OTHER_TPM};
 use lightboard_core::period::Window;
 use lightboard_core::screen::is_task_key;
 use lightboard_core::tasks::{DAY_MS, DAYS, DEFAULT_DAYS, Left, Tasks, Thread, summarize};
@@ -61,8 +61,9 @@ pub async fn tasks(
     };
     let pagetray = &upstreams.pagetray;
     let active = Sessions::Active(Window { from, to: now });
-    let (found, left) = tokio::join!(
+    let (found, replies, left) = tokio::join!(
         read(pagetray, search, Some(from)),
+        other_tpm_replies(pagetray, from),
         left(&upstreams.castlist, active)
     );
     let (messages, partial) = found.map_err(|e| e.refusal(pagetray.name))?;
@@ -71,7 +72,7 @@ pub async fn tasks(
         from: oldest.filter(|_| partial).unwrap_or(from),
         partial,
         read: messages.len(),
-        tasks: summarize(messages, upstreams.exchanges_since, &left),
+        tasks: summarize(messages, &replies, upstreams.exchanges_since, &left),
     }))
 }
 
@@ -123,14 +124,47 @@ pub(crate) async fn find(
     let (found, left) = tokio::join!(try_join_all(reads), left(&upstreams.castlist, members));
     let found = found?;
     let partial = found.iter().any(|(_, partial)| *partial);
-    let messages = found.into_iter().flat_map(|(messages, _)| messages);
+    let messages: Vec<Message> = found
+        .into_iter()
+        .flat_map(|(messages, _)| messages)
+        .collect();
+    // ほかの project の TPM メンバーへの頼みが在る時だけ、いちばん古い頼みの後の返事を読む。
+    let asked = messages.iter().filter(|m| m.heading == ASK_OTHER_TPM);
+    let replies = match asked.map(|m| m.sent_at).min() {
+        Some(oldest) => other_tpm_replies(pagetray, oldest).await,
+        None => Vec::new(),
+    };
     let since = upstreams.exchanges_since;
-    let thread = Thread::new(key, project, messages.collect(), since, &left);
+    let thread = Thread::new(key, project, messages, &replies, since, &left);
     Ok(thread.map(|thread| Thread {
         partial,
         unsure,
         ..thread
     }))
+}
+
+/// ほかの project の TPM メンバーの返事と知らせ（見出しが [`NOTIFY_OTHER_TPM`] の記録。どの project・Key の物も）を、`from` まで
+/// 読む。返事は、返した側の project の記録に載るので、頼みの課題の記録と別に読み、core が頼みの課題に足す。足すだけの物なので、
+/// 読めない時・読み切れない時も、課題の答えを誤りにも読み切れない物にもしない（読めた分だけを足し、頼みは返事待ちに残る）。
+async fn other_tpm_replies(pagetray: &Upstream<Client>, from: i64) -> Vec<Message> {
+    let search = Search {
+        heading: Some(NOTIFY_OTHER_TPM.to_owned()),
+        ..Search::default()
+    };
+    match read(pagetray, search, Some(from)).await {
+        Ok((replies, false)) => replies,
+        Ok((replies, true)) => {
+            tracing::warn!(
+                "ほかの project の TPM メンバーの返事を読み切れず、{} 件だけ足す",
+                replies.len()
+            );
+            replies
+        }
+        Err(e) => {
+            tracing::warn!("ほかの project の TPM メンバーの返事を読めない: {e:?}");
+            Vec::new()
+        }
+    }
 }
 
 /// メンバーがみな居なくなった課題。セッションを時間内に引き切れなければ、無し（みな居る事にする）。

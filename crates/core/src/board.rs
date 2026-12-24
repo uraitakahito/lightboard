@@ -195,7 +195,8 @@ pub struct Hop {
     pub heading: String,
     pub from: String,
     pub to: String,
-    /// 今居るメンバーに結べた、送り手と受け手の id。
+    /// 今居るメンバーに結べた、送り手と受け手の id。ほかの project の TPM メンバーへ送った物（[`Message::to_other_tpm`]）は、
+    /// 宛先の project が記録に無いので、受け手に結ばない（記録の `to` の `tpm` は、送った側の TPM メンバーと同じ名）。
     pub from_id: Option<String>,
     pub to_id: Option<String>,
     /// 本文の頭。
@@ -397,7 +398,9 @@ fn flow(messages: Messages, since: Option<i64>, left: &Left, present: &[Member])
         task: message.task().map(str::to_owned),
         heading: message.heading.clone(),
         from_id: from(message),
-        to_id: people.find(&message.project, &message.to),
+        to_id: (!message.to_other_tpm())
+            .then(|| people.find(&message.project, &message.to))
+            .flatten(),
         from: message.from.clone(),
         to: message.to.clone(),
         head: line(message),
@@ -407,7 +410,7 @@ fn flow(messages: Messages, since: Option<i64>, left: &Left, present: &[Member])
     let recent = messages.recent.iter().take(FLOW).map(hop).collect();
     let mut undelivered: Vec<Hop> = messages.undelivered.iter().map(hop).collect();
     undelivered.sort_by(|a, b| (a.sent_at, &a.id).cmp(&(b.sent_at, &b.id)));
-    let tasks = summarize(messages.recent, since, left);
+    let tasks = summarize(messages.recent, &[], since, left);
     let here = |project: &str, key: &str| {
         let own =
             |m: &Member| m.project.as_deref() == Some(project) && m.task.as_deref() == Some(key);

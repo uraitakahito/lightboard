@@ -221,6 +221,30 @@ fn 待っている物と_流れと_片付いた物を出す() {
     }
 }
 
+#[test]
+fn 流れは_ほかの_project_の_tpm_へ送った物を_記録の_project_の_tpm_から書く() {
+    let mut board = board();
+    let Section::Ready(flow) = &mut board.messages else {
+        unreachable!()
+    };
+    let other = Hop {
+        task: None,
+        from_id: Some("tpm".to_owned()),
+        to_id: None,
+        ..hop("m-2", "notify-other-tpm", ["tpm", "tpm"], NOW - 2 * MINUTE)
+    };
+    flow.recent.insert(0, other);
+    let harness = opened(&board);
+    for text in [
+        "w-garden の TPM → ほかの project の TPM",
+        "ほかの TPM への知らせ",
+        // ほかの見出しは、記録の名のまま。
+        "APP-12 → tpm",
+    ] {
+        assert!(has(&harness, text), "{text}");
+    }
+}
+
 /// `id` のメンバーに、待ちと、最後に道具を呼んだ時刻（今から何分前か）を付ける。
 fn say(board: &mut Board, id: &str, wait: Option<(WaitKind, &str, i64)>, active: Option<i64>) {
     let Section::Ready(members) = &mut board.members else {
@@ -254,12 +278,12 @@ fn メンバーの待ちと_止まっている時間を出す() {
     for text in [
         "作業中: 柵を塗る",
         "止まって 20 分",
-        // 字の無い待ちは、種類の名。道具の呼びの記録が無ければ、待ちを替えてからの時間だと分かるように。
+        // 字の無い待ちは、種類の名。道具の呼びの記録が無ければ、この状態になってからの時間だと分かるように。
         "レビュー待ち",
-        "待ちを替えてから 5 分",
+        "この状態になって 5 分",
         // 待ちを言っていない。
         "止まって 3 分",
-        "待ちの記録が無い",
+        "状態の記録が無い",
         // どちらの時刻も無い。
         "止まっている時間は分からない",
     ] {

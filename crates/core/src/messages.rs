@@ -71,10 +71,26 @@ pub struct Message {
     pub updated_at: i64,
 }
 
+/// TPM メンバーが、ほかの project の TPM メンバーへ送る見出し（roster の `roster other-tpm`）。頼みと、返事か知らせ。記録は送った
+/// 側の project に載り、送り手も受け手も `tpm` と書かれる（宛先の project は、記録に無い）。Key は、送る時に課題の Key を付けた
+/// 物はその Key、付けなければ `tpm`（その project の TPM メンバーの行にまとまる）。
+pub const ASK_OTHER_TPM: &str = "ask-other-tpm";
+pub const NOTIFY_OTHER_TPM: &str = "notify-other-tpm";
+
+/// ほかの project の TPM メンバーへ送る見出し（[`ASK_OTHER_TPM`]・[`NOTIFY_OTHER_TPM`]）か。
+pub fn is_to_other_tpm(heading: &str) -> bool {
+    heading == ASK_OTHER_TPM || heading == NOTIFY_OTHER_TPM
+}
+
 impl Message {
     /// 課題の Key。
     pub fn task(&self) -> Option<&str> {
         task_of(self.key.as_deref()?)
+    }
+
+    /// ほかの project の TPM メンバーへ送った物か（[`is_to_other_tpm`]）。
+    pub fn to_other_tpm(&self) -> bool {
+        is_to_other_tpm(&self.heading)
     }
 
     /// 渡し直した数。

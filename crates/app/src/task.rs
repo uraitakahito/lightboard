@@ -1,7 +1,7 @@
 //! 課題 1 つのやりとり: 頼みから返事までの往復と、片道の知らせを、新しい順に並べる。右の列に、時間の軸の上の棒で出す。
 //!
 //! 開いた時は、いちばん新しい 1 通の全文を開いておく。
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 
 use egui::{
     Color32, CornerRadius, Frame, Id, Label, Margin, Rangef, RichText, Sense, Stroke, Ui, UiBuilder,
@@ -14,14 +14,14 @@ use lightboard_core::number::count;
 use lightboard_core::query::{self, Pairs};
 use lightboard_core::rows::Row as _;
 use lightboard_core::screen::Screen as PageScreen;
-use lightboard_core::tasks::{Status, Thread, chips, gist};
+use lightboard_core::tasks::{Status, Thread, chips, gist, shared_head};
 
 use crate::i18n::{lasted, t, t_with};
 use crate::link::{Follow, link};
 use crate::list::List;
 use crate::parts::{check, find, marked, moment, note, over, remote};
 use crate::remote::{Failure, Remote};
-use crate::tasks::{dot, kind, status_name};
+use crate::tasks::{dot, kind, status_name, way};
 use crate::theme::{Colors, colors};
 use crate::tracks::{Track, Tracks, holder, ink, sums};
 
@@ -242,8 +242,15 @@ impl Screen {
                 ui.label(RichText::new(t("task-empty")).color(colors(ui).mute));
                 return;
             }
+            let projects = thread
+                .projects
+                .iter()
+                .chain(thread.messages.iter().map(|m| &m.project));
+            let projects: BTreeSet<&str> = projects.map(String::as_str).collect();
+            let shared = shared_head(&projects.into_iter().collect::<Vec<_>>());
             let mut table = Table {
                 needle,
+                shared,
                 now,
                 track,
                 open,
@@ -413,6 +420,8 @@ fn ball(ui: &mut Ui, thread: &Thread, track: Option<&Track>, now: i64) {
 /// 行を描く時に、どの行も使う物。
 struct Table<'a> {
     needle: &'a str,
+    /// project の名から省く頭。
+    shared: &'a str,
     now: i64,
     track: Option<Track>,
     open: &'a mut HashSet<Id>,
@@ -589,7 +598,15 @@ impl Table<'_> {
             ui.horizontal_wrapped(|ui| {
                 let mute = |text: String| RichText::new(text).small().color(colors.mute);
                 ui.strong(kind(&message.heading));
-                ui.label(mute(format!("{} → {}", message.from, message.to)));
+                let (project, shared) = (&message.project, self.shared);
+                let [from, to] = way(
+                    &message.heading,
+                    project,
+                    &message.from,
+                    &message.to,
+                    shared,
+                );
+                ui.label(mute(format!("{from} → {to}")));
                 ui.label(mute(clock::local(message.sent_at)))
                     .on_hover_text(moment(message.sent_at));
                 if let Some(at) = message.delivered_at {
