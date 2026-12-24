@@ -705,6 +705,36 @@ fn 音の印は現況の上の帯にだけ出し_押すと入り切りする() {
 }
 
 #[test]
+fn 押した事で鳴らせるようになった押しでは_印の上でも切らない() {
+    let saved = |harness: &mut Harness<'_, App>| {
+        let effects = harness.state_mut().take_effects().into_iter();
+        effects
+            .filter(|e| matches!(e, Effect::Save("sound", _)))
+            .count()
+    };
+    let mut harness = opened(&board());
+    // 印を押した時に、web の側が鳴らせるようにした。押しを受ける描きでは、印はもう「入」に見える。
+    harness.state_mut().audible(true);
+    harness.run();
+    harness.state_mut().unlocked();
+    harness.get_by_label("音: 入").click();
+    harness.run();
+    assert_eq!(saved(&mut harness), 0);
+    assert_eq!(harness.state().status()["sound"], "on");
+    // 次の押しは、ふつうに切る。
+    harness.get_by_label("音: 入").click();
+    harness.run();
+    assert_eq!(saved(&mut harness), 1);
+    assert_eq!(harness.state().status()["sound"], "off");
+    // 切ってある時に、押した事で鳴らせるようになっても、ふつうに入れる。
+    harness.state_mut().unlocked();
+    harness.get_by_label("音: 切").click();
+    harness.run();
+    assert_eq!(saved(&mut harness), 1);
+    assert_eq!(harness.state().status()["sound"], "on");
+}
+
+#[test]
 fn 音を鳴らせる現況は_隠れたタブでも_時々読み直す() {
     let reads = |app: &mut App| {
         let effects = app.take_effects().into_iter();

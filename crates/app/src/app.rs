@@ -143,6 +143,8 @@ pub struct App {
     sound: bool,
     /// ブラウザが、今、音を鳴らさせる。
     audible: bool,
+    /// 今の押しで鳴らせるようになったなら [`Sound::Locked`]（その押しが音の印の上でも、入り切りを替えない）。離したら無くす。
+    pressed: Option<Sound>,
 }
 
 impl App {
@@ -173,6 +175,7 @@ impl App {
             away: None,
             sound: true,
             audible: false,
+            pressed: None,
         };
         app.moved(path, search);
         app
@@ -203,14 +206,24 @@ impl App {
         }
     }
 
+    /// 押した事で、鳴らせるようになった（web の側が、押した時の扱いの中で鳴らせるようにした）。その押しが音の印の上でも、
+    /// 印が「入」に替わった後に離した事で切らない。
+    pub fn unlocked(&mut self) {
+        // 切ってある時の押しは、ふつうに入れる。
+        if self.sound {
+            self.pressed = Some(Sound::Locked);
+        }
+    }
+
     /// 押すと音を鳴らせるようにする画面か（現況。鳴らせるようにするのは web の側で、押した時の扱いの中でする）。
     pub fn wants_sound(&self) -> bool {
         self.screen == Some(Screen::Board)
     }
 
-    /// 上の帯の音の印を押した。切ってあれば入れ、入っていれば切る（鳴らせない間は、押した事で鳴らせるようになるので、替えない）。
-    fn toggle_sound(&mut self) {
-        let next = match self.sound() {
+    /// 上の帯の音の印を押した（`shown` は、押した時の印の姿。押した事で鳴らせるようになったなら [`Sound::Locked`]）。切ってあれば入れ、入っていれば切る（鳴らせない間は、押した事で
+    /// 鳴らせるようになるので、替えない）。
+    fn toggle_sound(&mut self, shown: Sound) {
+        let next = match shown {
             Sound::On => "off",
             Sound::Locked => return,
             Sound::Off => "on",
@@ -505,16 +518,20 @@ impl App {
         i18n::set(self.lang);
         let mut follow = Vec::new();
         let mut chosen = self.lang;
-        let mut toggled = false;
+        let mut mark = None;
         let bar = Panel::top("bar").show(ui, |ui| {
             let row = ui.horizontal_wrapped(|ui| {
                 self.bar(ui, &mut follow, &mut chosen);
-                toggled = self.sound_mark(ui);
+                mark = self.sound_mark(ui);
             });
             row.response.rect.height()
         });
-        if toggled {
-            self.toggle_sound();
+        if mark.is_some_and(|mark| mark.clicked()) {
+            let shown = self.pressed.take().unwrap_or(self.sound());
+            self.toggle_sound(shown);
+        }
+        if ui.input(|input| input.pointer.any_released()) {
+            self.pressed = None;
         }
         // 帯の枠は、前に描いた時の高さで切られる。段の数が替わったら、その場で描き直す。
         if (bar.inner - self.bar).abs() > 0.5 {
@@ -678,10 +695,10 @@ impl App {
         }
     }
 
-    /// 上の帯の音の印（音を鳴らす現況だけ）。押したら `true`。
-    fn sound_mark(&self, ui: &mut Ui) -> bool {
+    /// 上の帯の音の印（音を鳴らす現況だけ）。
+    fn sound_mark(&self, ui: &mut Ui) -> Option<egui::Response> {
         if self.screen != Some(Screen::Board) {
-            return false;
+            return None;
         }
         ui.separator();
         let (name, why) = match self.sound() {
@@ -693,7 +710,7 @@ impl App {
             }
             Sound::Off => (RichText::new(t("sound-off")), t("sound-off-why")),
         };
-        ui.button(name).on_hover_text(why).clicked()
+        Some(ui.button(name).on_hover_text(why))
     }
 
     fn follow(&mut self, follow: Follow) {
