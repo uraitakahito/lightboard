@@ -1,0 +1,20 @@
+# lightboard の本（mdBook）。日本語の章は src/、英語の章は en/ に、同じ file の名で手で書く。
+# 作るのは ci/docs-build.sh（日本語を book/ に、英語を book/en/ に。英語は、この設定を環境変数で替えて作る）。
+# 直し方は src/development.md の「この本を直す」。
+[book]
+title = "lightboard"
+description = "AI のコーディングのエージェントの記録を、ブラウザで見る画面のサーバー"
+language = "ja"
+src = "src"
+
+[build]
+build-dir = "book"
+
+[output.html]
+git-repository-url = "https://github.com/uraitakahito/lightboard"
+# {path} は src（英語では en）からの path を含む（docs/src/run.md・docs/en/run.md）。
+edit-url-template = "https://github.com/uraitakahito/lightboard/edit/main/docs/{path}"
+site-url = "/lightboard/"
+# 日本語の字・行の間・表とコードの見え方（theme/site.css）と、上の帯の言葉の切り替え（theme/site.js）。
+additional-css = ["theme/site.css"]
+additional-js = ["theme/site.js"]
