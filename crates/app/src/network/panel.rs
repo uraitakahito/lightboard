@@ -7,13 +7,12 @@ use lightboard_core::clock::{local, short};
 use lightboard_core::graph::Graph;
 use lightboard_core::graph::lanes::fold as same;
 use lightboard_core::graph::panel::{
-    Event, Family, Messages, Relative, SessionPanel, Setting, TaskPanel, Usage,
+    CompactWindow, Event, Family, Messages, Relative, SessionPanel, Setting, TaskPanel, Usage,
 };
 use lightboard_core::number::{count, dollars, kilo};
 use lightboard_core::query;
 use lightboard_core::screen::Screen as PageScreen;
 use lightboard_core::section::Section;
-use lightboard_core::usage::summary::{BUCKET_WIDTH, OVER_BUCKET};
 
 use super::describe;
 use super::icon;
@@ -523,8 +522,13 @@ fn used(ui: &mut Ui, panel: &SessionPanel, around: &mut Around<'_>) {
     if let Some(largest) = usage.peaks.iter().map(|peak| peak.tokens).max() {
         let largest = kilo(largest);
         ui.label(t_with("panel-largest", [("tokens", largest.into())]));
-        context(ui, usage, &panel.events);
-        note(ui, t("panel-context-keys"));
+        let window = panel.compact_window();
+        context(ui, usage, &panel.events, window);
+        let keys = match window {
+            Some(_) => t("panel-context-keys"),
+            None => t("panel-context-keys-unwindowed"),
+        };
+        note(ui, keys);
     }
     note(ui, t("panel-usage-note"));
     let label = panel.key.iter();
@@ -534,9 +538,8 @@ fn used(ui: &mut Ui, panel: &SessionPanel, around: &mut Around<'_>) {
     link(ui, &t("panel-to-usage"), &href, around.follow);
 }
 
-/// 文脈の伸びの図: 時ごとの、最大の total input tokens の段と、要約の起きた時刻。
-fn context(ui: &mut Ui, usage: &Usage, events: &[Event]) {
-    let over = i64::from(OVER_BUCKET) * BUCKET_WIDTH;
+/// 文脈の伸びの図: 時ごとの、最大の total input tokens の段と、要約の起きた時刻と、自動の圧縮の窓（在れば）。
+fn context(ui: &mut Ui, usage: &Usage, events: &[Event], window: Option<CompactWindow>) {
     let peaks = &usage.peaks;
     // 数の在る間だけを描く。離れた所の要約まで入れると、線が端に縮む。
     let (Some(first), Some(last)) = (peaks.first(), peaks.last()) else {
@@ -554,7 +557,8 @@ fn context(ui: &mut Ui, usage: &Usage, events: &[Event]) {
     let font = TextStyle::Small.resolve(ui.style());
     let painter = ui.painter_at(rect);
     let layout = |text: String| painter.layout_no_wrap(text, font.clone(), colors.mute);
-    let (step, steps) = ticks(largest.max(over) as f64);
+    // 縦の目盛りは、窓の線を含める。
+    let (step, steps) = ticks(largest.max(window.map_or(0, |w| w.tokens)) as f64);
     let labels: Vec<_> = (0..=steps)
         .map(|n| layout(kilo((step * f64::from(n)) as i64)))
         .collect();
@@ -582,12 +586,21 @@ fn context(ui: &mut Ui, usage: &Usage, events: &[Event]) {
     let dashed = |ends: [egui::Pos2; 2], color: Color32| {
         painter.extend(Shape::dashed_line(&ends, Stroke::new(1.0, color), 4.0, 3.0));
     };
-    let limit = y(over as f64);
-    let ends = [pos2(area.left(), limit), pos2(area.right(), limit)];
-    dashed(ends, colors.warn);
-    let name = painter.layout_no_wrap(kilo(over), font.clone(), colors.warn);
-    let corner = pos2(area.right() - name.size().x, limit - name.size().y - 1.0);
-    painter.galley(corner, name, colors.warn);
+    if let Some(window) = window {
+        let limit = y(window.tokens as f64);
+        let ends = [pos2(area.left(), limit), pos2(area.right(), limit)];
+        dashed(ends, colors.warn);
+        // 渡していないセッションの窓は推しなので、名で分ける。
+        let tokens = kilo(window.tokens);
+        let name = if window.set {
+            t_with("panel-context-window", [("tokens", tokens.into())])
+        } else {
+            t_with("panel-context-window-default", [("tokens", tokens.into())])
+        };
+        let name = painter.layout_no_wrap(name, font.clone(), colors.warn);
+        let corner = pos2(area.right() - name.size().x, limit - name.size().y - 1.0);
+        painter.galley(corner, name, colors.warn);
+    }
     // 記録の無い時では、線を切る。
     for run in peaks.chunk_by(|a, b| a.at + HOUR == b.at) {
         let points = run.iter().flat_map(|peak| {

@@ -2,7 +2,10 @@
 use std::collections::HashMap;
 
 use lightboard_core::graph::lanes::Edge;
-use lightboard_core::graph::panel::{Family, Relative, Setting, family, mark_mismatches};
+use lightboard_core::graph::panel::{
+    CompactWindow, DEFAULT_COMPACT_WINDOW, Family, Relative, Setting, compact_window, family,
+    mark_mismatches,
+};
 
 fn edges(edges: &[(&str, &str, &str)]) -> Vec<Edge> {
     let edge = |&(from, kind, to): &(&str, &str, &str)| Edge {
@@ -92,4 +95,50 @@ fn 指定と違う_実際の行に_印を付ける() {
         settings.map(|s| s.mismatch),
         [false, false, true, false, false, true]
     );
+}
+
+#[test]
+fn 圧縮の窓は_claude_code_のセッションだけ_ラベルが読めなければ既定() {
+    let labels = |value: Option<&str>| {
+        let label = value.map(|value| ("tpm.compact-window".to_owned(), value.to_owned()));
+        label
+            .into_iter()
+            .collect::<std::collections::BTreeMap<_, _>>()
+    };
+    let set = |tokens| Some(CompactWindow { tokens, set: true });
+    let default = Some(CompactWindow {
+        tokens: DEFAULT_COMPACT_WINDOW,
+        set: false,
+    });
+    assert_eq!(DEFAULT_COMPACT_WINDOW, 400_000);
+    assert_eq!(
+        compact_window(Some("claude"), &labels(Some("300000"))),
+        set(300_000)
+    );
+    assert_eq!(
+        compact_window(Some("claude"), &labels(Some(" 250000 "))),
+        set(250_000)
+    );
+    for unread in [
+        None,
+        Some(""),
+        Some("40万"),
+        Some("0"),
+        Some("-1"),
+        Some("1.5e5"),
+    ] {
+        assert_eq!(
+            compact_window(Some("claude"), &labels(unread)),
+            default,
+            "{unread:?}"
+        );
+    }
+    // Codex と、CLI の分からないセッションには、Claude Code の窓が当たらない。
+    for cli in [Some("codex"), Some("other"), None] {
+        assert_eq!(
+            compact_window(cli, &labels(Some("300000"))),
+            None,
+            "{cli:?}"
+        );
+    }
 }

@@ -52,6 +52,49 @@ pub struct SessionPanel {
     pub usage: Section<Usage>,
 }
 
+/// castlist のラベル: roster が渡した、Claude Code の自動の圧縮の窓（`CLAUDE_CODE_AUTO_COMPACT_WINDOW`。トークンの数）。
+pub const COMPACT_WINDOW_LABEL: &str = "tpm.compact-window";
+
+/// 窓を渡していない Claude Code のセッションの窓（トークンの数）。Claude Code の公式の文書
+/// （<https://code.claude.com/docs/en/model-config>）の値で、"On current models with a native 1M context window, `auto` is 400K"
+/// （"compaction runs at about 367K tokens"）。Claude Code の版で替わりうる（2.1.334 より前は 1M）ので、替わったらここを直す。
+pub const DEFAULT_COMPACT_WINDOW: i64 = 400_000;
+
+/// 自動の圧縮の窓。会話は、この少し手前で自動で要約される。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CompactWindow {
+    pub tokens: i64,
+    /// ラベルに在った値か（無ければ、[`DEFAULT_COMPACT_WINDOW`] の推し）。
+    pub set: bool,
+}
+
+impl SessionPanel {
+    /// 自動の圧縮の窓（[`compact_window`]）。
+    pub fn compact_window(&self) -> Option<CompactWindow> {
+        compact_window(self.cli.as_deref(), &self.labels)
+    }
+}
+
+/// セッションを動かす CLI の名と、ラベルから、自動の圧縮の窓。Claude Code のセッションだけに在る（Codex と、CLI の分からない
+/// セッションには無い）。ラベルの値が数として読めない・0 以下の時は、渡していないのと同じ（既定）。
+pub fn compact_window(
+    cli: Option<&str>,
+    labels: &BTreeMap<String, String>,
+) -> Option<CompactWindow> {
+    if cli != Some("claude") {
+        return None;
+    }
+    let set = labels.get(COMPACT_WINDOW_LABEL);
+    let set = set.and_then(|value| value.trim().parse::<i64>().ok());
+    Some(match set.filter(|tokens| *tokens > 0) {
+        Some(tokens) => CompactWindow { tokens, set: true },
+        None => CompactWindow {
+            tokens: DEFAULT_COMPACT_WINDOW,
+            set: false,
+        },
+    })
+}
+
 /// model と effort の 1 行。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
