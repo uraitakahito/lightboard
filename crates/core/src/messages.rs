@@ -72,7 +72,8 @@ pub struct Message {
 }
 
 /// TPM メンバーが、ほかの project の TPM メンバーへ送る見出し（roster の `roster other-tpm`）。頼みと、返事か知らせ。記録は送った
-/// 側の project に載り、送り手も受け手も `tpm` と書かれる（宛先の project は、記録に無い）。
+/// 側の project に載り、送り手も受け手も `tpm` と書かれる（宛先の project は、記録に無い）。Key は、送る時に課題の Key を付けた
+/// 物はその Key、付けなければ `tpm`（その project の TPM メンバーの行にまとまる）。
 pub const ASK_OTHER_TPM: &str = "ask-other-tpm";
 pub const NOTIFY_OTHER_TPM: &str = "notify-other-tpm";
 
@@ -80,9 +81,6 @@ pub const NOTIFY_OTHER_TPM: &str = "notify-other-tpm";
 pub fn is_to_other_tpm(heading: &str) -> bool {
     heading == ASK_OTHER_TPM || heading == NOTIFY_OTHER_TPM
 }
-
-/// TPM メンバーの Key。ほかの project の TPM メンバーへの返事と知らせ（[`NOTIFY_OTHER_TPM`]）は、課題の Key でなく、これを持つ。
-pub const TPM_KEY: &str = "tpm";
 
 impl Message {
     /// 課題の Key。
@@ -151,10 +149,10 @@ impl Change {
     }
 }
 
-/// 記録の Key（`t-9.staff`）の、課題の Key（点の前の `t-9`）。課題の Key の形でないか、TPM メンバーの Key（[`TPM_KEY`]）なら無い。
+/// 記録の Key（`t-9.staff`）の、課題の Key（点の前の `t-9`）。課題の Key の形でなければ無い。
 pub fn task_of(key: &str) -> Option<&str> {
     let task = key.split('.').next()?;
-    (is_task_key(task) && task != TPM_KEY).then_some(task)
+    is_task_key(task).then_some(task)
 }
 
 /// 本文をそのまま出す長さ（字の数と行の数）と、長い本文の頭として見せる字の数。

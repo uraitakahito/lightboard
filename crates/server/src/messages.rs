@@ -30,6 +30,7 @@ pub async fn messages(
         to: params.text("to"),
         from: params.text("from"),
         state: params.text("state"),
+        heading: None,
         q: params.text("q"),
         at: params.text("at"),
         limit: PAGE_SIZE,

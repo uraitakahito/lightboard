@@ -13,6 +13,7 @@ pub struct Search {
     pub to: Option<String>,
     pub from: Option<String>,
     pub state: Option<String>,
+    pub heading: Option<String>,
     /// 本文・送り手・受け手に含む字。
     pub q: Option<String>,
     /// 前の答えの続きの印。
@@ -31,6 +32,7 @@ impl Upstream<Client> {
             .set_to(search.to)
             .set_from(search.from)
             .set_state(search.state)
+            .set_heading(search.heading)
             .set_q(search.q)
             .set_next_token(search.at)
             .max_results(search.limit)

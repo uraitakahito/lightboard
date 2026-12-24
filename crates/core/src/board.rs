@@ -410,7 +410,7 @@ fn flow(messages: Messages, since: Option<i64>, left: &Left, present: &[Member])
     let recent = messages.recent.iter().take(FLOW).map(hop).collect();
     let mut undelivered: Vec<Hop> = messages.undelivered.iter().map(hop).collect();
     undelivered.sort_by(|a, b| (a.sent_at, &a.id).cmp(&(b.sent_at, &b.id)));
-    let tasks = summarize(messages.recent, since, left);
+    let tasks = summarize(messages.recent, &[], since, left);
     let here = |project: &str, key: &str| {
         let own =
             |m: &Member| m.project.as_deref() == Some(project) && m.task.as_deref() == Some(key);

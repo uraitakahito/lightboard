@@ -146,7 +146,7 @@ fn ほかの_project_の_tpm_へ送った物は_記録の_project_の_tpm_から
         ("garden の TPM", 1),
         ("orchard の TPM", 1),
         ("ほかの project の TPM", 2),
-        // 同じ project の TPM どうしの知らせは、記録の名のまま（2 つ）。返事の Key の tpm は、課題でないので link にしない（1 つ）。
+        // 同じ project の TPM どうしの知らせは、記録の名のまま（2 つ）。課題の Key を付けずに返した物の Key の tpm（1 つ）。
         ("tpm", 3),
     ] {
         assert_eq!(count(&japanese, label), n, "{label}");

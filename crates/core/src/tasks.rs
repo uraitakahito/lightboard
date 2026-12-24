@@ -1,8 +1,8 @@
 //! `GET /api/tasks`（課題の一覧）と `GET /api/tasks/{key}`（課題 1 つ）の答え。時刻は UNIX のミリ秒。
 //!
 //! 課題は、project と、記録の Key の点の前の字（[`Message::task`]）の組。同じ Key でも、project が違えば別の課題（返事の先の id は、
-//! project の中の物）。ただ 1 つ、ほかの project の TPM メンバーの返事（[`NOTIFY_OTHER_TPM`]）は、返した側の project の記録に、課題で
-//! ない Key で載るので、返事の先の頼み（[`ASK_OTHER_TPM`]）の課題に足す。
+//! project の中の物）。ただ 1 つ、ほかの project の TPM メンバーの返事（[`NOTIFY_OTHER_TPM`]）は、返した側の project の記録に載るので、
+//! 返事の先の頼み（[`ASK_OTHER_TPM`]）の課題にも足す。
 use std::collections::HashMap;
 use std::ops::Range;
 
@@ -134,10 +134,16 @@ impl Status {
     }
 }
 
-/// 記録（どの順でもよい）を、課題ごとにまとめる（最新の記録の新しい順）。課題の Key の形でない記録は数えない。`since` は、送る側が
+/// 記録（どの順でもよい）を、課題ごとにまとめる（最新の記録の新しい順）。課題の Key の形でない記録は数えない。`replies` は、
+/// `messages` の外の、ほかの project の TPM メンバーの返事（頼みの課題に足すだけで、それだけでは課題にしない）。`since` は、送る側が
 /// 返事の先を付け始めた時刻。
-pub fn summarize(messages: Vec<Message>, since: Option<i64>, left: &Left) -> Vec<Task> {
-    let replies = other_tpm_replies(&messages);
+pub fn summarize(
+    messages: Vec<Message>,
+    replies: &[Message],
+    since: Option<i64>,
+    left: &Left,
+) -> Vec<Task> {
+    let replies = other_tpm_replies(messages.iter().chain(replies));
     let mut groups: HashMap<(String, String), Vec<Message>> = HashMap::new();
     for message in messages {
         if let Some(task) = message.task() {
@@ -173,9 +179,9 @@ pub fn summarize(messages: Vec<Message>, since: Option<i64>, left: &Left) -> Vec
 }
 
 /// 記録のうち、ほかの project の TPM メンバーの返事（返事の先の付いた [`NOTIFY_OTHER_TPM`]）。
-fn other_tpm_replies(messages: &[Message]) -> Vec<Message> {
+fn other_tpm_replies<'a>(messages: impl Iterator<Item = &'a Message>) -> Vec<Message> {
     let reply = |m: &&Message| m.heading == NOTIFY_OTHER_TPM && m.reply_to.is_some();
-    messages.iter().filter(reply).cloned().collect()
+    messages.filter(reply).cloned().collect()
 }
 
 /// 返事（[`other_tpm_replies`]）のうち、`messages` の中の、ほかの project の TPM メンバーへの頼み（[`ASK_OTHER_TPM`]）への物を、
@@ -223,18 +229,18 @@ pub struct Thread {
 }
 
 impl Thread {
-    /// 記録（1 つの Key の物と、Key が [`crate::messages::TPM_KEY`] の記録。どの順でもよい）から、読み切れた物として組む。いくつもの project の記録が在る時は、名指した
-    /// `project`（無ければ、最新の記録の在る project）を出す。出す記録が無ければ無い。
+    /// 記録（1 つの Key の物。どの順でもよい）から、読み切れた物として組む。いくつもの project の記録が在る時は、名指した
+    /// `project`（無ければ、最新の記録の在る project）を出す。出す記録が無ければ無い。`replies` は、ほかの project の TPM メンバーの
+    /// 返事（出す project を決めた後に、頼みへの物だけを足す）。
     pub fn new(
         key: &str,
         project: Option<&str>,
         mut messages: Vec<Message>,
+        replies: &[Message],
         since: Option<i64>,
         left: &Left,
     ) -> Option<Self> {
-        // ほかの project の TPM メンバーの返事は、課題の記録でないので、出す project を決めた後に、頼みへの物だけを足す。
-        let replies = other_tpm_replies(&messages);
-        messages.retain(|m| m.task().is_some());
+        let replies = other_tpm_replies(messages.iter().chain(replies));
         order(&mut messages);
         let wanted = |m: &&Message| project.is_none_or(|project| m.project == project);
         let project = messages.iter().rfind(wanted)?.project.clone();

@@ -50,7 +50,7 @@ fn messages() -> Vec<Message> {
 }
 
 fn thread(messages: Vec<Message>) -> Thread {
-    Thread::new("R-1", None, messages, None, &Left::default()).unwrap()
+    Thread::new("R-1", None, messages, &[], None, &Left::default()).unwrap()
 }
 
 fn json(thread: &Thread) -> Result<Vec<u8>, Failure> {
@@ -123,14 +123,15 @@ fn ほかの_project_の_tpm_の返事で_頼みが閉じ_送り手と受け手�
             "R-1",
             note("m-2", "ask-other-tpm", ("tpm", "tpm"), 200, None),
         ),
-        // ほかの project の記録に、TPM メンバーの Key で載る返事。
-        place(
-            "-h-orchard",
-            "tpm",
-            note("m-3", "notify-other-tpm", ("tpm", "tpm"), 100, Some("m-2")),
-        ),
     ];
-    let harness = open("", &thread(messages));
+    // ほかの project の記録に載る返事（課題の記録と別に読む）。
+    let replies = [place(
+        "-h-orchard",
+        "tpm",
+        note("m-3", "notify-other-tpm", ("tpm", "tpm"), 100, Some("m-2")),
+    )];
+    let thread = Thread::new("R-1", None, messages, &replies, None, &Left::default()).unwrap();
+    let harness = open("", &thread);
     // 頼みと、その返事が 1 つの往復になり、開いてある。
     assert_eq!(opened(&harness), ["m-2", "m-3"]);
     harness.get_by_label("3 通 ・ 往復 2 ・ 片道 0 ・ 11-23 07:34 – 11-23 10:54");
@@ -361,7 +362,7 @@ fn 返事の先の無いまま済んだ頼みと_メンバーが閉じた頼み�
         note("m-4", "brief", ("tpm", "R-1"), 100, None),
     ];
     let left = Left::new([(project, "R-1", Some(NOW - 40 * MINUTE))]);
-    let thread = Thread::new("R-1", None, messages, None, &left).unwrap();
+    let thread = Thread::new("R-1", None, messages, &[], None, &left).unwrap();
     let harness = open("", &thread);
     harness.get_by_label("済み");
     // 返しが返事だったかは分からないので、頼みの行には出さず、長さも言わない（計では、返しが来た時までを数える）。

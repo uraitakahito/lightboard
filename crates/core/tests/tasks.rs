@@ -40,6 +40,7 @@ fn 点の前の_key_でまとめ_最新の記録の新しい順に並べる() {
                 ..note("y", "notify", "tpm", "y", 60, None)
             },
         ],
+        &[],
         None,
         &Left::default(),
     );
@@ -64,7 +65,8 @@ fn 点の前の_key_でまとめ_最新の記録の新しい順に並べる() {
 
 #[test]
 fn 今の様子は_返事待ちなら前の持ち手と_その者へのいちばん古い頼み() {
-    let status = |messages: Vec<Message>| summarize(messages, None, &Left::default())[0].status;
+    let status =
+        |messages: Vec<Message>| summarize(messages, &[], None, &Left::default())[0].status;
     let brief = || note("b", "brief", "tpm", "K", 10, None);
     assert_eq!(
         status(vec![
@@ -96,54 +98,85 @@ fn 同じ_key_でも_project_が違えば別の課題() {
         // 別の project の、同じ id の依頼書。
         other(note("b", "brief", "tpm", "K", 30, None)),
     ];
-    let tasks = summarize(messages.clone(), None, &Left::default());
+    let tasks = summarize(messages.clone(), &[], None, &Left::default());
     assert_eq!(names(&tasks), [("q", "K", 1), ("p", "K", 2)]);
     assert!(tasks[0].status.holder().is_some());
     assert_eq!(tasks[1].status, Status::Idle);
 
     // 課題 1 つは、最新の記録の在る project だけを出し、ほかの project の名も渡す。
-    let thread = Thread::new("K", None, messages, None, &Left::default()).unwrap();
+    let thread = Thread::new("K", None, messages, &[], None, &Left::default()).unwrap();
     assert_eq!((thread.project.as_str(), thread.messages.len()), ("q", 1));
     assert_eq!(thread.projects, ["p", "q"]);
     assert_eq!(
-        Thread::new("K", None, Vec::new(), None, &Left::default()),
+        Thread::new("K", None, Vec::new(), &[], None, &Left::default()),
         None
     );
 }
 
 #[test]
-fn ほかの_project_の_tpm_の返事は_頼みの課題に入って頼みを閉じ_tpm_の_key_は課題にしない() {
-    // ほかの project（q）の記録に、TPM メンバーの Key で載る物。
-    let other = |project: &str, message| Message {
+fn ほかの_project_の_tpm_の返事は_頼みの課題に入って頼みを閉じる() {
+    let placed = |project: &str, key: &str, message| Message {
         project: project.to_owned(),
-        ..keyed("tpm", message)
+        ..keyed(key, message)
     };
-    let messages = vec![
+    // 頼んだ側（p）の記録。課題の Key を付けた頼み 2 つと、付けずに送った頼み（Key は tpm。p の TPM メンバーの行）。
+    let asked = vec![
         note("b", "brief", "tpm", "K", 5, None),
         note("d", "done", "K", "tpm", 8, Some("b")),
         note("a", "ask-other-tpm", "tpm", "tpm", 10, None),
-        // 同じ project の、Key が tpm の記録は、返事の先が頼みでも足さない（返事の先の id は、project の中の物）。
-        other(
+        note("a2", "ask-other-tpm", "tpm", "tpm", 11, None),
+        placed(
             "p",
+            "tpm",
+            note("u", "ask-other-tpm", "tpm", "tpm", 12, None),
+        ),
+        // 同じ project の返事の形の記録は、頼みの課題に足さない（返事の先の id は、相手の project の物）。
+        placed(
+            "p",
+            "tpm",
             note("s", "notify-other-tpm", "tpm", "tpm", 18, Some("a")),
         ),
-        other(
+    ];
+    // 返した側（q）の記録。課題の Key を付けずに返した物（tpm）と、付けて返した物（Q-9）。
+    let replies = vec![
+        placed(
             "q",
+            "tpm",
             note("r", "notify-other-tpm", "tpm", "tpm", 20, Some("a")),
         ),
-        // ほかの頼みでない物への返事と、返事の先の無い知らせは足さない。
-        other(
+        placed(
             "q",
-            note("y", "notify-other-tpm", "tpm", "tpm", 22, Some("b")),
+            "tpm",
+            note("w", "notify-other-tpm", "tpm", "tpm", 21, Some("u")),
         ),
-        other("q", note("n", "notify-other-tpm", "tpm", "tpm", 25, None)),
+        placed(
+            "q",
+            "Q-9",
+            note("k", "notify-other-tpm", "tpm", "tpm", 22, Some("a2")),
+        ),
+        // 頼みでない物への返事と、返事の先の無い知らせは足さない。
+        placed(
+            "q",
+            "tpm",
+            note("y", "notify-other-tpm", "tpm", "tpm", 23, Some("b")),
+        ),
+        placed(
+            "q",
+            "tpm",
+            note("n", "notify-other-tpm", "tpm", "tpm", 25, None),
+        ),
     ];
-    let tasks = summarize(messages.clone(), None, &Left::default());
-    assert_eq!(names(&tasks), [("p", "K", 4)]);
-    assert_eq!(tasks[0].status, Status::Idle);
+    let tasks = summarize(asked.clone(), &replies, None, &Left::default());
+    assert_eq!(names(&tasks), [("p", "K", 6), ("p", "tpm", 3)]);
+    assert!(tasks.iter().all(|task| task.status == Status::Idle));
 
-    let thread = Thread::new("K", None, messages.clone(), None, &Left::default()).unwrap();
-    // 足した返事は、出す project と「この Key の在る project」を決めるのに使わない（q の記録の方が新しくても）。
+    // 課題 1 つ。足した返事は、出す project と「この Key の在る project」を決めるのに使わない（q の記録の方が新しくても）。
+    let own: Vec<Message> = asked
+        .iter()
+        .filter(|m| m.key.as_deref() == Some("K"))
+        .cloned()
+        .collect();
+    let thread = Thread::new("K", None, own.clone(), &replies, None, &Left::default()).unwrap();
     assert_eq!(
         (thread.project.as_str(), thread.projects.as_slice()),
         ("p", ["p".to_owned()].as_slice())
@@ -153,18 +186,35 @@ fn ほかの_project_の_tpm_の返事は_頼みの課題に入って頼みを�
         .iter()
         .map(|m| (m.project.as_str(), m.id.as_str()))
         .collect();
-    assert_eq!(ids, [("p", "b"), ("p", "d"), ("p", "a"), ("q", "r")]);
-    let ask = thread
+    assert_eq!(
+        ids,
+        [
+            ("p", "b"),
+            ("p", "d"),
+            ("p", "a"),
+            ("p", "a2"),
+            ("q", "r"),
+            ("q", "k")
+        ]
+    );
+    let closes: Vec<_> = thread
         .built
         .exchanges
         .iter()
-        .find(|e| e.request == 2)
-        .unwrap();
-    assert_eq!((ask.close, ask.holder), (Close::Replied(3), Holder::Tpm));
+        .map(|e| (e.request, e.close, e.holder))
+        .collect();
+    assert_eq!(
+        closes,
+        [
+            (0, Close::Replied(1), Holder::Member),
+            (2, Close::Replied(4), Holder::Tpm),
+            (3, Close::Replied(5), Holder::Tpm),
+        ]
+    );
 
     // 返事が来るまでは、TPM の返事待ち。
-    let unanswered: Vec<Message> = messages.into_iter().filter(|m| m.id != "r").collect();
-    let tasks = summarize(unanswered, None, &Left::default());
+    let tasks = summarize(asked, &replies[1..], None, &Left::default());
+    assert_eq!(tasks[0].key, "K");
     assert_eq!(tasks[0].status.holder(), Some(Holder::Tpm));
 }
 
@@ -173,7 +223,7 @@ fn メンバーがみな終わった課題は済み_1_人でも居れば返事�
     let messages = || vec![keyed("K", note("b", "brief", "tpm", "K", 10, None))];
     let status = |sessions: &[(&str, &str, Option<i64>)]| {
         let sessions = sessions.iter().copied();
-        summarize(messages(), None, &Left::new(sessions))[0].status
+        summarize(messages(), &[], None, &Left::new(sessions))[0].status
     };
     // 記録の project の名は、folder の path の、英数字でない字を `-` にした物。
     let messages_in = |project: &str| {
@@ -184,7 +234,7 @@ fn メンバーがみな終わった課題は済み_1_人でも居れば返事�
         }]
     };
     let left = Left::new([("/home/ann/rose.bed", "K", Some(20_000))]);
-    let thread = |project| Thread::new("K", None, messages_in(project), None, &left).unwrap();
+    let thread = |project| Thread::new("K", None, messages_in(project), &[], None, &left).unwrap();
     assert_eq!(thread("-home-ann-rose-bed").status, Status::Done);
     assert!(thread("-home-ann-rose").status.holder().is_some());
 
@@ -216,7 +266,7 @@ fn 答えは_json_で往復しても同じ() {
         note("q", "ask-pm", "K", "tpm", 20, None),
         note("a", "answer", "tpm", "K", 30, Some("q")),
     ];
-    let thread = Thread::new("K", None, messages, None, &Left::default()).unwrap();
+    let thread = Thread::new("K", None, messages, &[], None, &Left::default()).unwrap();
     let json = serde_json::to_string(&thread).unwrap();
     assert_eq!(serde_json::from_str::<Thread>(&json).unwrap(), thread);
 }
