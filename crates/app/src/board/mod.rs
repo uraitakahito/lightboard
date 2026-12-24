@@ -2,6 +2,7 @@
 //!
 //! 知らせのたびに読み直し、前の答えに無かったメッセージを、送り手から受け手へ飛ばす。知らせが来ても、つなぎ直しても、時々の読み直しでも、同じ
 //! 道を通る。
+pub mod cards;
 mod lists;
 mod map;
 pub mod plan;
@@ -9,7 +10,7 @@ mod waits;
 
 use std::collections::{HashMap, HashSet};
 
-use egui::{Frame, Margin, Panel, ScrollArea, Ui, vec2};
+use egui::{ScrollArea, Ui, vec2};
 use lightboard_core::board::{Board, Hop};
 use lightboard_core::links::Links;
 use lightboard_core::query;
@@ -19,10 +20,11 @@ use crate::link::Follow;
 use crate::parts::{over, remote};
 use crate::remote::{Failure, Remote};
 use crate::sound::Bell;
+use cards::Folds;
 use lists::Lists;
-use map::Map;
+use map::{Cover, Map};
 
-/// 一覧を図のまわりに置く、画面の幅。これより狭ければ、図の下に積む。
+/// 一覧を図の上に浮かべる、画面の幅。これより狭ければ、図の下に積む。
 const WIDE: f32 = 1000.0;
 /// 飛ばすメッセージの古さの限り（ミリ秒）。つなぎ直した時に、前の物をまとめて飛ばさない。
 const RECENT: i64 = 60_000;
@@ -45,6 +47,10 @@ pub struct Screen {
     highs: [f32; 2],
     /// 鳴らすかを決めるために見た、返事待ち。
     bell: Bell,
+    /// たたんだ板。
+    folds: Folds,
+    /// 覚えさせる、たたみ方（替えた時だけ）。
+    save: Option<String>,
 }
 
 impl Screen {
@@ -96,6 +102,21 @@ impl Screen {
         rung
     }
 
+    /// 覚えたたたみ方を戻す。
+    pub fn restore(&mut self, value: &str) {
+        self.folds = Folds::restore(value);
+    }
+
+    /// たたんだ板の名（ブラウザの試験が見る）。
+    pub fn folded(&self) -> String {
+        self.folds.saved()
+    }
+
+    /// 替えたたたみ方（覚えさせる値）。
+    pub fn take_save(&mut self) -> Option<String> {
+        self.save.take()
+    }
+
     /// 飛ばしたメッセージの数（ブラウザの試験が見る）。
     pub fn flown(&self) -> usize {
         self.flown
@@ -103,7 +124,11 @@ impl Screen {
 
     /// 描く。読み直すなら `true`。
     pub fn show(&mut self, ui: &mut Ui, around: &Around<'_>, follow: &mut Vec<Follow>) -> bool {
-        over(ui, None, around.cut);
+        let wide = ui.available_width() >= WIDE;
+        if !wide {
+            // 広い窓では、今の流れの板が出す。
+            over(ui, None, around.cut);
+        }
         let time = ui.input(|input| input.time);
         for lit in self.lit.values_mut() {
             lit.get_or_insert(time);
@@ -115,6 +140,8 @@ impl Screen {
             map,
             lit,
             highs,
+            folds,
+            save,
             ..
         } = self;
         remote(ui, board, |ui, board| {
@@ -127,11 +154,12 @@ impl Screen {
                 time,
                 highs,
                 follow,
+                cut: wide && around.cut,
             };
-            if ui.available_width() < WIDE {
+            if !wide {
                 ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
                     let size = vec2(ui.available_width(), 380.0);
-                    map.show(ui, size, &mut lists, around.calm, false);
+                    map.show(ui, size, &mut lists, around.calm, None);
                     lists.waiting(ui);
                     lists.members(ui);
                     lists.flow(ui);
@@ -140,35 +168,21 @@ impl Screen {
                 });
                 return;
             }
-            let scroll = |ui: &mut Ui, id: &str, show: &mut dyn FnMut(&mut Ui)| {
-                let area = ScrollArea::vertical().id_salt(id).auto_shrink(false);
-                area.show(ui, show);
+            // 図を窓いっぱいに描き、一覧は図の上に浮かべる。板は図と別の層なので、先に置いて枠を知る。
+            // 中の盤の余白にも描き、図を窓の縁まで広げる（盤の中の描ける所は、余白を含む）。
+            let area = ui.clip_rect();
+            let placed = cards::show(ui, area, *folds, &mut lists);
+            if let Some(after) = placed.flipped {
+                *folds = after;
+                *save = Some(after.saved());
+            }
+            let cover = Cover {
+                area,
+                lens: placed.lens,
+                narrow: placed.narrow,
+                rects: &placed.cover,
             };
-            // 横に 3 つ並ぶので、左右の一覧より先に、画面の幅いっぱいに取る。
-            Panel::bottom("board-below")
-                .default_size(230.0)
-                .size_range(80.0..=520.0)
-                .show(ui, |ui| {
-                    ui.columns(3, |columns| {
-                        scroll(&mut columns[0], "members", &mut |ui| lists.members(ui));
-                        scroll(&mut columns[1], "checks", &mut |ui| lists.checks(ui));
-                        scroll(&mut columns[2], "done", &mut |ui| lists.done(ui));
-                    });
-                });
-            Panel::left("board-waiting")
-                .default_size(280.0)
-                .size_range(200.0..=460.0)
-                .show(ui, |ui| {
-                    scroll(ui, "waiting", &mut |ui| lists.waiting(ui));
-                });
-            Panel::right("board-flow")
-                .default_size(320.0)
-                .size_range(220.0..=560.0)
-                .show(ui, |ui| scroll(ui, "flow", &mut |ui| lists.flow(ui)));
-            Frame::new().inner_margin(Margin::ZERO).show(ui, |ui| {
-                let size = ui.available_size();
-                map.show(ui, size, &mut lists, around.calm, true);
-            });
+            map.show(ui, area.size(), &mut lists, around.calm, Some(&cover));
         })
     }
 }

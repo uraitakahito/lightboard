@@ -34,6 +34,21 @@ pub struct Colors {
     pub holders: [Color32; 4],
     /// 額の濃さの段（薄い・中ほど・濃い）。
     heat: [Color32; 3],
+    /// 図の上に浮かべる板の、透けた地。
+    pub glass: Glass,
+}
+
+/// 図の上に浮かべる板の地（図を描く GPU が、板の所の図をぼかして混ぜる）。図の地はどちらの組でもいつも暗いので、暗い組では
+/// 暗い曇り硝子、明るい組では白い曇り硝子にする。後ろに明るい物が来ても字が読めるよう、地の明るさに限りを付ける。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Glass {
+    /// 混ぜる地の色と、その濃さ（0〜1）。
+    pub ground: Color32,
+    pub opacity: f32,
+    /// 地の相対の明るさ（WCAG）の限り。暗い組では上の限り（これより明るくしない）、明るい組では下の限り。
+    pub limit: f32,
+    /// 明るい組（`limit` が下の限り）。
+    pub light: bool,
 }
 
 impl Colors {
@@ -70,6 +85,13 @@ const DARK: Colors = Colors {
         Color32::from_rgb(28, 58, 100),
         Color32::from_rgb(28, 82, 150),
     ],
+    glass: Glass {
+        ground: Color32::from_rgb(20, 24, 32),
+        opacity: 0.5,
+        // 灰 43 ほど。控えめな字（mute）が 4.64。shader の揺らぎと 8 bit の丸め（1/255）を見込んで、4.5 から余りを持たせた。
+        limit: 0.024,
+        light: false,
+    },
 };
 
 const LIGHT: Colors = Colors {
@@ -99,6 +121,13 @@ const LIGHT: Colors = Colors {
         Color32::from_rgb(198, 221, 250),
         Color32::from_rgb(150, 192, 243),
     ],
+    glass: Glass {
+        ground: Color32::from_rgb(247, 248, 250),
+        opacity: 0.9,
+        // 灰 240 ほど。いちばん明るい色の字（good）が 4.65（揺らぎと丸めの余りを持たせた）。
+        limit: 0.87,
+        light: true,
+    },
 };
 
 /// 今の色の組。
@@ -106,7 +135,8 @@ pub fn colors(ui: &Ui) -> &'static Colors {
     of(ui.theme())
 }
 
-fn of(theme: Theme) -> &'static Colors {
+/// 組 `theme` の色。
+pub fn of(theme: Theme) -> &'static Colors {
     match theme {
         Theme::Dark => &DARK,
         Theme::Light => &LIGHT,
@@ -183,6 +213,31 @@ mod tests {
             for ink in bars.into_iter().chain(colors.holders) {
                 assert!(contrast(ink, colors.panel) >= 3.0, "{ink:?}");
             }
+            // 浮かぶ板の地: 後ろに何が来ても、地の明るさは限りの内に在る。いちばん読みにくいのは、限りちょうどの時。
+            let glass = colors.glass;
+            for ink in [
+                colors.fg,
+                colors.mute,
+                colors.accent,
+                colors.good,
+                colors.warn,
+                colors.bad,
+            ] {
+                let ink = luminance(ink);
+                let ratio = if glass.light {
+                    (glass.limit + 0.05) / (ink + 0.05)
+                } else {
+                    (ink + 0.05) / (glass.limit + 0.05)
+                };
+                assert!(ratio >= 4.5, "板の地の上の {ink:.3}: {ratio:.2}");
+            }
+            // 限りが混ぜる地の色の側に在る（明るい物の無い所は、混ぜた色のまま透ける）。
+            let ground = luminance(glass.ground);
+            assert!(if glass.light {
+                ground >= glass.limit
+            } else {
+                ground <= glass.limit
+            });
             // 推し量りを含む数の升。
             assert!(contrast(colors.fg, colors.inferred_ground) >= 4.5);
             // 探した字と、その地が周りから見分けられること。
