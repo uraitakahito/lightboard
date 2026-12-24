@@ -21,7 +21,7 @@ copy-table = TSV で写す
 
 # 上の帯
 nav-home = 入口
-nav-board = 盤面
+nav-board = 現況
 nav-network = 相関図
 nav-usage = 使用量
 nav-four-keys = Four Keys
@@ -619,7 +619,7 @@ event-reported-in = 名乗り
 event-model-unreadable = model 不明
 event-retracted = 取り消し
 
-# 盤面
+# 現況
 board-person = 返事待ち { $count } 件
 board-working = { $lasted } 作業中
 board-since = { $since } から

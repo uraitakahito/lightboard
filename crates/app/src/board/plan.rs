@@ -1,4 +1,4 @@
-//! 盤面の図の置き方: 今居るメンバーを、project ごとの輪に、課題ごとの島にして置く。
+//! 現況の図の置き方: 今居るメンバーを、project ごとの輪に、課題ごとの島にして置く。
 //!
 //! - 輪の真ん中が、その project の TPM。輪の上に、課題の島と、課題を持たないメンバーの島が、来た順に並ぶ。
 //! - project の輪は横に並び、Product Manager は、みなの上に居る。
@@ -43,7 +43,7 @@ pub struct Hub {
     pub islands: Vec<Island>,
 }
 
-/// 置き終えた盤面。
+/// 置き終えた図。
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Plan {
     pub hubs: Vec<Hub>,
