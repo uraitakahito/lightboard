@@ -12,11 +12,14 @@ use serde::{Deserialize, Serialize};
 use crate::clock::OFFSET;
 use crate::period::Window;
 use crate::usage::labels::Choice;
+use crate::usage::long::{self, Long};
 
 /// 役割と課題を読むラベルの鍵。課題は `tpm.subject` を先に見て、無ければ `tpm.key`。
 pub const ROLE: &str = "tpm.role";
 const SUBJECT: &str = "tpm.subject";
 const KEY: &str = "tpm.key";
+/// 課題の名のラベル（前の物が無ければ、次の物）。
+pub const SUBJECT_LABELS: [&str; 2] = [SUBJECT, KEY];
 
 /// 1 時間（ミリ秒）。
 const HOUR: i64 = 3_600_000;
@@ -166,6 +169,8 @@ pub struct Summary {
     pub roles: Vec<Role>,
     /// 課題ごと（額の大きい順）。
     pub subjects: Vec<Subject>,
+    /// 長い入力の割増。
+    pub long: Long,
 }
 
 /// 全体。
@@ -273,6 +278,7 @@ fn by_cost<T>(items: &mut [T], cost: impl Fn(&T) -> i64, name: impl Fn(&T) -> &O
 
 /// 行とセッションから、全体・役割ごと・課題ごとの数を出す。`sessions` に無いセッションの行は、役割も課題も「無し」に入れる。
 pub fn summarize(rows: &[Row], sessions: &[Session]) -> Summary {
+    let labels_of = sessions;
     let labels: HashMap<&str, &HashMap<String, String>> = sessions
         .iter()
         .map(|a| (a.id.as_str(), &a.labels))
@@ -375,6 +381,7 @@ pub fn summarize(rows: &[Row], sessions: &[Session]) -> Summary {
         total,
         roles,
         subjects,
+        long: long::summarize(rows, labels_of),
     }
 }
 

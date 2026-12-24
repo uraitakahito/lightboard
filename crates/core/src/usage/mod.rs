@@ -1,5 +1,6 @@
 //! 使用量（セッションごとの、トークンの数と額）。まとめる計算と、`GET /api/usage` の答え。
 pub mod labels;
+pub mod long;
 pub mod summary;
 
 use serde::{Deserialize, Serialize};

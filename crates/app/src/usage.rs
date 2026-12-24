@@ -9,6 +9,7 @@ use lightboard_core::period::{DEFAULT_DAYS, Window};
 use lightboard_core::query::{self, Pairs};
 use lightboard_core::screen::Screen as PageScreen;
 use lightboard_core::usage::labels::{Choice, Choices, Picked, pick};
+use lightboard_core::usage::long::Long;
 use lightboard_core::usage::summary::{
     BUCKET_WIDTH, Cell as Amount, Clis, Effort, HEAT, Matrix, MatrixRow, Role, Span, Subject,
     Summary, Total, heat, span_hours, spans,
@@ -316,6 +317,7 @@ fn sections(ui: &mut Ui, tables: &Tables, usage: &Usage) {
         total,
         roles,
         subjects,
+        long,
     } = &tables.summary;
     heading(ui, t("usage-total"));
     facts(ui, total);
@@ -354,6 +356,122 @@ fn sections(ui: &mut Ui, tables: &Tables, usage: &Usage) {
     note(ui, t("usage-note-cost"));
     note(ui, t("usage-note-groups"));
     note(ui, t("usage-note-delay"));
+    long_input(ui, long);
+}
+
+/// 「境と倍」の字（鍵は core の表が決める）。
+fn terms(key: &str) -> String {
+    match key {
+        "usage-long-terms-haiku" => t("usage-long-terms-haiku"),
+        "usage-long-terms-astra" => t("usage-long-terms-astra"),
+        other => other.to_owned(),
+    }
+}
+
+/// 長い入力の割増: model ごとの境を越えたリクエストと、余分に払った所。
+fn long_input(ui: &mut Ui, long: &Long) {
+    heading(ui, t("usage-long"));
+    note(ui, t("usage-long-about"));
+    if long.models.is_empty() {
+        note(ui, t("usage-long-empty"));
+    } else {
+        let models = Table {
+            columns: vec![
+                Column::text(t("usage-long-model")),
+                Column::text(t("usage-long-terms")),
+                Column::number(t("usage-all-requests")),
+                Column::number(t("usage-long-over")),
+                Column::number(t("usage-long-share")),
+                Column::number(t("usage-long-extra")),
+                Column::number(t("usage-peak")),
+            ],
+            rows: long
+                .models
+                .iter()
+                .map(|model| {
+                    let mut over = count(model.over);
+                    if model.straddle > 0 {
+                        let more = t_with(
+                            "usage-long-straddle",
+                            [("count", count(model.straddle).into())],
+                        );
+                        over = format!("{over}（{more}）");
+                    }
+                    let mut peak = kilo(model.peak);
+                    if let Some(left) = model.near() {
+                        let near = t_with("usage-long-near", [("tokens", kilo(left).into())]);
+                        peak = format!("{peak}（{near}）");
+                    }
+                    vec![
+                        Cell::new(model.model.clone()),
+                        Cell::new(terms(&model.terms)),
+                        Cell::new(count(model.requests)),
+                        Cell::new(over),
+                        Cell::maybe(percent(model.over, model.requests)),
+                        Cell::maybe(model.extra.map(dollars)),
+                        Cell::new(peak),
+                    ]
+                })
+                .collect(),
+            foot: Vec::new(),
+        };
+        section(ui, "long-models", t("usage-long-models"), &models);
+        let payers = long.payers.iter().map(|payer| {
+            let agent = payer.agent.clone().unwrap_or_else(|| t("usage-long-main"));
+            let role = payer.name.clone().unwrap_or_else(|| t("usage-no-name"));
+            (format!("{agent} @ {role}"), payer)
+        });
+        let rest = long.rest.iter().map(|payer| (t("usage-long-rest"), payer));
+        let subjects = long.subjects.iter().map(|payer| {
+            let name = payer.name.clone().unwrap_or_else(|| t("usage-no-name"));
+            (t_with("usage-long-subject", [("name", name.into())]), payer)
+        });
+        let plain = long.plain.iter().map(|payer| {
+            let role = payer.name.clone().unwrap_or_else(|| t("usage-no-name"));
+            let cli = payer.cli.clone().unwrap_or_else(|| "?".to_owned());
+            (format!("{role}（{cli}）"), payer)
+        });
+        let payers = Table {
+            columns: vec![
+                Column::text(t("usage-long-payer")),
+                Column::number(t("usage-long-extra")),
+                Column::number(t("usage-long-over")),
+            ],
+            rows: payers
+                .chain(rest)
+                .chain(subjects)
+                .map(|(name, payer)| {
+                    vec![
+                        Cell::new(name),
+                        Cell::new(dollars(payer.extra)),
+                        Cell::new(count(payer.over)),
+                    ]
+                })
+                .chain(plain.map(|(name, payer)| {
+                    vec![
+                        Cell::new(name),
+                        Cell::quiet("—".to_owned()),
+                        Cell::new(count(payer.over)),
+                    ]
+                }))
+                .collect(),
+            foot: Vec::new(),
+        };
+        if !payers.rows.is_empty() {
+            section(ui, "long-payers", t("usage-long-payers"), &payers);
+        }
+        note(ui, t("usage-long-note-cost"));
+        note(ui, t("usage-long-note-extra"));
+        note(ui, t("usage-long-note-straddle"));
+        note(ui, t("usage-long-note-bands"));
+    }
+    if !long.unknown.is_empty() {
+        let models = long.unknown.join("・");
+        note(
+            ui,
+            t_with("usage-long-unknown", [("models", models.into())]),
+        );
+    }
 }
 
 /// 全体の数。
