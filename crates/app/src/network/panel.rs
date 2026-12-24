@@ -598,8 +598,14 @@ fn context(ui: &mut Ui, usage: &Usage, events: &[Event], window: Option<CompactW
             t_with("panel-context-window-default", [("tokens", tokens.into())])
         };
         let name = painter.layout_no_wrap(name, font.clone(), colors.bad);
-        let corner = pos2(area.right() - name.size().x, limit - name.size().y - 1.0);
-        painter.galley(corner, name, colors.bad);
+        // 線の上に入らなければ（線が図の上の端に在る時）、線の下に書く。
+        let above = limit - name.size().y - 1.0;
+        let top = if above < rect.top() {
+            limit + 2.0
+        } else {
+            above
+        };
+        painter.galley(pos2(area.right() - name.size().x, top), name, colors.bad);
     }
     // 記録の無い時では、線を切る。
     for run in peaks.chunk_by(|a, b| a.at + HOUR == b.at) {
