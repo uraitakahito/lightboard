@@ -18,7 +18,7 @@ use crate::sound::SOUND;
 pub const SETTINGS: &str = "lightboard-settings";
 /// 選んだ言葉を、ほかの tab へ届けるために写す名（localStorage。読むのは cookie で、これは知らせだけに使う）。
 pub const LANG: &str = "lightboard-lang";
-/// 言葉の cookie（server も読む。1 年）。
+/// 言語を覚える cookie（callboard と同じ名。server が上流に頼む言語にも使う。1 年）。
 pub const LANG_COOKIE: &str = "callboard-lang";
 
 /// 音の大きさ。

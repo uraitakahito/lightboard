@@ -202,7 +202,6 @@ impl App {
         app
     }
 
-    /// 覚えた見せ方を戻す。知らない名と値は、何もしない。
     /// 覚えた物が消えた（この tab か、ほかの tab で）。tab ごとに持つ見せ方でも、手元の値を既定にする（読み直しでなく、
     /// 既定に戻す。そうしないと、次に覚え直す時に古い値を書き戻す）。
     pub fn forget(&mut self, name: &str) {
@@ -299,6 +298,7 @@ impl App {
             .collect()
     }
 
+    /// 覚えた見せ方を戻す。知らない名と値は、何もしない。
     pub fn restore(&mut self, name: &str, value: &str) {
         match name {
             messages::DENSITY => self.messages.restore(value),

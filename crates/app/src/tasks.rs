@@ -252,12 +252,12 @@ impl Screen {
         query::url("/api/tasks", &pairs)
     }
 
-    /// 外した project を戻す。読めない値は、無いのと同じ。
     /// 外した project の名。
     pub fn hidden(&self) -> &BTreeSet<String> {
         &self.hidden
     }
 
+    /// 外した project を戻す。読めない値は、無いのと同じ。
     pub fn restore(&mut self, names: &str) {
         self.hidden = serde_json::from_str(names).unwrap_or_default();
     }

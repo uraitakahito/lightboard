@@ -13,14 +13,13 @@ use crate::app::{AWAY, SAVED};
 use crate::chooser::{self, Chooser};
 use crate::frame::PageFrame;
 use crate::live::{Live, hidden};
+use crate::settings::LANG_COOKIE;
 use crate::unread::SEEN;
 use crate::{App, Effect, Failure, Fetch, Lang, picture, scene, theme};
 use crate::{settings, sound};
 
 /// 開いたページに、`window.opener` も referrer も渡さない。
 const OPEN_FEATURES: &str = "noopener,noreferrer";
-/// 言語を覚える cookie（callboard と同じ名。server が上流に頼む言語にも使う）。
-use crate::settings::LANG_COOKIE;
 const YEAR_SECONDS: u32 = 365 * 24 * 60 * 60;
 
 /// JavaScript から起こす取っ手。

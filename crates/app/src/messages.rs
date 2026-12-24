@@ -206,7 +206,6 @@ impl Screen {
         if self.dense { "dense" } else { "wide" }
     }
 
-    /// 覚えた密度に戻す。
     /// 覚えた密度を消した（既定の「広げる」に戻す）。
     pub fn forget(&mut self) {
         self.dense = false;
@@ -217,6 +216,7 @@ impl Screen {
         self.dense
     }
 
+    /// 覚えた密度に戻す。
     pub fn restore(&mut self, density: &str) {
         match density {
             "dense" => self.dense = true,
