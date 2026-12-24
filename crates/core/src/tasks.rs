@@ -8,11 +8,11 @@ use std::ops::Range;
 use serde::{Deserialize, Serialize};
 
 use crate::exchanges::{Close, Exchange, Exchanges, Holder, Span, ball, build};
-use crate::messages::Message;
+use crate::messages::{Message, is_short};
 use crate::rows::Row as _;
 
 /// 一覧の期間（日）の候補と、初めの物。
-pub const DAYS: [i64; 4] = [3, 7, 14, 30];
+pub const DAYS: [i64; 5] = [3, 7, 14, 30, 90];
 pub const DEFAULT_DAYS: i64 = 7;
 
 pub const DAY_MS: i64 = 24 * 60 * 60 * 1000;
@@ -257,9 +257,19 @@ pub fn body(message: &Message) -> &str {
 
 /// 行に出す本文: 中の link（`limit` 個まで）と、1 行にした頭。頭に在る link の名は、2 度書かない。
 pub fn gist(message: &Message, limit: usize) -> (Vec<Chip>, String) {
+    parted(message, limit, line(message))
+}
+
+/// [`gist`] と同じ。ただし短い本文は、改行のまま、みな出す。
+pub fn brief(message: &Message, limit: usize) -> (Vec<Chip>, String) {
+    let text = shortened(body(message));
+    let text = if is_short(&text) { text } else { line(message) };
+    parted(message, limit, text)
+}
+
+fn parted(message: &Message, limit: usize, text: String) -> (Vec<Chip>, String) {
     let mut chips = chips(&message.text);
     chips.truncate(limit);
-    let text = line(message);
     let mut rest = text.as_str();
     for chip in &chips {
         let after = rest.strip_prefix(&chip.label);
@@ -273,7 +283,18 @@ pub fn gist(message: &Message, limit: usize) -> (Vec<Chip>, String) {
 
 /// 本文を 1 行にした頭（見出しの【…】を外す。URL は長いので、[`chips`] の短い名か、無ければ host の名に替える）。
 pub fn line(message: &Message) -> String {
-    let text = body(message);
+    let short = shortened(body(message));
+    let body = short.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut chars = body.chars();
+    let mut line: String = chars.by_ref().take(LINE_CHARS).collect();
+    if chars.next().is_some() {
+        line.push('…');
+    }
+    line
+}
+
+/// 中の URL を、短い名に替えた字。
+fn shortened(text: &str) -> String {
     let mut short = String::new();
     let mut from = 0;
     for url in urls(text) {
@@ -283,13 +304,7 @@ pub fn line(message: &Message) -> String {
         short.push_str(&chip_label(url).unwrap_or_else(|| host_label(url)));
     }
     short.push_str(&text[from..]);
-    let body = short.split_whitespace().collect::<Vec<_>>().join(" ");
-    let mut chars = body.chars();
-    let mut line: String = chars.by_ref().take(LINE_CHARS).collect();
-    if chars.next().is_some() {
-        line.push('…');
-    }
-    line
+    short
 }
 
 /// 本文の中の、短い名にした link。

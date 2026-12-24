@@ -12,13 +12,13 @@ use lightboard_core::number::count;
 use lightboard_core::query::{self, Pairs};
 use lightboard_core::screen::Screen as PageScreen;
 use lightboard_core::section::Section;
-use lightboard_core::tasks::{body, gist, shared_head};
+use lightboard_core::tasks::{Chip, body, brief, chips, gist, shared_head};
 use lightboard_core::text::Text;
 
 use crate::feed::{Feed, Sift, Words};
 use crate::i18n::{t, t_with, text};
 use crate::link::{Follow, choice, link, link_as};
-use crate::parts::{find, heading, marked, note, side};
+use crate::parts::{find, heading, marked, moment, note, side};
 use crate::remote::Failure;
 use crate::tasks::kind;
 use crate::theme::{Colors, colors};
@@ -54,7 +54,7 @@ struct View(Pairs);
 
 impl View {
     /// 引数の名（URL に出す順）。
-    const NAMES: [&str; 7] = ["project", "key", "to", "from", "state", "q", "at"];
+    const NAMES: [&str; 6] = ["project", "key", "to", "from", "state", "q"];
 
     fn read(query: &Pairs) -> Self {
         let known = |name: &str, value: &str| name != "state" || state(value).is_some();
@@ -65,10 +65,9 @@ impl View {
         query::one(&self.0, name)
     }
 
-    /// 引数を 1 つ替えた（`None` なら外した）物。続きの印は、絞りが替わると意味が無いので外す。
+    /// 引数を 1 つ替えた（`None` なら外した）物。
     fn with(&self, name: &str, value: Option<&str>) -> Self {
-        let changes = [("at", None), (name, value)];
-        Self(query::with(&self.0, &Self::NAMES, &changes))
+        Self(query::with(&self.0, &Self::NAMES, &[(name, value)]))
     }
 
     /// この絞りの、画面の URL。
@@ -144,7 +143,7 @@ impl Screen {
     /// 続きを読む URL（今、読む時なら）。
     pub fn more_url(&self) -> Option<String> {
         let next = self.feed.wanted()?;
-        let mut pairs = self.view.with("at", None).0;
+        let mut pairs = self.view.0.clone();
         pairs.push(("at".to_owned(), next.to_owned()));
         Some(query::url("/api/messages", &pairs))
     }
@@ -190,11 +189,6 @@ impl Screen {
     /// 頭を読んでいるか。
     pub fn loading(&self) -> bool {
         self.feed.first.state() == "loading"
-    }
-
-    /// 新着の知らせを聞くか。途中から見ている時は、頭に足されても替わらないので、聞かない。
-    pub fn listening(&self) -> bool {
-        self.view.get("at").is_none()
     }
 
     /// 打った字が、今の URL の探す字と違う（まだ全部からは探していない）なら、その字。
@@ -280,7 +274,9 @@ impl Screen {
         for (value, n) in choices {
             let selected = current == Some(value);
             let next = self.view.with(name, (!selected).then_some(value));
-            choice(ui, &show(value), &count(n), selected, &next.href(), follow);
+            let label = show(value);
+            let n = count(n);
+            choice(ui, &label, value, &n, selected, &next.href(), follow);
         }
     }
 
@@ -329,12 +325,11 @@ impl Screen {
                 let only = View::default().with("state", Some(WAITING));
                 link(ui, &label, &only.href(), follow);
             }
-            link(
-                ui,
-                &t("messages-by-task"),
-                &PageScreen::Tasks.path(),
-                follow,
-            );
+            let project = view.get("project");
+            let project = project.map(|p| ("project".to_owned(), p.to_owned()));
+            let tasks = Vec::from_iter(project);
+            let tasks = query::url(&PageScreen::Tasks.path(), &tasks);
+            link(ui, &t("messages-by-task"), &tasks, follow);
             // 列に候補の無い絞り。
             for name in ["to", "from", "key", "q"] {
                 let Some(value) = view.get(name) else {
@@ -349,10 +344,6 @@ impl Screen {
                 let without = view.with(name, None).href();
                 link(ui, &format!("{label} ×"), &without, follow)
                     .on_hover_text(t("messages-tag-remove"));
-            }
-            if view.get("at").is_some() {
-                let head = view.with("at", None).href();
-                link(ui, &t("messages-from-middle"), &head, follow);
             }
             if (*view != View::default() || !self.typed.is_empty())
                 && link(ui, &t("messages-reset"), &View::default().href(), follow).clicked()
@@ -439,14 +430,20 @@ impl Rows<'_> {
 
     /// 畳んだ行の本文。中の link は、短い名にして先に並べ、続けて出す字を返す。探している時は、当たった所を見せる。
     fn head(&mut self, ui: &mut Ui, message: &Message) -> String {
-        if !self.needle.is_empty() {
-            return head_of(&message.text, self.needle).unwrap_or_else(|| message.text.clone());
-        }
+        let gist = if self.dense { gist } else { brief };
         let (chips, rest) = gist(message, CHIPS);
+        self.links(ui, chips);
+        if self.needle.is_empty() {
+            return rest;
+        }
+        head_of(&message.text, self.needle).unwrap_or_else(|| message.text.clone())
+    }
+
+    /// 本文の中の link（本文の字は、押せない）。
+    fn links(&mut self, ui: &mut Ui, chips: Vec<Chip>) {
         for chip in chips {
             link(ui, &chip.label, &chip.href, self.follow);
         }
-        rest
     }
 
     /// 畳んだ行に、出していない字が在るか。
@@ -454,7 +451,7 @@ impl Rows<'_> {
         if !self.needle.is_empty() {
             return head_of(&message.text, self.needle).is_some();
         }
-        let (chips, rest) = gist(message, CHIPS);
+        let (chips, rest) = brief(message, CHIPS);
         !chips.is_empty() || rest != body(message)
     }
 
@@ -505,6 +502,10 @@ impl Rows<'_> {
         };
         let ink = colors(ui).fg;
         if opened {
+            let links = chips(&message.text);
+            if !links.is_empty() {
+                ui.horizontal_wrapped(|ui| self.links(ui, links));
+            }
             let whole = marked(ui, &message.text, self.needle, ink);
             copy(ui.add(Label::new(whole).wrap()));
             return;
@@ -539,7 +540,7 @@ impl Rows<'_> {
 
     fn time(&self, ui: &mut Ui, text: String, at: i64) {
         let text = RichText::new(text).small().color(colors(ui).mute);
-        ui.label(text).on_hover_text(clock::iso(at));
+        ui.label(text).on_hover_text(moment(at));
     }
 
     /// Key。課題の Key なら、その課題のやりとりへの link。

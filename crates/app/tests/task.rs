@@ -123,6 +123,34 @@ fn 行を押すと_全文を開き_もう_1_度押すと畳む() {
 }
 
 #[test]
+fn 最新の_1_通が_古い頼みへの返事なら_その行へ送る() {
+    let new = |n| note(&format!("new-{n}"), "notify", ("tpm", "R-1"), 9, None);
+    let mut many = messages();
+    many.extend((0..40).map(new));
+    many.push(note("m-7", "answer", ("tpm", "R-1"), 1, Some("m-2")));
+    let harness = open("", &thread(many));
+    assert_eq!(opened(&harness), ["m-2", "m-7"]);
+    let row = harness.get_by_label("→ m-7 の話 m-7 の続き").rect();
+    assert!(harness.ctx.content_rect().contains_rect(row), "{row:?}");
+}
+
+#[test]
+fn 持ち手の行に_誰も持っていなかった長さを出す() {
+    // 依頼書に成果が返って 50 分の後に、次の依頼書が来て、30 分で返った。
+    let harness = open(
+        "",
+        &thread(vec![
+            note("m-1", "brief", ("tpm", "R-1"), 100, None),
+            note("m-2", "done", ("R-1", "tpm"), 90, Some("m-1")),
+            note("m-3", "brief", ("tpm", "R-1"), 40, None),
+            note("m-4", "done", ("R-1", "tpm"), 10, Some("m-3")),
+        ]),
+    );
+    harness.get_by_label("メンバー 40 分");
+    harness.get_by_label("持ち手なし 50 分");
+}
+
+#[test]
 fn 待たせている頼みを_釦と_url_で見せる() {
     let more = |name: &str, ago| {
         let note = |n| note(&format!("{name}-{n}"), "notify", ("tpm", "R-1"), ago, None);

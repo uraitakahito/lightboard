@@ -10,7 +10,7 @@ use lightboard_core::clock;
 use lightboard_core::exchanges::{Holder, Span, held};
 
 use crate::i18n::{lasted, t};
-use crate::parts::legend;
+use crate::parts::{legend, note};
 use crate::theme::{Colors, colors};
 
 /// 列を出さない、画面の幅。
@@ -145,6 +145,7 @@ impl Tracks {
         let colors = colors(ui);
         let keys = Holder::ALL.map(|each| (ink(colors, each), holder(each)));
         legend(ui, keys);
+        note(ui, t("tracks-shapes"));
         if whole.span() > RECENT {
             ui.selectable_value(self, Self::Last(RECENT), t("tracks-recent"));
         }
@@ -238,13 +239,12 @@ impl Track {
     }
 
     /// 知らせ 1 つ（菱形）。
-    pub fn mark(&self, ui: &Ui, y: f32, at: i64) {
+    pub fn mark(&self, ui: &Ui, y: f32, at: i64, color: Color32) {
         let x = self.at(at);
         if self.x.contains(x) {
             let points = [(0.0, -5.0), (5.0, 0.0), (0.0, 5.0), (-5.0, 0.0)];
             let points = points.map(|(dx, dy)| Pos2::new(x + dx, y + dy)).to_vec();
-            let mute = colors(ui).mute;
-            let shape = Shape::convex_polygon(points, mute, Stroke::NONE);
+            let shape = Shape::convex_polygon(points, color, Stroke::NONE);
             ui.painter().add(shape);
         }
     }

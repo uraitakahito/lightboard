@@ -8,7 +8,7 @@ use lightboard_core::clock;
 use lightboard_core::find::hits;
 use serde::de::DeserializeOwned;
 
-use crate::i18n::{t, text};
+use crate::i18n::{t, t_with, text};
 use crate::remote::Remote;
 use crate::table::Table;
 use crate::theme::colors;
@@ -136,6 +136,11 @@ pub fn legend(ui: &mut Ui, keys: impl IntoIterator<Item = (Color32, String)>) {
 /// 期間の注。重ねると、UTC の時刻を出す。
 pub fn span(ui: &mut Ui, text: String, from: i64, to: i64) {
     note(ui, text).on_hover_text(format!("{} – {}", clock::iso(from), clock::iso(to)));
+}
+
+/// 送り手が書いた時刻 `at` に重ねる説明。
+pub fn moment(at: i64) -> String {
+    t_with("sent-moment", [("at", clock::iso(at).into())])
 }
 
 /// 字に、探す字 `needle` の所の地の色を付けた物。`ink` は、ほかの所の字の色。

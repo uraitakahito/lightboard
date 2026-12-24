@@ -707,7 +707,15 @@ fn group(
             &option.changes
         });
         let (label, count) = (&option.label, &option.count);
-        choice(ui, label, count, option.selected, &next.href(), follow);
+        choice(
+            ui,
+            label,
+            label,
+            count,
+            option.selected,
+            &next.href(),
+            follow,
+        );
     }
     if open {
         if ui.small_button(t("pages-fold")).clicked() {

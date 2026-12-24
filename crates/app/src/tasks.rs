@@ -281,7 +281,7 @@ impl Screen {
                     ..self.view.clone()
                 };
                 let n = count(counted(only) as i64);
-                choice(ui, &name, &n, selected, &next.href(), follow);
+                choice(ui, &name, &name, &n, selected, &next.href(), follow);
             }
             let projects = projects(tasks, &self.view);
             let shared = shared_head(&projects);
@@ -307,7 +307,7 @@ impl Screen {
                     if check.changed() {
                         switched = Some(project.to_owned());
                     }
-                    choice(ui, name, &n, selected, &next.href(), follow);
+                    choice(ui, name, project, &n, selected, &next.href(), follow);
                 });
             }
         });
@@ -334,7 +334,8 @@ impl Screen {
         let needle = typed.trim();
         remote(ui, tasks, |ui, data| {
             let found = |task: &&Task| {
-                let texts = [&task.key, &task.heading, &task.head];
+                let kind = kind(&task.heading);
+                let texts = [&task.key, &task.heading, &kind, &task.head];
                 view.fits(task, hidden) && texts.iter().any(|text| text.contains(needle))
             };
             let shown: Vec<&Task> = data.tasks.iter().filter(found).collect();

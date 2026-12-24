@@ -2,7 +2,7 @@
 mod common;
 
 use common::note;
-use lightboard_core::exchanges::{Close, Holder, ball, build, held};
+use lightboard_core::exchanges::{Close, Holder, ball, build, held, idle};
 use lightboard_core::messages::Message;
 
 fn closes(notes: &[Message], since: Option<i64>) -> Vec<(String, Close)> {
@@ -252,6 +252,7 @@ fn 持っていた長さは_持ち手ごとに足し_今も持っている分は
     ];
     let spans = ball(&notes, &build(&notes, None, None).exchanges);
     assert_eq!(held(&spans, 60_000), [35_000, 0, 0, 10_000]);
+    assert_eq!(idle(&spans, 0, 60_000), 15_000);
 }
 
 /// 1 時間（秒）。
