@@ -11,6 +11,7 @@
 //! | `LIGHTBOARD_ARTIFACT_SHELF_LINK_URL` | ブラウザがページの本文と file を開く URL の頭 | `http://127.0.0.1:8801` |
 //! | `LIGHTBOARD_HEPTASCOPE_LINK_URL` | 上の帯から heptascope を開く URL の頭 | `http://127.0.0.1:8804` |
 //! | `LIGHTBOARD_AUTHZDESK_LINK_URL` | 上の帯から authzdesk を開く URL の頭 | `http://127.0.0.1:8805` |
+//! | `LIGHTBOARD_STOPWATCH_VIEW_LINK_URL` | 上の帯から stopwatch-view を開く URL の頭（無ければ link を出さない） | 無い（任意） |
 //! | `LIGHTBOARD_EXCHANGES_SINCE` | メッセージを送る側が、返事の先を付け始めた時刻（RFC 3339） | 無い |
 //!
 //! 聞く先と link の頭は別に持つ。lightboard は container の中から聞き（`http://castlist.box:8080` など）、link は人が host の
@@ -27,13 +28,14 @@ pub const NEEDED: [&str; 3] = [
     "LIGHTBOARD_PAGETRAY_URL",
     "LIGHTBOARD_ARTIFACT_SHELF_URL",
 ];
-pub const OPTIONAL: [&str; 7] = [
+pub const OPTIONAL: [&str; 8] = [
     "LIGHTBOARD_LISTEN",
     "LIGHTBOARD_FOUR_KEYS_URL",
     "LIGHTBOARD_ACTIONS_STOPWATCH_URL",
     "LIGHTBOARD_ARTIFACT_SHELF_LINK_URL",
     "LIGHTBOARD_HEPTASCOPE_LINK_URL",
     "LIGHTBOARD_AUTHZDESK_LINK_URL",
+    "LIGHTBOARD_STOPWATCH_VIEW_LINK_URL",
     "LIGHTBOARD_EXCHANGES_SINCE",
 ];
 
@@ -104,6 +106,7 @@ impl Settings {
                 )?,
                 heptascope: link("LIGHTBOARD_HEPTASCOPE_LINK_URL", DEFAULT_HEPTASCOPE_LINK)?,
                 authzdesk: link("LIGHTBOARD_AUTHZDESK_LINK_URL", DEFAULT_AUTHZDESK_LINK)?,
+                stopwatch_view: optional("LIGHTBOARD_STOPWATCH_VIEW_LINK_URL")?,
             },
             exchanges_since: get("LIGHTBOARD_EXCHANGES_SINCE")
                 .map(|at| {

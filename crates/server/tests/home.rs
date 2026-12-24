@@ -171,6 +171,13 @@ async fn 外の画面の_url_の頭は_設定の値を返す() {
             "authzdesk": "http://127.0.0.1:8805",
         })
     );
+    // stopwatch-view は、書いた時だけ答えに載る。
+    let app = lightboard::app(&settings_with(&[(
+        "LIGHTBOARD_STOPWATCH_VIEW_LINK_URL",
+        "http://127.0.0.1:9020",
+    )]));
+    let links: serde_json::Value = read(&app, "/api/links").await;
+    assert_eq!(links["stopwatchView"], "http://127.0.0.1:9020");
 }
 
 #[test]

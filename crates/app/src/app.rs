@@ -929,10 +929,7 @@ impl App {
         }
         if let Some(links) = self.links.data() {
             ui.separator();
-            for (name, href) in [
-                ("heptascope", &links.heptascope),
-                ("authzdesk", &links.authzdesk),
-            ] {
+            for (name, href) in outside(links) {
                 link(ui, &format!("{name} ↗"), &format!("{href}/"), follow);
             }
         }
@@ -1050,23 +1047,37 @@ fn about_screen(ui: &mut Ui, home: &Home, links: Option<&Links>, follow: &mut Ve
     home.services.iter().for_each(|s| service(ui, s));
     if let Some(links) = links {
         heading(ui, t("about-links"));
-        for (name, url) in [
-            ("heptascope", &links.heptascope),
-            ("authzdesk", &links.authzdesk),
-        ] {
+        for (name, url) in outside(links) {
             ui.horizontal_wrapped(|ui| {
                 ui.label(name);
-                ui.label(if url.is_empty() {
-                    t("about-link-unset")
-                } else {
-                    url.clone()
-                });
+                ui.label(url);
+            });
+        }
+        if links.stopwatch_view.is_none() {
+            ui.horizontal_wrapped(|ui| {
+                ui.label("stopwatch-view");
+                ui.label(t("about-link-unset"));
             });
         }
     }
     ui.add_space(6.0);
     link::link(ui, &t("about-docs"), &t("about-docs-url"), follow);
     link::link(ui, &t("home-licenses"), LICENSES, follow);
+}
+
+/// 上の帯に並べる外の画面（名と URL の頭）。設定に無い物は入れない。
+fn outside(links: &Links) -> Vec<(&'static str, &str)> {
+    let mut outside = vec![
+        ("heptascope", links.heptascope.as_str()),
+        ("authzdesk", links.authzdesk.as_str()),
+    ];
+    outside.extend(
+        links
+            .stopwatch_view
+            .as_deref()
+            .map(|url| ("stopwatch-view", url)),
+    );
+    outside
 }
 
 fn service(ui: &mut Ui, service: &Service) {

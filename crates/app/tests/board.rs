@@ -1107,3 +1107,43 @@ fn ほかの_tab_でたたみ方を消した後に_この_tab_でたたんでも
     harness.run();
     assert_eq!(saved(&mut harness), [(FOLDED, "members".to_owned())]);
 }
+
+#[test]
+fn stopwatch_view_の_link_は設定に在る時だけ出し_狭い帯でも歯車と音の印を押し出さない() {
+    use egui::accesskit::Role;
+    // 設定に無ければ出さない。
+    let harness = opened(&board());
+    assert!(!has(&harness, "stopwatch-view"));
+    for (lang, gear, sound) in [
+        (Lang::Ja, "設定", "音、"),
+        (Lang::En, "Settings", "Sound: "),
+    ] {
+        for width in [1280.0, 375.0] {
+            let mut app = App::new(lang, "/board", "");
+            app.calm(true);
+            common::answer_fetch_with(
+                &mut app,
+                BOARD,
+                json(&board()),
+                common::LINKS_WITH_STOPWATCH,
+            );
+            let mut harness = common::sized(app, vec2(width, 900.0));
+            harness.run();
+            let link = harness.get_by_role_and_label(Role::Link, "stopwatch-view ↗");
+            let rects = [
+                link.rect(),
+                harness.get_by_label(gear).rect(),
+                harness.get_by_label_contains(sound).rect(),
+            ];
+            for rect in rects {
+                assert!(
+                    rect.max.x <= width && rect.height() < 30.0,
+                    "{width} {rect:?}"
+                );
+            }
+            link.click();
+            harness.run();
+            assert_eq!(left(&mut harness), ["http://127.0.0.1:9020/"]);
+        }
+    }
+}
