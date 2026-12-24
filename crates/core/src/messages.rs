@@ -66,13 +66,16 @@ pub struct Message {
     pub deliveries: Option<i32>,
     /// 返事なら、その相手の id。
     pub reply_to: Option<String>,
+    /// 宛先の project の名（ほかの project の TPM メンバーへ送った物だけ。pagetray 4.1.0 から。前の記録と前の版の pagetray には無い）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to_project: Option<String>,
     /// 送ったセッションの id（置き場が、送る時に確かめた物）。確かめずに置いた記録には無い。
     pub sender: Option<String>,
     pub updated_at: i64,
 }
 
 /// TPM メンバーが、ほかの project の TPM メンバーへ送る見出し（roster の `roster other-tpm`）。頼みと、返事か知らせ。記録は送った
-/// 側の project に載り、送り手も受け手も `tpm` と書かれる（宛先の project は、記録に無い）。Key は、送る時に課題の Key を付けた
+/// 側の project に載り、送り手も受け手も `tpm` と書かれる（宛先の project は、pagetray 4.1.0 からの記録にだけ `to_project` で載る）。Key は、送る時に課題の Key を付けた
 /// 物はその Key、付けなければ `tpm`（その project の TPM メンバーの行にまとまる）。
 pub const ASK_OTHER_TPM: &str = "ask-other-tpm";
 pub const NOTIFY_OTHER_TPM: &str = "notify-other-tpm";

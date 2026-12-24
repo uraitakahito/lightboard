@@ -5,7 +5,7 @@ use egui::{
     Color32, CornerRadius, Label, Margin, Rect, Response, RichText, Sense, TextWrapMode, Ui,
     UiBuilder, vec2,
 };
-use lightboard_core::board::{Board, Hop, Member, Pace, Task, Work};
+use lightboard_core::board::{Board, Hop, Member, Pace, Task, Turn, Work};
 use lightboard_core::clock;
 use lightboard_core::exchanges::Holder;
 use lightboard_core::graph::ci::Attempt;
@@ -14,11 +14,12 @@ use lightboard_core::number::count;
 use lightboard_core::pages::{Address, Page, link_label};
 use lightboard_core::screen::Screen as PageScreen;
 use lightboard_core::section::Section;
-use lightboard_core::tasks::Status;
+use lightboard_core::tasks::Answerer;
 use lightboard_core::tasks::shared_head;
 
 use super::href;
 use super::plan::role;
+use super::turns;
 use super::waits;
 use crate::i18n::{lasted, t, t_with, text};
 use crate::link::{Follow, act};
@@ -63,19 +64,29 @@ impl<'a> Lists<'a> {
         shared_head(&projects)
     }
 
-    /// 人を待っている物: Product Manager・レビューのメンバー・TPM の返事と、まだ届いていないメッセージ。
+    /// 人を待っている物: Product Manager・レビューのメンバー・TPM が答える番と、TPM が待つ物・控え・まだ届いていないメッセージ。
     pub fn waiting(&mut self, ui: &mut Ui) {
         let board = self.board;
-        let tpm = tpm(board);
+        let tpm = turns_of(board, Answerer::Tpm);
         let shelf = unread(ui, t("nav-pages"), &board.pages);
         if let Some(shelf) = shelf {
-            for (holder, name, pages) in [
-                (Holder::Pm, t("board-pm"), &shelf.waiting),
-                (Holder::Staff, t("board-reviews"), &shelf.reviews),
+            // 数と行は、返事待ちのページ（答える者が読む物）と、ページの無い番を合わせる（図の線と光と同じ元）。
+            for (holder, answerer, name, pages) in [
+                (Holder::Pm, Answerer::Pm, t("board-pm"), &shelf.waiting),
+                (
+                    Holder::Staff,
+                    Answerer::Review,
+                    t("board-reviews"),
+                    &shelf.reviews,
+                ),
             ] {
-                head(ui, Some(holder), name, Some(pages.len()));
+                let bare = turns::without_page(board, answerer, pages);
+                head(ui, Some(holder), name, Some(pages.len() + bare.len()));
                 for page in pages {
                     self.page(ui, page);
+                }
+                for (task, turn) in bare {
+                    self.turn(ui, task, turn, &task.key);
                 }
             }
         }
@@ -93,15 +104,25 @@ impl<'a> Lists<'a> {
         for page in escalated.unwrap_or_default() {
             self.page(ui, page);
         }
-        for (task, since) in tpm {
-            let since = lasted(self.now - since);
-            let href = task::href(&task.key, &task.project, None);
-            self.row(ui, ("task", &task.project), 1, &href, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(&task.key);
-                    faint(ui, since);
-                });
-            });
+        for (task, turn) in tpm {
+            self.turn(ui, task, turn, &task.key);
+        }
+        if board.messages.ready().is_some() {
+            let asked = turns_of(board, Answerer::OtherTpm);
+            // 読み切れていない時は、在る分だけを数え、無いとは言わない。
+            let partial = board.messages.ready().is_some_and(|flow| flow.partial);
+            let n = Some(asked.len()).filter(|n| *n > 0 || !partial);
+            head(ui, Some(Holder::Tpm), t("board-tpm-waits"), n);
+            for (task, turn) in asked {
+                let to = turns::other_name(turn, self.shared());
+                self.turn(ui, task, turn, &format!("→ {to}"));
+            }
+            // 番を残らず読めない時は、控えかどうか分からないので、数も行も出さない。
+            let standby = turns::standby(board);
+            head(ui, None, t("board-standby"), standby.as_ref().map(Vec::len));
+            for member in standby.unwrap_or_default() {
+                self.standing(ui, member);
+            }
         }
         if let Some(flow) = unread(ui, t("nav-messages"), &board.messages) {
             head(
@@ -125,7 +146,9 @@ impl<'a> Lists<'a> {
         // 課題は、メンバーとメッセージの両方が読めないと数えられない。読めない時に「0」と見せない。
         let known = board.members.ready().is_some() && board.messages.ready().is_some();
         let escalated = board.pages.ready().map(|shelf| shelf.escalated.len());
-        let n = escalated.filter(|_| known).map(|n| n + tpm(board).len());
+        let n = escalated
+            .filter(|_| known)
+            .map(|n| n + turns_of(board, Answerer::Tpm).len());
         let partial = board.messages.ready().is_some_and(|flow| flow.partial);
         // 読み切れていない時は、在る分だけを数え、無いとは言わない。
         n.filter(|n| *n > 0 || !partial)
@@ -135,9 +158,11 @@ impl<'a> Lists<'a> {
     pub fn waiting_counts(&self) -> [Option<usize>; 4] {
         let shelf = self.board.pages.ready();
         let flow = self.board.messages.ready();
+        let bare =
+            |pages: &[Page], answerer| turns::without_page(self.board, answerer, pages).len();
         [
-            shelf.map(|shelf| shelf.waiting.len()),
-            shelf.map(|shelf| shelf.reviews.len()),
+            shelf.map(|shelf| shelf.waiting.len() + bare(&shelf.waiting, Answerer::Pm)),
+            shelf.map(|shelf| shelf.reviews.len() + bare(&shelf.reviews, Answerer::Review)),
             self.tpm_count(),
             flow.map(|flow| flow.undelivered.len()),
         ]
@@ -379,6 +404,36 @@ impl<'a> Lists<'a> {
         act(&row.response, href, self.follow);
     }
 
+    /// 答える番 1 つ: 名（課題の Key か、宛先）・見出し・待った長さ。押すと、その頼みの所の課題のやりとりへ。
+    fn turn(&mut self, ui: &mut Ui, task: &Task, turn: &Turn, name: &str) {
+        let since = lasted(self.now - turn.since);
+        let href = task::href(&task.key, &task.project, Some(&turn.id));
+        self.row(ui, ("turn", &turn.id), 1, &href, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(name);
+                ui.label(RichText::new(kind(&turn.heading)).small().strong());
+                faint(ui, since);
+            });
+        });
+    }
+
+    /// 控えのメンバー（次の依頼を待つ。急がない）: 名と、待ちを替えてからの長さ。押すと、相関図のそのセッション。
+    fn standing(&mut self, ui: &mut Ui, member: &Member) {
+        let href = href(&PageScreen::Network, "session", &member.id);
+        let since = member
+            .wait
+            .as_ref()
+            .map(|wait| lasted(self.now - wait.changed));
+        self.row(ui, ("standby", &member.id), 1, &href, |ui| {
+            ui.horizontal(|ui| {
+                faint(ui, called(member).to_owned());
+                if let Some(since) = since {
+                    faint(ui, since);
+                }
+            });
+        });
+    }
+
     /// 返事を待つページ。
     fn page(&mut self, ui: &mut Ui, page: &Page) {
         let since = lasted(self.now - page.created_at);
@@ -504,16 +559,20 @@ impl<'a> Lists<'a> {
     }
 }
 
-/// TPM の返事待ちの課題と、その始まり。
-fn tpm(board: &Board) -> Vec<(&Task, i64)> {
+/// 答える番を、答える者ごとに引く。
+/// 答える者が `answerer` の番と、その課題（頼みの古い順）。
+fn turns_of(board: &Board, answerer: Answerer) -> Vec<(&Task, &Turn)> {
     let Section::Ready(flow) = &board.messages else {
         return Vec::new();
     };
-    let held = flow.tasks.iter().filter_map(|task| match &task.status {
-        Status::Waiting(waiting) if waiting.holder == Holder::Tpm => Some((task, waiting.since)),
-        _ => None,
-    });
-    held.collect()
+    let mut held: Vec<(&Task, &Turn)> = flow
+        .tasks
+        .iter()
+        .flat_map(|task| task.turns.iter().map(move |turn| (task, turn)))
+        .filter(|(_, turn)| turn.answerer == answerer)
+        .collect();
+    held.sort_by_key(|(_, turn)| turn.since);
+    held
 }
 
 /// ページを開いた、ページの画面の URL。

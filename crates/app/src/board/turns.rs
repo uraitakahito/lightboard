@@ -1,0 +1,88 @@
+//! 答える番（だれが・だれに・何を待つか）の、図と一覧に共通の決まり。
+use egui::Color32;
+use lightboard_core::board::{Board, Member, Task, Turn, WaitKind};
+use lightboard_core::pages::Page;
+use lightboard_core::tasks::Answerer;
+
+use super::plan::role;
+use crate::i18n::t;
+use crate::network::stage::Role;
+
+/// 答える者の色（図の地はいつも暗いので、役割の色）。ほかの project の TPM メンバーも TPM の色（線を破線にして見分ける）。
+pub fn color(answerer: Answerer) -> Color32 {
+    match answerer {
+        Answerer::Pm => Role::Human.color(),
+        Answerer::Review => Role::StaffEngineer.color(),
+        Answerer::Tpm | Answerer::OtherTpm => Role::Tpm.color(),
+    }
+}
+
+/// 今の答える番の全部。
+pub fn all(board: &Board) -> impl Iterator<Item = &Turn> {
+    let flow = board.messages.ready();
+    let tasks = flow.into_iter().flat_map(|flow| &flow.tasks);
+    tasks.flat_map(|task| &task.turns)
+}
+
+/// 番を残らず読めたか（メッセージが読めて、期間を読み切れている）。読めなければ、開いた頼みが無いとは言えない。
+pub fn complete(board: &Board) -> bool {
+    board.messages.ready().is_some_and(|flow| !flow.partial)
+}
+
+/// 控えのメンバー: 自分の待ちが TPM の答え待ちで、自分の開いた頼みが無い（仕事を終えて、次の依頼を待つ）。TPM メンバーは入れない。
+/// 番を残らず読めない時は分からないので、`None`。
+pub fn standby(board: &Board) -> Option<Vec<&Member>> {
+    let members = board.members.ready()?.iter();
+    let members = members.filter(|member| is_standby(board, member));
+    complete(board).then(|| members.collect())
+}
+
+/// [`standby`] の 1 人分（番を残らず読めない時は、控えとしない）。
+pub fn is_standby(board: &Board, member: &Member) -> bool {
+    let waits = member
+        .wait
+        .as_ref()
+        .is_some_and(|wait| wait.kind == WaitKind::Tpm);
+    let asking = all(board).any(|turn| turn.from_id.as_deref() == Some(&member.id));
+    complete(board) && waits && !asking && role(member) != Role::Tpm
+}
+
+/// 答える者が `answerer`（Product Manager かレビュー）の番のうち、同じ課題の返事待ちのページ（`pages`）が無い物。数と一覧は、
+/// ページ（答える者が読む物）と、ページの無い番を合わせて数える（ふだんは頼みにページが付くので、ページだけになる）。
+pub fn without_page<'a>(
+    board: &'a Board,
+    answerer: Answerer,
+    pages: &[Page],
+) -> Vec<(&'a Task, &'a Turn)> {
+    let flow = board.messages.ready();
+    let tasks = flow.into_iter().flat_map(|flow| &flow.tasks);
+    let pairs = tasks.flat_map(|task| task.turns.iter().map(move |turn| (task, turn)));
+    let covered = |task: &Task| {
+        pages
+            .iter()
+            .any(|p| p.project == task.project && p.key == task.key)
+    };
+    let found = pairs.filter(|(task, turn)| turn.answerer == answerer && !covered(task));
+    found.collect()
+}
+
+/// Product Manager が答える番の数（返事待ちのページと、ページの無い PM への問い）。
+pub fn pm_owed(board: &Board) -> usize {
+    let pages = board
+        .pages
+        .ready()
+        .map_or(&[][..], |shelf| shelf.waiting.as_slice());
+    pages.len() + without_page(board, Answerer::Pm, pages).len()
+}
+
+/// ほかの project の TPM メンバーの呼び名（宛先の project が記録に無ければ「ほかの project の TPM」）。`shared` は、project の名の
+/// 省く頭。
+pub fn other_name(turn: &Turn, shared: &str) -> String {
+    match turn.to_project.as_deref() {
+        Some(project) => {
+            let project = project.strip_prefix(shared).unwrap_or(project);
+            format!("TPM {project}")
+        }
+        None => t("way-other-tpm"),
+    }
+}

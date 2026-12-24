@@ -40,8 +40,11 @@ pub fn ser_put_message_input_input(
     if let Some(var_10) = &input.to {
         object.key("to").string(var_10.as_str());
     }
-    if let Some(var_11) = &input.via {
-        object.key("via").string(var_11.as_str());
+    if let Some(var_11) = &input.to_project {
+        object.key("toProject").string(var_11.as_str());
+    }
+    if let Some(var_12) = &input.via {
+        object.key("via").string(var_12.as_str());
     }
     Ok(())
 }

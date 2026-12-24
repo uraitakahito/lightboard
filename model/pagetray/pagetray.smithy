@@ -1,6 +1,6 @@
 $version: "2"
 
-// pagetray（AI 同士のメッセージの記録の置き場）の API。決まりは docs/src/api.md。共通の形（ai.common）は castlist の release の tag で固めて取った
+// pagetray（AI 同士のメッセージの記録の置き場）の API。決まりは docs/api-guide/src/guide.md（ドキュメントの「API」のページ）。共通の形（ai.common）は castlist の release の tag で固めて取った
 // model/castlist/common.smithy（ci/gen.sh が版と digest を見る）。
 // 例（@httpRequestTests・@httpResponseTests）の id は、castlist の定義と 1 つの model に入って重なれないので、頭に Pagetray を付ける。
 namespace ai.pagetray
@@ -90,6 +90,7 @@ operation GetHealth {
 ///   - `deliveredAt` は、まだ無い時だけ入れる（初めの時刻を保つ）。
 /// - `key`・`heading`・`from`・`to`・`text`・`sentAt`・`replyTo` は、初めに置いた値を保つ（違う値が来ても変えず、
 ///   誤りにもしない）。形は、書き足す時も見る。
+/// - `toProject` は、記録がまだ空なら入れ、もう入っていれば替えない（前の版の呼び手の書き込みが先に届いても、後で埋まる）。
 /// - 送り手として残すのは、「送った側」の書き込み（`state` が `waiting` か `carried`）の物だけ。その書き込みに付随する id
 ///   （`sessionIssuer`・`sessionRef`）があれば、castlist に聞き（書く前に。1 秒・送り直さない）、登録の無い送り手は 400、聞けなければ 503
 ///   （どちらも何も替えない）。記録の送り手がまだ空なら入れ、もう入っていれば替えない。ほかの `state` の書き込みは、
@@ -272,6 +273,9 @@ operation PutMessage {
         /// 付随する id（`種類:値`。`sessionIssuer` と組。片方だけは 400）。
         @httpQuery("sessionRef")
         sessionRef: SessionRef
+
+        /// 宛先の project の名（ほかの project の受け手へ送った物だけ）。`key` と同じ形（`.`・`..` は置けない。server が 400）。
+        toProject: Segment
     }
 
     output := with [MessageFields] {
@@ -279,6 +283,9 @@ operation PutMessage {
         @required
         @httpResponseCode
         status: Integer
+
+        /// 宛先の project の名（ほかの project の受け手へ送った物）。書いて置いた時だけ。
+        toProject: Segment
     }
 
     errors: [
@@ -291,7 +298,7 @@ operation PutMessage {
 /// メッセージの記録を探す（送った時刻の新しい順が既定）。どの条件も、書いた物だけで絞る（重ねれば、どれにも合う物）。
 /// - `to`・`from`・`state`・`heading`・`project`・`key` は、同じ値の物。
 /// - `q` は前後の空白を落とし、空なら絞らない。本文か `from` か `to` に、`q` を含む物（大小を分ける）。
-/// - 頁は `sentAt` と行の順で続ける（頁の作りは 2.x の ListPages と同じ）。`nextToken` は同じ `sort` の答えの物を渡す（違えば 400）。
+/// - ページは `sentAt` と行の順で続ける（ページの作りは 2.x の ListPages と同じ）。`nextToken` は同じ `sort` の答えの物を渡す（違えば 400）。
 @readonly
 @paginated(inputToken: "nextToken", outputToken: "nextToken", pageSize: "maxResults", items: "messages")
 @http(method: "GET", uri: "/api/messages")
@@ -331,7 +338,7 @@ operation PutMessage {
 @httpResponseTests([
     {
         id: "PagetrayListMessagesResponse"
-        documentation: "メッセージの記録。任意の欄は、ある時だけ。次の頁があれば nextToken"
+        documentation: "メッセージの記録。任意の欄は、ある時だけ。次のページがあれば nextToken"
         protocol: restJson1
         code: 200
         headers: { "Content-Type": "application/json" }
@@ -392,7 +399,7 @@ operation ListMessages {
         @httpQuery("sort")
         sort: MessageSort
 
-        /// 1 頁の数（既定 100）。
+        /// 1 ページの数（既定 100）。
         @httpQuery("maxResults")
         maxResults: MaxResults
 
@@ -405,7 +412,7 @@ operation ListMessages {
         @required
         messages: Messages
 
-        /// 次の頁の印。終わりなら無い。
+        /// 次のページの印。終わりなら無い。
         nextToken: NextToken
     }
 
@@ -591,7 +598,10 @@ structure MessageFields {
 }
 
 /// 一覧のメッセージの記録。
-structure Message with [MessageFields] {}
+structure Message with [MessageFields] {
+    /// 宛先の project の名（ほかの project の受け手へ送った物）。書いて置いた時だけ。
+    toProject: Segment
+}
 
 list Messages {
     member: Message
