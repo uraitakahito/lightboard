@@ -330,7 +330,10 @@ fn key_を選んでいない画面では_file_を受けない() {
     assert!(!has(&harness, "file を上げる…"));
     assert_eq!(harness.state_mut().chosen("a.txt", 1, 0), None);
     bring(&mut harness);
-    assert!(has(&harness, "Key を 1 つ選ぶと、file を上げられます"));
+    assert!(has(
+        &harness,
+        "project と Key を 1 つずつ選ぶと、file を上げられます"
+    ));
     // file だけが読めない時も、ページの一覧は出し、訳を書く。
     let mut app = App::new(Lang::Ja, "/pages/", SEARCH);
     let failed = Section::Failed(Text::new("upstream-slow"));

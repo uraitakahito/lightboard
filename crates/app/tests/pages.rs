@@ -170,12 +170,9 @@ fn 行に_判定と返事と_見た物と_見たレビューと_送り手を出�
 #[test]
 fn 題を押すと_絞りを保って開き_一覧は読み直した行のまま残る() {
     let rows = answer(vec![page("plan", 2), page("plan", 1)], None);
-    let mut harness = open("?kind=plan&at=n", "/api/pages?kind=plan&at=n", &rows);
+    let mut harness = open("?kind=plan", "/api/pages?kind=plan", &rows);
     let url = press(&mut harness, "花壇の plan 1").unwrap();
-    assert_eq!(
-        url,
-        "/pages/?kind=plan&at=n&open=%2Fgarden%2FT-7%2Fplan-1.html"
-    );
+    assert_eq!(url, "/pages/?kind=plan&open=%2Fgarden%2FT-7%2Fplan-1.html");
     // 一覧は消えない。開いたページの path と、新しいタブで開く link が出る。
     assert_eq!(seen(&harness, "花壇の plan 2"), 1);
     assert_eq!(seen(&harness, "/garden/T-7/plan-1.html"), 1);
@@ -191,7 +188,7 @@ fn 題を押すと_絞りを保って開き_一覧は読み直した行のまま
     let title = harness.get_by_label("花壇の plan 2").rect();
     assert!(spots.len() == 1 && spots[0].visible.left() > title.right());
     let closed = press(&mut harness, "← 一覧だけにする");
-    assert_eq!(closed.as_deref(), Some("/pages/?kind=plan&at=n"));
+    assert_eq!(closed.as_deref(), Some("/pages/?kind=plan"));
     harness.run();
     assert_eq!(harness.state().page_view(), None);
     assert!(harness.output().platform_output.embedded_views.is_empty());
@@ -239,12 +236,30 @@ fn 開いたページだけを出す間は_続きを聞かない() {
 }
 
 #[test]
-fn 続きから開いた時は_初めからへの_link_を出す() {
-    let mut rows = answer(vec![page("plan", 1)], None);
-    rows.counts = None;
-    let mut harness = open("?at=n1&kind=plan", "/api/pages?kind=plan&at=n1", &rows);
-    let top = press(&mut harness, "初めから見ると、絞り込めます");
-    assert_eq!(top.as_deref(), Some("/pages/?kind=plan"));
+fn callboard_の続きの_url_は_初めから見せる() {
+    let rows = answer(vec![page("plan", 1)], None);
+    let mut harness = open("?at=n1&kind=plan", "/api/pages?kind=plan", &rows);
+    // 候補の列も出る。
+    let more = press(&mut harness, "rose-1 3");
+    assert_eq!(more.as_deref(), Some("/pages/?kind=plan&session=s-1"));
+}
+
+#[test]
+fn 上の帯の待ちの数は_押すとその待ちだけを出し_もう_1_度押すと外す() {
+    let rows = answer(vec![page("review", 1)], None);
+    let mut harness = open("?kind=review", "/api/pages?kind=review", &rows);
+    let bar = |harness: &mut Harness<'_, App>| {
+        // 列の候補と同じ名なので、上の帯の方（右）を押す。
+        let same = harness.query_all_by_label_contains("上げた 1");
+        let right = same.max_by(|a, b| a.rect().left().total_cmp(&b.rect().left()));
+        right.unwrap().click();
+        harness.run();
+        effects(harness)
+    };
+    let only = "/pages/?reply=waiting&on=tpm".to_owned();
+    assert!(bar(&mut harness).contains(&Effect::Push(only)));
+    let off = "/pages/".to_owned();
+    assert!(bar(&mut harness).contains(&Effect::Push(off)));
 }
 
 #[test]
@@ -267,12 +282,8 @@ fn 画面だけの引数と_組でない引数は_読む時に落とす() {
 #[test]
 fn 絞り込みは_重ね_もう_1_度押すと外す() {
     let rows = answer(vec![page("review", 1)], None);
-    let mut harness = open(
-        "?open=/garden/T-7/plan-1.html&at=n",
-        "/api/pages?at=n",
-        &rows,
-    );
-    // 条件を替えると、続きの印は外れ、開いたページは残る。
+    let mut harness = open("?open=/garden/T-7/plan-1.html", API, &rows);
+    // 条件を替えても、開いたページは残る。
     let open_page = "open=%2Fgarden%2FT-7%2Fplan-1.html";
     let url = press(&mut harness, "review 4");
     assert_eq!(url, Some(format!("/pages/?kind=review&{open_page}")));

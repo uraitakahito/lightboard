@@ -233,6 +233,10 @@ fn 本文の_url_は_ページと_pr_だけを短い名にする() {
             pair("plan-2", "http://a/p/K/plan-2.html")
         ]
     );
+    // PR の中の画面も、その PR の名で出す。
+    let files = "https://github.com/o/r/pull/7/commits/12";
+    assert_eq!(found(files), [pair("r#7", files)]);
+    assert_eq!(found("https://github.com/o/r/pull/x7"), []);
     assert_eq!(
         found("javascript:alert(1) httpx://a/b-1.html http://a/b.html http"),
         []

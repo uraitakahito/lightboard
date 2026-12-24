@@ -10,6 +10,7 @@ use lightboard_core::links::Links;
 use lightboard_core::number::count;
 use lightboard_core::pages::{
     Address, Choice, Counts, Mark, Page, Pages, Party, Reply, Review, Sender, link_label,
+    takes_files,
 };
 use lightboard_core::query::{self, Pairs};
 use lightboard_core::screen::Screen as PageScreen;
@@ -22,7 +23,7 @@ use crate::feed::{Feed, Sift, Words};
 use crate::files::Shelf;
 use crate::i18n::{t, t_with, text};
 use crate::link::{Follow, act, choice, link, link_as};
-use crate::parts::{find, heading, marked, note, side};
+use crate::parts::{find, heading, loosely_marked, note, side};
 use crate::remote::Failure;
 use crate::theme::{Colors, colors};
 use crate::unread::{SEEN, SINCE, Unread};
@@ -84,7 +85,7 @@ struct View(Pairs);
 
 impl View {
     /// 引数の名（URL に出す順）。
-    const NAMES: [&str; 13] = [
+    const NAMES: [&str; 12] = [
         "project",
         "key",
         "kind",
@@ -96,7 +97,6 @@ impl View {
         "verdict",
         "session",
         "sort",
-        "at",
         "open",
     ];
 
@@ -117,10 +117,9 @@ impl View {
         query::one(&self.0, name)
     }
 
-    /// 引数を替えた物。続きの印は、絞りが替わると意味が無いので外す。開いたページは、そのまま。
+    /// 引数を替えた物。開いたページは、そのまま。
     fn with(&self, changes: &[(&str, Option<&str>)]) -> Self {
-        let changes = [&[("at", None)], changes].concat();
-        Self(query::with(&self.0, &Self::NAMES, &changes))
+        Self(query::with(&self.0, &Self::NAMES, changes))
     }
 
     /// `path` のページを開いた（`None` なら閉じた）物。
@@ -252,7 +251,7 @@ impl Screen {
             return None;
         }
         let next = self.feed.wanted()?;
-        let mut pairs = self.view.with(&[("open", None)]).0;
+        let mut pairs = self.view.search();
         pairs.push(("at".to_owned(), next.to_owned()));
         Some(query::url("/api/pages", &pairs))
     }
@@ -325,9 +324,10 @@ impl Screen {
         filed.is_some_and(|filed| self.folder() == Some((&filed.project, &filed.key)))
     }
 
-    /// 選んでいる project と Key（1 つずつ選んだ時だけ）。
+    /// file を上げる先の、選んでいる project と Key（1 つずつ選び、置き場が file を受ける時だけ）。
     fn folder(&self) -> Option<(&str, &str)> {
-        Some((self.view.get("project")?, self.view.get("key")?))
+        let folder = (self.view.get("project")?, self.view.get("key")?);
+        takes_files(folder.0, folder.1).then_some(folder)
     }
 
     /// 手元の file を選んだ（落とした）。中身を読むなら `true`。上げる先の Key が決まっていない画面では、何もしない。
@@ -384,15 +384,6 @@ impl Screen {
                 ui.label(RichText::new(text(why)).color(colors(ui).bad));
             }
             let Some(counts) = &self.counts else {
-                // 続きから開いた時（写した URL など）は、答えに候補が無い。
-                if self.view.get("at").is_some() && self.feed.first.data().is_some() {
-                    link(
-                        ui,
-                        &t("pages-from-top"),
-                        &self.view.with(&[]).href(),
-                        follow,
-                    );
-                }
                 return;
             };
             let (view, unfolded) = (&self.view, &mut self.unfolded);
@@ -559,19 +550,25 @@ impl Screen {
             }
             let counts = self.counts.iter().flat_map(replies);
             for (reply, n) in counts.filter(|(reply, n)| !reply.answered && *n > 0) {
-                // ほかの絞りを外して、その待ちの全部を出す。
+                // ほかの絞りを外して、その待ちの全部を出す。もう出していれば、待ちの絞りを外す。
                 let only = view.cleared().with(&reply_changes(reply));
+                let on = only == *view;
+                let next = if on { view.cleared() } else { only };
+                let about = if on {
+                    t("pages-waits-off")
+                } else {
+                    t("pages-waits-only")
+                };
                 let label = format!("{} {}", reply_name(reply), count(n));
                 let ink = alarm(colors(ui), Some(reply)).unwrap_or(colors(ui).accent);
-                link_as(ui, RichText::new(label).color(ink), &only.href(), follow);
+                let label = RichText::new(label).color(ink);
+                let button = ui.selectable_label(on, label).on_hover_text(about);
+                act(&button, &next.href(), follow);
             }
             if let Some((next, left)) = self.next_unread() {
                 let label = t_with("pages-next-unread", [("count", count(left).into())]);
                 let next = view.opening(Some(next)).href();
                 link(ui, &label, &next, follow);
-            }
-            if view.get("at").is_some() {
-                link(ui, &t("pages-from-middle"), &view.with(&[]).href(), follow);
             }
             let cleared = view.cleared();
             if (cleared != *view || !self.typed.is_empty())
@@ -856,7 +853,7 @@ impl Rows<'_> {
             let untitled = RichText::new(t("pages-untitled")).color(colors(ui).mute);
             link_as(ui, untitled, href, self.follow);
         } else {
-            let title = marked(ui, &page.title, self.needle, colors(ui).fg);
+            let title = loosely_marked(ui, &page.title, self.needle, colors(ui).fg);
             link_as(ui, title, href, self.follow);
         }
     }

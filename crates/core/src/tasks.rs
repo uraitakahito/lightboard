@@ -366,14 +366,16 @@ fn host_label(url: &str) -> String {
 /// 置き場のページか PR の URL の、短い名。
 pub(crate) fn chip_label(url: &str) -> Option<String> {
     let digits = |text: &str| !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit());
-    let mut parts = url.split(['?', '#']).next()?.rsplit('/');
-    let last = parts.next()?;
+    let path = url.split(['?', '#']).next()?;
+    let last = path.rsplit('/').next()?;
     if let Some(name) = last.strip_suffix(".html") {
         let (kind, n) = name.rsplit_once('-')?;
         let named = !kind.is_empty() && kind.bytes().all(|b| b.is_ascii_lowercase());
         return (named && digits(n)).then(|| name.to_owned());
     }
-    let pull = parts.next()? == "pull" && digits(last);
-    let repo = parts.next()?;
-    pull.then(|| format!("{repo}#{last}"))
+    // PR の中の画面（`/pull/4/files` など）も、その PR の名にする。
+    let (repo, rest) = path.split_once("/pull/")?;
+    let n = rest.split('/').next().filter(|n| digits(n))?;
+    let repo = repo.rsplit('/').next()?;
+    Some(format!("{repo}#{n}"))
 }
