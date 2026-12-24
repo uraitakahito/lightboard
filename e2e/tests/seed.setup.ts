@@ -1,5 +1,6 @@
 // 見本の記録を、上流の API で置く（ほかの試験より先に 1 度だけ。lightboard の書く道は、file を上げる 1 つだけ）。どれも作り物。
 //   使用量と相関図: 登場したセッション 1 つ・数の行 1 つ（2 リクエスト・$1.50）
+//   盤面: そのセッションの待ち 1 つ（道具の呼びは無い）
 //   Four Keys: repo 1 つ・デプロイ 2 つ
 //   ページ: EA-1 の計画（Product Manager の返事待ち）と、それを見たレビュー（よい）
 //   メッセージ: 課題 EA-1（依頼書 → 結果 → 片付け → 終わり）と EA-2（依頼書 → PM への確認。返事待ち）
@@ -18,6 +19,16 @@ setup('見本の記録を置く', async ({ request }) => {
     sentAt: ago(0),
   });
   await send(request, 'put', `${CASTLIST}/api/events/e-in`, { issuer: 'tpm', by, type: 'entered', sentAt: ago(0) });
+  await send(request, 'put', `${CASTLIST}/api/waits/w-e2e`, {
+    issuer: 'tpm',
+    by,
+    n: 1,
+    kind: 'work',
+    text: '作業中: 花壇に植える',
+    hand: false,
+    changedAt: ago(5),
+    sentAt: ago(0),
+  });
   const hour = new Date(Math.floor(Date.now() / 3_600_000) * 3_600_000).toISOString();
   await send(request, 'put', `${CASTLIST}/api/usage/u-e2e`, {
     issuer: 'tpm',

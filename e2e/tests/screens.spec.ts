@@ -19,12 +19,12 @@ const SCREENS: { path: string; state: string; title: string; api: string; saw: (
     title: '盤面',
     api: '/api/board',
     saw: ({ members, messages, pages, ci }) => [
-      members.data.map((member: any) => member.task),
+      members.data.map(({ task, wait, still }: any) => [task, wait.kind, wait.text, still.told]),
       messages.data.recent.map((hop: any) => [hop.id, hop.fromId !== null]),
       pages.data.waiting.length,
       ci,
     ],
-    want: [['EA-1'], [['q2', false], ['b2', false], ['e1', true], ['x1', false], ['d1', true], ['b1', false]], 1, null],
+    want: [[['EA-1', 'work', '作業中: 花壇に植える', true]], [['q2', false], ['b2', false], ['e1', true], ['x1', false], ['d1', true], ['b1', false]], 1, null],
   },
   {
     path: '/usage/',

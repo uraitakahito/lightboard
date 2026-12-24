@@ -269,6 +269,21 @@ fn メンバーの待ちと_止まっている時間を出す() {
 }
 
 #[test]
+fn 名の同じメンバーは_project_の名で見分ける() {
+    let mut board = board();
+    let Section::Ready(members) = &mut board.members else {
+        unreachable!()
+    };
+    let mut other = member("tpm-2", "tpm", None, None);
+    other.project = Some("w-orchard".to_owned());
+    members.push(other);
+    // 図の輪の名は字の絵なので、読み上げの木に在るのは、一覧の物だけ。
+    let harness = opened(&board);
+    let count = |text: &str| harness.query_all_by_label(text).count();
+    assert_eq!((count("w-garden"), count("w-orchard")), (1, 1));
+}
+
+#[test]
 fn 手を動かしている者と_product_manager_の手待ちを分ける() {
     let mut board = board();
     say(

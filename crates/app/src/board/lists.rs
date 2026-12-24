@@ -15,6 +15,7 @@ use lightboard_core::pages::{Address, Page, link_label};
 use lightboard_core::screen::Screen as PageScreen;
 use lightboard_core::section::Section;
 use lightboard_core::tasks::Status;
+use lightboard_core::tasks::shared_head;
 
 use super::href;
 use super::plan::role;
@@ -158,19 +159,34 @@ impl Lists<'_> {
             let hand = member.wait.as_ref().is_some_and(|wait| wait.hand);
             (!hand, !member.stuck(now))
         });
-        for member in members {
-            self.member(ui, member);
+        let mut projects: Vec<&str> = members
+            .iter()
+            .filter_map(|m| m.project.as_deref())
+            .collect();
+        projects.sort_unstable();
+        projects.dedup();
+        let shared = shared_head(&projects);
+        for member in &members {
+            // どの project にも居る役割（TPM など）は、名だけでは見分けられない。
+            let alike = members
+                .iter()
+                .filter(|other| called(other) == called(member));
+            let project = member.project.as_deref().filter(|_| alike.count() > 1);
+            let project = project.map(|project| project.strip_prefix(shared).unwrap_or(project));
+            self.member(ui, member, project);
         }
     }
 
-    fn member(&mut self, ui: &mut Ui, member: &Member) {
+    fn member(&mut self, ui: &mut Ui, member: &Member, project: Option<&str>) {
         let now = self.now;
         let href = href(&PageScreen::Network, "session", &member.id);
         self.row(ui, ("member", &member.id), 2, &href, |ui| {
             ui.horizontal(|ui| {
-                let name = member.address.as_deref().unwrap_or(&member.name);
-                let name = ui.label(name).on_hover_text(&member.name);
+                let name = ui.label(called(member)).on_hover_text(&member.name);
                 inked(ui, &name, role(member).color());
+                if let Some(project) = project.filter(|project| !project.is_empty()) {
+                    faint(ui, project.to_owned());
+                }
                 if member.wait.as_ref().is_some_and(|wait| wait.hand) {
                     let hand = RichText::new(t("board-hand")).small().strong();
                     ui.label(hand.color(colors(ui).warn));
@@ -474,6 +490,11 @@ fn head(ui: &mut Ui, holder: Option<Holder>, name: String, n: Option<usize>) {
 fn faint(ui: &mut Ui, text: String) -> Response {
     let ink = colors(ui).mute;
     ui.label(RichText::new(text).small().color(ink))
+}
+
+/// メンバーを呼ぶ名。
+fn called(member: &Member) -> &str {
+    member.address.as_deref().unwrap_or(&member.name)
 }
 
 /// 名の下に、役割の色の線を引く。
