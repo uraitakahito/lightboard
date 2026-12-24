@@ -46,5 +46,5 @@ ci/docs-build.sh   # 日本語を docs/book/ に、英語を docs/book/en/ に�
 - 日本語（`docs/src/`）と英語（`docs/en/`）は、同じ file の名で、同じ PR で直す。片方にだけ在る章は、作る時に落ちる。
 - 章の中から、本の外の file（CHANGELOG・code など）へは、`https://github.com/uraitakahito/lightboard/blob/main/…` の形の URL で link する（相対の link は site に写らない）。相対の link が本の外か、無い file を指すと、作る時に落ちる（anchor の `#起こす` などは見ないので、見出しを替えたら、それを指す anchor も直す）。
 - mdbook が警告を出すと、作る時に落ちる。閉じていない HTML の tag は site で字が消えるので、`<名>` のような山かっこの字は `` ` `` で囲む。
-- 英語の本の本文と目次（`docs/en/SUMMARY.md`）に日本語が残ると、作る時に落ちる。わざと残す字（CHANGELOG の節の名など）は `<span lang="ja">…</span>` で囲む。
+- 英語の本の本文と目次（`docs/en/SUMMARY.md`）に日本語が残ると、作る時に落ちる。本文でわざと残す字（CHANGELOG の節の名など）は `<span lang="ja">…</span>` で囲む（目次では囲んでも落ちる）。
 - PR と main への push では、文書の workflow が作れるかだけを見る。site に出るのは、release の tag の push か、手で起こした時（「[版を出す](release.md)」）。
