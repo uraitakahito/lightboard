@@ -47,6 +47,8 @@ pub use crate::types::_frame_text::FrameText;
 
 pub use crate::types::_frame_field::FrameField;
 
+pub use crate::types::_session_wait::SessionWait;
+
 pub use crate::types::_frame_value_notes::FrameValueNotes;
 
 pub use crate::types::_frame_link::FrameLink;
@@ -94,6 +96,8 @@ mod _session_row;
 mod _session_state;
 
 mod _session_summary;
+
+mod _session_wait;
 
 mod _setting;
 

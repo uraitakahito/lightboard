@@ -60,6 +60,9 @@ pub mod put_setting;
 /// Types for the `PutUsage` operation.
 pub mod put_usage;
 
+/// Types for the `PutWait` operation.
+pub mod put_wait;
+
 /// Types for the `PutWork` operation.
 pub mod put_work;
 

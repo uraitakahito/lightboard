@@ -7,9 +7,9 @@ pub struct ListUsageOutput {
     pub as_of: ::aws_smithy_types::DateTime,
     /// 受けた順。
     pub usage: ::std::vec::Vec<crate::types::Usage>,
-    /// 次の頁の印。終わりなら無い。
+    /// 次のページの印。終わりなら無い。
     pub next_token: ::std::option::Option<::std::string::String>,
-    /// この頁の行に出てきたセッションを 1 度ずつ（行に初めて出た順）。
+    /// このページの行に出てきたセッションを 1 度ずつ（行に初めて出た順）。
     pub sessions: ::std::option::Option<::std::vec::Vec<crate::types::UsageSession>>,
 }
 impl ListUsageOutput {
@@ -22,11 +22,11 @@ impl ListUsageOutput {
         use std::ops::Deref;
         self.usage.deref()
     }
-    /// 次の頁の印。終わりなら無い。
+    /// 次のページの印。終わりなら無い。
     pub fn next_token(&self) -> ::std::option::Option<&str> {
         self.next_token.as_deref()
     }
-    /// この頁の行に出てきたセッションを 1 度ずつ（行に初めて出た順）。
+    /// このページの行に出てきたセッションを 1 度ずつ（行に初めて出た順）。
     ///
     /// If no value was sent for this field, a default will be set. If you want to determine if no value was sent, use `.sessions.is_none()`.
     pub fn sessions(&self) -> &[crate::types::UsageSession] {
@@ -90,17 +90,17 @@ impl ListUsageOutputBuilder {
     pub fn get_usage(&self) -> &::std::option::Option<::std::vec::Vec<crate::types::Usage>> {
         &self.usage
     }
-    /// 次の頁の印。終わりなら無い。
+    /// 次のページの印。終わりなら無い。
     pub fn next_token(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
         self.next_token = ::std::option::Option::Some(input.into());
         self
     }
-    /// 次の頁の印。終わりなら無い。
+    /// 次のページの印。終わりなら無い。
     pub fn set_next_token(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
         self.next_token = input;
         self
     }
-    /// 次の頁の印。終わりなら無い。
+    /// 次のページの印。終わりなら無い。
     pub fn get_next_token(&self) -> &::std::option::Option<::std::string::String> {
         &self.next_token
     }
@@ -108,14 +108,14 @@ impl ListUsageOutputBuilder {
     ///
     /// To override the contents of this collection use [`set_sessions`](Self::set_sessions).
     ///
-    /// この頁の行に出てきたセッションを 1 度ずつ（行に初めて出た順）。
+    /// このページの行に出てきたセッションを 1 度ずつ（行に初めて出た順）。
     pub fn sessions(mut self, input: crate::types::UsageSession) -> Self {
         let mut v = self.sessions.unwrap_or_default();
         v.push(input);
         self.sessions = ::std::option::Option::Some(v);
         self
     }
-    /// この頁の行に出てきたセッションを 1 度ずつ（行に初めて出た順）。
+    /// このページの行に出てきたセッションを 1 度ずつ（行に初めて出た順）。
     pub fn set_sessions(
         mut self,
         input: ::std::option::Option<::std::vec::Vec<crate::types::UsageSession>>,
@@ -123,7 +123,7 @@ impl ListUsageOutputBuilder {
         self.sessions = input;
         self
     }
-    /// この頁の行に出てきたセッションを 1 度ずつ（行に初めて出た順）。
+    /// このページの行に出てきたセッションを 1 度ずつ（行に初めて出た順）。
     pub fn get_sessions(
         &self,
     ) -> &::std::option::Option<::std::vec::Vec<crate::types::UsageSession>> {

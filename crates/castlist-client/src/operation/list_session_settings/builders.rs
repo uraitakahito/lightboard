@@ -22,7 +22,7 @@ impl crate::operation::list_session_settings::builders::ListSessionSettingsInput
 }
 /// Fluent builder constructing a request to `ListSessionSettings`.
 ///
-/// あるセッションの model と effort の行の全部（受けた順）。頁は分けない（1 つのセッションの行は少ない）。
+/// あるセッションの model と effort の行の全部（受けた順）。ページは分けない（1 つのセッションの行は少ない）。
 #[derive(::std::clone::Clone, ::std::fmt::Debug)]
 pub struct ListSessionSettingsFluentBuilder {
     handle: ::std::sync::Arc<crate::client::Handle>,

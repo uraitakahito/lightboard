@@ -6,7 +6,7 @@
 pub struct FrameValueNote {
     /// 解説の 1 行（言語ごとの字。どちらか 1 つは在る）。
     pub text: crate::types::FrameValueNoteText,
-    /// 詳しい頁（http(s) の絶対 URL）。
+    /// 詳しいページ（http(s) の絶対 URL）。
     pub url: ::std::option::Option<::std::string::String>,
 }
 impl FrameValueNote {
@@ -14,7 +14,7 @@ impl FrameValueNote {
     pub fn text(&self) -> &crate::types::FrameValueNoteText {
         &self.text
     }
-    /// 詳しい頁（http(s) の絶対 URL）。
+    /// 詳しいページ（http(s) の絶対 URL）。
     pub fn url(&self) -> ::std::option::Option<&str> {
         self.url.as_deref()
     }
@@ -54,17 +54,17 @@ impl FrameValueNoteBuilder {
     pub fn get_text(&self) -> &::std::option::Option<crate::types::FrameValueNoteText> {
         &self.text
     }
-    /// 詳しい頁（http(s) の絶対 URL）。
+    /// 詳しいページ（http(s) の絶対 URL）。
     pub fn url(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
         self.url = ::std::option::Option::Some(input.into());
         self
     }
-    /// 詳しい頁（http(s) の絶対 URL）。
+    /// 詳しいページ（http(s) の絶対 URL）。
     pub fn set_url(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
         self.url = input;
         self
     }
-    /// 詳しい頁（http(s) の絶対 URL）。
+    /// 詳しいページ（http(s) の絶対 URL）。
     pub fn get_url(&self) -> &::std::option::Option<::std::string::String> {
         &self.url
     }

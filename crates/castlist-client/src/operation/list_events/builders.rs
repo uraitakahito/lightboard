@@ -22,7 +22,7 @@ impl crate::operation::list_events::builders::ListEventsInputBuilder {
 }
 /// Fluent builder constructing a request to `ListEvents`.
 ///
-/// 出来事を、セッションをまたいで探す（監査の検索）。条件はどれも AND で、無くてもよい。並びは受けた順。 - `type` は重ねれば、どれかの種類（OR）。`session` はそのセッションの出来事。`from`・`to` は受けた時刻（`receivedAt`）の窓（両端を含む）。 - `reason`・`source` は `detail` の同じ名の欄が、その字と等しい出来事。 - `skewed` は時刻ずれの行。true だけを受ける（false は 400）。 - 頁は受けた順で後ろから続ける（辿る間に行が足されても、元の組に穴も重なりも出ない）。`nextToken` はこの検索の答えの物を渡す（違えば 400）。
+/// 出来事を、セッションをまたいで探す（監査の検索）。条件はどれも AND で、無くてもよい。並びは受けた順。 - `type` は重ねれば、どれかの種類（OR）。`session` はそのセッションの出来事。`from`・`to` は受けた時刻（`receivedAt`）の窓（両端を含む）。 - `reason`・`source` は `detail` の同じ名の欄が、その字と等しい出来事。 - `skewed` は時刻ずれの行。true だけを受ける（false は 400）。 - ページは受けた順で後ろから続ける（辿る間に行が足されても、元の組に穴も重なりも出ない）。`nextToken` はこの検索の答えの物を渡す（違えば 400）。
 #[derive(::std::clone::Clone, ::std::fmt::Debug)]
 pub struct ListEventsFluentBuilder {
     handle: ::std::sync::Arc<crate::client::Handle>,
@@ -212,17 +212,17 @@ impl ListEventsFluentBuilder {
     pub fn get_skewed(&self) -> &::std::option::Option<bool> {
         self.inner.get_skewed()
     }
-    /// 1 頁の数（既定 100）。
+    /// 1 ページの数（既定 100）。
     pub fn max_results(mut self, input: i32) -> Self {
         self.inner = self.inner.max_results(input);
         self
     }
-    /// 1 頁の数（既定 100）。
+    /// 1 ページの数（既定 100）。
     pub fn set_max_results(mut self, input: ::std::option::Option<i32>) -> Self {
         self.inner = self.inner.set_max_results(input);
         self
     }
-    /// 1 頁の数（既定 100）。
+    /// 1 ページの数（既定 100）。
     pub fn get_max_results(&self) -> &::std::option::Option<i32> {
         self.inner.get_max_results()
     }

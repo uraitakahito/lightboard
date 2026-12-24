@@ -173,6 +173,8 @@ mod put_setting;
 
 mod put_usage;
 
+mod put_wait;
+
 mod put_work;
 
 mod register_session;

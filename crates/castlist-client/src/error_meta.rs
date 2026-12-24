@@ -1080,6 +1080,54 @@ impl From<crate::operation::put_usage::PutUsageError> for Error {
 impl<R>
     From<
         ::aws_smithy_runtime_api::client::result::SdkError<
+            crate::operation::put_wait::PutWaitError,
+            R,
+        >,
+    > for Error
+where
+    R: Send + Sync + std::fmt::Debug + 'static,
+{
+    fn from(
+        err: ::aws_smithy_runtime_api::client::result::SdkError<
+            crate::operation::put_wait::PutWaitError,
+            R,
+        >,
+    ) -> Self {
+        match err {
+            ::aws_smithy_runtime_api::client::result::SdkError::ServiceError(context) => {
+                Self::from(context.into_err())
+            }
+            _ => Error::Unhandled(crate::error::sealed_unhandled::Unhandled {
+                meta: ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(&err).clone(),
+                source: err.into(),
+            }),
+        }
+    }
+}
+impl From<crate::operation::put_wait::PutWaitError> for Error {
+    fn from(err: crate::operation::put_wait::PutWaitError) -> Self {
+        match err {
+            crate::operation::put_wait::PutWaitError::ValidationError(inner) => {
+                Error::ValidationError(inner)
+            }
+            crate::operation::put_wait::PutWaitError::Conflict(inner) => Error::Conflict(inner),
+            crate::operation::put_wait::PutWaitError::Unavailable(inner) => {
+                Error::Unavailable(inner)
+            }
+            crate::operation::put_wait::PutWaitError::InternalError(inner) => {
+                Error::InternalError(inner)
+            }
+            crate::operation::put_wait::PutWaitError::Forbidden(inner) => Error::Forbidden(inner),
+            crate::operation::put_wait::PutWaitError::PayloadTooLarge(inner) => {
+                Error::PayloadTooLarge(inner)
+            }
+            crate::operation::put_wait::PutWaitError::Unhandled(inner) => Error::Unhandled(inner),
+        }
+    }
+}
+impl<R>
+    From<
+        ::aws_smithy_runtime_api::client::result::SdkError<
             crate::operation::put_work::PutWorkError,
             R,
         >,

@@ -630,6 +630,45 @@ pub(crate) fn put_usage_output_output_correct_errors(
     builder
 }
 
+pub(crate) fn put_wait_output_output_correct_errors(
+    mut builder: crate::operation::put_wait::builders::PutWaitOutputBuilder,
+) -> crate::operation::put_wait::builders::PutWaitOutputBuilder {
+    if builder.id.is_none() {
+        builder.id = Some(Default::default())
+    }
+    if builder.issuer.is_none() {
+        builder.issuer = Some(Default::default())
+    }
+    if builder.n.is_none() {
+        builder.n = Some(Default::default())
+    }
+    if builder.kind.is_none() {
+        builder.kind = Some(Default::default())
+    }
+    if builder.hand.is_none() {
+        builder.hand = Some(Default::default())
+    }
+    if builder.changed_at.is_none() {
+        builder.changed_at = Some(::aws_smithy_types::DateTime::from_fractional_secs(0, 0_f64))
+    }
+    if builder.sent_at.is_none() {
+        builder.sent_at = Some(::aws_smithy_types::DateTime::from_fractional_secs(0, 0_f64))
+    }
+    if builder.received_at.is_none() {
+        builder.received_at = Some(::aws_smithy_types::DateTime::from_fractional_secs(0, 0_f64))
+    }
+    if builder.clock_skew.is_none() {
+        builder.clock_skew = Some(Default::default())
+    }
+    if builder.status.is_none() {
+        builder.status = Some(Default::default())
+    }
+    if builder.session_id.is_none() {
+        builder.session_id = Some(Default::default())
+    }
+    builder
+}
+
 pub(crate) fn put_work_output_output_correct_errors(
     mut builder: crate::operation::put_work::builders::PutWorkOutputBuilder,
 ) -> crate::operation::put_work::builders::PutWorkOutputBuilder {
@@ -1200,6 +1239,24 @@ pub(crate) fn frame_value_notes_correct_errors(
 ) -> crate::types::builders::FrameValueNotesBuilder {
     if builder.items.is_none() {
         builder.items = Some(Default::default())
+    }
+    builder
+}
+
+pub(crate) fn session_wait_correct_errors(
+    mut builder: crate::types::builders::SessionWaitBuilder,
+) -> crate::types::builders::SessionWaitBuilder {
+    if builder.kind.is_none() {
+        builder.kind = Some(Default::default())
+    }
+    if builder.hand.is_none() {
+        builder.hand = Some(Default::default())
+    }
+    if builder.changed_at.is_none() {
+        builder.changed_at = Some(::aws_smithy_types::DateTime::from_fractional_secs(0, 0_f64))
+    }
+    if builder.skewed.is_none() {
+        builder.skewed = Some(Default::default())
     }
     builder
 }

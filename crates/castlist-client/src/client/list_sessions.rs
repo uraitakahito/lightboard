@@ -17,12 +17,13 @@ impl super::Client {
     ///   - [`skewed(bool)`](crate::operation::list_sessions::builders::ListSessionsFluentBuilder::skewed) / [`set_skewed(Option<bool>)`](crate::operation::list_sessions::builders::ListSessionsFluentBuilder::set_skewed):<br>required: **false**<br>時刻ずれの行を持つ（true だけ）。<br>
     ///   - [`sort(impl Into<String>)`](crate::operation::list_sessions::builders::ListSessionsFluentBuilder::sort) / [`set_sort(Option<String>)`](crate::operation::list_sessions::builders::ListSessionsFluentBuilder::set_sort):<br>required: **false**<br>`entered`（初めの登場。既定）か `exited`（最後の退場）。<br>
     ///   - [`order(impl Into<String>)`](crate::operation::list_sessions::builders::ListSessionsFluentBuilder::order) / [`set_order(Option<String>)`](crate::operation::list_sessions::builders::ListSessionsFluentBuilder::set_order):<br>required: **false**<br>`asc`（既定）か `desc`。<br>
-    ///   - [`max_results(i32)`](crate::operation::list_sessions::builders::ListSessionsFluentBuilder::max_results) / [`set_max_results(Option<i32>)`](crate::operation::list_sessions::builders::ListSessionsFluentBuilder::set_max_results):<br>required: **false**<br>1 頁の数（既定 100）。<br>
+    ///   - [`max_results(i32)`](crate::operation::list_sessions::builders::ListSessionsFluentBuilder::max_results) / [`set_max_results(Option<i32>)`](crate::operation::list_sessions::builders::ListSessionsFluentBuilder::set_max_results):<br>required: **false**<br>1 ページの数（既定 100）。<br>
     ///   - [`next_token(impl Into<String>)`](crate::operation::list_sessions::builders::ListSessionsFluentBuilder::next_token) / [`set_next_token(Option<String>)`](crate::operation::list_sessions::builders::ListSessionsFluentBuilder::set_next_token):<br>required: **false**<br>前の答えの `nextToken`。<br>
+    ///   - [`include(impl Into<String>)`](crate::operation::list_sessions::builders::ListSessionsFluentBuilder::include) / [`set_include(Option<Vec::<String>>)`](crate::operation::list_sessions::builders::ListSessionsFluentBuilder::set_include):<br>required: **false**<br>行に足す欄（6.2.0 から）。`wait` で、最後の待ち（`wait`）と最後に道具を呼んだ時刻（`lastActiveAt`）を足す。付けなければ足さない。<br>
     /// - On success, responds with [`ListSessionsOutput`](crate::operation::list_sessions::ListSessionsOutput) with field(s):
     ///   - [`as_of(DateTime)`](crate::operation::list_sessions::ListSessionsOutput::as_of): 読み始める前の castlist の時刻。
     ///   - [`sessions(Vec::<SessionRow>)`](crate::operation::list_sessions::ListSessionsOutput::sessions): (undocumented)
-    ///   - [`next_token(Option<String>)`](crate::operation::list_sessions::ListSessionsOutput::next_token): 次の頁の印。終わりなら無い。
+    ///   - [`next_token(Option<String>)`](crate::operation::list_sessions::ListSessionsOutput::next_token): 次のページの印。終わりなら無い。
     /// - On failure, responds with [`SdkError<ListSessionsError>`](crate::operation::list_sessions::ListSessionsError)
     pub fn list_sessions(
         &self,

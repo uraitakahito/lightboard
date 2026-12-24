@@ -20,9 +20,9 @@ pub struct GetUsageFrameOutput {
     /// 列ごとの値の並び（どの列も同じ長さ。無い値は null）。
     pub values:
         ::std::vec::Vec<::std::vec::Vec<::std::option::Option<::aws_smithy_types::Document>>>,
-    /// 続きの印。窓の行がこの頁で終わりなら無い。
+    /// 続きの印。窓の行がこのページで終わりなら無い。
     pub next: ::std::option::Option<::std::string::String>,
-    /// 行を切ったか（頁に分けるので、いつも false）。
+    /// 行を切ったか（ページに分けるので、いつも false）。
     pub truncated: bool,
     /// 画面の手がかり（既定の軸と色・主の量・見せる画面・表どうしの結び・表の一覧）。
     pub hints: ::aws_smithy_types::Document,
@@ -66,11 +66,11 @@ impl GetUsageFrameOutput {
         use std::ops::Deref;
         self.values.deref()
     }
-    /// 続きの印。窓の行がこの頁で終わりなら無い。
+    /// 続きの印。窓の行がこのページで終わりなら無い。
     pub fn next(&self) -> ::std::option::Option<&str> {
         self.next.as_deref()
     }
-    /// 行を切ったか（頁に分けるので、いつも false）。
+    /// 行を切ったか（ページに分けるので、いつも false）。
     pub fn truncated(&self) -> bool {
         self.truncated
     }
@@ -252,32 +252,32 @@ impl GetUsageFrameOutputBuilder {
     > {
         &self.values
     }
-    /// 続きの印。窓の行がこの頁で終わりなら無い。
+    /// 続きの印。窓の行がこのページで終わりなら無い。
     pub fn next(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
         self.next = ::std::option::Option::Some(input.into());
         self
     }
-    /// 続きの印。窓の行がこの頁で終わりなら無い。
+    /// 続きの印。窓の行がこのページで終わりなら無い。
     pub fn set_next(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
         self.next = input;
         self
     }
-    /// 続きの印。窓の行がこの頁で終わりなら無い。
+    /// 続きの印。窓の行がこのページで終わりなら無い。
     pub fn get_next(&self) -> &::std::option::Option<::std::string::String> {
         &self.next
     }
-    /// 行を切ったか（頁に分けるので、いつも false）。
+    /// 行を切ったか（ページに分けるので、いつも false）。
     /// This field is required.
     pub fn truncated(mut self, input: bool) -> Self {
         self.truncated = ::std::option::Option::Some(input);
         self
     }
-    /// 行を切ったか（頁に分けるので、いつも false）。
+    /// 行を切ったか（ページに分けるので、いつも false）。
     pub fn set_truncated(mut self, input: ::std::option::Option<bool>) -> Self {
         self.truncated = input;
         self
     }
-    /// 行を切ったか（頁に分けるので、いつも false）。
+    /// 行を切ったか（ページに分けるので、いつも false）。
     pub fn get_truncated(&self) -> &::std::option::Option<bool> {
         &self.truncated
     }

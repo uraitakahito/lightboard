@@ -179,6 +179,20 @@ where
                                     .transpose()?,
                                 );
                             }
+                            "wait" => {
+                                builder = builder.set_wait(
+                                    crate::protocol_serde::shape_session_wait::de_session_wait(
+                                        tokens,
+                                        _value,
+                                        depth + 1,
+                                    )?,
+                                );
+                            }
+                            "lastActiveAt" => {
+                                builder = builder.set_last_active_at(
+                                    ::aws_smithy_json::deserialize::token::expect_timestamp_or_null(tokens.next(), ::aws_smithy_types::date_time::Format::DateTimeWithOffset)?
+                                );
+                            }
                             _ => ::aws_smithy_json::deserialize::token::skip_value(tokens)?,
                         }
                     }

@@ -42,6 +42,10 @@ pub struct SessionRow {
     pub url: ::std::string::String,
     /// セッションを動かす CLI の名（6.1.0 から。例 `claude`・`codex`）。登録で送られなかった行は、鍵の付随する id の種類（`claude.session`・`codex.session`）から引く。どちらでも分からなければ無い。
     pub cli: ::std::option::Option<::std::string::String>,
+    /// 最後の待ち（`n` のいちばん大きい行。6.2.0 から）。ListSessions に `include=wait` を付けた時だけ、待ちのあるセッションに在る。
+    pub wait: ::std::option::Option<crate::types::SessionWait>,
+    /// 最後に道具を呼んだ時刻（鍵の `claude.session` の道具の呼びのうち、`kind` が `tool` の最後の `at`。6.2.0 から）。 道具の呼びは、その会話の id を鍵として初めに持ったセッションだけに当てる（別の出し手が後から同じ値を鍵にしたセッションには付かない）。 ListSessions に `include=wait` を付けた時だけ、道具の呼びのあるセッションに在る。
+    pub last_active_at: ::std::option::Option<::aws_smithy_types::DateTime>,
 }
 impl SessionRow {
     /// セッションの id（castlist が出す UUID v7 の字。小文字の 16 進）。
@@ -127,6 +131,14 @@ impl SessionRow {
     pub fn cli(&self) -> ::std::option::Option<&str> {
         self.cli.as_deref()
     }
+    /// 最後の待ち（`n` のいちばん大きい行。6.2.0 から）。ListSessions に `include=wait` を付けた時だけ、待ちのあるセッションに在る。
+    pub fn wait(&self) -> ::std::option::Option<&crate::types::SessionWait> {
+        self.wait.as_ref()
+    }
+    /// 最後に道具を呼んだ時刻（鍵の `claude.session` の道具の呼びのうち、`kind` が `tool` の最後の `at`。6.2.0 から）。 道具の呼びは、その会話の id を鍵として初めに持ったセッションだけに当てる（別の出し手が後から同じ値を鍵にしたセッションには付かない）。 ListSessions に `include=wait` を付けた時だけ、道具の呼びのあるセッションに在る。
+    pub fn last_active_at(&self) -> ::std::option::Option<&::aws_smithy_types::DateTime> {
+        self.last_active_at.as_ref()
+    }
 }
 impl SessionRow {
     /// Creates a new builder-style object to manufacture [`SessionRow`](crate::types::SessionRow).
@@ -162,6 +174,8 @@ pub struct SessionRowBuilder {
     pub(crate) effort: ::std::option::Option<::std::string::String>,
     pub(crate) url: ::std::option::Option<::std::string::String>,
     pub(crate) cli: ::std::option::Option<::std::string::String>,
+    pub(crate) wait: ::std::option::Option<crate::types::SessionWait>,
+    pub(crate) last_active_at: ::std::option::Option<::aws_smithy_types::DateTime>,
 }
 impl SessionRowBuilder {
     /// セッションの id（castlist が出す UUID v7 の字。小文字の 16 進）。
@@ -477,6 +491,37 @@ impl SessionRowBuilder {
     pub fn get_cli(&self) -> &::std::option::Option<::std::string::String> {
         &self.cli
     }
+    /// 最後の待ち（`n` のいちばん大きい行。6.2.0 から）。ListSessions に `include=wait` を付けた時だけ、待ちのあるセッションに在る。
+    pub fn wait(mut self, input: crate::types::SessionWait) -> Self {
+        self.wait = ::std::option::Option::Some(input);
+        self
+    }
+    /// 最後の待ち（`n` のいちばん大きい行。6.2.0 から）。ListSessions に `include=wait` を付けた時だけ、待ちのあるセッションに在る。
+    pub fn set_wait(mut self, input: ::std::option::Option<crate::types::SessionWait>) -> Self {
+        self.wait = input;
+        self
+    }
+    /// 最後の待ち（`n` のいちばん大きい行。6.2.0 から）。ListSessions に `include=wait` を付けた時だけ、待ちのあるセッションに在る。
+    pub fn get_wait(&self) -> &::std::option::Option<crate::types::SessionWait> {
+        &self.wait
+    }
+    /// 最後に道具を呼んだ時刻（鍵の `claude.session` の道具の呼びのうち、`kind` が `tool` の最後の `at`。6.2.0 から）。 道具の呼びは、その会話の id を鍵として初めに持ったセッションだけに当てる（別の出し手が後から同じ値を鍵にしたセッションには付かない）。 ListSessions に `include=wait` を付けた時だけ、道具の呼びのあるセッションに在る。
+    pub fn last_active_at(mut self, input: ::aws_smithy_types::DateTime) -> Self {
+        self.last_active_at = ::std::option::Option::Some(input);
+        self
+    }
+    /// 最後に道具を呼んだ時刻（鍵の `claude.session` の道具の呼びのうち、`kind` が `tool` の最後の `at`。6.2.0 から）。 道具の呼びは、その会話の id を鍵として初めに持ったセッションだけに当てる（別の出し手が後から同じ値を鍵にしたセッションには付かない）。 ListSessions に `include=wait` を付けた時だけ、道具の呼びのあるセッションに在る。
+    pub fn set_last_active_at(
+        mut self,
+        input: ::std::option::Option<::aws_smithy_types::DateTime>,
+    ) -> Self {
+        self.last_active_at = input;
+        self
+    }
+    /// 最後に道具を呼んだ時刻（鍵の `claude.session` の道具の呼びのうち、`kind` が `tool` の最後の `at`。6.2.0 から）。 道具の呼びは、その会話の id を鍵として初めに持ったセッションだけに当てる（別の出し手が後から同じ値を鍵にしたセッションには付かない）。 ListSessions に `include=wait` を付けた時だけ、道具の呼びのあるセッションに在る。
+    pub fn get_last_active_at(&self) -> &::std::option::Option<::aws_smithy_types::DateTime> {
+        &self.last_active_at
+    }
     /// Consumes the builder and constructs a [`SessionRow`](crate::types::SessionRow).
     /// This method will fail if any of the following fields are not set:
     /// - [`id`](crate::types::builders::SessionRowBuilder::id)
@@ -571,6 +616,8 @@ impl SessionRowBuilder {
                 )
             })?,
             cli: self.cli,
+            wait: self.wait,
+            last_active_at: self.last_active_at,
         })
     }
 }

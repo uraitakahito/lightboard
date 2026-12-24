@@ -7,7 +7,7 @@ pub struct ListEventsOutput {
     pub as_of: ::aws_smithy_types::DateTime,
     /// 受けた順。
     pub events: ::std::vec::Vec<crate::types::EventRow>,
-    /// 次の頁の印。終わりなら無い。
+    /// 次のページの印。終わりなら無い。
     pub next_token: ::std::option::Option<::std::string::String>,
 }
 impl ListEventsOutput {
@@ -20,7 +20,7 @@ impl ListEventsOutput {
         use std::ops::Deref;
         self.events.deref()
     }
-    /// 次の頁の印。終わりなら無い。
+    /// 次のページの印。終わりなら無い。
     pub fn next_token(&self) -> ::std::option::Option<&str> {
         self.next_token.as_deref()
     }
@@ -81,17 +81,17 @@ impl ListEventsOutputBuilder {
     pub fn get_events(&self) -> &::std::option::Option<::std::vec::Vec<crate::types::EventRow>> {
         &self.events
     }
-    /// 次の頁の印。終わりなら無い。
+    /// 次のページの印。終わりなら無い。
     pub fn next_token(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
         self.next_token = ::std::option::Option::Some(input.into());
         self
     }
-    /// 次の頁の印。終わりなら無い。
+    /// 次のページの印。終わりなら無い。
     pub fn set_next_token(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
         self.next_token = input;
         self
     }
-    /// 次の頁の印。終わりなら無い。
+    /// 次のページの印。終わりなら無い。
     pub fn get_next_token(&self) -> &::std::option::Option<::std::string::String> {
         &self.next_token
     }

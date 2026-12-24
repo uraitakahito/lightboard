@@ -6,7 +6,7 @@ impl super::Client {
     ///   - [`from(DateTime)`](crate::operation::get_usage_frame::builders::GetUsageFrameFluentBuilder::from) / [`set_from(Option<DateTime>)`](crate::operation::get_usage_frame::builders::GetUsageFrameFluentBuilder::set_from):<br>required: **true**<br>時刻の窓の始め（含む）。<br>
     ///   - [`to(DateTime)`](crate::operation::get_usage_frame::builders::GetUsageFrameFluentBuilder::to) / [`set_to(Option<DateTime>)`](crate::operation::get_usage_frame::builders::GetUsageFrameFluentBuilder::set_to):<br>required: **true**<br>時刻の窓の終わり（含まない）。`from` から 366 日まで。<br>
     ///   - [`table(impl Into<String>)`](crate::operation::get_usage_frame::builders::GetUsageFrameFluentBuilder::table) / [`set_table(Option<String>)`](crate::operation::get_usage_frame::builders::GetUsageFrameFluentBuilder::set_table):<br>required: **false**<br>表の名（`usage`・`events`・`work`）。無ければ `usage`。<br>
-    ///   - [`next(impl Into<String>)`](crate::operation::get_usage_frame::builders::GetUsageFrameFluentBuilder::next) / [`set_next(Option<String>)`](crate::operation::get_usage_frame::builders::GetUsageFrameFluentBuilder::set_next):<br>required: **false**<br>続きの印（前の頁の答えの `next` を、そのまま渡す）。<br>
+    ///   - [`next(impl Into<String>)`](crate::operation::get_usage_frame::builders::GetUsageFrameFluentBuilder::next) / [`set_next(Option<String>)`](crate::operation::get_usage_frame::builders::GetUsageFrameFluentBuilder::set_next):<br>required: **false**<br>続きの印（前のページの答えの `next` を、そのまま渡す）。<br>
     /// - On success, responds with [`GetUsageFrameOutput`](crate::operation::get_usage_frame::GetUsageFrameOutput) with field(s):
     ///   - [`protocol(String)`](crate::operation::get_usage_frame::GetUsageFrameOutput::protocol): 受け渡しの版（`heptascope/1`）。
     ///   - [`source(FrameSource)`](crate::operation::get_usage_frame::GetUsageFrameOutput::source): frame の出どころ。
@@ -16,8 +16,8 @@ impl super::Client {
     ///   - [`as_of(DateTime)`](crate::operation::get_usage_frame::GetUsageFrameOutput::as_of): 読み始める前の castlist の時刻。
     ///   - [`fields(Vec::<FrameField>)`](crate::operation::get_usage_frame::GetUsageFrameOutput::fields): 列の記述（`values` と同じ並び）。
     ///   - [`values(Vec::<Vec::<Option<Document>>>)`](crate::operation::get_usage_frame::GetUsageFrameOutput::values): 列ごとの値の並び（どの列も同じ長さ。無い値は null）。
-    ///   - [`next(Option<String>)`](crate::operation::get_usage_frame::GetUsageFrameOutput::next): 続きの印。窓の行がこの頁で終わりなら無い。
-    ///   - [`truncated(bool)`](crate::operation::get_usage_frame::GetUsageFrameOutput::truncated): 行を切ったか（頁に分けるので、いつも false）。
+    ///   - [`next(Option<String>)`](crate::operation::get_usage_frame::GetUsageFrameOutput::next): 続きの印。窓の行がこのページで終わりなら無い。
+    ///   - [`truncated(bool)`](crate::operation::get_usage_frame::GetUsageFrameOutput::truncated): 行を切ったか（ページに分けるので、いつも false）。
     ///   - [`hints(Document)`](crate::operation::get_usage_frame::GetUsageFrameOutput::hints): 画面の手がかり（既定の軸と色・主の量・見せる画面・表どうしの結び・表の一覧）。
     /// - On failure, responds with [`SdkError<GetUsageFrameError>`](crate::operation::get_usage_frame::GetUsageFrameError)
     pub fn get_usage_frame(

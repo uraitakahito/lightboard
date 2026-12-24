@@ -29,10 +29,12 @@ pub struct ListSessionsInput {
     pub sort: ::std::option::Option<::std::string::String>,
     /// `asc`（既定）か `desc`。
     pub order: ::std::option::Option<::std::string::String>,
-    /// 1 頁の数（既定 100）。
+    /// 1 ページの数（既定 100）。
     pub max_results: ::std::option::Option<i32>,
     /// 前の答えの `nextToken`。
     pub next_token: ::std::option::Option<::std::string::String>,
+    /// 行に足す欄（6.2.0 から）。`wait` で、最後の待ち（`wait`）と最後に道具を呼んだ時刻（`lastActiveAt`）を足す。付けなければ足さない。
+    pub include: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
 }
 impl ListSessionsInput {
     /// ラベル（`鍵:値`）。重ねれば、どれも持つセッション。
@@ -89,13 +91,19 @@ impl ListSessionsInput {
     pub fn order(&self) -> ::std::option::Option<&str> {
         self.order.as_deref()
     }
-    /// 1 頁の数（既定 100）。
+    /// 1 ページの数（既定 100）。
     pub fn max_results(&self) -> ::std::option::Option<i32> {
         self.max_results
     }
     /// 前の答えの `nextToken`。
     pub fn next_token(&self) -> ::std::option::Option<&str> {
         self.next_token.as_deref()
+    }
+    /// 行に足す欄（6.2.0 から）。`wait` で、最後の待ち（`wait`）と最後に道具を呼んだ時刻（`lastActiveAt`）を足す。付けなければ足さない。
+    ///
+    /// If no value was sent for this field, a default will be set. If you want to determine if no value was sent, use `.include.is_none()`.
+    pub fn include(&self) -> &[::std::string::String] {
+        self.include.as_deref().unwrap_or_default()
     }
 }
 impl ListSessionsInput {
@@ -126,6 +134,7 @@ pub struct ListSessionsInputBuilder {
     pub(crate) order: ::std::option::Option<::std::string::String>,
     pub(crate) max_results: ::std::option::Option<i32>,
     pub(crate) next_token: ::std::option::Option<::std::string::String>,
+    pub(crate) include: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
 }
 impl ListSessionsInputBuilder {
     /// Appends an item to `label`.
@@ -325,17 +334,17 @@ impl ListSessionsInputBuilder {
     pub fn get_order(&self) -> &::std::option::Option<::std::string::String> {
         &self.order
     }
-    /// 1 頁の数（既定 100）。
+    /// 1 ページの数（既定 100）。
     pub fn max_results(mut self, input: i32) -> Self {
         self.max_results = ::std::option::Option::Some(input);
         self
     }
-    /// 1 頁の数（既定 100）。
+    /// 1 ページの数（既定 100）。
     pub fn set_max_results(mut self, input: ::std::option::Option<i32>) -> Self {
         self.max_results = input;
         self
     }
-    /// 1 頁の数（既定 100）。
+    /// 1 ページの数（既定 100）。
     pub fn get_max_results(&self) -> &::std::option::Option<i32> {
         &self.max_results
     }
@@ -352,6 +361,29 @@ impl ListSessionsInputBuilder {
     /// 前の答えの `nextToken`。
     pub fn get_next_token(&self) -> &::std::option::Option<::std::string::String> {
         &self.next_token
+    }
+    /// Appends an item to `include`.
+    ///
+    /// To override the contents of this collection use [`set_include`](Self::set_include).
+    ///
+    /// 行に足す欄（6.2.0 から）。`wait` で、最後の待ち（`wait`）と最後に道具を呼んだ時刻（`lastActiveAt`）を足す。付けなければ足さない。
+    pub fn include(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
+        let mut v = self.include.unwrap_or_default();
+        v.push(input.into());
+        self.include = ::std::option::Option::Some(v);
+        self
+    }
+    /// 行に足す欄（6.2.0 から）。`wait` で、最後の待ち（`wait`）と最後に道具を呼んだ時刻（`lastActiveAt`）を足す。付けなければ足さない。
+    pub fn set_include(
+        mut self,
+        input: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    ) -> Self {
+        self.include = input;
+        self
+    }
+    /// 行に足す欄（6.2.0 から）。`wait` で、最後の待ち（`wait`）と最後に道具を呼んだ時刻（`lastActiveAt`）を足す。付けなければ足さない。
+    pub fn get_include(&self) -> &::std::option::Option<::std::vec::Vec<::std::string::String>> {
+        &self.include
     }
     /// Consumes the builder and constructs a [`ListSessionsInput`](crate::operation::list_sessions::ListSessionsInput).
     pub fn build(
@@ -376,6 +408,7 @@ impl ListSessionsInputBuilder {
             order: self.order,
             max_results: self.max_results,
             next_token: self.next_token,
+            include: self.include,
         })
     }
 }
