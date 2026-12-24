@@ -141,7 +141,7 @@ jobs:
             case "$GITHUB_REF_NAME" in
               *-rc.*) echo "rc: 次の版の候補（pre-release）。"; echo ;;
             esac
-            echo "変えたことは [CHANGELOG.md]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/CHANGELOG.md)。動かし方は [README.md]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/README.md)。"
+            echo "変えたことは [CHANGELOG.md]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/CHANGELOG.md)。動かし方は [文書](https://uraitakahito.github.io/lightboard/run.html)（同じ tag の push で、この版の文書が出る）。"
             echo
             cat out/image-report.md
           } > notes.md

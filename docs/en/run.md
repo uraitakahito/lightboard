@@ -1,8 +1,31 @@
-# Running and checking
-
-[日本語](../src/run.md)
+# Running
 
 lightboard stores nothing. It asks the upstream servers and turns their answers into screens, so stopping it loses nothing. It is meant to be reachable on `127.0.0.1` only and has no sign-in; requests whose Host is not `127.0.0.1` or `localhost` are refused.
+
+## Start
+
+Released images are at `ghcr.io/uraitakahito/lightboard:v<version>` (arm64; each [release](https://github.com/uraitakahito/lightboard/releases) lists its digest). Inside the container it listens on 8080. For `<host>:<port>`, give the running upstream servers (see "Settings" below).
+
+```sh
+docker run --rm -p 127.0.0.1:18810:8080 \
+  -e LIGHTBOARD_CASTLIST_URL=http://<host>:<port> \
+  -e LIGHTBOARD_PAGETRAY_URL=http://<host>:<port> \
+  -e LIGHTBOARD_ARTIFACT_SHELF_URL=http://<host>:<port> \
+  ghcr.io/uraitakahito/lightboard:v<version>
+```
+
+Always write `127.0.0.1:` in `-p`; without it the port is open to the LAN.
+
+To run from source you need Rust (the version is in `rust-toolchain.toml`), `curl` and `bash`.
+
+```sh
+ci/build-web.sh   # builds the screens to wasm in crates/server/web/, which the server embeds
+LIGHTBOARD_LISTEN=127.0.0.1:18810 \
+LIGHTBOARD_CASTLIST_URL=http://<host>:<port> \
+LIGHTBOARD_PAGETRAY_URL=http://<host>:<port> \
+LIGHTBOARD_ARTIFACT_SHELF_URL=http://<host>:<port> \
+  cargo run --release -p lightboard
+```
 
 ## Settings
 
@@ -25,17 +48,25 @@ Settings are environment variables, read once at startup. If one is malformed, t
 - **Upstream URLs and link URLs are different things.** lightboard itself connects to the upstream URLs; inside a container, `127.0.0.1` is the container, so use a container name on the same network or the name of the host. Link URLs are opened by a person's browser.
 - Names and values match callboard's `CALLBOARD_…`, so you can copy them and change the prefix.
 
-The upstream versions each release needs are in the 「上流」 line of its section in the [CHANGELOG](../../CHANGELOG.md).
+The upstream versions each release needs are in the <span lang="ja">「上流」</span> (upstream) line of its section in the [CHANGELOG](https://github.com/uraitakahito/lightboard/blob/main/CHANGELOG.md) (Japanese).
 
 ## Check
 
-The commands to start it are in the [README](../../README.en.md#run). `<port>` below is the port you published.
+The commands to start it are in "[Start](#start)" above. `<port>` below is the port you published.
 
 1. `curl -s http://127.0.0.1:<port>/healthz` returns `{"status":"ok","version":"<version>",…}`. This only says that lightboard is alive; it does not ask the upstreams.
 2. Open `http://127.0.0.1:<port>/`. Under "Upstreams", Home shows the version of each upstream it can reach and the reason for each one it cannot. Without a browser: `curl -s http://127.0.0.1:<port>/api/home`.
 3. Make sure it is not open to the LAN: `lsof -nP -iTCP:<port> -sTCP:LISTEN` must list `127.0.0.1:<port>` only. If you see `*:<port>`, `127.0.0.1:` is missing from `-p`.
 
 **Screen URLs return 200 even when an upstream is down or a parameter is wrong**, because the screen loads first and shows the reason itself. To monitor by status code, use `/healthz` for lightboard, `/api/usage` for castlist, `/api/messages` for pagetray and `/api/pages` for artifact-shelf (503 when the upstream cannot be reached). `/api/home`, `/api/board` and `/api/four-keys` return 200 even then, with the reason in the body.
+
+## Upgrade
+
+It stores no data, so stop and remove the old container and start the new version with the same environment variables. Rolling back is the same with the old version.
+
+1. In the [CHANGELOG](https://github.com/uraitakahito/lightboard/blob/main/CHANGELOG.md), check the sections between the two versions for changes to the upstream versions it needs and to the environment variables.
+2. Note the old container's name, port and environment (`docker inspect <name>`), stop and remove it, and start the new one with only `v<version>` changed. Adding the digest from the release (`v<version>@sha256:<digest>`) makes sure you run exactly what was released.
+3. Check that `version` in `/healthz` is the new one. Screens that are already open switch when you reload them.
 
 ## Troubleshooting
 
@@ -44,7 +75,7 @@ The log goes to stdout only (`docker logs <name>`). It has the start and stop li
 | What you see | Where to look |
 |---|---|
 | It does not start | The last `lightboard: …` line names the environment variable and what is wrong with it. If it names none, `LIGHTBOARD_LISTEN` is malformed or the port is already in use |
-| A screen says it cannot ask or reach an upstream | The `上流に聞けない` line: `upstream=` is which one, `api=` is the address, `error=` is the reason (name not found, wrong port, status returned). The start line shows the configured addresses (`castlist=…`) |
+| A screen says it cannot ask or reach an upstream | The <span lang="ja">`上流に聞けない`</span> ("cannot ask the upstream") line: `upstream=` is which one, `api=` is the address, `error=` is the reason (name not found, wrong port, status returned). The start line shows the configured addresses (`castlist=…`) |
 | 403 | The `refused` line. `reason="host"`: Host is not `127.0.0.1` or `localhost`. `reason="origin"`: a write from a page in a browser. `reason="screen"`: a file upload that did not come from this screen |
 | The screen stays blank | Whether the browser supports WebAssembly and WebGPU or WebGL2. The reason is in the browser console |
 | The screen is still the old version after an upgrade | A screen that was already open keeps running the old version until you reload it |
