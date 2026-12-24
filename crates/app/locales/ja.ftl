@@ -572,10 +572,11 @@ reply-review-waiting = レビュー待ち
 reply-reviewed = レビュー済み
 reply-escalated = 上げた
 reply-decided = 決まった
-verdict-approve = よい
-verdict-concerns = 気になる所あり
-verdict-reject = 直すべき
-verdict-not-assessed = 見られなかった
+# レビューの判定は、日本語の画面でも英語の字にする（英語の画面と同じ組）。
+verdict-approve = Approved
+verdict-concerns = Concerns
+verdict-reject = Needs changes
+verdict-not-assessed = Not assessed
 
 # 相関図の画面
 network-total = { $lanes } 課題・{ $sessions } セッション・{ $edges } 線

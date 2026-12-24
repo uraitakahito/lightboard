@@ -144,7 +144,8 @@ fn 行に_判定と返事と_見た物と_見たレビューと_送り手を出�
         ("（題なし）", 1),
         // 行の頭と、見たレビューの link。
         ("review-3", 2),
-        ("気になる所あり", 2),
+        // 判定は、日本語の画面でも英語の字。
+        ("Concerns", 2),
         // 行の頭と、見た物の link。
         ("plan-1", 2),
         ("garden#12", 1),
@@ -423,7 +424,7 @@ fn 続きを読み_印の知らせで_先の行も替わる() {
     harness.run();
     assert_eq!(seen(&harness, "レビュー待ち"), 1);
     assert_eq!(seen(&harness, "review-9"), 1);
-    assert_eq!(seen(&harness, "直すべき"), 1);
+    assert_eq!(seen(&harness, "Needs changes"), 1);
 }
 
 #[test]
