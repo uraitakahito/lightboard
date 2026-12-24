@@ -29,6 +29,7 @@ fn task(project: &str, key: &str, status: Status) -> Task {
             to: None,
             holder: Holder::Member,
         }],
+        turns: Vec::new(),
     }
 }
 

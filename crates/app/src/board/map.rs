@@ -6,16 +6,17 @@ use egui::{
     Align2, Color32, CursorIcon, FontId, Painter, PointerButton, Pos2, Rect, Sense, Ui, Vec2,
     WidgetInfo, vec2,
 };
-use lightboard_core::board::{Board, Flow, Hop, Member, Pace};
+use lightboard_core::board::{Board, Flow, Hop, Member, Pace, Turn};
 use lightboard_core::clock;
 use lightboard_core::exchanges::Holder;
 use lightboard_core::screen::Screen as PageScreen;
 use lightboard_core::section::Section;
-use lightboard_core::tasks::Status;
+use lightboard_core::tasks::{Answerer, Status};
 
 use super::href;
 use super::lists::Lists;
 use super::plan::{Island, Plan, plan, role};
+use super::turns;
 use super::waits;
 use crate::i18n::{lasted, t, t_with, text};
 use crate::link::{self, Follow};
@@ -86,9 +87,10 @@ pub struct Cover<'a> {
 /// 図の上の字。
 struct Tag {
     at: Point,
-    /// 1 行目と、2 行目（控えめな大きさで、色を付ける）。
+    /// 1 行目と、2 行目・3 行目（控えめな大きさで、色を付ける）。
     name: String,
     under: Option<(String, Color32)>,
+    more: Option<(String, Color32)>,
     href: Option<String>,
 }
 
@@ -172,6 +174,7 @@ impl Map {
         #[cfg(not(target_arch = "wasm32"))]
         drop(Arc::new(scene));
         words(&painter, lens, rects, board, members.is_empty());
+        self.arrows(&painter, &view, board, rects);
         let tags = self.tags(members, flow, board, now);
         let on_tag = self.write(ui, &painter, &view, tags, rects, follow);
         self.headings(&painter, &view, members, rects, time);
@@ -374,7 +377,7 @@ impl Map {
         for (n, member) in members.iter().enumerate() {
             self.member(&mut scene, n, member, members, flow);
         }
-        self.balls(&mut scene, members, flow);
+        self.balls(&mut scene, board);
         self.person(&mut scene, board);
         for flight in &self.flights {
             self.comet(&mut scene, flight, members, time);
@@ -430,32 +433,25 @@ impl Map {
     }
 
     /// 返事待ち: 頼んだ側から、持ち手へ、持ち手の色の粒が流れる線。
-    fn balls(&self, scene: &mut Scene, members: &[Member], flow: Option<&Flow>) {
-        let islands = self.plan.hubs.iter().flat_map(|hub| {
-            let lead = hub.leads.last();
-            hub.islands.iter().map(move |island| (island, lead))
-        });
-        for (island, lead) in islands {
-            let Some(Status::Waiting(waiting)) = flow.and_then(|flow| status(flow, island)) else {
+    fn balls(&self, scene: &mut Scene, board: &Board) {
+        let mut owed: Vec<(Point, Answerer)> = Vec::new();
+        for turn in turns::all(board) {
+            let Some([from, to]) = self.turn_ends(turn) else {
                 continue;
             };
-            let spot = |n: usize| self.spot(&members[n].id);
-            let reader = |n: &&usize| role(&members[**n]) == Role::StaffEngineer;
-            let to = match waiting.holder {
-                Holder::Pm => Some(self.plan.person),
-                Holder::Tpm => lead.and_then(|n| spot(*n)),
-                Holder::Staff => island.members.iter().find(reader).and_then(|n| spot(*n)),
-                // 頼まれた仕事をしている（ふだんの姿なので、線を引かない）。
-                Holder::Member => None,
-            };
-            let from = island.members.first().and_then(|n| spot(*n));
-            let (Some(from), Some(to)) = (from, to) else {
-                continue;
-            };
-            let color = held_by(waiting.holder);
+            if turn.answerer != Answerer::Pm && !owed.iter().any(|(at, _)| *at == to) {
+                owed.push((to, turn.answerer));
+            }
+            let color = turns::color(turn.answerer);
             let bend = arch(from, to, 0.18);
             let ink = Ink::new(color, 0.55, 1.1);
-            arc(scene, [from, bend, to], 1.0, ink);
+            // ほかの project の TPM メンバーへの問いは、破線。
+            let dash = if turn.answerer == Answerer::OtherTpm {
+                12.0
+            } else {
+                0.0
+            };
+            arc(scene, [from, bend, to], 1.0, ink, dash);
             scene.sparks.extend((0..3).map(|n| Spark {
                 from,
                 phase: n as f32 / 3.0,
@@ -466,13 +462,59 @@ impl Map {
                 ink: Ink::new(color, 1.0, 2.0),
             }));
         }
+        // 答える番の在る者は、答える者の色で光る（Product Manager は [`Self::person`]）。
+        for (at, answerer) in owed {
+            let glow = Ink::new(turns::color(answerer), 0.4, 1.4);
+            scene.marks.push(Mark::new(Sign::Glow, at, 40.0, glow));
+        }
+    }
+
+    /// 答える番の、待つ者と答える者の置き場。答える者の居ない番（宛先の分からない・居ない）は無い。
+    fn turn_ends(&self, turn: &Turn) -> Option<[Point; 2]> {
+        let from = self.spot(turn.from_id.as_deref()?)?;
+        let to = match turn.answerer {
+            Answerer::Pm => self.plan.person,
+            _ => self.spot(turn.to_id.as_deref()?)?,
+        };
+        Some([from, to])
+    }
+
+    /// 答える番の弧の終わりに、向きの矢じりを描く（板に重なる所では描かない）。
+    fn arrows(&self, painter: &Painter, view: &View, board: &Board, rects: &[Rect]) {
+        for turn in turns::all(board) {
+            let Some([from, to]) = self.turn_ends(turn) else {
+                continue;
+            };
+            let bend = arch(from, to, 0.18);
+            let (Some(tip), Some(back)) = (
+                view.place(curve(from, bend, to, 0.86)),
+                view.place(curve(from, bend, to, 0.8)),
+            ) else {
+                continue;
+            };
+            let along = (tip - back).normalized();
+            if !along.is_finite() || rects.iter().any(|card| card.contains(tip)) {
+                continue;
+            }
+            let across = along.rot90();
+            let size = 7.0;
+            let points = vec![
+                tip + along * size,
+                tip - along * size * 0.6 + across * size * 0.8,
+                tip - along * size * 0.6 - across * size * 0.8,
+            ];
+            let color = turns::color(turn.answerer);
+            painter.add(egui::Shape::convex_polygon(
+                points,
+                color,
+                egui::Stroke::NONE,
+            ));
+        }
     }
 
     fn person(&self, scene: &mut Scene, board: &Board) {
-        let waiting = board
-            .pages
-            .ready()
-            .is_some_and(|pages| !pages.waiting.is_empty());
+        // 答える番が在る時だけ光る（返事待ちの確認のページか、開いた PM への問い）。
+        let waiting = turns::pm_owed(board) > 0;
         let (at, color) = (self.plan.person, Role::Human.color());
         let solid = Solid {
             at,
@@ -563,26 +605,64 @@ impl Map {
     }
 
     fn tags(&self, members: &[Member], flow: Option<&Flow>, board: &Board, now: i64) -> Vec<Tag> {
-        let waiting = board.pages.ready().map_or(0, |pages| pages.waiting.len());
+        let waiting = turns::pm_owed(board);
         let under = (waiting > 0).then(|| {
-            let text = t_with("board-person", [("count", waiting.into())]);
+            let text = t_with("board-turns", [("count", waiting.into())]);
             (text, Role::Human.color())
         });
         let mut tags = vec![Tag {
             at: self.plan.person,
             name: "Product Manager".to_owned(),
             under,
+            more: None,
             href: Some(href(&PageScreen::Pages, "reply", "waiting")),
         }];
+        let turns: Vec<&Turn> = turns::all(board).collect();
         let names: Vec<&str> = self.plan.hubs.iter().map(|hub| &*hub.project).collect();
         let shared = lightboard_core::tasks::shared_head(&names);
         for hub in &self.plan.hubs {
             let name = hub.project.strip_prefix(shared).unwrap_or(&hub.project);
             let lead = hub.leads.last().map(|n| &members[*n]);
+            let id = lead.map(|lead| lead.id.as_str());
+            // 答える番が在れば、project の名に添える。
+            let owed = turns
+                .iter()
+                .filter(|turn| turn.to_id.as_deref() == id && id.is_some());
+            let owed = owed.count();
+            let mut under = name.to_owned();
+            let mut ink = MUTE;
+            if owed > 0 {
+                let count = t_with("board-turns", [("count", owed.into())]);
+                under = if name.is_empty() {
+                    count
+                } else {
+                    format!("{name}・{count}")
+                };
+                ink = Role::Tpm.color();
+            }
+            // TPM メンバー自身の待ち: ほかの project の TPM への開いた問い（いちばん古い物）か、自分で言う待ち。
+            let asking = turns.iter().find(|turn| {
+                turn.answerer == Answerer::OtherTpm && turn.from_id.as_deref() == id && id.is_some()
+            });
+            let more = match asking {
+                Some(turn) => {
+                    let text = t_with(
+                        "board-tpm-asking",
+                        [
+                            ("to", turns::other_name(turn, shared).into()),
+                            ("heading", kind(&turn.heading).into()),
+                            ("lasted", lasted(now - turn.since).into()),
+                        ],
+                    );
+                    Some((text, Role::Tpm.color()))
+                }
+                None => lead.and_then(|lead| waits::brief(lead, now, INK)),
+            };
             tags.push(Tag {
                 at: lead.and_then(|lead| self.spot(&lead.id)).unwrap_or(hub.at),
                 name: "TPM".to_owned(),
-                under: (!name.is_empty()).then(|| (name.to_owned(), MUTE)),
+                under: (!under.is_empty()).then_some((under, ink)),
+                more,
                 href: lead.map(|lead| session_href(&lead.id)),
             });
             for island in &hub.islands {
@@ -591,15 +671,33 @@ impl Map {
                     continue;
                 };
                 let status = flow.and_then(|flow| status(flow, island));
-                // メンバーが自分で言う待ちが在れば、それを。無ければ、メッセージから組んだ様子を。
-                let under = waits::brief(first, now, INK)
-                    .or_else(|| status.map(|status| spoken(status, now)));
+                // 自分の頼みの答えを待っていれば、それを（いちばん古い物）。控えなら灰の字。ほかは、メンバーが自分で言う待ちか、
+                // メッセージから組んだ様子。
+                let asking = turns
+                    .iter()
+                    .find(|turn| turn.from_id.as_deref() == Some(&first.id));
+                let under = if let Some(turn) = asking {
+                    let text = t_with(
+                        "board-asking",
+                        [
+                            ("heading", kind(&turn.heading).into()),
+                            ("lasted", lasted(now - turn.since).into()),
+                        ],
+                    );
+                    Some((text, turns::color(turn.answerer)))
+                } else if turns::is_standby(board, first) {
+                    Some((t("board-standby-short"), MUTE))
+                } else {
+                    waits::brief(first, now, INK)
+                        .or_else(|| status.map(|status| spoken(status, now)))
+                };
                 let task = island.task.as_ref();
                 let href = task.map(|key| task::href(key, &island.project, None));
                 tags.push(Tag {
                     at,
                     name: island.name.clone(),
                     under,
+                    more: None,
                     href: href.or_else(|| Some(session_href(&first.id))),
                 });
             }
@@ -625,11 +723,17 @@ impl Map {
             };
             let small = FontId::proportional(11.0);
             let name = painter.layout_no_wrap(tag.name.clone(), FontId::proportional(13.0), INK);
-            let under = tag
-                .under
-                .map(|(text, color)| painter.layout_no_wrap(text, small, color));
-            let more = under.as_ref().map_or(vec2(0.0, 0.0), |text| text.size());
-            let size = vec2(name.size().x.max(more.x), name.size().y + more.y);
+            let lines: Vec<_> = [tag.under.clone(), tag.more.clone()]
+                .into_iter()
+                .flatten()
+                .map(|(text, color)| painter.layout_no_wrap(text, small.clone(), color))
+                .collect();
+            let wide = lines
+                .iter()
+                .map(|text| text.size().x)
+                .fold(name.size().x, f32::max);
+            let tall = lines.iter().map(|text| text.size().y).sum::<f32>();
+            let size = vec2(wide, name.size().y + tall);
             let free = |rect: &Rect| !placed.iter().any(|other| other.intersects(*rect));
             let drop = view.unit(view.depth(tag.at)) * 20.0 * grow(view.depth(tag.at)) + 6.0;
             let below = Rect::from_min_size(at + vec2(-size.x / 2.0, drop), size);
@@ -667,8 +771,10 @@ impl Map {
             let left = center(name.size().x);
             let height = name.size().y;
             painter.galley_with_override_text_color(Pos2::new(left, inside.top()), name, ink);
-            if let Some(text) = under {
-                let at = Pos2::new(center(text.size().x), inside.top() + height);
+            let mut top = inside.top() + height;
+            for text in lines {
+                let at = Pos2::new(center(text.size().x), top);
+                top += text.size().y;
                 painter.galley(at, text, INK);
             }
         }
@@ -793,10 +899,14 @@ fn arch(from: Point, to: Point, high: f32) -> Point {
     bend
 }
 
-fn arc(scene: &mut Scene, [from, bend, to]: [Point; 3], radius: f32, ink: Ink) {
+/// 弧。`dash` が 0 でなければ、その長さごとに切れる破線。
+fn arc(scene: &mut Scene, [from, bend, to]: [Point; 3], radius: f32, ink: Ink, dash: f32) {
     const PIECES: usize = 14;
     let point = |n: usize| curve(from, bend, to, n as f32 / PIECES as f32);
-    let pieces = (0..PIECES).map(|n| beam(point(n), point(n + 1), radius, ink));
+    let pieces = (0..PIECES).map(|n| Beam {
+        dash,
+        ..beam(point(n), point(n + 1), radius, ink)
+    });
     scene.beams.extend(pieces);
 }
 
@@ -877,8 +987,243 @@ fn about(member: &Member, flow: Option<&Flow>, now: i64) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use egui::{pos2, vec2};
+    use lightboard_core::board::{Task as BoardTask, Wait, WaitKind};
+    use lightboard_core::tasks::Status;
 
     use super::*;
+
+    const NOW: i64 = 1_800_000_000_000;
+    const MINUTE: i64 = 60_000;
+
+    fn member(
+        id: &str,
+        role: &str,
+        project: &str,
+        task: Option<&str>,
+        wait: Option<WaitKind>,
+    ) -> Member {
+        let address = match (role, task) {
+            ("tpm", _) => "tpm".to_owned(),
+            (_, Some(task)) => task.to_owned(),
+            _ => id.to_owned(),
+        };
+        Member {
+            id: id.to_owned(),
+            name: format!("{id}.1"),
+            role: Some(role.to_owned()),
+            project: Some(project.to_owned()),
+            task: task.map(str::to_owned),
+            address: Some(address),
+            lead: (role != "tpm").then(|| format!("{project}-tpm")),
+            model: None,
+            effort: None,
+            since: NOW - 60 * MINUTE,
+            active: None,
+            wait: wait.map(|kind| Wait {
+                kind,
+                text: None,
+                hand: false,
+                changed: NOW - 3 * MINUTE,
+                skewed: false,
+            }),
+            still: None,
+            pace: Pace::Quiet,
+        }
+    }
+
+    fn turn(
+        id: &str,
+        answerer: Answerer,
+        from: &str,
+        to: Option<&str>,
+        to_project: Option<&str>,
+    ) -> Turn {
+        Turn {
+            id: id.to_owned(),
+            heading: if answerer == Answerer::OtherTpm {
+                "ask-other-tpm"
+            } else {
+                "ask-tpm"
+            }
+            .to_owned(),
+            answerer,
+            since: NOW - 5 * MINUTE,
+            from: String::new(),
+            to: String::new(),
+            from_id: Some(from.to_owned()),
+            to_id: to.map(str::to_owned),
+            to_project: to_project.map(str::to_owned),
+        }
+    }
+
+    /// project 2 つ（w-garden・w-orchard）の現況。`turns` は w-garden の課題 APP-1 の番。
+    fn scene_board(turns: Vec<Turn>) -> (Vec<Member>, Board) {
+        let members = vec![
+            member("w-garden-tpm", "tpm", "w-garden", None, None),
+            member(
+                "swe",
+                "software-engineer",
+                "w-garden",
+                Some("APP-1"),
+                Some(WaitKind::Work),
+            ),
+            member(
+                "idle",
+                "software-engineer",
+                "w-garden",
+                Some("APP-2"),
+                Some(WaitKind::Tpm),
+            ),
+            member("w-orchard-tpm", "tpm", "w-orchard", None, None),
+        ];
+        let task = BoardTask {
+            project: "w-garden".to_owned(),
+            key: "APP-1".to_owned(),
+            status: Status::Idle,
+            turns,
+        };
+        let board = Board {
+            now: NOW,
+            members: Section::Ready(members.clone()),
+            messages: Section::Ready(Flow {
+                tasks: vec![task],
+                ..Flow::default()
+            }),
+            pages: Section::Ready(Default::default()),
+            ci: None,
+            work: Section::Ready(Default::default()),
+        };
+        (members, board)
+    }
+
+    fn drawn(members: &[Member], board: &Board) -> (Map, Scene) {
+        let mut map = Map::default();
+        map.renew(members, Vec::new());
+        map.settle(members, 0.0, true);
+        let scene = map.scene(members, board, 0.0);
+        (map, scene)
+    }
+
+    /// `at` に置いた光（答える番の光の大きさの物）の数。
+    fn glows(scene: &Scene, at: Point) -> usize {
+        let marks = scene.marks.iter();
+        marks
+            .filter(|mark| mark.at == at && mark.radius == 40.0)
+            .count()
+    }
+
+    #[test]
+    fn 答える番の在る者だけが光り_番の無い時は光らない() {
+        crate::i18n::set(crate::Lang::Ja);
+        let (members, quiet) = scene_board(Vec::new());
+        let (map, scene) = drawn(&members, &quiet);
+        let tpm = map.spot("w-garden-tpm").unwrap();
+        assert_eq!(glows(&scene, tpm), 0);
+        let asked = vec![turn("q1", Answerer::Tpm, "swe", Some("w-garden-tpm"), None)];
+        let (_, busy) = scene_board(asked);
+        let (_, scene) = drawn(&members, &busy);
+        assert_eq!(glows(&scene, tpm), 1);
+        let far = map.spot("w-orchard-tpm").unwrap();
+        assert_eq!(glows(&scene, far), 0);
+    }
+
+    #[test]
+    fn ほかの_project_の_tpm_への問いは_宛先が分かる時だけ破線で結び_分からなければ線を引かない() {
+        crate::i18n::set(crate::Lang::Ja);
+        let (members, known) = scene_board(vec![turn(
+            "q1",
+            Answerer::OtherTpm,
+            "w-garden-tpm",
+            Some("w-orchard-tpm"),
+            Some("w-orchard"),
+        )]);
+        let (_, scene) = drawn(&members, &known);
+        let dashed = scene.beams.iter().filter(|beam| beam.dash > 0.0).count();
+        assert!(dashed > 0);
+        let (_, unknown) = scene_board(vec![turn(
+            "q1",
+            Answerer::OtherTpm,
+            "w-garden-tpm",
+            None,
+            None,
+        )]);
+        let (_, scene) = drawn(&members, &unknown);
+        assert_eq!(scene.beams.iter().filter(|beam| beam.dash > 0.0).count(), 0);
+    }
+
+    #[test]
+    fn メッセージを読み切れていない時は_控えにしない() {
+        crate::i18n::set(crate::Lang::Ja);
+        let (members, mut board) = scene_board(Vec::new());
+        let idle = &members[2];
+        assert!(turns::is_standby(&board, idle));
+        if let Section::Ready(flow) = &mut board.messages {
+            flow.partial = true;
+        }
+        assert!(!turns::is_standby(&board, idle));
+        assert!(turns::standby(&board).is_none());
+        board.messages = Section::Failed(lightboard_core::text::Text::new("upstream-unreachable"));
+        assert!(!turns::is_standby(&board, idle));
+        let (map, _) = drawn(&members, &board);
+        let tags = map.tags(&members, board.messages.ready(), &board, NOW);
+        let tag = tags.iter().find(|tag| tag.name == "APP-2").unwrap();
+        assert_ne!(
+            tag.under.as_ref().map(|u| u.0.as_str()),
+            Some("控え・次の依頼まで")
+        );
+    }
+
+    #[test]
+    fn 名札は_待つ者に何を待つか_答える者に番の数_控えに灰の字_tpm_に自分の待ちを出す() {
+        crate::i18n::set(crate::Lang::Ja);
+        let (members, board) = scene_board(vec![
+            turn("q1", Answerer::Tpm, "swe", Some("w-garden-tpm"), None),
+            turn(
+                "q2",
+                Answerer::OtherTpm,
+                "w-garden-tpm",
+                Some("w-orchard-tpm"),
+                Some("w-orchard"),
+            ),
+        ]);
+        let (map, _) = drawn(&members, &board);
+        let flow = board.messages.ready();
+        let tags = map.tags(&members, flow, &board, NOW);
+        let under = |name: &str, at: Option<&str>| {
+            let tag = tags
+                .iter()
+                .find(|tag| tag.name == name && at.is_none_or(|at| map.spot(at) == Some(tag.at)));
+            let tag = tag.unwrap_or_else(|| panic!("{name} の名札が無い"));
+            (
+                tag.under.clone().map(|u| u.0),
+                tag.more.clone().map(|m| m.0),
+            )
+        };
+        assert_eq!(
+            under("APP-1", None).0.as_deref(),
+            Some("答えを待つ: TPM に相談・5 分")
+        );
+        assert_eq!(
+            under("APP-2", None).0.as_deref(),
+            Some("控え・次の依頼まで")
+        );
+        let (tpm, asking) = under("TPM", Some("w-garden-tpm"));
+        assert_eq!(tpm.as_deref(), Some("w-garden・答える番 1"));
+        assert_eq!(
+            asking.as_deref(),
+            Some("待つ → TPM w-orchard: ほかの TPM に頼む・5 分")
+        );
+        // ほかの project の TPM メンバーも、答える番を持つ。
+        let far = under("TPM", Some("w-orchard-tpm")).0;
+        assert_eq!(far.as_deref(), Some("w-orchard・答える番 1"));
+        // 答える番の無い TPM は、project の名だけ。
+        let (_, quiet) = scene_board(Vec::new());
+        let tags = map.tags(&members, quiet.messages.ready(), &quiet, NOW);
+        let tpm = tags.iter().find(|tag| tag.name == "TPM").unwrap();
+        assert!(
+            matches!(&tpm.under, Some((text, _)) if text.starts_with("w-") && !text.contains("番"))
+        );
+    }
 
     #[test]
     fn 描く枠が動いても_収める枠は遅れずに付いてくる() {

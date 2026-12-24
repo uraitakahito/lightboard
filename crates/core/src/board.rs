@@ -19,7 +19,7 @@ use crate::graph::lanes::{Place, Row};
 use crate::messages::{Message, WAITING};
 use crate::pages::Page;
 use crate::section::Section;
-use crate::tasks::{Left, Status, folder_name, line, summarize};
+use crate::tasks::{Answerer, Left, Status, folder_name, line, summarize};
 
 /// 流れに出すメッセージの数と、片付いた物の数。
 const FLOW: usize = 80;
@@ -196,7 +196,8 @@ pub struct Hop {
     pub from: String,
     pub to: String,
     /// 今居るメンバーに結べた、送り手と受け手の id。ほかの project の TPM メンバーへ送った物（[`Message::to_other_tpm`]）は、
-    /// 宛先の project が記録に無いので、受け手に結ばない（記録の `to` の `tpm` は、送った側の TPM メンバーと同じ名）。
+    /// 記録に宛先の project が在り、その project の TPM メンバーが居る時だけ、受け手に結ぶ（記録の `to` の `tpm` は、送った側の
+    /// TPM メンバーと同じ名なので、送った側の project では引かない）。
     pub from_id: Option<String>,
     pub to_id: Option<String>,
     /// 本文の頭。
@@ -212,6 +213,30 @@ pub struct Task {
     pub project: String,
     pub key: String,
     pub status: Status,
+    /// 答える番（頼みの古い順）。
+    #[serde(default)]
+    pub turns: Vec<Turn>,
+}
+
+/// 答える番 1 つ（[`crate::tasks::Turn`] に、今居るメンバーの id を結んだ物）。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Turn {
+    /// 頼みの記録の id。
+    pub id: String,
+    pub heading: String,
+    pub answerer: Answerer,
+    /// 頼みを送った時刻。
+    pub since: i64,
+    /// 頼んだ者と、答える者（記録の名）。
+    pub from: String,
+    pub to: String,
+    /// 今居るメンバーに結べた、頼んだ者と答える者の id。Product Manager と、宛先の project の分からない・その project の TPM
+    /// メンバーが居ない頼みには、答える者の id が無い。
+    pub from_id: Option<String>,
+    pub to_id: Option<String>,
+    /// 宛先の project（ほかの project の TPM メンバーへの頼みで、記録に在る時だけ）。
+    pub to_project: Option<String>,
 }
 
 /// 置き場のページ。
@@ -400,9 +425,15 @@ fn flow(messages: Messages, since: Option<i64>, left: &Left, present: &[Member])
         task: message.task().map(str::to_owned),
         heading: message.heading.clone(),
         from_id: from(message),
-        to_id: (!message.to_other_tpm())
-            .then(|| people.find(&message.project, &message.to))
-            .flatten(),
+        // ほかの project の TPM メンバーへ送った物は、宛先の project が記録に在る時だけ、その project の TPM メンバーに結ぶ。
+        to_id: if message.to_other_tpm() {
+            message
+                .to_project
+                .as_deref()
+                .and_then(|p| people.find(p, TPM))
+        } else {
+            people.find(&message.project, &message.to)
+        },
         from: message.from.clone(),
         to: message.to.clone(),
         head: line(message),
@@ -413,9 +444,17 @@ fn flow(messages: Messages, since: Option<i64>, left: &Left, present: &[Member])
     let mut undelivered: Vec<Hop> = messages.undelivered.iter().map(hop).collect();
     undelivered.sort_by(|a, b| (a.sent_at, &a.id).cmp(&(b.sent_at, &b.id)));
     let tasks = summarize(messages.recent, &[], since, left);
+    // メンバーの居る課題だけ。TPM メンバーの行（Key `tpm`。課題の Key を付けずに送った頼み）は、その project の TPM メンバーが
+    // 居れば残す（TPM メンバー自身の待ちを出すため）。
     let here = |project: &str, key: &str| {
-        let own =
-            |m: &Member| m.project.as_deref() == Some(project) && m.task.as_deref() == Some(key);
+        let own = |m: &Member| {
+            let held = if key == TPM {
+                m.address.as_deref() == Some(TPM)
+            } else {
+                m.task.as_deref() == Some(key)
+            };
+            m.project.as_deref() == Some(project) && held
+        };
         present.iter().any(own)
     };
     Flow {
@@ -428,11 +467,37 @@ fn flow(messages: Messages, since: Option<i64>, left: &Left, present: &[Member])
             .into_iter()
             .filter(|task| here(&task.project, &task.key))
             .map(|task| Task {
+                turns: task
+                    .turns
+                    .into_iter()
+                    .map(|turn| tie(turn, &task.project, &people))
+                    .collect(),
                 project: task.project,
                 key: task.key,
                 status: task.status,
             })
             .collect(),
+    }
+}
+
+/// 番に、今居るメンバーの id を結ぶ。
+fn tie(turn: crate::tasks::Turn, project: &str, people: &People) -> Turn {
+    let to_id = match turn.answerer {
+        Answerer::Pm => None,
+        Answerer::Review => people.find(project, &turn.to),
+        Answerer::Tpm => people.find(project, TPM),
+        Answerer::OtherTpm => turn.to_project.as_deref().and_then(|p| people.find(p, TPM)),
+    };
+    Turn {
+        from_id: people.find(project, &turn.from),
+        to_id,
+        id: turn.id,
+        heading: turn.heading,
+        answerer: turn.answerer,
+        since: turn.since,
+        from: turn.from,
+        to: turn.to,
+        to_project: turn.to_project,
     }
 }
 

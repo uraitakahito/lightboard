@@ -5,7 +5,7 @@ use common::note;
 use lightboard_core::exchanges::{Close, Holder};
 use lightboard_core::messages::Message;
 use lightboard_core::tasks::{
-    Left, Status, Task, Thread, Waiting, chips, gist, line, shared_head, summarize,
+    Answerer, Left, Status, Task, Thread, Turn, Waiting, chips, gist, line, shared_head, summarize,
 };
 
 fn keyed(key: &str, message: Message) -> Message {
@@ -84,6 +84,66 @@ fn 今の様子は_返事待ちなら前の持ち手と_その者へのいちば
     assert_eq!(status(vec![brief(), done.clone()]), Status::Idle);
     let end = note("e", "end", "K", "tpm", 30, None);
     assert_eq!(status(vec![brief(), done, end]), Status::Done);
+}
+
+#[test]
+fn 答える番は_課題のメンバーでない者が答える_返事の無い頼みだけ_ほかの_project_の_tpm_は分ける() {
+    let to = |message: Message, project: &str| Message {
+        to_project: Some(project.to_owned()),
+        ..message
+    };
+    let messages = vec![
+        // 課題のメンバーが受けた依頼書は、番にしない。
+        note("b", "brief", "tpm", "K", 10, None),
+        note("q1", "ask-pm", "K", "tpm", 20, None),
+        note("q2", "ask-review", "K", "K.staff", 30, None),
+        // 返事の来た相談は、番にしない。
+        note("q3", "ask-tpm", "K", "tpm", 40, None),
+        note("a3", "answer", "tpm", "K", 41, Some("q3")),
+        note("q4", "ask-tpm", "K", "tpm", 50, None),
+        to(
+            note("q5", "ask-other-tpm", "tpm", "tpm", 60, None),
+            "w-orchard",
+        ),
+        // 宛先の project の無い前の記録も、ほかの project の TPM。
+        note("q6", "ask-other-tpm", "tpm", "tpm", 70, None),
+    ];
+    let task = &summarize(messages, &[], None, &Left::default())[0];
+    let turn = |id: &str, from: &str, to: &str, answerer, since, to_project: Option<&str>| Turn {
+        id: id.to_owned(),
+        heading: String::new(),
+        from: from.to_owned(),
+        to: to.to_owned(),
+        answerer,
+        since,
+        to_project: to_project.map(str::to_owned),
+    };
+    let got: Vec<Turn> = task
+        .turns
+        .iter()
+        .map(|t| Turn {
+            heading: String::new(),
+            ..t.clone()
+        })
+        .collect();
+    assert_eq!(
+        got,
+        [
+            turn("q1", "K", "tpm", Answerer::Pm, 20_000, None),
+            turn("q2", "K", "K.staff", Answerer::Review, 30_000, None),
+            turn("q4", "K", "tpm", Answerer::Tpm, 50_000, None),
+            turn(
+                "q5",
+                "tpm",
+                "tpm",
+                Answerer::OtherTpm,
+                60_000,
+                Some("w-orchard")
+            ),
+            turn("q6", "tpm", "tpm", Answerer::OtherTpm, 70_000, None),
+        ]
+    );
+    assert_eq!(task.turns[0].heading, "ask-pm");
 }
 
 #[test]

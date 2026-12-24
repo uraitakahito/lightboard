@@ -9,7 +9,7 @@ use lightboard_core::exchanges::Holder;
 use lightboard_core::graph::lanes::Row;
 use lightboard_core::messages::{Message, WAITING};
 use lightboard_core::section::Section;
-use lightboard_core::tasks::{Left, Status, Waiting};
+use lightboard_core::tasks::{Answerer, Left, Status, Waiting};
 use lightboard_core::text::Text;
 
 fn row(id: &str, role: &str, key: Option<&str>, received: i64) -> Row {
@@ -64,6 +64,7 @@ fn message(id: &str, heading: &str, from: &str, to: &str, sent_at: i64) -> Messa
         via: None,
         deliveries: Some(1),
         reply_to: None,
+        to_project: None,
         sender: None,
         updated_at: sent_at,
     }
@@ -303,6 +304,57 @@ fn ほかの_project_の_tpm_へ送った物は_受け手に結ばない() {
         (Some("lead"), Some("lead")),
     ];
     assert_eq!(ends, expected);
+}
+
+#[test]
+fn 答える番は_答える者の_id_に結び_ほかの_project_の_tpm_は宛先の_project_が在る時だけ結ぶ() {
+    let mut rows = crew();
+    let mut other = row("far-lead", "tpm", None, 5);
+    other
+        .labels
+        .insert("tpm.project".to_owned(), "/w/orchard".to_owned());
+    rows.push(other);
+    let toward = |message: Message, project: &str| Message {
+        to_project: Some(project.to_owned()),
+        ..message
+    };
+    let recent = vec![
+        message("q4", "ask-other-tpm", "tpm", "tpm", 40),
+        toward(
+            message("q3", "ask-other-tpm", "tpm", "tpm", 30),
+            "-w-orchard",
+        ),
+        message("q2", "ask-review", "T-1", "T-1.staff", 20),
+        message("q1", "ask-pm", "T-1", "tpm", 10),
+    ];
+    let board = board(rows, recent, vec![]);
+    let flow = flow_of(&board);
+    let ends = |key: &str| -> Vec<(Answerer, Option<String>, Option<String>)> {
+        let task = flow.tasks.iter().find(|t| t.key == key).unwrap();
+        let turns = task.turns.iter();
+        turns
+            .map(|t| (t.answerer, t.from_id.clone(), t.to_id.clone()))
+            .collect()
+    };
+    let id = |s: &str| Some(s.to_owned());
+    assert_eq!(
+        ends("T-1"),
+        [
+            (Answerer::Pm, id("maker"), None),
+            (Answerer::Review, id("maker"), id("reader")),
+        ]
+    );
+    // TPM メンバー自身の問い（Key tpm）。宛先の project の無い前の記録は、答える者に結ばない。
+    assert_eq!(
+        ends("tpm"),
+        [
+            (Answerer::OtherTpm, id("lead"), id("far-lead")),
+            (Answerer::OtherTpm, id("lead"), None),
+        ]
+    );
+    // 飛ぶメッセージも、宛先の project の TPM メンバーへ。
+    let hop = flow.recent.iter().find(|hop| hop.id == "q3").unwrap();
+    assert_eq!(hop.to_id.as_deref(), Some("far-lead"));
 }
 
 #[test]

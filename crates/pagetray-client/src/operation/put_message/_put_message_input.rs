@@ -39,6 +39,8 @@ pub struct PutMessageInput {
     pub session_issuer: ::std::option::Option<::std::string::String>,
     /// 付随する id（`種類:値`。`sessionIssuer` と組。片方だけは 400）。
     pub session_ref: ::std::option::Option<::std::string::String>,
+    /// 宛先の project の名（ほかの project の受け手へ送った物だけ）。`key` と同じ形（`.`・`..` は置けない。server が 400）。
+    pub to_project: ::std::option::Option<::std::string::String>,
 }
 impl PutMessageInput {
     /// project の名。`api`・`.`・`..` は置けない（server が 400）。
@@ -111,6 +113,10 @@ impl PutMessageInput {
     pub fn session_ref(&self) -> ::std::option::Option<&str> {
         self.session_ref.as_deref()
     }
+    /// 宛先の project の名（ほかの project の受け手へ送った物だけ）。`key` と同じ形（`.`・`..` は置けない。server が 400）。
+    pub fn to_project(&self) -> ::std::option::Option<&str> {
+        self.to_project.as_deref()
+    }
 }
 impl PutMessageInput {
     /// Creates a new builder-style object to manufacture [`PutMessageInput`](crate::operation::put_message::PutMessageInput).
@@ -142,6 +148,7 @@ pub struct PutMessageInputBuilder {
     pub(crate) reply_to: ::std::option::Option<::std::string::String>,
     pub(crate) session_issuer: ::std::option::Option<::std::string::String>,
     pub(crate) session_ref: ::std::option::Option<::std::string::String>,
+    pub(crate) to_project: ::std::option::Option<::std::string::String>,
 }
 impl PutMessageInputBuilder {
     /// project の名。`api`・`.`・`..` は置けない（server が 400）。
@@ -408,6 +415,20 @@ impl PutMessageInputBuilder {
     pub fn get_session_ref(&self) -> &::std::option::Option<::std::string::String> {
         &self.session_ref
     }
+    /// 宛先の project の名（ほかの project の受け手へ送った物だけ）。`key` と同じ形（`.`・`..` は置けない。server が 400）。
+    pub fn to_project(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
+        self.to_project = ::std::option::Option::Some(input.into());
+        self
+    }
+    /// 宛先の project の名（ほかの project の受け手へ送った物だけ）。`key` と同じ形（`.`・`..` は置けない。server が 400）。
+    pub fn set_to_project(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
+        self.to_project = input;
+        self
+    }
+    /// 宛先の project の名（ほかの project の受け手へ送った物だけ）。`key` と同じ形（`.`・`..` は置けない。server が 400）。
+    pub fn get_to_project(&self) -> &::std::option::Option<::std::string::String> {
+        &self.to_project
+    }
     /// Consumes the builder and constructs a [`PutMessageInput`](crate::operation::put_message::PutMessageInput).
     pub fn build(
         self,
@@ -433,6 +454,7 @@ impl PutMessageInputBuilder {
             reply_to: self.reply_to,
             session_issuer: self.session_issuer,
             session_ref: self.session_ref,
+            to_project: self.to_project,
         })
     }
 }
