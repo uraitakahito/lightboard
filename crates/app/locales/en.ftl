@@ -10,6 +10,7 @@ no-screen-home = Go to Home
 no-record = No record
 as-of = Shown at: { $at } (times are in Japan time)
 sent-moment = { $at } (times on screen are in Japan time, as written by the sender)
+page-moment = { $at } (times on this screen are in Japan time)
 tokens-from = { $low }–
 
 # Tables
