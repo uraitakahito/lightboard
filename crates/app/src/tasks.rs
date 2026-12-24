@@ -415,7 +415,7 @@ fn go(needle: &str, shown: &[&Task], follow: &mut Vec<Follow>) {
     let same = shown.iter().find(|task| task.key == needle);
     let href = match (same, shown) {
         (Some(task), _) | (None, [task]) => thread(task),
-        // ただの語で、無い課題を開きに行かない（`AI-82`・`t-x7k2` のように、Key には `-` が入る）。
+        // ただの語で、無い課題を開きに行かない（`EA-1`・`t-abcd` のように、Key には `-` が入る）。
         (None, []) if needle.contains('-') && is_task_key(needle) => {
             PageScreen::Task(needle.to_owned()).path()
         }
