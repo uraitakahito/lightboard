@@ -1,10 +1,11 @@
-//! 盤面のまわりの一覧: 人を待っている物・今の流れ・CI・片付いた物。どの行も、押すとその物へ移る。
+//! 盤面のまわりの一覧: 人を待っている物・メンバーの待ち・今の流れ・CI・片付いた物。どの行も、押すとその物へ移る。
 use std::collections::HashMap;
 
 use egui::{
-    CornerRadius, Label, Margin, Rect, Response, RichText, Sense, TextWrapMode, Ui, UiBuilder, vec2,
+    Color32, CornerRadius, Label, Margin, Rect, Response, RichText, Sense, TextWrapMode, Ui,
+    UiBuilder, vec2,
 };
-use lightboard_core::board::{Board, Hop, Work};
+use lightboard_core::board::{Board, Hop, Member, Work};
 use lightboard_core::clock;
 use lightboard_core::exchanges::Holder;
 use lightboard_core::graph::ci::Attempt;
@@ -17,6 +18,7 @@ use lightboard_core::tasks::Status;
 
 use super::href;
 use super::plan::role;
+use super::waits;
 use crate::i18n::{lasted, t, t_with, text};
 use crate::link::{Follow, act};
 use crate::network::{describe, records};
@@ -142,6 +144,49 @@ impl Lists<'_> {
                 Item::Page(page) => self.placed(ui, page),
             }
         }
+    }
+
+    /// メンバーと、その待ち・止まっている時間。Product Manager の手待ちと、長く止まっている者を先に、ほかは来た順。
+    pub fn members(&mut self, ui: &mut Ui) {
+        let board = self.board;
+        let count = board.members.ready().map(Vec::len);
+        head(ui, None, t("board-members"), count);
+        let now = self.now;
+        // 読めない訳は、図と「人を待っている物」に出ている。
+        let mut members: Vec<&Member> = board.members.ready().into_iter().flatten().collect();
+        members.sort_by_key(|member| {
+            let hand = member.wait.as_ref().is_some_and(|wait| wait.hand);
+            (!hand, !member.stuck(now))
+        });
+        for member in members {
+            self.member(ui, member);
+        }
+    }
+
+    fn member(&mut self, ui: &mut Ui, member: &Member) {
+        let now = self.now;
+        let href = href(&PageScreen::Network, "session", &member.id);
+        self.row(ui, ("member", &member.id), 2, &href, |ui| {
+            ui.horizontal(|ui| {
+                let name = member.address.as_deref().unwrap_or(&member.name);
+                let name = ui.label(name).on_hover_text(&member.name);
+                inked(ui, &name, role(member).color());
+                if member.wait.as_ref().is_some_and(|wait| wait.hand) {
+                    let hand = RichText::new(t("board-hand")).small().strong();
+                    ui.label(hand.color(colors(ui).warn));
+                }
+                let still = RichText::new(waits::still(member, now)).small();
+                let still = ui.label(still.color(waits::ink(ui, member, now)));
+                if let Some(at) = member.active {
+                    let at = clock::local(at);
+                    still.on_hover_text(t_with("board-active", [("at", at.into())]));
+                }
+            });
+            let wait = member.wait.as_ref().map(waits::words);
+            // 折らずに切るので、重ねると全部を出す。
+            let wait = wait.unwrap_or_else(|| t("board-wait-none"));
+            under(ui, &wait).on_hover_text(wait);
+        });
     }
 
     /// CI: 走っている物・落ちた物を先に。
@@ -316,10 +361,7 @@ impl Lists<'_> {
                 let way = RichText::new(format!("{} → {}", hop.from, hop.to));
                 let way = ui.label(way).on_hover_text(&hop.project);
                 if let Some(color) = from {
-                    // 送り手の役割の色。
-                    let line = egui::Stroke::new(2.0, color);
-                    let y = way.rect.bottom() + 1.0;
-                    ui.painter().hline(way.rect.x_range(), y, line);
+                    inked(ui, &way, color);
                 }
                 ui.label(RichText::new(kind(&hop.heading)).small().strong());
                 if hop.waiting && part != "late" {
@@ -434,10 +476,17 @@ fn faint(ui: &mut Ui, text: String) -> Response {
     ui.label(RichText::new(text).small().color(ink))
 }
 
+/// 名の下に、役割の色の線を引く。
+fn inked(ui: &Ui, name: &Response, color: Color32) {
+    let y = name.rect.bottom() + 1.0;
+    let line = egui::Stroke::new(2.0, color);
+    ui.painter().hline(name.rect.x_range(), y, line);
+}
+
 /// 2 行目。空でも、高さは同じにする。
-fn under(ui: &mut Ui, text: &str) {
+fn under(ui: &mut Ui, text: &str) -> Response {
     let text = if text.is_empty() { " " } else { text };
-    faint(ui, text.to_owned());
+    faint(ui, text.to_owned())
 }
 
 /// 時刻の字: 今日の物は時刻だけ、ほかは日付も。

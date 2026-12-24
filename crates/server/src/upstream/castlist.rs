@@ -2,7 +2,7 @@
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
-use aws_smithy_types::{DateTime, Document};
+use aws_smithy_types::DateTime;
 use castlist_client::Client;
 use castlist_client::operation::get_session::GetSessionOutput;
 use castlist_client::operation::get_session_lineage::GetSessionLineageOutput;
@@ -226,41 +226,17 @@ impl Upstream<Client> {
             .map_err(|e| self.failure(&e))
     }
 
-    /// 今稼働中のセッション（登場の順に、1 ページまで）。
+    /// 今稼働中のセッションと、その待ち（登場の順に、1 ページまで）。`include` を知らない版は、待ちの欄を付けずに答える。
     pub async fn present(&self) -> Result<Vec<SessionRow>, Failure> {
         let asked = self
             .client
             .list_sessions()
             .active(true)
+            .include("wait")
             .sort("entered")
             .max_results(SESSIONS_PAGE_SIZE);
         let page = asked.customize().mutate_request(ask()).send().await;
         page.map(|page| page.sessions).map_err(|e| self.failure(&e))
-    }
-
-    /// 期間の、セッションの id ごとの道具の呼びの数。
-    pub async fn tool_calls(&self, window: Window) -> Result<HashMap<String, i64>, Failure> {
-        let asked = self
-            .client
-            .get_tool_use_frame()
-            .from(DateTime::from_millis(window.from))
-            .to(DateTime::from_millis(window.to));
-        let frame = asked.customize().mutate_request(ask()).send().await;
-        let frame = frame.map_err(|e| self.failure(&e))?;
-        let column = |name: &str| {
-            let at = frame.fields.iter().position(|field| field.name == name)?;
-            frame.values.get(at)
-        };
-        let (Some(ids), Some(counts)) = (column("sessionId"), column("toolCalls")) else {
-            return Err(Failure::Unavailable(self.unreadable("GetToolUseFrame")));
-        };
-        let mut calls = HashMap::new();
-        for (id, count) in ids.iter().zip(counts) {
-            if let (Some(Document::String(id)), Some(Document::Number(count))) = (id, count) {
-                *calls.entry(id.clone()).or_default() += count.to_f64_lossy() as i64;
-            }
-        }
-        Ok(calls)
     }
 
     /// 期間の仕事の記録を、みな引く。

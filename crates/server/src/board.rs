@@ -7,10 +7,9 @@ use std::sync::Arc;
 use axum::Json;
 use axum::extract::State;
 use axum::http::Uri;
-use castlist_client::types::Work as Record;
-use lightboard_core::board::{self, Board, Messages, Shelf, Source, Work};
+use castlist_client::types::{SessionRow, Work as Record};
+use lightboard_core::board::{self, Board, Messages, Present, Shelf, Source, Wait, WaitKind, Work};
 use lightboard_core::graph::ci::{self, Ci};
-use lightboard_core::graph::lanes::Row;
 use lightboard_core::messages::WAITING;
 use lightboard_core::period::Window;
 use lightboard_core::section::Section;
@@ -50,9 +49,8 @@ pub async fn board(
     let now = clock::millis(OffsetDateTime::now_utc());
     // 返事待ちは、課題の一覧の初めの期間と同じだけ読む（短いと、いちばん長く待っている物が落ちる）。
     let days = since(now, DEFAULT_DAYS * DAY_MS);
-    let (sessions, calls, messages, left, pages, ci, work) = tokio::join!(
+    let (sessions, messages, left, pages, ci, work) = tokio::join!(
         sessions(&upstreams),
-        calls(&upstreams, now),
         messages(&upstreams, days.from),
         left(&upstreams.castlist, Sessions::Active(days)),
         shelf(&upstreams),
@@ -65,7 +63,6 @@ pub async fn board(
     Ok(Json(board::build(Source {
         now,
         sessions,
-        calls,
         messages,
         since: upstreams.exchanges_since,
         left,
@@ -93,18 +90,25 @@ fn section<C, T>(upstream: &Upstream<C>, answer: Result<T, Failure>) -> Section<
     answer.into()
 }
 
-async fn sessions(upstreams: &Upstreams) -> Section<Vec<Row>> {
+async fn sessions(upstreams: &Upstreams) -> Section<Vec<Present>> {
     let castlist = &upstreams.castlist;
     let rows = section(castlist, castlist.present().await);
-    rows.map(|rows| rows.into_iter().map(network::row).collect())
+    rows.map(|rows| rows.into_iter().map(present).collect())
 }
 
-/// 道具の呼びの数。手を動かしているかの印にだけ使うので、読めなければ無しで進む。
-async fn calls(upstreams: &Upstreams, now: i64) -> Option<std::collections::HashMap<String, i64>> {
-    // 前の時から数える（時の境でも、少し前の呼びが残る）。
-    let from = now - now.rem_euclid(HOUR_MS) - HOUR_MS;
-    let window = Window { from, to: now };
-    upstreams.castlist.tool_calls(window).await.ok()
+fn present(mut row: SessionRow) -> Present {
+    let wait = row.wait.take().map(|wait| Wait {
+        kind: WaitKind::parse(&wait.kind),
+        text: wait.text,
+        hand: wait.hand,
+        changed: millis(wait.changed_at),
+        skewed: wait.skewed,
+    });
+    Present {
+        wait,
+        active: row.last_active_at.map(millis),
+        row: network::row(row),
+    }
 }
 
 async fn messages(upstreams: &Upstreams, from: i64) -> Section<Messages> {

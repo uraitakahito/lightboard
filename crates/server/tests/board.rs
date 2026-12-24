@@ -11,7 +11,7 @@ use common::artifact_shelf::{PAGES, page};
 use common::castlist::{asked, refusal};
 use common::pagetray::{fixed, message};
 use common::{Fake, NOWHERE, NOWHERE_TOO, get, problem, read, send, settings_with};
-use lightboard_core::board::Board;
+use lightboard_core::board::{Board, WaitKind};
 use lightboard_core::query::one;
 use lightboard_core::section::Section;
 use lightboard_core::tasks::Status;
@@ -40,21 +40,13 @@ fn sessions() -> Value {
     let lead = json!({"tpm.project": "/w/garden", "tpm.role": "tpm"});
     let maker =
         json!({"tpm.project": "/w/garden", "tpm.role": "software-engineer", "tpm.key": "T-1"});
-    json!({ "asOf": ago(0), "sessions": [
-        session(LEAD, "garden-tpm.1", lead), session(MAKER, "t-1-swe.1", maker),
-    ]})
-}
-
-fn frame() -> Value {
-    let field = |name: &str| json!({ "name": name, "type": "string", "role": "dimension" });
-    json!({
-        "protocol": "heptascope/1",
-        "source": { "name": "tool-use", "title": { "ja": "道具の呼び", "en": "Tool use" } },
-        "from": ago(90), "to": ago(0), "asOf": ago(0),
-        "fields": [field("time"), field("sessionId"), field("toolCalls")],
-        "values": [[ago(80), ago(20), ago(20)], [MAKER, MAKER, LEAD], [3, 4, 5]],
-        "truncated": false, "hints": {}, "notes": { "unboundRows": 0 },
-    })
+    let mut maker = session(MAKER, "t-1-swe.1", maker);
+    maker["wait"] = json!({
+        "kind": "work", "text": "作業中: 花壇の柵", "hand": false, "changedAt": ago(30), "skewed": false,
+    });
+    maker["lastActiveAt"] = json!(ago(4));
+    // 待ちの無い行（前の版の castlist の行も、この形）。
+    json!({ "asOf": ago(0), "sessions": [session(LEAD, "garden-tpm.1", lead), maker] })
 }
 
 fn work(query: &HashMap<String, String>) -> Value {
@@ -99,9 +91,7 @@ fn work_route(slow: Option<i64>) -> Router {
 }
 
 fn castlist(work: Router) -> Router {
-    fixed("/api/sessions", StatusCode::OK, sessions())
-        .merge(fixed("/api/frames/tool-use", StatusCode::OK, frame()))
-        .merge(work)
+    fixed("/api/sessions", StatusCode::OK, sessions()).merge(work)
 }
 
 fn record(id: &str, heading: &str, [from, to]: [&str; 2], minutes: i64, state: &str) -> Value {
@@ -158,8 +148,17 @@ async fn 今居るメンバーと_流れと_待つ物と_片付いた物を_1_�
     let board: Board = read(&app, "/api/board").await;
 
     let members = board.members.ready().unwrap();
-    let names: Vec<_> = members.iter().map(|m| (&*m.name, m.calls)).collect();
-    assert_eq!(names, [("garden-tpm.1", Some(5)), ("t-1-swe.1", Some(7))]);
+    let names: Vec<_> = members.iter().map(|m| &*m.name).collect();
+    assert_eq!(names, ["garden-tpm.1", "t-1-swe.1"]);
+    assert_eq!((&members[0].wait, members[0].still), (&None, None));
+    let wait = members[1].wait.as_ref().unwrap();
+    assert_eq!(wait.kind, WaitKind::Work);
+    assert_eq!(wait.text.as_deref(), Some("作業中: 花壇の柵"));
+    assert_eq!((wait.hand, wait.skewed), (false, false));
+    let still = members[1].still.unwrap();
+    let minutes = |at: i64| (board.now - at) / 60_000;
+    assert_eq!((minutes(still.since), still.told), (4, false));
+    assert_eq!(minutes(wait.changed), 30);
     assert_eq!(members[1].lead.as_deref(), Some(LEAD));
 
     let flow = board.messages.ready().unwrap();
@@ -195,6 +194,10 @@ async fn 今居るメンバーと_流れと_待つ物と_片付いた物を_1_�
     let sessions = asked(&castlist, "/api/sessions");
     let with = |name: &str| sessions.iter().filter(|q| one(q, name).is_some()).count();
     assert_eq!((with("active"), with("activeFrom")), (1, 1));
+    // 待ちは、今居る物を聞く時にだけ頼む。
+    let present = sessions.iter().find(|q| one(q, "active").is_some());
+    assert_eq!(one(present.unwrap(), "include"), Some("wait"));
+    assert_eq!(with("include"), 1);
 }
 
 #[tokio::test]
@@ -203,14 +206,10 @@ async fn 読めない節にだけ_訳を入れる() {
         let no = || async { refusal(StatusCode::SERVICE_UNAVAILABLE, "Unavailable", "x") };
         Router::new().route(path, on_get(no))
     };
-    // 道具の呼びの数は、読めなくても、誤りにしない。
-    let partly = fixed("/api/sessions", StatusCode::OK, sessions())
-        .merge(refuse("/api/frames/tool-use"))
-        .merge(refuse("/api/work"));
+    let partly = fixed("/api/sessions", StatusCode::OK, sessions()).merge(refuse("/api/work"));
     let castlist = Fake::start(partly).await;
     let board: Board = read(&app(&castlist.url(), NOWHERE, NOWHERE_TOO), "/api/board").await;
-    let members = board.members.ready().unwrap();
-    assert!(members.iter().all(|member| member.calls.is_none()));
+    assert_eq!(board.members.ready().unwrap().len(), 2);
     let pagetray = Text::new("upstream-failed")
         .with("service", "pagetray")
         .with("why", Text::new("upstream-unreachable"));

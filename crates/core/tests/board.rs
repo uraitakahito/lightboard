@@ -1,7 +1,10 @@
 //! 盤面の計算（[`lightboard_core::board`]）: 宛先の名と、今居るメンバーの結び・返事待ち・片付いた物の数。data は作り物。
 use std::collections::HashMap;
 
-use lightboard_core::board::{Board, Flow, Member, Messages, Shelf, Source, Work, build};
+use lightboard_core::board::{
+    BUSY, Board, Flow, Member, Messages, Present, STUCK, Shelf, Source, Still, Wait, WaitKind,
+    Work, build, still,
+};
 use lightboard_core::exchanges::Holder;
 use lightboard_core::graph::lanes::Row;
 use lightboard_core::messages::{Message, WAITING};
@@ -23,6 +26,25 @@ fn row(id: &str, role: &str, key: Option<&str>, received: i64) -> Row {
         present: true,
         received,
         ..Row::default()
+    }
+}
+
+/// 待ちも、道具の呼びの記録も無いセッション。
+fn quiet(row: Row) -> Present {
+    Present {
+        row,
+        wait: None,
+        active: None,
+    }
+}
+
+fn wait(kind: WaitKind, changed: i64) -> Wait {
+    Wait {
+        kind,
+        text: None,
+        hand: false,
+        changed,
+        skewed: false,
     }
 }
 
@@ -63,8 +85,7 @@ fn board(rows: Vec<Row>, recent: Vec<Message>, undelivered: Vec<Message>) -> Boa
 fn source(rows: Vec<Row>, recent: Vec<Message>, undelivered: Vec<Message>) -> Source {
     Source {
         now: 1000,
-        sessions: Section::Ready(rows),
-        calls: Some(HashMap::from([("maker".to_owned(), 7)])),
+        sessions: Section::Ready(rows.into_iter().map(quiet).collect()),
         messages: Section::Ready(Messages {
             from: 0,
             partial: false,
@@ -99,7 +120,72 @@ fn メンバーは_今の受け持ちの上のメンバーに結ぶ() {
     assert_eq!(lead("keeper"), Some("lead"));
     assert_eq!(of("reader").task.as_deref(), Some("T-1"));
     assert_eq!(of("lead").address.as_deref(), Some("tpm"));
-    assert_eq!((of("maker").calls, of("reader").calls), (Some(7), Some(0)));
+}
+
+#[test]
+fn 止まっている時間は_道具の呼びと待ちの替わりの_新しい方から数える() {
+    let now = 1_000_000;
+    let since = |since, told| Some(Still { since, told });
+    let changed = wait(WaitKind::Work, 400_000);
+    let of = |wait: Option<&Wait>, active| still(now, wait, active);
+    assert_eq!(of(Some(&changed), Some(700_000)), since(700_000, false));
+    assert_eq!(of(Some(&changed), Some(100_000)), since(400_000, false));
+    assert_eq!(of(None, Some(700_000)), since(700_000, false));
+    // 道具の呼びの記録が無ければ、待ちを替えてからの時間だと分かるように。
+    assert_eq!(of(Some(&changed), None), since(400_000, true));
+    // 分からない: どちらも無い・替えた時計が進んでいる・今より先。
+    assert_eq!(of(None, None), None);
+    let skewed = Wait {
+        skewed: true,
+        ..changed.clone()
+    };
+    assert_eq!(of(Some(&skewed), Some(700_000)), None);
+    assert_eq!(of(Some(&changed), Some(now + 60_001)), None);
+    // 時計の少しの違いは、今とみなす。
+    assert_eq!(of(None, Some(now + 60_000)), since(now, false));
+}
+
+#[test]
+fn 長く止まっているとするのは_作業中のメンバーだけ() {
+    let now = 100 * 60_000;
+    let member = |wait: Option<Wait>, active| {
+        let mut source = source(vec![], vec![], vec![]);
+        source.now = now;
+        source.sessions = Section::Ready(vec![Present {
+            row: row("maker", "software-engineer", Some("T-1"), 2),
+            wait,
+            active,
+        }]);
+        members_of(&build(source))[0].clone()
+    };
+    let old = Some(now - STUCK);
+    let work = || Some(wait(WaitKind::Work, 0));
+    assert!(member(work(), old).stuck(now));
+    assert!(!member(work(), Some(now - STUCK + 1)).stuck(now));
+    // 相手を待っている・待ちを言っていない・道具の呼びの記録が無い（動いていても分からない）。
+    assert!(!member(Some(wait(WaitKind::Tpm, 0)), old).stuck(now));
+    assert!(!member(None, old).stuck(now));
+    assert!(!member(work(), None).stuck(now));
+    // 手を動かしているかは、最後の道具の呼びで決める。
+    assert!(member(None, Some(now - BUSY + 1)).busy(now));
+    assert!(!member(None, Some(now - BUSY)).busy(now));
+    assert!(!member(Some(wait(WaitKind::Work, now)), None).busy(now));
+}
+
+#[test]
+fn 知らない種類の待ちは_ほかの物にする() {
+    let known = ["work", "pm", "tpm", "review", "lead", "other", "x", ""];
+    let expected = [
+        WaitKind::Work,
+        WaitKind::Pm,
+        WaitKind::Tpm,
+        WaitKind::Review,
+        WaitKind::Lead,
+        WaitKind::Other,
+        WaitKind::Other,
+        WaitKind::Other,
+    ];
+    assert_eq!(known.map(WaitKind::parse), expected);
 }
 
 #[test]
@@ -244,7 +330,6 @@ fn セッションを読めなくても_流れは出す() {
     let board = build(Source {
         now: 0,
         sessions: Section::Failed(why.clone()),
-        calls: None,
         messages: Section::Ready(Messages {
             from: 0,
             partial: false,
@@ -279,7 +364,6 @@ fn 片付いた物は_種類ごとに数え_思わぬ出来事は並べない() 
     let board = build(Source {
         now: 0,
         sessions: Section::Failed(Text::new("upstream-slow")),
-        calls: None,
         messages: Section::Failed(Text::new("upstream-slow")),
         since: None,
         left: Left::default(),

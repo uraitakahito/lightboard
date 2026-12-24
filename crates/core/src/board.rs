@@ -7,6 +7,8 @@
 //!   物を、後のメンバーの物にしない）。
 //! - **親子**は、起こした線でなく、今の受け持ちで結ぶ（課題のメンバーは project の TPM に、課題の中のほかのメンバーは、課題の
 //!   メンバーに）。起こした側が交代して居なくなっても、つながりが切れない。
+//! - **待ち**は、メンバーが自分で言う、今していることか待っている物の字（castlist が、セッションごとに最後の 1 つを持つ）。**止まって
+//!   いる時間**は、最後に道具を呼んだ時刻と、待ちを替えた時刻の、新しい方から数える（[`still`]）。
 //! - **返事待ち**は、課題の一覧と同じ期間・同じ計算（[`crate::tasks::summarize`]）。メンバーの居る課題だけを返す。
 use std::collections::HashMap;
 
@@ -59,10 +61,96 @@ pub struct Member {
     pub effort: Option<String>,
     /// 来た時刻。
     pub since: i64,
-    /// 直近の道具の呼びの数。数え始めは時の境で替わるので、比べるのは、続けて読んだ 2 つの答えの間の増えだけ。読めなければ無い。
-    pub calls: Option<i64>,
-    /// 今何を待っているかの字。送る仕組みがまだ無いので、いつも無い（届くようになったら、ここに載る）。
-    pub wait: Option<String>,
+    /// 最後に道具を呼んだ時刻。Claude Code でないセッションには無い。
+    pub active: Option<i64>,
+    /// 言った待ち。まだ 1 度も言っていなければ無い。
+    pub wait: Option<Wait>,
+    /// いつから止まっているか。分からなければ無い。
+    pub still: Option<Still>,
+}
+
+/// メンバーの待ち。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Wait {
+    pub kind: WaitKind,
+    /// 待ちの字。種類だけを言ったなら無い。
+    pub text: Option<String>,
+    /// Product Manager が手を動かすのを待っている。
+    pub hand: bool,
+    /// 替えた時刻（送り手の時計）と、その時計が進んでいる印。
+    pub changed: i64,
+    pub skewed: bool,
+}
+
+/// 待ちの種類。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum WaitKind {
+    Work,
+    Pm,
+    Tpm,
+    Review,
+    Lead,
+    /// ほかの種類と、知らない種類。
+    Other,
+}
+
+impl WaitKind {
+    pub fn parse(kind: &str) -> Self {
+        match kind {
+            "work" => Self::Work,
+            "pm" => Self::Pm,
+            "tpm" => Self::Tpm,
+            "review" => Self::Review,
+            "lead" => Self::Lead,
+            _ => Self::Other,
+        }
+    }
+}
+
+/// 止まっている時間の始め。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Still {
+    pub since: i64,
+    /// 待ちを替えた時刻しか分からない（その後に道具を呼んだかは、分からない）。
+    pub told: bool,
+}
+
+/// 時計の少しの違いとして見逃す、今より先の長さ。これより先なら、いつからかは分からない。
+const AHEAD: i64 = 60_000;
+/// 手を動かしているとみなす、最後の道具の呼びからの長さ。
+pub const BUSY: i64 = 2 * 60_000;
+/// 「作業中」のメンバーが、これだけ道具を呼ばなければ、長く止まっているとみなす。
+pub const STUCK: i64 = 15 * 60_000;
+
+/// いつから止まっているか。待ちを替えた時計が進んでいるか、時刻が今より先か、どちらの時刻も無ければ、分からない。
+pub fn still(now: i64, wait: Option<&Wait>, active: Option<i64>) -> Option<Still> {
+    if wait.is_some_and(|wait| wait.skewed) {
+        return None;
+    }
+    let since = wait.map(|wait| wait.changed).max(active)?;
+    let told = active.is_none();
+    (since <= now + AHEAD).then(|| Still {
+        since: since.min(now),
+        told,
+    })
+}
+
+impl Member {
+    /// 手を動かしている。
+    pub fn busy(&self, now: i64) -> bool {
+        let near = |at: i64| (-AHEAD..BUSY).contains(&(now - at));
+        self.active.is_some_and(near)
+    }
+
+    /// 「作業中」と言ったまま、長く止まっている。待ちの相手が居る時は、止まっていてよい。
+    pub fn stuck(&self, now: i64) -> bool {
+        let working = self.wait.as_ref().map(|wait| wait.kind) == Some(WaitKind::Work);
+        let long = |still: Still| !still.told && now - still.since >= STUCK;
+        working && self.still.is_some_and(long)
+    }
 }
 
 /// メッセージの流れと、返事待ち。
@@ -158,9 +246,7 @@ pub struct Work {
 /// 読んだ物。読めなければ、その訳。
 pub struct Source {
     pub now: i64,
-    /// 今居るセッションと、セッションの id ごとの、道具の呼びの数（読めなければ無い）。
-    pub sessions: Section<Vec<Row>>,
-    pub calls: Option<HashMap<String, i64>>,
+    pub sessions: Section<Vec<Present>>,
     /// 記録（新しい順）と、読んだ期間の始め・まだ届いていない物。
     pub messages: Section<Messages>,
     pub since: Option<i64>,
@@ -169,6 +255,14 @@ pub struct Source {
     pub pages: Section<Shelf>,
     pub ci: Option<Section<Ci>>,
     pub work: Section<(Vec<Work>, bool)>,
+}
+
+/// 今居るセッション。
+pub struct Present {
+    pub row: Row,
+    pub wait: Option<Wait>,
+    /// 最後に道具を呼んだ時刻。
+    pub active: Option<i64>,
 }
 
 pub struct Messages {
@@ -181,8 +275,7 @@ pub struct Messages {
 }
 
 pub fn build(source: Source) -> Board {
-    let calls = source.calls.as_ref();
-    let members = source.sessions.map(|rows| members(rows, calls));
+    let members = source.sessions.map(|here| members(here, source.now));
     let present = members.ready().map(Vec::as_slice).unwrap_or_default();
     let messages = source
         .messages
@@ -198,8 +291,8 @@ pub fn build(source: Source) -> Board {
 }
 
 /// 今居るメンバーの課題の Key。
-pub fn tasks_of(rows: &[Row]) -> Vec<String> {
-    let mut keys: Vec<String> = rows.iter().filter_map(task_of).collect();
+pub fn tasks_of(here: &[Present]) -> Vec<String> {
+    let mut keys: Vec<String> = here.iter().filter_map(|one| task_of(&one.row)).collect();
     keys.sort_unstable();
     keys.dedup();
     keys
@@ -212,11 +305,11 @@ fn task_of(row: &Row) -> Option<String> {
     }
 }
 
-fn members(rows: Vec<Row>, calls: Option<&HashMap<String, i64>>) -> Vec<Member> {
-    let mut members: Vec<Member> = rows
+fn members(here: Vec<Present>, now: i64) -> Vec<Member> {
+    let mut members: Vec<Member> = here
         .into_iter()
-        .filter(|row| row.kind != "human")
-        .map(|row| {
+        .filter(|one| one.row.kind != "human")
+        .map(|Present { row, wait, active }| {
             let label = |name: &str| row.labels.get(name).filter(|value| !value.is_empty());
             let role = row.role().map(str::to_owned);
             let address = label("tpm.key").cloned();
@@ -226,8 +319,9 @@ fn members(rows: Vec<Row>, calls: Option<&HashMap<String, i64>>) -> Vec<Member> 
                 address: address.or_else(|| role.clone().filter(|role| role == TPM)),
                 lead: None,
                 since: row.entered.unwrap_or(row.received),
-                calls: calls.map(|calls| calls.get(&row.id).copied().unwrap_or(0)),
-                wait: None,
+                still: still(now, wait.as_ref(), active),
+                active,
+                wait,
                 role,
                 id: row.id,
                 name: row.name,
