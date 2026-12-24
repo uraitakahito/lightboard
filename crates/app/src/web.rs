@@ -86,8 +86,12 @@ struct Shell {
     _popstate: Closure<dyn FnMut()>,
     /// `<body>` の `data-` に書いた様子。
     written: RefCell<BTreeMap<&'static str, String>>,
-    /// 音を鳴らす所（初めて押された時に作る）。
-    audio: RefCell<Option<web_sys::AudioContext>>,
+    /// 音を鳴らす所（現況で初めて押された時に作る。押した時の扱いが、鳴らせるようにする）。
+    audio: Rc<RefCell<Option<web_sys::AudioContext>>>,
+    /// 今の画面が、押すと音を鳴らせるようにする画面か（[`App::wants_sound`]）。
+    wants_sound: Rc<Cell<bool>>,
+    /// `pointerdown` の聞き手（落とすと外れるので、持っておく）。
+    _unlock: Closure<dyn FnMut()>,
     /// 鳴らした数（ブラウザの試験が、`data-rung` で読む）。
     rung: Cell<usize>,
 }
@@ -105,6 +109,9 @@ impl Shell {
         });
         keep_find_key();
         let saved_elsewhere = hear_saved(ctx);
+        let audio = Rc::new(RefCell::new(None));
+        let wants_sound = Rc::new(Cell::new(false));
+        let unlock = hear_unlock(ctx, &audio, &wants_sound);
         if let Some(window) = web_sys::window() {
             let listener = popstate.as_ref().unchecked_ref();
             if let Err(error) = window.add_event_listener_with_callback("popstate", listener) {
@@ -136,7 +143,9 @@ impl Shell {
             drawn: false,
             _popstate: popstate,
             written: RefCell::default(),
-            audio: RefCell::default(),
+            audio,
+            wants_sound,
+            _unlock: unlock,
             rung: Cell::new(0),
         }
     }
@@ -204,30 +213,11 @@ impl Shell {
                 Ok(None) => Ok(()),
                 Err(error) => Err(error),
             },
-            Effect::Unlock => self.unlock(ctx),
             Effect::Ring(names) => self.ring(&window, &names),
         };
         if let Err(error) = done {
             log::error!("ブラウザに頼めない: {error:?}");
         }
-    }
-
-    /// 音を鳴らせるようにする（押した後に呼ぶ）。鳴らせるようになったら、描き直して印を替える。
-    fn unlock(&self, ctx: &egui::Context) -> Result<(), JsValue> {
-        let mut audio = self.audio.borrow_mut();
-        let audio = match audio.as_ref() {
-            Some(audio) => audio,
-            None => audio.insert(web_sys::AudioContext::new()?),
-        };
-        let resumed = wasm_bindgen_futures::JsFuture::from(audio.resume()?);
-        let ctx = ctx.clone();
-        wasm_bindgen_futures::spawn_local(async move {
-            if let Err(error) = resumed.await {
-                log::warn!("音を鳴らせるようにできない: {error:?}");
-            }
-            ctx.request_repaint();
-        });
-        Ok(())
     }
 
     /// ブラウザが、今、音を鳴らさせるか。
@@ -248,7 +238,7 @@ impl Shell {
         let rung = storage
             .as_ref()
             .and_then(|storage| storage.get_item(sound::RUNG).ok()?);
-        let Some(next) = sound::fresh(&rung.unwrap_or_default(), names) else {
+        let Some(next) = sound::fresh(&rung.unwrap_or_default(), names, now()) else {
             return Ok(());
         };
         if let Some(storage) = storage {
@@ -338,6 +328,7 @@ impl eframe::App for Shell {
             answer(&mut self.app);
         }
         self.app.audible(self.audible());
+        self.wants_sound.set(self.app.wants_sound());
         let hidden = hidden();
         self.app.away(hidden, now());
         if hidden {
@@ -424,6 +415,50 @@ fn rise(audio: &web_sys::AudioContext) -> Result<(), JsValue> {
 fn now() -> i64 {
     // 小数の付いたミリ秒。i64 に収まる。
     js_sys::Date::now() as i64
+}
+
+/// 押した時に、音を鳴らせるようにする（`wants_sound` の画面だけ）。ブラウザ（とくに Safari）は、押した時の扱いの中で頼まないと、
+/// 鳴らさせない事が在るので、egui の次の描きを待たずに、`pointerdown` の中で頼む。鳴らせるようになったら、描き直して印を替える。
+fn hear_unlock(
+    ctx: &egui::Context,
+    audio: &Rc<RefCell<Option<web_sys::AudioContext>>>,
+    wants_sound: &Rc<Cell<bool>>,
+) -> Closure<dyn FnMut()> {
+    let (ctx, audio, wants_sound) = (ctx.clone(), audio.clone(), wants_sound.clone());
+    let listener = Closure::new(move || {
+        if !wants_sound.get() {
+            return;
+        }
+        let mut audio = audio.borrow_mut();
+        let audio = match audio.as_ref() {
+            Some(audio) => audio,
+            None => match web_sys::AudioContext::new() {
+                Ok(made) => audio.insert(made),
+                Err(error) => return log::warn!("音を鳴らす所を作れない: {error:?}"),
+            },
+        };
+        if audio.state() == web_sys::AudioContextState::Running {
+            return;
+        }
+        let resumed = match audio.resume() {
+            Ok(resumed) => wasm_bindgen_futures::JsFuture::from(resumed),
+            Err(error) => return log::warn!("音を鳴らせるようにできない: {error:?}"),
+        };
+        let ctx = ctx.clone();
+        wasm_bindgen_futures::spawn_local(async move {
+            if let Err(error) = resumed.await {
+                log::warn!("音を鳴らせるようにできない: {error:?}");
+            }
+            ctx.request_repaint();
+        });
+    });
+    if let Some(window) = web_sys::window() {
+        let function = listener.as_ref().unchecked_ref();
+        if let Err(error) = window.add_event_listener_with_callback("pointerdown", function) {
+            log::error!("押した事を聞けない: {error:?}");
+        }
+    }
+    listener
 }
 
 /// ほかのタブが、覚える所（localStorage）に書いた物を聞く。

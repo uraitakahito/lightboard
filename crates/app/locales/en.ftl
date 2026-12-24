@@ -28,9 +28,9 @@ nav-tasks = Tasks
 nav-pages = Pages
 # The sound switch, shown on the Board only (click to change).
 sound-on = Sound: on
-sound-on-why = Plays once after a reload when a confirmation page or a hands-on request newly waits for the PM. Click to turn off
+sound-on-why = Plays once after the board refreshes, when a confirmation page or a hands-on request newly waits for the PM. Click to turn off
 sound-locked = Sound: click to enable
-sound-locked-why = After the page is reopened, the browser does not allow sound until you click once. Click to allow it
+sound-locked-why = After the page is reopened, the browser does not allow sound until you click this screen once. A click anywhere allows it
 sound-off = Sound: off
 sound-off-why = Click to turn on (plays when something newly waits for the PM)
 

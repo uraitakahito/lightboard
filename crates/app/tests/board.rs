@@ -6,7 +6,7 @@ use egui::accesskit::Role as Kind;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use lightboard_app::board::plan::plan;
-use lightboard_app::sound::{Bell, fresh};
+use lightboard_app::sound::{Bell, REMEMBER, fresh};
 use lightboard_app::{App, Effect, Lang, Notice};
 use lightboard_core::board::{
     Board, Done, Flow, Hop, Member, Pace, Shelf, Task, Wait, WaitKind, Work, pace, still,
@@ -603,24 +603,28 @@ fn 鳴らすのは_読み直しで新しく増えた_pm_の返事待ちだけ() 
 }
 
 #[test]
-fn ほかの_tab_がもう鳴らした待ちは_鳴らさない() {
+fn ほかの_tab_が少し前に鳴らした待ちは_鳴らさない() {
     let names = |names: &[&str]| {
         names
             .iter()
             .map(|name| (*name).to_owned())
             .collect::<Vec<_>>()
     };
-    assert_eq!(fresh("", &names(&["a"])).as_deref(), Some("a"));
-    assert_eq!(fresh("a", &names(&["a"])), None);
-    // 1 つでも鳴らしていない物が在れば、鳴らして、みな覚える。
-    assert_eq!(fresh("a", &names(&["a", "b"])).as_deref(), Some("a\nb"));
-    // 覚えるのは新しい 200 個まで。
-    let many: Vec<String> = (0..200).map(|n| n.to_string()).collect();
-    let kept = fresh(&many.join("\n"), &names(&["new"])).unwrap();
-    assert_eq!(kept.lines().count(), 200);
+    let now = NOW;
     assert_eq!(
-        (kept.lines().next(), kept.lines().last()),
-        (Some("1"), Some("new"))
+        fresh("", &names(&["a"]), now).as_deref(),
+        Some(format!("{now} a").as_str())
+    );
+    let rung = format!("{} a", now - MINUTE);
+    assert_eq!(fresh(&rung, &names(&["a"]), now), None);
+    // 1 つでも鳴らしていない物が在れば、鳴らして、みな覚える。
+    let next = fresh(&rung, &names(&["a", "b"]), now).unwrap();
+    assert_eq!(next, format!("{} a\n{now} b", now - MINUTE));
+    // 覚えるのは少しの間だけ。片付いた後に同じ字で頼み直した物は、また鳴る。古い物と読めない行は捨てる。
+    let old = format!("{} a\n壊れた行\n{} c", now - REMEMBER, now - MINUTE);
+    assert_eq!(
+        fresh(&old, &names(&["a"]), now),
+        Some(format!("{} c\n{now} a", now - MINUTE))
     );
 }
 
@@ -662,33 +666,31 @@ fn 現況は_返事待ちが増えた読み直しの後に_1_度だけ鳴らす(
 
 #[test]
 fn 音の印は現況の上の帯にだけ出し_押すと入り切りする() {
+    let saved = |harness: &mut Harness<'_, App>| {
+        let effects = harness.state_mut().take_effects().into_iter();
+        let saved = effects.filter_map(|effect| match effect {
+            Effect::Save("sound", value) => Some(value),
+            _ => None,
+        });
+        saved.collect::<Vec<_>>()
+    };
     let mut harness = opened(&board());
+    assert!(harness.state().wants_sound());
     assert_eq!(harness.state().status()["sound"], "locked");
-    // 色だけに頼らず、字で言う。
+    // 鳴らせない間に押すと、押した事で鳴らせるようになる（web の側）。入り切りは替えない。色だけに頼らず、字で言う。
     harness.get_by_label("音: 押して入れる").click();
     harness.run();
-    let effects = harness.state_mut().take_effects();
-    assert!(effects.iter().any(|e| matches!(e, Effect::Unlock)));
+    assert_eq!(saved(&mut harness), Vec::<String>::new());
     harness.state_mut().audible(true);
     harness.run();
     harness.get_by_label("音: 入").click();
     harness.run();
-    let effects = harness.state_mut().take_effects();
-    assert!(
-        effects
-            .iter()
-            .any(|e| matches!(e, Effect::Save("sound", value) if value == "off"))
-    );
+    assert_eq!(saved(&mut harness), ["off"]);
     harness.run();
     harness.get_by_label("音: 切").click();
     harness.run();
-    let effects = harness.state_mut().take_effects();
-    assert!(
-        effects
-            .iter()
-            .any(|e| matches!(e, Effect::Save("sound", value) if value == "on"))
-    );
-    assert!(effects.iter().any(|e| matches!(e, Effect::Unlock)));
+    assert_eq!(saved(&mut harness), ["on"]);
+    assert_eq!(harness.state().status()["sound"], "on");
 
     // 英語も字で言う。
     let mut app = App::new(Lang::En, "/board", "");
@@ -696,13 +698,14 @@ fn 音の印は現況の上の帯にだけ出し_押すと入り切りする() {
     answer_fetch(&mut app, BOARD, json(&board()));
     let english = common::harness(app);
     english.get_by_label("Sound: click to enable");
-    // ほかの画面には出さない。
+    // ほかの画面には出さず、押しても鳴らせるようにしない。
     let other = common::harness(App::new(Lang::Ja, "/messages", ""));
     assert_eq!(other.query_all_by_label_contains("音:").count(), 0);
+    assert!(!other.state().wants_sound());
 }
 
 #[test]
-fn 音を入れてある現況は_隠れたタブでも_時々読み直す() {
+fn 音を鳴らせる現況は_隠れたタブでも_時々読み直す() {
     let reads = |app: &mut App| {
         let effects = app.take_effects().into_iter();
         effects
@@ -711,10 +714,14 @@ fn 音を入れてある現況は_隠れたタブでも_時々読み直す() {
     };
     let mut app = App::new(Lang::Ja, "/board", "");
     app.take_effects();
+    // 鳴らせない間（押されていない）は、読み直しても鳴らせないので、読まない。
     app.away(true, NOW);
     app.away(true, NOW + 60_000);
+    assert_eq!(reads(&mut app), 0);
+    app.audible(true);
+    app.away(true, NOW + 120_000);
     assert_eq!(reads(&mut app), 1);
     app.restore("sound", "off");
-    app.away(true, NOW + 120_000);
+    app.away(true, NOW + 180_000);
     assert_eq!(reads(&mut app), 0);
 }

@@ -218,9 +218,11 @@ pub struct Task {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Shelf {
-    /// Product Manager・レビューのメンバー・TPM の返事を待つ物（古い順）。
+    /// Product Manager の返事を待つ物（古い順）。
     pub waiting: Vec<Page>,
+    /// レビューのメンバーの返事を待つ物（古い順）。
     pub reviews: Vec<Page>,
+    /// TPM メンバーの返事を待つ物（レビューの「直すべき」を上げた物。古い順）。
     pub escalated: Vec<Page>,
     /// 新しく置かれた物（新しい順）。
     pub recent: Vec<Page>,

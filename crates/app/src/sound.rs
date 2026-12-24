@@ -3,17 +3,18 @@
 //!
 //! - 鳴らすのは、現況の読み直しの後に、前の読みまでに無かった待ちが在った時だけ。同じ待ちは 2 度目から鳴らさない（消えて、また出ても）。
 //! - 画面を開いて初めて読めた待ちは、覚えるだけで鳴らさない（節ごと。初めの読みで読めなかった節は、初めて読めた時に覚える）。
-//! - 鳴らした待ちは、tab をまたいで覚え（[`RUNG`]）、ほかの tab がもう鳴らした待ちは鳴らさない（[`fresh`]）。
+//! - 鳴らした待ちは、tab をまたいで少しの間だけ覚え（[`RUNG`]）、ほかの tab がその間に鳴らした待ちは鳴らさない（[`fresh`]）。
+//!   覚えるのは、同じ待ちを 2 つの tab が読み直す間だけ。片付いた後に同じ字で頼み直した物は、開き直した画面では、また鳴る。
 use std::collections::HashSet;
 
 use lightboard_core::board::Board;
 
 /// 入り切りを覚える名（localStorage）。値は `on` か `off`（無ければ入）。
 pub const SOUND: &str = "sound";
-/// 鳴らした待ちの名を、tab をまたいで覚える名（localStorage）。値は、名を改行で区切った物（古い順）。
+/// 鳴らした待ちを、tab をまたいで覚える名（localStorage）。値は、行ごとに「鳴らした時刻（UNIX のミリ秒） 名」（古い順）。
 pub const RUNG: &str = "sound-rung";
-/// 覚える名の数の限り（古い物から捨てる）。
-const KEEP: usize = 200;
+/// 鳴らした待ちを覚える長さ（ミリ秒）。隠れた tab の読み直し（1 分ごと）が、ブラウザに絞られて遅れても、足りる長さ。
+pub const REMEMBER: i64 = 10 * 60_000;
 
 /// 音の様子（上の帯の印）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -63,19 +64,28 @@ impl Bell {
     }
 }
 
-/// tab をまたいで鳴らした名（[`RUNG`] の値）と、この tab が鳴らしたい名（`new`）から、鳴らすなら次に覚える値を返す。どれも、
-/// もうほかの tab が鳴らしてあれば無い（鳴らさない）。
-pub fn fresh(rung: &str, new: &[String]) -> Option<String> {
-    let mut names: Vec<&str> = rung.lines().filter(|name| !name.is_empty()).collect();
+/// tab をまたいで鳴らした待ち（[`RUNG`] の値）と、この tab が鳴らしたい名（`new`）と、今の時刻（`now`。UNIX のミリ秒）から、
+/// 鳴らすなら次に覚える値を返す。どれも、[`REMEMBER`] の内にほかの tab が鳴らしてあれば無い（鳴らさない）。それより古い物と、
+/// 読めない行は、見ないで捨てる。
+pub fn fresh(rung: &str, new: &[String], now: i64) -> Option<String> {
+    let lately = rung.lines().filter_map(|line| {
+        let (at, name) = line.split_once(' ')?;
+        let at: i64 = at.parse().ok()?;
+        (now - at < REMEMBER).then_some((at, name))
+    });
+    let mut kept: Vec<(i64, &str)> = lately.collect();
     let unrung: Vec<&str> = new
         .iter()
         .map(String::as_str)
-        .filter(|name| !names.contains(name))
+        .filter(|name| !kept.iter().any(|(_, kept)| kept == name))
         .collect();
     if unrung.is_empty() {
         return None;
     }
-    names.extend(unrung);
-    let old = names.len().saturating_sub(KEEP);
-    Some(names[old..].join("\n"))
+    kept.extend(unrung.into_iter().map(|name| (now, name)));
+    let lines: Vec<String> = kept
+        .iter()
+        .map(|(at, name)| format!("{at} {name}"))
+        .collect();
+    Some(lines.join("\n"))
 }

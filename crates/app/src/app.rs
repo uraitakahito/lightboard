@@ -46,8 +46,6 @@ pub enum Effect {
     Save(&'static str, String),
     /// 手元の file を選ぶ窓を開く。値は、出す拡張子（`.png,.txt`）。選んだ物は [`App::chosen`] に渡す。
     Choose(String),
-    /// 音を鳴らせるようにする（押した時に頼む。ブラウザは、画面を押した後でないと鳴らさせない）。鳴らせるかは [`App::audible`] に渡す。
-    Unlock,
     /// 現況で、返事待ちが新しく増えた（値は、その待ちの名）。ほかの tab がもう鳴らした待ち（[`sound::fresh`]）でなければ、1 度鳴らす。
     Ring(Vec<String>),
     /// この URL の図を読んで、見本の大きさに縮める。[`App::pictured`] に渡す。
@@ -191,7 +189,7 @@ impl App {
         }
     }
 
-    /// ブラウザが、今、音を鳴らさせるか（[`Effect::Unlock`] の後に替わる）を伝える。
+    /// ブラウザが、今、音を鳴らさせるかを伝える（開き直した後は、画面を 1 度押すまで鳴らさせない）。
     pub fn audible(&mut self, audible: bool) {
         self.audible = audible;
     }
@@ -205,22 +203,21 @@ impl App {
         }
     }
 
-    /// 上の帯の音の印を押した。切ってあれば入れ、鳴らせなければ鳴らせるようにし、鳴らせるなら切る。
+    /// 押すと音を鳴らせるようにする画面か（現況。鳴らせるようにするのは web の側で、押した時の扱いの中でする）。
+    pub fn wants_sound(&self) -> bool {
+        self.screen == Some(Screen::Board)
+    }
+
+    /// 上の帯の音の印を押した。切ってあれば入れ、入っていれば切る（鳴らせない間は、押した事で鳴らせるようになるので、替えない）。
     fn toggle_sound(&mut self) {
-        match self.sound() {
-            Sound::On => {
-                self.sound = false;
-                self.effects
-                    .push(Effect::Save(sound::SOUND, "off".to_owned()));
-            }
-            Sound::Locked => self.effects.push(Effect::Unlock),
-            Sound::Off => {
-                self.sound = true;
-                self.effects
-                    .push(Effect::Save(sound::SOUND, "on".to_owned()));
-                self.effects.push(Effect::Unlock);
-            }
-        }
+        let next = match self.sound() {
+            Sound::On => "off",
+            Sound::Locked => return,
+            Sound::Off => "on",
+        };
+        self.sound = next == "on";
+        self.effects
+            .push(Effect::Save(sound::SOUND, next.to_owned()));
     }
 
     /// 新着の知らせを聞く画面か（聞くのは、今の画面が使う時だけ。つなぎは、ブラウザの同じ相手への枠を 1 本使い続ける）。
@@ -305,11 +302,11 @@ impl App {
         })
     }
 
-    /// 隠れたタブでも、時々読み直す画面か（題に数を出す画面と、音を入れてある現況）。
+    /// 隠れたタブでも、時々読み直す画面か（題に数を出す画面と、音を鳴らせる現況）。
     pub fn counted(&self) -> bool {
         match self.screen {
             Some(Screen::Messages | Screen::Pages) => true,
-            Some(Screen::Board) => self.sound,
+            Some(Screen::Board) => self.sound() == Sound::On,
             _ => false,
         }
     }
