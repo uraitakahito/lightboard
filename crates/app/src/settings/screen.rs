@@ -31,11 +31,12 @@ pub fn topics(ui: &mut Ui, topic: Topic, follow: &mut Vec<Follow>) {
         }
     };
     if ui.available_width() < NARROW {
-        Panel::top("settings-topics").show(ui, |ui| {
+        // 上と左の板は別の id にする（同じ id だと、幅が替わった時に、前の向きで覚えた大きさで中の板がつぶれる）。
+        Panel::top("settings-topics-top").show(ui, |ui| {
             ui.horizontal_wrapped(|ui| topics(ui, follow));
         });
     } else {
-        Panel::left("settings-topics")
+        Panel::left("settings-topics-left")
             .default_size(200.0)
             .show(ui, |ui| {
                 ui.add_space(8.0);
@@ -83,7 +84,9 @@ pub fn name(topic: Topic) -> String {
 /// 名と、その右の物の 1 行。
 fn row(ui: &mut Ui, name: &str, add: impl FnOnce(&mut Ui)) {
     ui.horizontal_wrapped(|ui| {
-        ui.add_sized([180.0, 20.0], egui::Label::new(name));
+        // 名は左に寄せ、右の物の始まりを揃える。
+        let width = ui.label(name).rect.width();
+        ui.add_space((180.0 - width).max(8.0));
         add(ui);
     });
     ui.add_space(4.0);
@@ -129,8 +132,16 @@ fn sound_topic(ui: &mut Ui, changes: &mut Changes, sound: Sound) {
     let hands = t("settings-ring-hands");
     row(ui, &t("settings-ring"), |ui| {
         ui.vertical(|ui| {
-            toggle(ui, &pages, &mut settings.ring_pages);
-            toggle(ui, &hands, &mut settings.ring_hands);
+            // どれの入り切りかを、つまみの右に字でも出す。
+            for (name, on) in [
+                (&pages, &mut settings.ring_pages),
+                (&hands, &mut settings.ring_hands),
+            ] {
+                ui.horizontal(|ui| {
+                    toggle(ui, name, on);
+                    ui.label(name.as_str());
+                });
+            }
         });
     });
     row(ui, "", |ui| {

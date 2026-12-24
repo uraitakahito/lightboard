@@ -437,7 +437,7 @@ fn now() -> i64 {
 }
 
 /// 押した時に、音を鳴らせるようにする（`wants_sound` の画面だけ）。ブラウザ（とくに Safari）は、押した時の扱いの中で頼まないと、
-/// 鳴らさせない事が在るので、egui の次の描きを待たずに、`pointerdown` の中で頼む。鳴らせるようになったら、描き直して印を替える。
+/// 鳴らさせない事が在るので、egui の次の描きを待たずに、`pointerdown`・`keydown` の中で頼む。鳴らせるようになったら、描き直して印を替える。
 fn hear_unlock(
     ctx: &egui::Context,
     audio: &Rc<RefCell<Option<web_sys::AudioContext>>>,
@@ -482,10 +482,13 @@ fn hear_unlock(
     });
     if let Some(window) = web_sys::window() {
         let function = listener.as_ref().unchecked_ref();
-        // eframe は canvas の上の押した事を先へ伝えないので、伝わる前（capture の段）に聞く。
-        let heard = window.add_event_listener_with_callback_and_bool("pointerdown", function, true);
-        if let Err(error) = heard {
-            log::error!("押した事を聞けない: {error:?}");
+        // eframe は canvas の上の押した事を先へ伝えないので、伝わる前（capture の段）に聞く。keyboard の押し（Space・Enter で
+        // 釦を押す）も、ブラウザは押した事に数えるので、同じに聞く。
+        for kind in ["pointerdown", "keydown"] {
+            let heard = window.add_event_listener_with_callback_and_bool(kind, function, true);
+            if let Err(error) = heard {
+                log::error!("押した事（{kind}）を聞けない: {error:?}");
+            }
         }
     }
     listener

@@ -612,7 +612,13 @@ impl App {
             let shown = self.pressed.take().unwrap_or(self.sound());
             self.toggle_sound(shown);
         }
-        if ui.input(|input| input.pointer.any_released()) {
+        // 指か key を離したら、その押しは済んだ。
+        let released = |input: &egui::InputState| {
+            let key_up =
+                |event: &egui::Event| matches!(event, egui::Event::Key { pressed: false, .. });
+            input.pointer.any_released() || input.events.iter().any(key_up)
+        };
+        if ui.input(released) {
             self.pressed = None;
         }
         // 帯の枠は、前に描いた時の高さで切られる。段の数が替わったら、その場で描き直す。
