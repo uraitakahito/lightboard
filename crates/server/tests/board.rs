@@ -24,7 +24,7 @@ const LEAD: &str = "019a0000-0000-7000-8000-000000000001";
 const MAKER: &str = "019a0000-0000-7000-8000-000000000002";
 
 fn ago(minutes: i64) -> String {
-    let at = OffsetDateTime::now_utc() - Duration::minutes(minutes);
+    let at = common::now() - Duration::minutes(minutes);
     at.format(&Rfc3339).unwrap()
 }
 

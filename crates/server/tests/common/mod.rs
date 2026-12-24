@@ -30,6 +30,12 @@ pub const NOWHERE: &str = "http://127.0.0.1:1";
 /// もう 1 つの、だれも待っていない所。
 pub const NOWHERE_TOO: &str = "http://127.0.0.1:2";
 
+/// 試験の「今」。1 度だけ取る（同じ「N 分前」を 2 度作っても、同じ時刻になる。別々に取ると、ミリ秒の差で並びが替わる）。
+pub fn now() -> time::OffsetDateTime {
+    static NOW: std::sync::OnceLock<time::OffsetDateTime> = std::sync::OnceLock::new();
+    *NOW.get_or_init(time::OffsetDateTime::now_utc)
+}
+
 /// 上流がみな止まっている時の設定。
 pub fn settings() -> Settings {
     settings_with(&[])
