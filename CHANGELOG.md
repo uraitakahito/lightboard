@@ -2,6 +2,10 @@
 
 版ごとに、画面と、上流（castlist・artifact-shelf・pagetray・four-keys・actions-stopwatch）の要る版と、動かし方（設定・image）が変わったかを書く。release の workflow は、tag の版の節（`## <版>`）が無いと何も出さない（`ci/check-release-version.sh`）。出す前の変更は `## Unreleased` の節に書き、出す時にその節を版の節にする。
 
+## Unreleased
+
+- 使用量: DevOps の役割の説明で、共有の環境の例を「callboard」から「画面のサーバー」に替えた
+
 ## 1.0.0
 
 callboard 6.1.0 の画面と 1 行ずつ見比べ、抜けていた働きを足した版。設定と動かし方は 0.5.0 と同じ。上流は castlist 6.2.0・artifact-shelf 2.1.0・pagetray 4.0.2・four-keys 0.3.0・actions-stopwatch 0.1.0 で確かめた（castlist が 6.2.0 より前でも動き、盤面に待ちが出ないだけ）。
