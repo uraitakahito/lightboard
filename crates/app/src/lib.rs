@@ -23,6 +23,7 @@ mod period;
 mod picture;
 mod remote;
 pub mod scene;
+pub mod sound;
 mod table;
 mod task;
 mod tasks;

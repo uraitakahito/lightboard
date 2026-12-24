@@ -26,6 +26,13 @@ nav-four-keys = Four Keys
 nav-messages = Messages
 nav-tasks = Tasks
 nav-pages = Pages
+# The sound switch, shown on the Board only (click to change).
+sound-on = Sound: on
+sound-on-why = Plays once after a reload when a confirmation page or a hands-on request newly waits for the PM. Click to turn off
+sound-locked = Sound: click to enable
+sound-locked-why = After the page is reopened, the browser does not allow sound until you click once. Click to allow it
+sound-off = Sound: off
+sound-off-why = Click to turn on (plays when something newly waits for the PM)
 
 # The context menu of a link
 link-open = Open in a new tab

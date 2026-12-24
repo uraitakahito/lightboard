@@ -28,6 +28,13 @@ nav-four-keys = Four Keys
 nav-messages = メッセージ
 nav-tasks = 課題
 nav-pages = ページ
+# 現況だけに出す、音の印（押すと替わる）。
+sound-on = 音: 入
+sound-on-why = PM の返事待ちの確認のページか、手の操作の頼みが新しく増えると、読み直しの後に 1 度鳴らす。押すと切る
+sound-locked = 音: 押して入れる
+sound-locked-why = 開き直した後は、ブラウザの決まりで、画面を 1 度押すまで鳴らせない。押すと鳴るようになる
+sound-off = 音: 切
+sound-off-why = 押すと入れる（PM の返事待ちが新しく増えた時に鳴らす）
 
 # link の右クリックの menu
 link-open = 新しいタブで開く

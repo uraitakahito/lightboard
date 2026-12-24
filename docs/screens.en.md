@@ -27,6 +27,7 @@ Every screen keeps its filters and period in the URL, so a copied URL opens the 
 - **Links**: click to go there, Ctrl-click (Cmd on a Mac) or middle-click for a new tab, right-click to copy the URL.
 - **Search**: `/` (or Ctrl-F, Cmd-F) moves to the search box. Typing filters what is already loaded; Enter searches all records (Messages and Pages).
 - **News**: open lists are updated as the upstreams report changes. While that connection is down, a note says so at the top right of the list or board (above the graph on the network screen).
+- **Sound** (Board only): the "Sound" switch at the right of the top bar turns it on and off (on at first). When a confirmation page or a hands-on request (the TPM's `--hand`) newly waits for the Product Manager, it plays once after the next reload. It does not play for the same wait again, for waits already there when the screen opened, or twice when the screen is open in two tabs. After the page is reopened the browser does not allow sound until you click once, so the switch says "Sound: click to enable". In a background tab the board reloads once a minute and the browser slows its timers, so the sound can come up to about 1 min 15 s late.
 
 ## Reading the numbers
 

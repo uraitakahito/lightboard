@@ -13,6 +13,7 @@ use crate::app::{AWAY, SAVED};
 use crate::chooser::{self, Chooser};
 use crate::frame::PageFrame;
 use crate::live::{Live, hidden};
+use crate::sound;
 use crate::unread::SEEN;
 use crate::{App, Effect, Failure, Fetch, Lang, picture, scene, theme};
 
@@ -85,6 +86,10 @@ struct Shell {
     _popstate: Closure<dyn FnMut()>,
     /// `<body>` の `data-` に書いた様子。
     written: RefCell<BTreeMap<&'static str, String>>,
+    /// 音を鳴らす所（初めて押された時に作る）。
+    audio: RefCell<Option<web_sys::AudioContext>>,
+    /// 鳴らした数（ブラウザの試験が、`data-rung` で読む）。
+    rung: Cell<usize>,
 }
 
 impl Shell {
@@ -131,6 +136,8 @@ impl Shell {
             drawn: false,
             _popstate: popstate,
             written: RefCell::default(),
+            audio: RefCell::default(),
+            rung: Cell::new(0),
         }
     }
 
@@ -197,10 +204,59 @@ impl Shell {
                 Ok(None) => Ok(()),
                 Err(error) => Err(error),
             },
+            Effect::Unlock => self.unlock(ctx),
+            Effect::Ring(names) => self.ring(&window, &names),
         };
         if let Err(error) = done {
             log::error!("ブラウザに頼めない: {error:?}");
         }
+    }
+
+    /// 音を鳴らせるようにする（押した後に呼ぶ）。鳴らせるようになったら、描き直して印を替える。
+    fn unlock(&self, ctx: &egui::Context) -> Result<(), JsValue> {
+        let mut audio = self.audio.borrow_mut();
+        let audio = match audio.as_ref() {
+            Some(audio) => audio,
+            None => audio.insert(web_sys::AudioContext::new()?),
+        };
+        let resumed = wasm_bindgen_futures::JsFuture::from(audio.resume()?);
+        let ctx = ctx.clone();
+        wasm_bindgen_futures::spawn_local(async move {
+            if let Err(error) = resumed.await {
+                log::warn!("音を鳴らせるようにできない: {error:?}");
+            }
+            ctx.request_repaint();
+        });
+        Ok(())
+    }
+
+    /// ブラウザが、今、音を鳴らさせるか。
+    fn audible(&self) -> bool {
+        let audio = self.audio.borrow();
+        audio
+            .as_ref()
+            .is_some_and(|audio| audio.state() == web_sys::AudioContextState::Running)
+    }
+
+    /// 新しく増えた待ちを、ほかの tab がまだ鳴らしていなければ、覚えて 1 度鳴らす。
+    fn ring(&self, window: &web_sys::Window, names: &[String]) -> Result<(), JsValue> {
+        let audio = self.audio.borrow();
+        let Some(audio) = audio.as_ref() else {
+            return Ok(());
+        };
+        let storage = window.local_storage()?;
+        let rung = storage
+            .as_ref()
+            .and_then(|storage| storage.get_item(sound::RUNG).ok()?);
+        let Some(next) = sound::fresh(&rung.unwrap_or_default(), names) else {
+            return Ok(());
+        };
+        if let Some(storage) = storage {
+            storage.set_item(sound::RUNG, &next)?;
+        }
+        rise(audio)?;
+        self.rung.set(self.rung.get() + 1);
+        Ok(())
     }
 
     /// 待って、答えを画面に渡す。
@@ -261,7 +317,8 @@ impl Shell {
         let Some(body) = document().and_then(|document| document.body()) else {
             return;
         };
-        let status = self.app.status();
+        let mut status = self.app.status();
+        status.insert("rung", self.rung.get().to_string());
         let mut written = self.written.borrow_mut();
         for (name, value) in &status {
             if written.get(name) != Some(value)
@@ -280,6 +337,7 @@ impl eframe::App for Shell {
         while let Ok(answer) = self.answers.1.try_recv() {
             answer(&mut self.app);
         }
+        self.app.audible(self.audible());
         let hidden = hidden();
         self.app.away(hidden, now());
         if hidden {
@@ -334,6 +392,32 @@ impl eframe::App for Shell {
         let views = &output.platform_output.embedded_views;
         self.frame.place(ctx, self.app.page_view(), views);
     }
+}
+
+/// 大きさ（0〜1）。
+const LOUDNESS: f32 = 0.30;
+
+/// 「上がる 2 音」（659 Hz と 880 Hz の sine を、少し重ねて続ける）を、今から鳴らす。
+fn rise(audio: &web_sys::AudioContext) -> Result<(), JsValue> {
+    // 周波数・始め・長さ・減りきる時（秒）・強さ。
+    for (frequency, at, length, decay, peak) in
+        [(659.0, 0.0, 0.2, 0.18, 0.5), (880.0, 0.14, 0.35, 0.32, 0.5)]
+    {
+        let tone = audio.create_oscillator()?;
+        tone.set_type(web_sys::OscillatorType::Sine);
+        tone.frequency().set_value(frequency);
+        let gain = audio.create_gain()?;
+        let start = audio.current_time() + at;
+        let loud = gain.gain();
+        loud.set_value_at_time(0.0001, start)?;
+        loud.exponential_ramp_to_value_at_time(LOUDNESS * peak, start + 0.01)?;
+        loud.exponential_ramp_to_value_at_time(0.0001, start + decay)?;
+        tone.connect_with_audio_node(&gain)?;
+        gain.connect_with_audio_node(&audio.destination())?;
+        tone.start_with_when(start)?;
+        tone.stop_with_when(start + length)?;
+    }
+    Ok(())
 }
 
 /// 今の時刻（UNIX のミリ秒）。
