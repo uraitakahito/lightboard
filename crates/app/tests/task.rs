@@ -106,6 +106,44 @@ fn 往復と片道を_新しい順に並べ_いちばん新しい物を開いて
 }
 
 #[test]
+fn ほかの_project_の_tpm_の返事で_頼みが閉じ_送り手と受け手を_project_の名で書く() {
+    let place = |project: &str, key: &str, message| Message {
+        project: project.to_owned(),
+        key: Some(key.to_owned()),
+        ..message
+    };
+    let messages = vec![
+        place(
+            "-h-garden",
+            "R-1",
+            note("m-1", "brief", ("tpm", "R-1"), 300, None),
+        ),
+        place(
+            "-h-garden",
+            "R-1",
+            note("m-2", "ask-other-tpm", ("tpm", "tpm"), 200, None),
+        ),
+        // ほかの project の記録に、TPM メンバーの Key で載る返事。
+        place(
+            "-h-orchard",
+            "tpm",
+            note("m-3", "notify-other-tpm", ("tpm", "tpm"), 100, Some("m-2")),
+        ),
+    ];
+    let harness = open("", &thread(messages));
+    // 頼みと、その返事が 1 つの往復になり、開いてある。
+    assert_eq!(opened(&harness), ["m-2", "m-3"]);
+    harness.get_by_label("3 通 ・ 往復 2 ・ 片道 0 ・ 11-23 07:34 – 11-23 10:54");
+    assert_eq!(
+        texts(&harness, " の TPM → "),
+        [
+            "garden の TPM → ほかの project の TPM",
+            "orchard の TPM → ほかの project の TPM"
+        ]
+    );
+}
+
+#[test]
 fn 行を押すと_全文を開き_もう_1_度押すと畳む() {
     let mut harness = open("", &thread(messages()));
     harness.get_by_label("m-4 の話 m-4 の続き").click();

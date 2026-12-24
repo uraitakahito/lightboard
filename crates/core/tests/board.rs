@@ -131,7 +131,7 @@ fn 止まっている時間は_道具の呼びと待ちの替わりの_新しい
     assert_eq!(of(Some(&changed), Some(700_000)), since(700_000, false));
     assert_eq!(of(Some(&changed), Some(100_000)), since(400_000, false));
     assert_eq!(of(None, Some(700_000)), since(700_000, false));
-    // 道具の呼びの記録が無ければ、待ちを替えてからの時間だと分かるように。
+    // 道具の呼びの記録が無ければ、この状態になってからの時間だと分かるように。
     assert_eq!(of(Some(&changed), None), since(400_000, true));
     // 分からない: どちらも無い・替えた時計が進んでいる・今より先。
     assert_eq!(of(None, None), None);
@@ -281,6 +281,28 @@ fn 送り手と受け手を_同じ_project_の今居るメンバーに結ぶ() {
     ];
     assert_eq!(ends, expected);
     assert_eq!(flow_of(&board).recent[0].head, "m-3 の中身");
+}
+
+#[test]
+fn ほかの_project_の_tpm_へ送った物は_受け手に結ばない() {
+    // 記録の受け手の tpm は、送った側の TPM メンバーと同じ名だが、宛先はほかの project の TPM メンバー。
+    let recent = vec![
+        message("m-3", "notify-other-tpm", "tpm", "tpm", 30),
+        message("m-2", "ask-other-tpm", "tpm", "tpm", 20),
+        message("m-1", "notify", "tpm", "tpm", 10),
+    ];
+    let board = board(crew(), recent, vec![]);
+    let ends: Vec<_> = flow_of(&board)
+        .recent
+        .iter()
+        .map(|hop| (hop.from_id.as_deref(), hop.to_id.as_deref()))
+        .collect();
+    let expected = [
+        (Some("lead"), None),
+        (Some("lead"), None),
+        (Some("lead"), Some("lead")),
+    ];
+    assert_eq!(ends, expected);
 }
 
 #[test]

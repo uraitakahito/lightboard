@@ -11,7 +11,7 @@ use axum::extract::{Path, State};
 use axum::http::{StatusCode, Uri};
 use futures_util::future::try_join_all;
 use lightboard_core::clock;
-use lightboard_core::messages::Message;
+use lightboard_core::messages::{Message, TPM_KEY};
 use lightboard_core::period::Window;
 use lightboard_core::screen::is_task_key;
 use lightboard_core::tasks::{DAY_MS, DAYS, DEFAULT_DAYS, Left, Tasks, Thread, summarize};
@@ -61,12 +61,16 @@ pub async fn tasks(
     };
     let pagetray = &upstreams.pagetray;
     let active = Sessions::Active(Window { from, to: now });
-    let (found, left) = tokio::join!(
+    let (found, replies, left) = tokio::join!(
         read(pagetray, search, Some(from)),
+        read(pagetray, other_tpm(), Some(from)),
         left(&upstreams.castlist, active)
     );
-    let (messages, partial) = found.map_err(|e| e.refusal(pagetray.name))?;
+    let (mut messages, partial) = found.map_err(|e| e.refusal(pagetray.name))?;
     let oldest = messages.last().map(|m| m.sent_at);
+    let (replies, unread) = replies.map_err(|e| e.refusal(pagetray.name))?;
+    let partial = partial || unread;
+    messages.extend(replies);
     Ok(Json(Tasks {
         from: oldest.filter(|_| partial).unwrap_or(from),
         partial,
@@ -119,6 +123,7 @@ pub(crate) async fn find(
         };
         read(pagetray, search, None)
     });
+    let reads = reads.chain([read(pagetray, other_tpm(), None)]);
     let members = Sessions::Key(key);
     let (found, left) = tokio::join!(try_join_all(reads), left(&upstreams.castlist, members));
     let found = found?;
@@ -131,6 +136,15 @@ pub(crate) async fn find(
         unsure,
         ..thread
     }))
+}
+
+/// ほかの project の TPM メンバーの返事と知らせ（Key が [`TPM_KEY`] の記録。どの project の物も）。返事は、返した側の project の
+/// 記録に、課題でない Key で載るので、頼みの課題の記録と別に読み、core が頼みの課題に足す。
+fn other_tpm() -> Search {
+    Search {
+        key: Some(TPM_KEY.to_owned()),
+        ..Search::default()
+    }
 }
 
 /// メンバーがみな居なくなった課題。セッションを時間内に引き切れなければ、無し（みな居る事にする）。

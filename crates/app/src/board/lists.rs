@@ -26,7 +26,7 @@ use crate::network::{describe, records};
 use crate::pages::{verdict_color, verdict_name};
 use crate::parts::{heading, note};
 use crate::task;
-use crate::tasks::{dot, kind};
+use crate::tasks::{dot, kind, way};
 use crate::theme::colors;
 
 /// 新しい行の地を光らせる長さ（秒）。
@@ -51,7 +51,16 @@ enum Item<'a> {
     Page(&'a Page),
 }
 
-impl Lists<'_> {
+impl<'a> Lists<'a> {
+    /// project の名から省く頭（今居るメンバーの project に共通の物）。
+    fn shared(&self) -> &'a str {
+        let members = self.board.members.ready().into_iter().flatten();
+        let mut projects: Vec<&'a str> = members.filter_map(|m| m.project.as_deref()).collect();
+        projects.sort_unstable();
+        projects.dedup();
+        shared_head(&projects)
+    }
+
     /// 人を待っている物: Product Manager・レビューのメンバー・TPM の返事と、まだ届いていないメッセージ。
     pub fn waiting(&mut self, ui: &mut Ui) {
         let board = self.board;
@@ -158,13 +167,7 @@ impl Lists<'_> {
             let hand = member.wait.as_ref().is_some_and(|wait| wait.hand);
             (!hand, member.pace != Pace::Stuck)
         });
-        let mut projects: Vec<&str> = members
-            .iter()
-            .filter_map(|m| m.project.as_deref())
-            .collect();
-        projects.sort_unstable();
-        projects.dedup();
-        let shared = shared_head(&projects);
+        let shared = self.shared();
         for member in &members {
             // どの project にも居る役割（TPM など）は、名だけでは見分けられない。
             let alike = members
@@ -361,6 +364,7 @@ impl Lists<'_> {
     }
 
     fn hop(&mut self, ui: &mut Ui, part: &str, hop: &Hop) {
+        let shared = self.shared();
         let href = match &hop.task {
             Some(key) => task::href(key, &hop.project, Some(&hop.id)),
             None => PageScreen::Messages.path(),
@@ -373,7 +377,9 @@ impl Lists<'_> {
         self.row(ui, (part, &hop.id), 2, &href, |ui| {
             ui.horizontal(|ui| {
                 when(ui, now, hop.sent_at);
-                let way = RichText::new(format!("{} → {}", hop.from, hop.to));
+                let [sender, recipient] =
+                    way(&hop.heading, &hop.project, &hop.from, &hop.to, shared);
+                let way = RichText::new(format!("{sender} → {recipient}"));
                 let way = ui.label(way).on_hover_text(&hop.project);
                 if let Some(color) = from {
                     inked(ui, &way, color);

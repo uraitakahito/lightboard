@@ -33,6 +33,10 @@ fn 課題の_key_は_点の前の字() {
     }
     assert_eq!(message(Some("t-9.staff"), None).task(), Some("t-9"));
     assert_eq!(message(None, None).task(), None);
+    // TPM メンバーの Key（ほかの project の TPM メンバーへの返事が持つ）は、課題でない。`tpm` で始まる課題の Key は、課題。
+    assert_eq!(task_of("tpm"), None);
+    assert_eq!(task_of("tpm.x"), None);
+    assert_eq!(task_of("tpm-1"), Some("tpm-1"));
 }
 
 #[test]

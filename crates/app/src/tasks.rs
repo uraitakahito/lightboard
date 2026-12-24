@@ -10,6 +10,7 @@ use egui::{
 use lightboard_core::axis::Axis;
 use lightboard_core::clock;
 use lightboard_core::exchanges::Holder;
+use lightboard_core::messages::{ASK_OTHER_TPM, NOTIFY_OTHER_TPM, is_to_other_tpm};
 use lightboard_core::number::count;
 use lightboard_core::query::{self, Pairs};
 use lightboard_core::screen::{Screen as PageScreen, is_task_key};
@@ -453,8 +454,23 @@ pub fn kind(heading: &str) -> String {
         "merged" => t("kind-merged"),
         "doc-fix" => t("kind-doc-fix"),
         "incident" => t("kind-incident"),
+        ASK_OTHER_TPM => t("kind-ask-other-tpm"),
+        NOTIFY_OTHER_TPM => t("kind-notify-other-tpm"),
         other => other.to_owned(),
     }
+}
+
+/// 送り手と受け手の名。ほかの project の TPM メンバーへ送った物は、記録ではどちらも `tpm` なので、記録の project の TPM から、ほかの
+/// project の TPM へと書く（宛先の project は、記録に無い）。`shared` は、project の名から省く頭。
+pub fn way(heading: &str, project: &str, from: &str, to: &str, shared: &str) -> [String; 2] {
+    if !is_to_other_tpm(heading) {
+        return [from.to_owned(), to.to_owned()];
+    }
+    let project = project.strip_prefix(shared).unwrap_or(project);
+    [
+        t_with("way-tpm-of", [("project", project.to_owned().into())]),
+        t("way-other-tpm"),
+    ]
 }
 
 /// 組の見出し。

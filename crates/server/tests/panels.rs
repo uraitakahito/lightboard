@@ -371,7 +371,12 @@ async fn 大小の違う_key_は_筋の字に合わせて_記録を読み直す(
     assert!(panel.lane.is_some());
     let asked = asked(&pagetray, "/api/messages");
     let keys: Vec<_> = asked.iter().filter_map(|q| one(q, "key")).collect();
-    assert_eq!(keys, ["app-12", "app-12.staff", "APP-12", "APP-12.staff"]);
+    // 読むたびに、ほかの project の TPM メンバーの返事（Key は tpm）も読む。
+    let tpm = "tpm";
+    assert_eq!(
+        keys,
+        ["app-12", "app-12.staff", tpm, "APP-12", "APP-12.staff", tpm]
+    );
 }
 
 #[tokio::test]

@@ -2,7 +2,7 @@
 mod common;
 
 use common::note;
-use lightboard_core::exchanges::Holder;
+use lightboard_core::exchanges::{Close, Holder};
 use lightboard_core::messages::Message;
 use lightboard_core::tasks::{
     Left, Status, Task, Thread, Waiting, chips, gist, line, shared_head, summarize,
@@ -109,6 +109,63 @@ fn 同じ_key_でも_project_が違えば別の課題() {
         Thread::new("K", None, Vec::new(), None, &Left::default()),
         None
     );
+}
+
+#[test]
+fn ほかの_project_の_tpm_の返事は_頼みの課題に入って頼みを閉じ_tpm_の_key_は課題にしない() {
+    // ほかの project（q）の記録に、TPM メンバーの Key で載る物。
+    let other = |project: &str, message| Message {
+        project: project.to_owned(),
+        ..keyed("tpm", message)
+    };
+    let messages = vec![
+        note("b", "brief", "tpm", "K", 5, None),
+        note("d", "done", "K", "tpm", 8, Some("b")),
+        note("a", "ask-other-tpm", "tpm", "tpm", 10, None),
+        // 同じ project の、Key が tpm の記録は、返事の先が頼みでも足さない（返事の先の id は、project の中の物）。
+        other(
+            "p",
+            note("s", "notify-other-tpm", "tpm", "tpm", 18, Some("a")),
+        ),
+        other(
+            "q",
+            note("r", "notify-other-tpm", "tpm", "tpm", 20, Some("a")),
+        ),
+        // ほかの頼みでない物への返事と、返事の先の無い知らせは足さない。
+        other(
+            "q",
+            note("y", "notify-other-tpm", "tpm", "tpm", 22, Some("b")),
+        ),
+        other("q", note("n", "notify-other-tpm", "tpm", "tpm", 25, None)),
+    ];
+    let tasks = summarize(messages.clone(), None, &Left::default());
+    assert_eq!(names(&tasks), [("p", "K", 4)]);
+    assert_eq!(tasks[0].status, Status::Idle);
+
+    let thread = Thread::new("K", None, messages.clone(), None, &Left::default()).unwrap();
+    // 足した返事は、出す project と「この Key の在る project」を決めるのに使わない（q の記録の方が新しくても）。
+    assert_eq!(
+        (thread.project.as_str(), thread.projects.as_slice()),
+        ("p", ["p".to_owned()].as_slice())
+    );
+    let ids: Vec<_> = thread
+        .messages
+        .iter()
+        .map(|m| (m.project.as_str(), m.id.as_str()))
+        .collect();
+    assert_eq!(ids, [("p", "b"), ("p", "d"), ("p", "a"), ("q", "r")]);
+    let ask = thread
+        .built
+        .exchanges
+        .iter()
+        .find(|e| e.request == 2)
+        .unwrap();
+    assert_eq!((ask.close, ask.holder), (Close::Replied(3), Holder::Tpm));
+
+    // 返事が来るまでは、TPM の返事待ち。
+    let unanswered: Vec<Message> = messages.into_iter().filter(|m| m.id != "r").collect();
+    let tasks = summarize(unanswered, None, &Left::default());
+    assert_eq!(tasks[0].status.holder(), Some(Holder::Tpm));
 }
 
 #[test]

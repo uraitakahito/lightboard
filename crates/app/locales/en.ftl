@@ -380,6 +380,11 @@ kind-notify = Notice
 kind-merged = Merged
 kind-doc-fix = Doc fix
 kind-incident = Incident
+kind-ask-other-tpm = Ask another TPM
+kind-notify-other-tpm = Notice to another TPM
+# The sender and recipient of a message to another project's TPM (both are tpm in the record).
+way-tpm-of = { $project } TPM
+way-other-tpm = another project's TPM
 
 # One task
 task-find = Find in the text (/)

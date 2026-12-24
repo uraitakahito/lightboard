@@ -1,14 +1,15 @@
 //! `GET /api/tasks`（課題の一覧）と `GET /api/tasks/{key}`（課題 1 つ）の答え。時刻は UNIX のミリ秒。
 //!
 //! 課題は、project と、記録の Key の点の前の字（[`Message::task`]）の組。同じ Key でも、project が違えば別の課題（返事の先の id は、
-//! project の中の物）。
+//! project の中の物）。ただ 1 つ、ほかの project の TPM メンバーの返事（[`NOTIFY_OTHER_TPM`]）は、返した側の project の記録に、課題で
+//! ない Key で載るので、返事の先の頼み（[`ASK_OTHER_TPM`]）の課題に足す。
 use std::collections::HashMap;
 use std::ops::Range;
 
 use serde::{Deserialize, Serialize};
 
 use crate::exchanges::{Close, Exchange, Exchanges, Holder, Span, ball, build};
-use crate::messages::{Message, is_short};
+use crate::messages::{ASK_OTHER_TPM, Message, NOTIFY_OTHER_TPM, is_short};
 use crate::rows::Row as _;
 
 /// 一覧の期間（日）の候補と、初めの物。
@@ -136,6 +137,7 @@ impl Status {
 /// 記録（どの順でもよい）を、課題ごとにまとめる（最新の記録の新しい順）。課題の Key の形でない記録は数えない。`since` は、送る側が
 /// 返事の先を付け始めた時刻。
 pub fn summarize(messages: Vec<Message>, since: Option<i64>, left: &Left) -> Vec<Task> {
+    let replies = other_tpm_replies(&messages);
     let mut groups: HashMap<(String, String), Vec<Message>> = HashMap::new();
     for message in messages {
         if let Some(task) = message.task() {
@@ -146,6 +148,7 @@ pub fn summarize(messages: Vec<Message>, since: Option<i64>, left: &Left) -> Vec
     let mut tasks: Vec<Task> = groups
         .into_iter()
         .filter_map(|((project, key), mut messages)| {
+            add_other_tpm_replies(&mut messages, &replies);
             order(&mut messages);
             let built = build(&messages, since, left.at(&project, &key));
             let (first, last) = (messages.first()?, messages.last()?);
@@ -169,6 +172,27 @@ pub fn summarize(messages: Vec<Message>, since: Option<i64>, left: &Left) -> Vec
     tasks
 }
 
+/// 記録のうち、ほかの project の TPM メンバーの返事（返事の先の付いた [`NOTIFY_OTHER_TPM`]）。
+fn other_tpm_replies(messages: &[Message]) -> Vec<Message> {
+    let reply = |m: &&Message| m.heading == NOTIFY_OTHER_TPM && m.reply_to.is_some();
+    messages.iter().filter(reply).cloned().collect()
+}
+
+/// 返事（[`other_tpm_replies`]）のうち、`messages` の中の、ほかの project の TPM メンバーへの頼み（[`ASK_OTHER_TPM`]）への物を、
+/// `messages` に足す。返事の先の id は、頼みの project の中の物なので、頼みと違う project の返事だけを見る（同じ project の返事は、
+/// 初めから同じ記録に在る）。
+fn add_other_tpm_replies(messages: &mut Vec<Message>, replies: &[Message]) {
+    let asked = |reply: &&Message| {
+        let to = reply.reply_to.as_deref();
+        let ask = |m: &Message| m.heading == ASK_OTHER_TPM && Some(m.id.as_str()) == to;
+        messages
+            .iter()
+            .any(|m| ask(m) && m.project != reply.project)
+    };
+    let found: Vec<Message> = replies.iter().filter(asked).cloned().collect();
+    messages.extend(found);
+}
+
 /// 送った時刻の順（同じ時刻は id の順）に並べ、同じ記録は 1 つにする。
 fn order(messages: &mut Vec<Message>) {
     let place = |m: &Message| (m.sent_at, m.id.clone(), m.project.clone());
@@ -185,7 +209,8 @@ pub struct Thread {
     pub project: String,
     /// この Key の記録の在る project（この答えの物も）。
     pub projects: Vec<String>,
-    /// 記録（送った時刻の順）。[`Exchanges`] の番は、この並びの番。
+    /// 記録（送った時刻の順）。[`Exchanges`] の番は、この並びの番。ほかの project の TPM メンバーの返事も入る（`project` は、返した
+    /// 側の物）。
     pub messages: Vec<Message>,
     #[serde(flatten)]
     pub built: Exchanges,
@@ -198,7 +223,7 @@ pub struct Thread {
 }
 
 impl Thread {
-    /// 記録（1 つの Key の物。どの順でもよい）から、読み切れた物として組む。いくつもの project の記録が在る時は、名指した
+    /// 記録（1 つの Key の物と、Key が [`crate::messages::TPM_KEY`] の記録。どの順でもよい）から、読み切れた物として組む。いくつもの project の記録が在る時は、名指した
     /// `project`（無ければ、最新の記録の在る project）を出す。出す記録が無ければ無い。
     pub fn new(
         key: &str,
@@ -207,6 +232,9 @@ impl Thread {
         since: Option<i64>,
         left: &Left,
     ) -> Option<Self> {
+        // ほかの project の TPM メンバーの返事は、課題の記録でないので、出す project を決めた後に、頼みへの物だけを足す。
+        let replies = other_tpm_replies(&messages);
+        messages.retain(|m| m.task().is_some());
         order(&mut messages);
         let wanted = |m: &&Message| project.is_none_or(|project| m.project == project);
         let project = messages.iter().rfind(wanted)?.project.clone();
@@ -214,6 +242,8 @@ impl Thread {
         projects.sort_unstable();
         projects.dedup();
         messages.retain(|m| m.project == project);
+        add_other_tpm_replies(&mut messages, &replies);
+        order(&mut messages);
         let built = build(&messages, since, left.at(&project, key));
         Some(Self {
             key: key.to_owned(),

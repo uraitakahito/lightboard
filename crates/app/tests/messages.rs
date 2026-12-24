@@ -108,6 +108,66 @@ fn 行に_状態と_渡した時と_本文を出す() {
     assert_eq!(harness.state().status()["messages"], "ready");
 }
 
+/// ほかの project の TPM メンバーへの頼みと返事（記録では、どちらも tpm → tpm）と、同じ project の TPM どうしの知らせ。
+fn to_other_tpm() -> Messages {
+    let tpm = |id: &str, project: &str, key: &str, heading: &str| Message {
+        project: project.to_owned(),
+        key: Some(key.to_owned()),
+        heading: heading.to_owned(),
+        from: "tpm".to_owned(),
+        to: "tpm".to_owned(),
+        ..message(id)
+    };
+    let count = |value: &str| Count {
+        value: value.to_owned(),
+        count: 1,
+    };
+    Messages {
+        messages: vec![
+            tpm("m-1", "-h-garden", "T-7", "ask-other-tpm"),
+            tpm("m-2", "-h-orchard", "tpm", "notify-other-tpm"),
+            tpm("m-3", "-h-garden", "T-7", "notify"),
+        ],
+        next: None,
+        counts: Some(Section::Ready(Counts {
+            states: vec![count("delivered")],
+            projects: vec![count("-h-garden"), count("-h-orchard")],
+        })),
+    }
+}
+
+#[test]
+fn ほかの_project_の_tpm_へ送った物は_記録の_project_の_tpm_から_ほかの_project_の_tpm_へと書く() {
+    let mut japanese = open("", API, &to_other_tpm());
+    for (label, n) in [
+        ("ほかの TPM に頼む", 1),
+        ("ほかの TPM への知らせ", 1),
+        // project の名は、候補に共通の頭を省く。
+        ("garden の TPM", 1),
+        ("orchard の TPM", 1),
+        ("ほかの project の TPM", 2),
+        // 同じ project の TPM どうしの知らせは、記録の名のまま（2 つ）。返事の Key の tpm は、課題でないので link にしない（1 つ）。
+        ("tpm", 3),
+    ] {
+        assert_eq!(count(&japanese, label), n, "{label}");
+    }
+    // 押すと、記録の名で絞る。
+    japanese.get_by_label("garden の TPM").click();
+    assert_eq!(pushed(&mut japanese).as_deref(), Some("/messages?from=tpm"));
+
+    let mut app = App::new(Lang::En, "/messages", "");
+    answer_fetch(&mut app, API, json(&to_other_tpm()));
+    let english = harness(app);
+    for (label, n) in [
+        ("Ask another TPM", 1),
+        ("Notice to another TPM", 1),
+        ("garden TPM", 1),
+        ("another project's TPM", 2),
+    ] {
+        assert_eq!(count(&english, label), n, "{label}");
+    }
+}
+
 #[test]
 fn 長い本文は_頭だけを見せて_開くと全部() {
     let mut long = message("m-1");
