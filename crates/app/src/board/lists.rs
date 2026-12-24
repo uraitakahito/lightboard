@@ -401,6 +401,8 @@ impl<'a> Lists<'a> {
                 rect.right_bottom() + vec2(dest::ROOM, 0.0),
             );
             dest.paint(ui, mark);
+            // 印の所も、行の押せる所に入れる。
+            ui.advance_cursor_after_rect(mark);
             let rect = rect.union(mark);
             if let Some(ground) = ground {
                 let shape = egui::Shape::rect_filled(rect, CornerRadius::same(4), ground);

@@ -1191,3 +1191,56 @@ fn github_へ飛ぶ行は_行き先を読み上げる() {
     let row = harness.get_by_role_and_label(Kind::Link, "GitHub で garden#7 を開く");
     assert!(row.rect().width() > 100.0);
 }
+
+/// 描いた形のうち、texture の在る物（GitHub の印。ほかの字の形は font の texture なので、大きさで分ける）の枠。
+fn marks(harness: &Harness<'_, App>) -> Vec<Rect> {
+    let shapes = harness.output().shapes.iter();
+    let meshes = shapes.filter_map(|clipped| match &clipped.shape {
+        egui::Shape::Mesh(mesh) if mesh.texture_id != egui::TextureId::default() => {
+            Some(mesh.calc_bounds())
+        }
+        _ => None,
+    });
+    // 印は 12 点の四角。
+    let square =
+        |rect: &Rect| (rect.width() - 12.0).abs() < 0.5 && (rect.height() - 12.0).abs() < 0.5;
+    meshes.filter(square).collect()
+}
+
+#[test]
+fn github_の印は_github_へ飛ぶ行にだけ描き_keyboard_で選んだ行は指の下と同じ地() {
+    let mut harness = opened(&board());
+    harness.run();
+    let marks = marks(&harness);
+    // 見本で GitHub へ飛ぶ行は、片付いた物の merge の 1 行だけ。
+    assert_eq!(marks.len(), 1, "{marks:?}");
+    let row = harness
+        .get_by_role_and_label(Kind::Link, "GitHub で garden#7 を開く")
+        .rect();
+    assert!(row.expand(2.0).contains_rect(marks[0]), "{row:?} {marks:?}");
+    // ページの行（花壇の案を選ぶ）には描かない。
+    let page = harness.get_by_label("花壇の案を選ぶ").rect();
+    assert!(
+        marks
+            .iter()
+            .all(|mark| (mark.center().y - page.center().y).abs() > 8.0)
+    );
+    // keyboard で行を選ぶと、指の下の行と同じ地（card の色）を敷く。
+    let card = |harness: &Harness<'_, App>| {
+        let mut shapes = harness.output().shapes.iter();
+        shapes.any(|clipped| match &clipped.shape {
+            egui::Shape::Rect(rect) => {
+                rect.fill == egui::Color32::from_rgb(28, 33, 44)
+                    && rect.rect.expand(1.0).contains_rect(row.shrink(4.0))
+            }
+            _ => false,
+        })
+    };
+    assert!(!card(&harness));
+    harness
+        .get_by_role_and_label(Kind::Link, "GitHub で garden#7 を開く")
+        .focus();
+    harness.run();
+    harness.run();
+    assert!(card(&harness));
+}
