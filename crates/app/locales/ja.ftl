@@ -10,6 +10,7 @@ no-screen = この URL の画面はありません
 
 no-record = 記録なし
 as-of = 表示した時刻: { $at }（時刻は日本時間）
+sent-moment = { $at }（画面の時刻は日本時間。送り手が書いた時刻）
 tokens-from = { $low }〜
 
 # 表
@@ -271,7 +272,6 @@ days = { $n } 日
 # メッセージ
 messages-waiting = まだ届いていない { $count } 件
 messages-by-task = 課題ごと
-messages-from-middle = 途中から表示しています。新しい記録から見る
 messages-reset = 絞り込みを外す
 feed-news = ● 新着 { $count } 件（上へ）
 feed-news-many = ● 新着 { $count } 件より多く（上へ）
@@ -330,6 +330,7 @@ tracks-in = 時間の軸を広げる（Ctrl か Cmd を押しながら送って�
 tracks-out = 時間の軸を縮める
 tracks-recent = 24 時間
 tracks-whole = 全体
+tracks-shapes = 棒は往復（縁の在る物は返事待ち）、◆ は片道
 tracks-now = 今も
 
 # 課題
@@ -338,7 +339,7 @@ tasks-project = project
 tasks-listed = { $project } を一覧に出す
 tasks-left-out = 外した project の課題 { $count } 件
 tasks-waiting = 返事待ちの全部
-tasks-find = Key・本文の頭から探す（/）
+tasks-find = Key・見出し・本文の頭から探す（/）
 tasks-days = { $days } 日
 tasks-days-note = これより前の頼みは、返事待ちでも出ません
 tasks-messages = 1 通ずつ
@@ -377,6 +378,8 @@ task-unlinked = 返事の先の無い古い記録が { $count } 通あります�
 task-partial = 記録を読み切れていません（これより古い記録が在ります）
 task-unsure = 古い課題なので、メンバーの記録が漏れているかもしれません
 task-ball = 球の持ち手
+task-idle = 持ち手なし
+task-idle-why = 返事待ちの頼みが無かった長さ
 task-news = ● 新着 { $count } 件（見る）
 task-empty = 合う記録はありません
 task-waiting = 返事待ち

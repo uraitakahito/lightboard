@@ -273,6 +273,13 @@ pub fn ball(messages: &[Message], exchanges: &[Exchange]) -> Vec<Span> {
     out
 }
 
+/// `from` から `to` までのうち、誰も球を持っていなかった長さ（ミリ秒）。
+pub fn idle(spans: &[Span], from: i64, to: i64) -> i64 {
+    // 帯は重ならない（時刻ごとの持ち手は 1 人）。
+    let held: i64 = held(spans, to).iter().sum();
+    (to - from - held).max(0)
+}
+
 /// 持ち手（[`Holder::ALL`] の並び）ごとの、球を持っていた長さ（ミリ秒）。
 pub fn held(spans: &[Span], now: i64) -> [i64; Holder::ALL.len()] {
     Holder::ALL.map(|holder| {

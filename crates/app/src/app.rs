@@ -178,9 +178,10 @@ impl App {
     /// 新着の知らせを聞く画面か（聞くのは、今の画面が使う時だけ。つなぎは、ブラウザの同じ相手への枠を 1 本使い続ける）。
     pub fn listening(&self) -> bool {
         match self.screen {
-            Some(Screen::Messages) => self.messages.listening(),
             Some(Screen::Network) => self.network.listening(),
-            Some(Screen::Board | Screen::Pages | Screen::Tasks | Screen::Task(_)) => true,
+            Some(
+                Screen::Board | Screen::Pages | Screen::Messages | Screen::Tasks | Screen::Task(_),
+            ) => true,
             _ => false,
         }
     }

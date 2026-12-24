@@ -12,7 +12,7 @@ use lightboard_core::tasks::{DAY_MS, Status, Task, Tasks, Waiting};
 
 const API: &str = "/api/tasks?days=7";
 const HOUR: i64 = 60 * 60 * 1000;
-const FIND: &str = "Key・本文の頭から探す（/）";
+const FIND: &str = "Key・見出し・本文の頭から探す（/）";
 
 fn task(project: &str, key: &str, status: Status) -> Task {
     Task {

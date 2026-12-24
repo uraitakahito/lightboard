@@ -236,7 +236,7 @@ async fn 知らない引数と_期間の候補に無い日数は_400() {
     for path in ["/api/tasks?days=2", "/api/tasks?days=x"] {
         let (status, headers, body) = send(&app, get(path)).await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
-        let known = ["3", "7", "14", "30"];
+        let known = ["3", "7", "14", "30", "90"];
         let why = Text::new("params-days").with("name", "days");
         assert_eq!(
             problem(&headers, &body, "ValidationException").why,

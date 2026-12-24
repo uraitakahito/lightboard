@@ -8,6 +8,7 @@ events-cut = New records are not arriving. Reconnecting
 no-screen = There is no screen at this URL
 no-record = No record
 as-of = Shown at: { $at } (times are in Japan time)
+sent-moment = { $at } (times on screen are in Japan time, as written by the sender)
 tokens-from = { $low }–
 
 # Tables
@@ -277,7 +278,6 @@ days = { $n } d
 # Messages
 messages-waiting = Undelivered: { $count }
 messages-by-task = By task
-messages-from-middle = Showing from the middle. Go to the newest
 messages-reset = Remove filters
 feed-news = ● { $count } new (go to top)
 feed-news-many = ● More than { $count } new (to the top)
@@ -336,6 +336,7 @@ tracks-in = Zoom the time axis in (or scroll with Ctrl or Cmd, or pinch)
 tracks-out = Zoom the time axis out
 tracks-recent = 24 h
 tracks-whole = All
+tracks-shapes = Bars are exchanges (outlined: still waiting); ◆ is one-way
 tracks-now = now
 
 # Tasks
@@ -383,6 +384,8 @@ task-unlinked = { $count } older records have no reply target (shown as one-way,
 task-partial = Not all records were read (there are older ones)
 task-unsure = This is an old task, so some records of its members may be missing
 task-ball = Who held the ball
+task-idle = Nobody
+task-idle-why = Time with no request waiting for a reply
 task-news = ● { $count } new (show)
 task-empty = No matching records
 task-waiting = Waiting

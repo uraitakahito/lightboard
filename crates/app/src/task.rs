@@ -4,11 +4,11 @@
 use std::collections::HashSet;
 
 use egui::{
-    CornerRadius, Frame, Id, Label, Margin, Rangef, RichText, Sense, Stroke, Ui, UiBuilder,
+    Color32, CornerRadius, Frame, Id, Label, Margin, Rangef, RichText, Sense, Stroke, Ui, UiBuilder,
 };
 use lightboard_core::axis::Axis;
 use lightboard_core::clock;
-use lightboard_core::exchanges::{Close, Exchange};
+use lightboard_core::exchanges::{Close, Exchange, idle};
 use lightboard_core::messages::Message;
 use lightboard_core::number::count;
 use lightboard_core::query::{self, Pairs};
@@ -19,14 +19,30 @@ use lightboard_core::tasks::{Status, Thread, chips, gist};
 use crate::i18n::{lasted, t, t_with};
 use crate::link::{Follow, link};
 use crate::list::List;
-use crate::parts::{check, find, marked, note, over, remote};
+use crate::parts::{check, find, marked, moment, note, over, remote};
 use crate::remote::{Failure, Remote};
 use crate::tasks::{dot, kind, status_name};
-use crate::theme::colors;
+use crate::theme::{Colors, colors};
 use crate::tracks::{Track, Tracks, holder, ink, sums};
 
 /// 行に出す、本文の中の link の数。
 const CHIPS: usize = 3;
+/// 誰も球を持っていなかった長さを出す下限（ミリ秒。返事のすぐ後に次の頼みが来る隙は、出さない）。
+const LEAST_IDLE: i64 = 30_000;
+
+/// 思わぬ出来事の知らせか（目に付くように色を替える）。
+fn is_incident(message: &Message) -> bool {
+    message.heading == "incident"
+}
+
+/// 片道の知らせの印の色。
+fn tone(colors: &Colors, message: &Message) -> Color32 {
+    if is_incident(message) {
+        colors.bad
+    } else {
+        colors.mute
+    }
+}
 
 /// 課題 1 つの画面の状態。
 #[derive(Default)]
@@ -166,10 +182,13 @@ impl Screen {
         if !self.begun {
             self.begun = true;
             let last = thread.messages.last();
-            self.open.extend(
-                last.and_then(|last| holding(&last.id))
-                    .map(|item| item.id()),
-            );
+            if let Some(item) = last.and_then(|last| holding(&last.id)) {
+                self.open.insert(item.id());
+                // 古い頼みへの返事は、下の方の行に在る。
+                if self.at.is_none() && item.id() != items[0].id() {
+                    self.list.to(item.id());
+                }
+            }
         }
         if let Some(item) = self.at.take().and_then(|at| holding(&at)) {
             // 絞りに残らないなら、外す（残すと、押しても何も起きないように見える）。
@@ -290,7 +309,9 @@ impl Screen {
             if ui.small_button(t("task-fold-all")).clicked() {
                 *open_all = Some(false);
             }
-            let tasks = PageScreen::Tasks.path();
+            let project = self.thread.data().map(|thread| thread.project.clone());
+            let project = project.map(|project| ("project".to_owned(), project));
+            let tasks = query::url(&PageScreen::Tasks.path(), &Vec::from_iter(project));
             link(ui, &t("task-to-tasks"), &tasks, follow);
             let pairs = [("key".to_owned(), self.key.clone())];
             let messages = query::url(&PageScreen::Messages.path(), &pairs);
@@ -310,13 +331,18 @@ pub fn href(key: &str, project: &str, at: Option<&str>) -> String {
 fn whole(thread: &Thread, now: i64) -> Axis {
     let sent = |message: Option<&Message>| message.map_or(now, |message| message.sent_at);
     let from = sent(thread.messages.first());
-    let to = match thread.status {
-        Status::Waiting(_) => now,
-        Status::Idle | Status::Done => sent(thread.messages.last()),
-    };
-    let axis = Axis::new(from, to);
+    let axis = Axis::new(from, end(thread, now));
     let margin = axis.span() / 50;
     Axis::new(axis.from - margin, axis.to + margin)
+}
+
+/// 課題の終わり（返事を待っていれば、今）。
+fn end(thread: &Thread, now: i64) -> i64 {
+    let last = thread.messages.last().map_or(now, |last| last.sent_at);
+    match thread.status {
+        Status::Waiting(_) => now,
+        Status::Idle | Status::Done => last,
+    }
 }
 
 /// 数と、読めなかった所の注。
@@ -370,6 +396,12 @@ fn ball(ui: &mut Ui, thread: &Thread, track: Option<&Track>, now: i64) {
             dot(ui, who);
             note(ui, format!("{} {lasted}", holder(who)));
         }
+        let from = thread.messages.first().map_or(now, |first| first.sent_at);
+        let idle = idle(&thread.ball, from, end(thread, now));
+        if idle >= LEAST_IDLE {
+            note(ui, format!("{} {}", t("task-idle"), lasted(idle)))
+                .on_hover_text(t("task-idle-why"));
+        }
     });
     if let Some(track) = track {
         let y = Rangef::point(row.response.rect.center().y).expand(7.0);
@@ -422,7 +454,7 @@ impl Table<'_> {
                     let ink = ink(colors, exchange.holder);
                     track.bar(ui, Rangef::point(y).expand(6.0), from, item.closed, ink);
                 } else {
-                    track.mark(ui, y, from);
+                    track.mark(ui, y, from, tone(colors, item.message));
                 }
             }
         });
@@ -444,9 +476,12 @@ impl Table<'_> {
         let message = item.message;
         ui.horizontal(|ui| {
             ui.label(mute(clock::short(message.sent_at)).small())
-                .on_hover_text(clock::iso(message.sent_at));
-            ui.strong(kind(&message.heading))
-                .on_hover_text(&message.heading);
+                .on_hover_text(moment(message.sent_at));
+            let mut name = RichText::new(kind(&message.heading)).strong();
+            if is_incident(message) {
+                name = name.color(colors.bad);
+            }
+            ui.label(name).on_hover_text(&message.heading);
             let Some(exchange) = item.exchange else {
                 self.links(ui, message);
                 return;
@@ -556,7 +591,7 @@ impl Table<'_> {
                 ui.strong(kind(&message.heading));
                 ui.label(mute(format!("{} → {}", message.from, message.to)));
                 ui.label(mute(clock::local(message.sent_at)))
-                    .on_hover_text(clock::iso(message.sent_at));
+                    .on_hover_text(moment(message.sent_at));
                 if let Some(at) = message.delivered_at {
                     let at = t_with("messages-delivered-at", [("at", clock::local(at).into())]);
                     ui.label(mute(at));

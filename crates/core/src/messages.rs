@@ -147,9 +147,14 @@ const HEAD_CHARS: usize = 120;
 /// 探す字の前に見せる字の数（探す字が、頭より後ろに在る時）。
 const BEFORE: usize = 40;
 
+/// そのまま出せる長さか。
+pub fn is_short(text: &str) -> bool {
+    text.chars().count() <= TEXT_CHARS && text.lines().count() <= TEXT_LINES
+}
+
 /// 長い本文の頭（改行は空白にする）。探す字が頭に無くて後ろに在れば、その周り。そのまま出せる長さなら無い。
 pub fn head_of(text: &str, needle: &str) -> Option<String> {
-    if text.chars().count() <= TEXT_CHARS && text.lines().count() <= TEXT_LINES {
+    if is_short(text) {
         return None;
     }
     let line = text.lines().collect::<Vec<_>>().join(" ");

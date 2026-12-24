@@ -135,9 +135,9 @@ fn 候補と_行の名で絞り_外せる() {
         Some("/messages?project=orchard")
     );
 
-    // 今の条件に重ねる。続きの印は外す。
-    let search = "?state=delivered&project=garden&at=6d65";
-    let url = "/api/messages?project=garden&state=delivered&at=6d65";
+    // 今の条件に重ねる。
+    let search = "?state=delivered&project=garden";
+    let url = "/api/messages?project=garden&state=delivered";
     let mut harness = open(search, url, &one);
     harness.get_by_label("herdr:rose").click();
     assert_eq!(
@@ -253,17 +253,55 @@ fn 読み直しで候補だけが読めない時は_前の候補を残す() {
 }
 
 #[test]
-fn 途中から見ている時は_頭に戻る道を出す() {
-    let search = "?project=garden&at=6d65";
-    let url = "/api/messages?project=garden&at=6d65";
-    let mut harness = open(search, url, &answer(vec![message("m-1")], None));
-    harness
-        .get_by_label("途中から表示しています。新しい記録から見る")
-        .click();
-    assert_eq!(
-        pushed(&mut harness).as_deref(),
-        Some("/messages?project=garden")
+fn callboard_の続きの_url_は_初めから見せる() {
+    let rows = answer(vec![message("m-1")], None);
+    let harness = open(
+        "?project=garden&at=6d65",
+        "/api/messages?project=garden",
+        &rows,
     );
+    // 候補の列も、新着の知らせも在る。
+    harness.get_by_label("届いた 40");
+    assert!(harness.state().listening());
+}
+
+#[test]
+fn 課題ごとの_link_は_選んだ_project_を運ぶ() {
+    let rows = answer(vec![message("m-1")], None);
+    let mut harness = open("?project=garden", "/api/messages?project=garden", &rows);
+    harness.get_by_label("課題ごと").click();
+    let tasks = "/messages/tasks?project=garden";
+    assert_eq!(pushed(&mut harness).as_deref(), Some(tasks));
+}
+
+#[test]
+fn 本文の中の_link_は_開いても_探していても押せる() {
+    let mut long = message("m-1");
+    long.text = format!(
+        "{}\nhttps://github.com/o/rose/pull/7 を見て",
+        "x".repeat(300)
+    );
+    let mut harness = open("", API, &answer(vec![long], None));
+    let link = |harness: &Harness<'_, App>| {
+        harness.get_by_role_and_label(Role::Link, "rose#7");
+    };
+    link(&harness);
+    harness.get_by_label("全部を見る").click();
+    harness.run();
+    link(&harness);
+    harness.get_by_label("畳む").click();
+    harness.run();
+    find(&mut harness, "を見て");
+    link(&harness);
+}
+
+#[test]
+fn 短い本文は_改行のまま_みな出す() {
+    let mut short = message("m-1");
+    short.text = "1 行目\n2 行目".to_owned();
+    let harness = open("", API, &answer(vec![short], None));
+    harness.get_by_label("1 行目\n2 行目");
+    assert_eq!(count(&harness, "全部を見る"), 0);
 }
 
 #[test]
@@ -372,8 +410,8 @@ fn 打つと_読んだ記録をその場で絞り_enter_で全部から探す() 
     sender.from = "bulb-1".to_owned();
     let rows = vec![message("m-1"), other, sender];
     let mut harness = open(
-        "?state=delivered&at=6d65",
-        "/api/messages?state=delivered&at=6d65",
+        "?state=delivered",
+        "/api/messages?state=delivered",
         &answer(rows, Some("n1")),
     );
     harness.state_mut().take_effects();
@@ -687,9 +725,6 @@ fn 知らせを聞くのは_新着を出す画面だけ_つながるたびに読
     harness.run();
     assert_eq!(harness.query_all_by_label_contains("切れて").count(), 0);
 
-    // 途中から見ている時は、頭が動いても替わらないので、聞かない。
-    let middle = open("?at=6d65", "/api/messages?at=6d65", &one);
-    assert!(!middle.state().listening());
     harness.state_mut().moved("/four-keys/", "");
     assert!(!harness.state().listening());
 }
