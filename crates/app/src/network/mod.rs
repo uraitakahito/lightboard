@@ -331,6 +331,7 @@ impl Screen {
             follow.push(Follow::Go(href(None)));
         }
         remote(ui, graph, |ui, graph| {
+            let pick = pick.as_ref().map(|pick| pick.settled(graph));
             head(ui, graph, viewer, cut);
             if graph.sessions.is_empty() {
                 note(ui, t("network-empty"));
@@ -348,7 +349,7 @@ impl Screen {
     }
 }
 
-/// 図の上の行: 数・額・CI の記録・目を動かす釦。
+/// 図の上の行: 数・期間・額・CI の記録・目を動かす釦。
 fn head(ui: &mut Ui, graph: &Graph, viewer: &mut Viewer, cut: bool) {
     ui.horizontal_wrapped(|ui| {
         let all = Counts {
@@ -357,6 +358,20 @@ fn head(ui: &mut Ui, graph: &Graph, viewer: &mut Viewer, cut: bool) {
             edges: graph.edges.len(),
         };
         note(ui, total(all));
+        // 期間を選んでいない時（直近 24 時間・選んだセッションから決まった期間）も、何を見ているかが分かるように。
+        let Window { from, to } = graph.window;
+        let as_of = t_with("as-of", [("at", clock::local(graph.as_of).into())]);
+        note(
+            ui,
+            t_with(
+                "network-window",
+                [
+                    ("from", clock::short(from).into()),
+                    ("to", clock::short(to).into()),
+                ],
+            ),
+        )
+        .on_hover_text(as_of);
         if let Some(seen) = viewer.counts()
             && seen != all
         {
@@ -613,8 +628,10 @@ fn keys(ui: &mut Ui) {
     line(ui, Role::Tpm.color(), false, t("network-key-launched"));
     line(ui, stage::CONTINUED, true, t("network-key-continued"));
     line(ui, stage::CI_RUN, false, t("network-key-ci"));
+    line(ui, stage::CI_LIVE, false, t("network-key-ci-live"));
     line(ui, stage::CI_WAIT, true, t("network-key-wait"));
     line(ui, stage::CI_FAILED, false, t("network-key-failed"));
+    note(ui, t("network-key-ci-loose"));
     note(ui, t("network-key-coin"));
     note(ui, t("network-key-effort"));
     note(ui, t("network-key-hands"));

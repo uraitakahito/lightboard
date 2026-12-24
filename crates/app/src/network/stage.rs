@@ -11,7 +11,7 @@ use std::sync::Arc;
 use egui::Color32;
 use lightboard_core::graph::Graph;
 use lightboard_core::graph::ci::{Attempt, Ci};
-use lightboard_core::graph::lanes::{Session, Span, Spend};
+use lightboard_core::graph::lanes::{Session, Span, Spend, fold};
 use lightboard_core::period::Window;
 use lightboard_core::section::Section;
 
@@ -127,11 +127,11 @@ impl Role {
     /// 色。人・TPM・メンバー・Staff は、色の見え方が違う人にも見分けられる組。ほかは、形で見分ける。
     pub fn color(self) -> Color32 {
         match self {
-            Self::Tpm => Color32::from_rgb(18, 161, 124),
+            Self::Tpm => Color32::from_rgb(242, 214, 75),
             Self::SoftwareEngineer => Color32::from_rgb(134, 197, 255),
             Self::StaffEngineer => Color32::from_rgb(138, 92, 240),
             Self::TechLead => Color32::from_rgb(224, 85, 159),
-            Self::DevopsEngineer => Color32::from_rgb(242, 214, 75),
+            Self::DevopsEngineer => Color32::from_rgb(18, 161, 124),
             Self::SustainingEngineer => Color32::from_rgb(184, 162, 122),
             Self::Auditor => Color32::from_rgb(178, 205, 84),
             Self::Human => Color32::from_rgb(240, 122, 52),
@@ -166,6 +166,17 @@ pub enum Pick {
     Session(String),
     /// 課題の Key。
     Task(String),
+}
+
+impl Pick {
+    /// 図 `graph` の中での選び。URL の課題の Key は、大小が違っていてもよいので、筋の Key にそろえる。
+    pub fn settled(&self, graph: &Graph) -> Self {
+        let Self::Task(key) = self else {
+            return self.clone();
+        };
+        let lane = graph.lanes.iter().find(|l| fold(&l.key) == fold(key));
+        Self::Task(lane.map_or(key, |lane| &lane.key).clone())
+    }
 }
 
 /// 図の中での絞り（読み直さない）。

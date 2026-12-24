@@ -1,10 +1,11 @@
 //! 選んだ物のパネル: セッションか課題 1 つの中身と、ほかの画面への link。
 use egui::{
-    Align, Color32, Grid, Layout, Rect, RichText, ScrollArea, Sense, Shape, Stroke, TextStyle, Ui,
-    WidgetInfo, pos2, vec2,
+    Align, Color32, Grid, Layout, Rect, Response, RichText, ScrollArea, Sense, Shape, Stroke,
+    TextStyle, Ui, WidgetInfo, pos2, vec2,
 };
 use lightboard_core::clock::{local, short};
 use lightboard_core::graph::Graph;
+use lightboard_core::graph::lanes::fold as same;
 use lightboard_core::graph::panel::{
     Event, Family, Messages, Relative, SessionPanel, Setting, TaskPanel, Usage,
 };
@@ -144,7 +145,7 @@ fn session(ui: &mut Ui, panel: &SessionPanel, around: &mut Around<'_>) {
     ui.add_space(4.0);
     facts(ui, "panel-facts", |ui| {
         let setting = panel.setting.as_ref();
-        fact(ui, t("panel-setting"), setting.map(self::setting));
+        fact(ui, t("panel-setting"), setting.map(now));
         fact(ui, "CLI".to_owned(), panel.cli.clone());
         fact(ui, t("panel-entered"), panel.entered.map(local));
         if !panel.present {
@@ -152,7 +153,7 @@ fn session(ui: &mut Ui, panel: &SessionPanel, around: &mut Around<'_>) {
         }
         fact(ui, t("panel-registered"), Some(local(panel.registered)));
     });
-    used(ui, panel);
+    used(ui, panel, around);
     relatives(ui, &panel.family, around);
     if panel.settings.len() > 1 {
         let title = t_with("panel-settings", [("count", panel.settings.len().into())]);
@@ -185,7 +186,8 @@ fn session(ui: &mut Ui, panel: &SessionPanel, around: &mut Around<'_>) {
                 if old {
                     name += &t("panel-id-old");
                 }
-                fact(ui, name, Some(binding.value.clone()));
+                let at = t_with("panel-received-at", [("at", local(binding.at).into())]);
+                fact(ui, name, Some(binding.value.clone())).on_hover_text(at);
             }
         });
     });
@@ -231,7 +233,7 @@ fn task(ui: &mut Ui, panel: &TaskPanel, around: &mut Around<'_>) {
             let lane = lanes
                 .unwrap_or_default()
                 .iter()
-                .find(|l| l.key == panel.key);
+                .find(|l| same(&l.key) == same(&panel.key));
             let cost = lane
                 .filter(|lane| lane.cost > 0)
                 .map(|lane| dollars(lane.cost));
@@ -311,13 +313,14 @@ fn facts(ui: &mut Ui, id: &str, show: impl FnOnce(&mut Ui)) {
         .show(ui, show);
 }
 
-fn fact(ui: &mut Ui, name: String, value: Option<String>) {
+fn fact(ui: &mut Ui, name: String, value: Option<String>) -> Response {
     ui.label(RichText::new(name).small().color(colors(ui).mute));
-    match value {
+    let value = match value {
         Some(value) => ui.label(value),
         None => ui.label(RichText::new(t("no-record")).color(colors(ui).mute)),
     };
     ui.end_row();
+    value
 }
 
 fn fold(ui: &mut Ui, id: &str, title: String, show: impl FnOnce(&mut Ui)) {
@@ -331,19 +334,39 @@ fn setting(setting: &Setting) -> String {
     format!("{}・{}", describe::model(&setting.model), setting.effort)
 }
 
+/// 今の model と effort（指定か実際かと、受けた時刻も）。
+fn now(now: &Setting) -> String {
+    t_with(
+        "panel-setting-now",
+        [
+            ("setting", setting(now).into()),
+            ("source", source(now).into()),
+            ("at", local(now.at).into()),
+        ],
+    )
+}
+
+fn source(setting: &Setting) -> String {
+    match (setting.source.as_str(), setting.mismatch) {
+        ("requested", _) => t("panel-requested"),
+        (_, false) => t("panel-observed"),
+        (_, true) => t("panel-mismatch"),
+    }
+}
+
 fn settings(settings: &[Setting]) -> Table {
-    let source = |setting: &Setting| match (setting.source.as_str(), setting.mismatch) {
-        ("requested", _) => Cell::new(t("panel-requested")),
-        (_, false) => Cell::new(t("panel-observed")),
-        (_, true) => Cell {
-            about: Some(t("panel-mismatch-about")),
-            marked: true,
-            ..Cell::new(t("panel-mismatch"))
-        },
+    let source = |setting: &Setting| Cell {
+        about: setting.mismatch.then(|| t("panel-mismatch-about")),
+        marked: setting.mismatch,
+        ..Cell::new(source(setting))
     };
     let row = |one: &Setting| {
         vec![
-            Cell::new(local(one.at)),
+            Cell {
+                about: one.skewed.then(|| t("panel-skewed-about")),
+                marked: one.skewed,
+                ..Cell::new(local(one.at))
+            },
             Cell::new(setting(one)),
             source(one),
         ]
@@ -412,6 +435,9 @@ fn shrunk((before, after): (i64, i64)) -> String {
     format!("{} → {}", kilo(before), kilo(after))
 }
 
+/// 起こした向き。
+const ARROW: &str = "→";
+
 /// 起こした・継いだセッション。
 fn relatives(ui: &mut Ui, family: &Section<Family>, around: &mut Around<'_>) {
     heading(ui, t("panel-family"));
@@ -421,6 +447,7 @@ fn relatives(ui: &mut Ui, family: &Section<Family>, around: &mut Around<'_>) {
             return bad(ui, t_with("panel-unread", [("why", text(why).into())]));
         }
     };
+    let handed_over = t("panel-handed");
     let mut row = |ui: &mut Ui, name: String, all: &[Relative], between: &str| {
         if all.is_empty() {
             return;
@@ -429,6 +456,9 @@ fn relatives(ui: &mut Ui, family: &Section<Family>, around: &mut Around<'_>) {
             note(ui, name);
             for (n, one) in all.iter().enumerate() {
                 if n > 0 {
+                    // 鎖の途中の、起こしたのでなく、後を継いだ所。
+                    let handed = between == ARROW && all[n - 1].link == "continued";
+                    let between = if handed { &handed_over } else { between };
                     ui.label(RichText::new(between).color(colors(ui).mute));
                 }
                 let name = RichText::new(one.name.as_ref().unwrap_or(&one.id));
@@ -439,7 +469,7 @@ fn relatives(ui: &mut Ui, family: &Section<Family>, around: &mut Around<'_>) {
         });
     };
     // 起こした人から順に。矢印は、起こした向き。
-    row(ui, t("panel-ancestors"), &family.ancestors, "→");
+    row(ui, t("panel-ancestors"), &family.ancestors, ARROW);
     row(ui, t("panel-children"), &family.children, "・");
     row(ui, t("panel-before"), &family.before, "・");
     row(ui, t("panel-after"), &family.after, "・");
@@ -455,7 +485,7 @@ fn relatives(ui: &mut Ui, family: &Section<Family>, around: &mut Around<'_>) {
 }
 
 /// 直近の使用量: 額と、文脈の伸び（main の total input tokens）。
-fn used(ui: &mut Ui, panel: &SessionPanel) {
+fn used(ui: &mut Ui, panel: &SessionPanel, around: &mut Around<'_>) {
     heading(ui, t("panel-usage"));
     let usage = match &panel.usage {
         Section::Ready(usage) => usage,
@@ -488,25 +518,31 @@ fn used(ui: &mut Ui, panel: &SessionPanel) {
     if usage.cut.is_some() {
         warn(ui, t("panel-usage-cut"));
     }
-    if !usage.peaks.is_empty() {
+    if let Some(largest) = usage.peaks.iter().map(|peak| peak.tokens).max() {
+        let largest = kilo(largest);
+        ui.label(t_with("panel-largest", [("tokens", largest.into())]));
         context(ui, usage, &panel.events);
+        note(ui, t("panel-context-keys"));
     }
+    note(ui, t("panel-usage-note"));
+    let label = panel.key.iter();
+    let label = label.map(|key| ("label".to_owned(), format!("tpm.key:{key}")));
+    let pairs: Vec<_> = label.collect();
+    let href = query::url(&PageScreen::Usage.path(), &pairs);
+    link(ui, &t("panel-to-usage"), &href, around.follow);
 }
 
 /// 文脈の伸びの図: 時ごとの、最大の total input tokens の段と、要約の起きた時刻。
 fn context(ui: &mut Ui, usage: &Usage, events: &[Event]) {
     let over = i64::from(OVER_BUCKET) * BUCKET_WIDTH;
     let peaks = &usage.peaks;
-    let inside = |event: &&Event| {
-        event.kind == "compacted" && (usage.window.from..usage.window.to).contains(&event.at)
-    };
-    let squeezed: Vec<&Event> = events.iter().filter(inside).collect();
-    let marks = squeezed.iter().map(|event| event.at);
-    let from = peaks.iter().map(|p| p.at).chain(marks.clone()).min();
-    let to = peaks.iter().map(|p| p.at + HOUR).chain(marks).max();
-    let (Some(from), Some(to)) = (from, to) else {
+    // 数の在る間だけを描く。離れた所の要約まで入れると、線が端に縮む。
+    let (Some(first), Some(last)) = (peaks.first(), peaks.last()) else {
         return;
     };
+    let (from, to) = (first.at, last.at + HOUR);
+    let inside = |event: &&Event| event.kind == "compacted" && (from..=to).contains(&event.at);
+    let squeezed: Vec<&Event> = events.iter().filter(inside).collect();
     let largest = peaks.iter().map(|peak| peak.tokens).max().unwrap_or(0);
     let (rect, response) =
         ui.allocate_exact_size(vec2(ui.available_width(), HEIGHT), Sense::hover());
@@ -547,6 +583,9 @@ fn context(ui: &mut Ui, usage: &Usage, events: &[Event]) {
     let limit = y(over as f64);
     let ends = [pos2(area.left(), limit), pos2(area.right(), limit)];
     dashed(ends, colors.warn);
+    let name = painter.layout_no_wrap(kilo(over), font.clone(), colors.warn);
+    let corner = pos2(area.right() - name.size().x, limit - name.size().y - 1.0);
+    painter.galley(corner, name, colors.warn);
     // 記録の無い時では、線を切る。
     for run in peaks.chunk_by(|a, b| a.at + HOUR == b.at) {
         let points = run.iter().flat_map(|peak| {
