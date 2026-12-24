@@ -46,6 +46,69 @@ pub struct Task {
     pub status: Status,
     /// 球の持ち手の帯。
     pub ball: Vec<Span>,
+    /// 答える番（まだ返事の無い頼みのうち、課題のメンバーでない者が答える物。頼みの古い順）。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub turns: Vec<Turn>,
+}
+
+/// 答える番 1 つ: まだ返事の無い頼みの、だれが・だれに・何を待つか。課題のメンバーが受けた頼み（依頼書を受けて仕事をしている）は
+/// 番にしない（ふだんの姿で、急ぐ待ちではない）。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Turn {
+    /// 頼みの記録の id。
+    pub id: String,
+    pub heading: String,
+    /// 頼んだ者と、受けた者（記録の名）。
+    pub from: String,
+    pub to: String,
+    pub answerer: Answerer,
+    /// 頼みを送った時刻。
+    pub since: i64,
+    /// 宛先の project（ほかの project の TPM メンバーへの頼みで、記録に在る時だけ）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to_project: Option<String>,
+}
+
+/// 答える者。課題の一覧の持ち手（[`Holder`]）と違い、ほかの project の TPM メンバーを、自分の TPM メンバーと分ける。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Answerer {
+    /// Product Manager（`ask-pm`）。
+    Pm,
+    /// Staff Engineer メンバー（レビュー）。
+    Review,
+    /// この project の TPM メンバー。
+    Tpm,
+    /// ほかの project の TPM メンバー（[`ASK_OTHER_TPM`]）。
+    OtherTpm,
+}
+
+/// 往復のうち、まだ返事の無い頼みの、答える番（[`Turn`]）。
+fn turns(messages: &[Message], built: &Exchanges) -> Vec<Turn> {
+    let turn = |exchange: &Exchange| {
+        let request = &messages[exchange.request];
+        let answerer = if request.heading == ASK_OTHER_TPM {
+            Answerer::OtherTpm
+        } else {
+            match exchange.holder {
+                Holder::Pm => Answerer::Pm,
+                Holder::Staff => Answerer::Review,
+                Holder::Tpm => Answerer::Tpm,
+                Holder::Member => return None,
+            }
+        };
+        Some(Turn {
+            id: request.id.clone(),
+            heading: request.heading.clone(),
+            from: request.from.clone(),
+            to: request.to.clone(),
+            answerer,
+            since: request.sent_at,
+            to_project: request.to_project.clone(),
+        })
+    };
+    built.waiting().filter_map(turn).collect()
 }
 
 /// メッセージの記録の project の名。送る側が、folder の path から、こう作る。
@@ -166,6 +229,7 @@ pub fn summarize(
                 head: line(last),
                 status: Status::of(&messages, &built),
                 ball: ball(&messages, &built.exchanges),
+                turns: turns(&messages, &built),
                 project,
                 key,
             })

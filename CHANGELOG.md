@@ -2,12 +2,17 @@
 
 版ごとに、画面と、上流（castlist・artifact-shelf・pagetray・four-keys・actions-stopwatch）の要る版と、動かし方（設定・image）が変わったかを書く。release の workflow は、tag の版の節（`## <版>`）が無いと何も出さない（`ci/check-release-version.sh`）。出す前の変更は `## Unreleased` の節に書き、出す時にその節を版の節にする。
 
-## Unreleased
+## 1.9.0
 
-設定の画面の 2 段目（現況・覚えている物・この画面について）と、上の帯の stopwatch-view への link を足した版。設定が 1 つ増えた（任意の `LIGHTBOARD_STOPWATCH_VIEW_LINK_URL`。無ければ前の版と同じに動く）。上流の要る版は 1.8.0 と同じ。
+現況で、だれが・だれに・何を待つかを見せ（光る持ち手と矢）、設定の画面の 2 段目（現況・覚えている物・この画面について）と、上の帯の stopwatch-view への link を足した版。設定が 1 つ増えた（任意の `LIGHTBOARD_STOPWATCH_VIEW_LINK_URL`。無ければ前の版と同じに動く）。上流は pagetray 4.1.0 で確かめた（4.1.0 より前の pagetray でも動き、ほかの project の TPM への線と宛先が出ないだけ）。
 
+- 現況: まだ返事の無い頼みのうち、課題のメンバーでない者（Product Manager・レビューのメンバー・TPM・ほかの project の TPM）が答える物を「答える番」にし、図では待つ者から答える者への線と矢で引く。答える番の在る者だけを、答える者の色で光らせる（Product Manager も、答える番が在る時だけ）
+- 現況: ほかの project の TPM への問いは、記録に宛先の project が在る時（pagetray 4.1.0 の `toProject`）だけ、その project の TPM へ破線で引く。飛ぶメッセージも、その TPM へ飛ぶ。宛先の無い前の記録は、今までどおり線を引かない
+- 現況: 名札に、待つ者は「答えを待つ: 何を・どれだけ」、答える者は「答える番 N」、TPM は自分の待ち（ほかの project の TPM への問い）を出す。仕事を終えて次の依頼を待つメンバー（控え）は、線を引かず灰の字「控え・次の依頼まで」
+- 現況: 左の板の見出しを「PM が答える番」「レビューする番」「TPM が答える番」「TPM が待つ」「控え（急がない）」にした。TPM が答える番は、課題ごとでなく頼みごとに並べ、押すとその頼みの所へ移る
+- 課題の答え（`/api/tasks`）に、答える番（`turns`）を足した。課題の一覧の持ち手は替えない
+- 上流: pagetray の定義と、試験と image の確かめに起こす pagetray を 4.1.0 にした
 - 上の帯に stopwatch-view（CI の待ちと長さの画面）への link。行き先は新しい設定 `LIGHTBOARD_STOPWATCH_VIEW_LINK_URL`（`http://<host>:<port>` の形）で、無ければ link を出さない（既定の番号は持たない）
-
 - 設定の画面の現況: たたんだ板の名と「みな開く」（`/settings/board`）。
 - 設定の画面の覚えている物: この browser に覚えている lightboard の値（課題の一覧で外した project・ページの未読・メッセージの行の密度・現況のたたんだ板・設定）を中身ごと並べ、1 つずつ戻す（`/settings/saved`）。「みな消す」は、消える物と消した後に起きる事と戻せない事を出す確かめの段で、もう 1 度押した時だけ消す。言葉の cookie と、鳴らした待ちの記録は消さない。戻す・消すは、開いているほかの tab にもすぐ届き、そこで古い値を書き戻さない
 - 設定の画面のこの画面について: 画面と server の版（違えば、読み直すと新しい版になると言う）・上流のつながりと版・外の link の先・説明書（`/settings/about`）。`GET /api/home` の答えに server の版（`version`）を足した

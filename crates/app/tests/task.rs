@@ -29,6 +29,7 @@ fn note(id: &str, heading: &str, way: (&str, &str), ago: i64, reply_to: Option<&
         via: None,
         deliveries: None,
         reply_to: reply_to.map(str::to_owned),
+        to_project: None,
         sender: None,
         updated_at: NOW - ago * MINUTE,
     }

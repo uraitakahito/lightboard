@@ -12,11 +12,11 @@ impl super::Client {
     ///   - [`heading(impl Into<String>)`](crate::operation::list_messages::builders::ListMessagesFluentBuilder::heading) / [`set_heading(Option<String>)`](crate::operation::list_messages::builders::ListMessagesFluentBuilder::set_heading):<br>required: **false**<br>メッセージの見出しの名: 英小文字で始まり、英小文字・数字・`-` で 32 字まで（名の一覧は持たない）。<br>
     ///   - [`q(impl Into<String>)`](crate::operation::list_messages::builders::ListMessagesFluentBuilder::q) / [`set_q(Option<String>)`](crate::operation::list_messages::builders::ListMessagesFluentBuilder::set_q):<br>required: **false**<br>本文と `from`・`to` に含まれる字。<br>
     ///   - [`sort(impl Into<String>)`](crate::operation::list_messages::builders::ListMessagesFluentBuilder::sort) / [`set_sort(Option<String>)`](crate::operation::list_messages::builders::ListMessagesFluentBuilder::set_sort):<br>required: **false**<br>`-sentAt`（新しい順。既定）か `sentAt`（古い順）。同じ時刻は置いた順（新しい順なら後に置いた物が先）。<br>
-    ///   - [`max_results(i32)`](crate::operation::list_messages::builders::ListMessagesFluentBuilder::max_results) / [`set_max_results(Option<i32>)`](crate::operation::list_messages::builders::ListMessagesFluentBuilder::set_max_results):<br>required: **false**<br>1 頁の数（既定 100）。<br>
+    ///   - [`max_results(i32)`](crate::operation::list_messages::builders::ListMessagesFluentBuilder::max_results) / [`set_max_results(Option<i32>)`](crate::operation::list_messages::builders::ListMessagesFluentBuilder::set_max_results):<br>required: **false**<br>1 ページの数（既定 100）。<br>
     ///   - [`next_token(impl Into<String>)`](crate::operation::list_messages::builders::ListMessagesFluentBuilder::next_token) / [`set_next_token(Option<String>)`](crate::operation::list_messages::builders::ListMessagesFluentBuilder::set_next_token):<br>required: **false**<br>前の答えの `nextToken`。<br>
     /// - On success, responds with [`ListMessagesOutput`](crate::operation::list_messages::ListMessagesOutput) with field(s):
     ///   - [`messages(Vec::<Message>)`](crate::operation::list_messages::ListMessagesOutput::messages): (undocumented)
-    ///   - [`next_token(Option<String>)`](crate::operation::list_messages::ListMessagesOutput::next_token): 次の頁の印。終わりなら無い。
+    ///   - [`next_token(Option<String>)`](crate::operation::list_messages::ListMessagesOutput::next_token): 次のページの印。終わりなら無い。
     /// - On failure, responds with [`SdkError<ListMessagesError>`](crate::operation::list_messages::ListMessagesError)
     pub fn list_messages(
         &self,

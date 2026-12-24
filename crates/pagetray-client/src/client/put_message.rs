@@ -20,6 +20,7 @@ impl super::Client {
     ///   - [`reply_to(impl Into<String>)`](crate::operation::put_message::builders::PutMessageFluentBuilder::reply_to) / [`set_reply_to(Option<String>)`](crate::operation::put_message::builders::PutMessageFluentBuilder::set_reply_to):<br>required: **false**<br>返事の先のメッセージの id。<br>
     ///   - [`session_issuer(impl Into<String>)`](crate::operation::put_message::builders::PutMessageFluentBuilder::session_issuer) / [`set_session_issuer(Option<String>)`](crate::operation::put_message::builders::PutMessageFluentBuilder::set_session_issuer):<br>required: **false**<br>付随する id を出した物（`sessionRef` と組。片方だけは 400）。<br>
     ///   - [`session_ref(impl Into<String>)`](crate::operation::put_message::builders::PutMessageFluentBuilder::session_ref) / [`set_session_ref(Option<String>)`](crate::operation::put_message::builders::PutMessageFluentBuilder::set_session_ref):<br>required: **false**<br>付随する id（`種類:値`。`sessionIssuer` と組。片方だけは 400）。<br>
+    ///   - [`to_project(impl Into<String>)`](crate::operation::put_message::builders::PutMessageFluentBuilder::to_project) / [`set_to_project(Option<String>)`](crate::operation::put_message::builders::PutMessageFluentBuilder::set_to_project):<br>required: **false**<br>宛先の project の名（ほかの project の受け手へ送った物だけ）。`key` と同じ形（`.`・`..` は置けない。server が 400）。<br>
     /// - On success, responds with [`PutMessageOutput`](crate::operation::put_message::PutMessageOutput) with field(s):
     ///   - [`project(String)`](crate::operation::put_message::PutMessageOutput::project): URL の 1 段になる字（project・key・メッセージの Key）: 英数字と `.`・`_`・`-` で 255 字まで。
     ///   - [`id(String)`](crate::operation::put_message::PutMessageOutput::id): メッセージの id: 英数字と `.`・`_`・`-` で 128 字まで。
@@ -38,6 +39,7 @@ impl super::Client {
     ///   - [`updated_at(DateTime)`](crate::operation::put_message::PutMessageOutput::updated_at): 最後に書き足された時刻（置いただけなら `createdAt` と同じ）。
     ///   - [`sender(Option<Sender>)`](crate::operation::put_message::PutMessageOutput::sender): 送り手（castlist で確かめた物）。「送った側」の書き込み（`waiting`・`carried`）に、付随する id を書いた時だけ。
     ///   - [`status(i32)`](crate::operation::put_message::PutMessageOutput::status): 新しく作れば 201、もうある id に書き足せば 200。
+    ///   - [`to_project(Option<String>)`](crate::operation::put_message::PutMessageOutput::to_project): 宛先の project の名（ほかの project の受け手へ送った物）。書いて置いた時だけ。
     /// - On failure, responds with [`SdkError<PutMessageError>`](crate::operation::put_message::PutMessageError)
     pub fn put_message(&self) -> crate::operation::put_message::builders::PutMessageFluentBuilder {
         crate::operation::put_message::builders::PutMessageFluentBuilder::new(self.handle.clone())

@@ -22,7 +22,7 @@ impl crate::operation::list_messages::builders::ListMessagesInputBuilder {
 }
 /// Fluent builder constructing a request to `ListMessages`.
 ///
-/// メッセージの記録を探す（送った時刻の新しい順が既定）。どの条件も、書いた物だけで絞る（重ねれば、どれにも合う物）。 - `to`・`from`・`state`・`heading`・`project`・`key` は、同じ値の物。 - `q` は前後の空白を落とし、空なら絞らない。本文か `from` か `to` に、`q` を含む物（大小を分ける）。 - 頁は `sentAt` と行の順で続ける（頁の作りは 2.x の ListPages と同じ）。`nextToken` は同じ `sort` の答えの物を渡す（違えば 400）。
+/// メッセージの記録を探す（送った時刻の新しい順が既定）。どの条件も、書いた物だけで絞る（重ねれば、どれにも合う物）。 - `to`・`from`・`state`・`heading`・`project`・`key` は、同じ値の物。 - `q` は前後の空白を落とし、空なら絞らない。本文か `from` か `to` に、`q` を含む物（大小を分ける）。 - ページは `sentAt` と行の順で続ける（ページの作りは 2.x の ListPages と同じ）。`nextToken` は同じ `sort` の答えの物を渡す（違えば 400）。
 #[derive(::std::clone::Clone, ::std::fmt::Debug)]
 pub struct ListMessagesFluentBuilder {
     handle: ::std::sync::Arc<crate::client::Handle>,
@@ -238,17 +238,17 @@ impl ListMessagesFluentBuilder {
     pub fn get_sort(&self) -> &::std::option::Option<::std::string::String> {
         self.inner.get_sort()
     }
-    /// 1 頁の数（既定 100）。
+    /// 1 ページの数（既定 100）。
     pub fn max_results(mut self, input: i32) -> Self {
         self.inner = self.inner.max_results(input);
         self
     }
-    /// 1 頁の数（既定 100）。
+    /// 1 ページの数（既定 100）。
     pub fn set_max_results(mut self, input: ::std::option::Option<i32>) -> Self {
         self.inner = self.inner.set_max_results(input);
         self
     }
-    /// 1 頁の数（既定 100）。
+    /// 1 ページの数（既定 100）。
     pub fn get_max_results(&self) -> &::std::option::Option<i32> {
         self.inner.get_max_results()
     }

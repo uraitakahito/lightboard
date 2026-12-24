@@ -36,6 +36,8 @@ pub struct Message {
     pub updated_at: ::aws_smithy_types::DateTime,
     /// 送り手（castlist で確かめた物）。「送った側」の書き込み（`waiting`・`carried`）に、付随する id を書いた時だけ。
     pub sender: ::std::option::Option<crate::types::Sender>,
+    /// 宛先の project の名（ほかの project の受け手へ送った物）。書いて置いた時だけ。
+    pub to_project: ::std::option::Option<::std::string::String>,
 }
 impl Message {
     /// URL の 1 段になる字（project・key・メッセージの Key）: 英数字と `.`・`_`・`-` で 255 字まで。
@@ -109,6 +111,10 @@ impl Message {
     pub fn sender(&self) -> ::std::option::Option<&crate::types::Sender> {
         self.sender.as_ref()
     }
+    /// 宛先の project の名（ほかの project の受け手へ送った物）。書いて置いた時だけ。
+    pub fn to_project(&self) -> ::std::option::Option<&str> {
+        self.to_project.as_deref()
+    }
 }
 impl Message {
     /// Creates a new builder-style object to manufacture [`Message`](crate::types::Message).
@@ -139,6 +145,7 @@ pub struct MessageBuilder {
     pub(crate) created_at: ::std::option::Option<::aws_smithy_types::DateTime>,
     pub(crate) updated_at: ::std::option::Option<::aws_smithy_types::DateTime>,
     pub(crate) sender: ::std::option::Option<crate::types::Sender>,
+    pub(crate) to_project: ::std::option::Option<::std::string::String>,
 }
 impl MessageBuilder {
     /// URL の 1 段になる字（project・key・メッセージの Key）: 英数字と `.`・`_`・`-` で 255 字まで。
@@ -387,6 +394,20 @@ impl MessageBuilder {
     pub fn get_sender(&self) -> &::std::option::Option<crate::types::Sender> {
         &self.sender
     }
+    /// 宛先の project の名（ほかの project の受け手へ送った物）。書いて置いた時だけ。
+    pub fn to_project(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
+        self.to_project = ::std::option::Option::Some(input.into());
+        self
+    }
+    /// 宛先の project の名（ほかの project の受け手へ送った物）。書いて置いた時だけ。
+    pub fn set_to_project(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
+        self.to_project = input;
+        self
+    }
+    /// 宛先の project の名（ほかの project の受け手へ送った物）。書いて置いた時だけ。
+    pub fn get_to_project(&self) -> &::std::option::Option<::std::string::String> {
+        &self.to_project
+    }
     /// Consumes the builder and constructs a [`Message`](crate::types::Message).
     /// This method will fail if any of the following fields are not set:
     /// - [`project`](crate::types::builders::MessageBuilder::project)
@@ -472,6 +493,7 @@ impl MessageBuilder {
                 )
             })?,
             sender: self.sender,
+            to_project: self.to_project,
         })
     }
 }

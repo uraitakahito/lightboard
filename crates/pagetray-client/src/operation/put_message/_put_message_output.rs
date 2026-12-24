@@ -38,6 +38,8 @@ pub struct PutMessageOutput {
     pub sender: ::std::option::Option<crate::types::Sender>,
     /// 新しく作れば 201、もうある id に書き足せば 200。
     pub status: i32,
+    /// 宛先の project の名（ほかの project の受け手へ送った物）。書いて置いた時だけ。
+    pub to_project: ::std::option::Option<::std::string::String>,
 }
 impl PutMessageOutput {
     /// URL の 1 段になる字（project・key・メッセージの Key）: 英数字と `.`・`_`・`-` で 255 字まで。
@@ -115,6 +117,10 @@ impl PutMessageOutput {
     pub fn status(&self) -> i32 {
         self.status
     }
+    /// 宛先の project の名（ほかの project の受け手へ送った物）。書いて置いた時だけ。
+    pub fn to_project(&self) -> ::std::option::Option<&str> {
+        self.to_project.as_deref()
+    }
 }
 impl PutMessageOutput {
     /// Creates a new builder-style object to manufacture [`PutMessageOutput`](crate::operation::put_message::PutMessageOutput).
@@ -146,6 +152,7 @@ pub struct PutMessageOutputBuilder {
     pub(crate) updated_at: ::std::option::Option<::aws_smithy_types::DateTime>,
     pub(crate) sender: ::std::option::Option<crate::types::Sender>,
     pub(crate) status: ::std::option::Option<i32>,
+    pub(crate) to_project: ::std::option::Option<::std::string::String>,
 }
 impl PutMessageOutputBuilder {
     /// URL の 1 段になる字（project・key・メッセージの Key）: 英数字と `.`・`_`・`-` で 255 字まで。
@@ -409,6 +416,20 @@ impl PutMessageOutputBuilder {
     pub fn get_status(&self) -> &::std::option::Option<i32> {
         &self.status
     }
+    /// 宛先の project の名（ほかの project の受け手へ送った物）。書いて置いた時だけ。
+    pub fn to_project(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
+        self.to_project = ::std::option::Option::Some(input.into());
+        self
+    }
+    /// 宛先の project の名（ほかの project の受け手へ送った物）。書いて置いた時だけ。
+    pub fn set_to_project(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
+        self.to_project = input;
+        self
+    }
+    /// 宛先の project の名（ほかの project の受け手へ送った物）。書いて置いた時だけ。
+    pub fn get_to_project(&self) -> &::std::option::Option<::std::string::String> {
+        &self.to_project
+    }
     /// Consumes the builder and constructs a [`PutMessageOutput`](crate::operation::put_message::PutMessageOutput).
     /// This method will fail if any of the following fields are not set:
     /// - [`project`](crate::operation::put_message::builders::PutMessageOutputBuilder::project)
@@ -496,6 +517,8 @@ impl PutMessageOutputBuilder {
                     .ok_or_else(||
                         ::aws_smithy_types::error::operation::BuildError::missing_field("status", "status was not specified but it is required when building PutMessageOutput")
                     )?
+                ,
+                to_project: self.to_project
                 ,
             }
         )

@@ -11,14 +11,14 @@ use lightboard_app::board::plan::plan;
 use lightboard_app::sound::{Bell, REMEMBER, fresh};
 use lightboard_app::{App, Effect, Lang, Notice};
 use lightboard_core::board::{
-    Board, Done, Flow, Hop, Member, Pace, Shelf, Task, Wait, WaitKind, Work, pace, still,
+    Board, Done, Flow, Hop, Member, Pace, Shelf, Task, Turn, Wait, WaitKind, Work, pace, still,
 };
 use lightboard_core::exchanges::Holder;
 use lightboard_core::graph::ci::{Repo, Run, Source, State, build};
 use lightboard_core::pages::Page;
 use lightboard_core::period::Window;
 use lightboard_core::section::Section;
-use lightboard_core::tasks::{Status, Waiting};
+use lightboard_core::tasks::{Answerer, Status, Waiting};
 use lightboard_core::text::Text;
 
 const MINUTE: i64 = 60_000;
@@ -108,6 +108,17 @@ fn board() -> Board {
                 project: "w-garden".to_owned(),
                 key: "APP-12".to_owned(),
                 status: Status::Waiting(waiting),
+                turns: vec![Turn {
+                    id: "m-1".to_owned(),
+                    heading: "ask-tpm".to_owned(),
+                    answerer: Answerer::Tpm,
+                    since: NOW - 5 * MINUTE,
+                    from: "APP-12".to_owned(),
+                    to: "tpm".to_owned(),
+                    from_id: Some("swe".to_owned()),
+                    to_id: Some("tpm".to_owned()),
+                    to_project: None,
+                }],
             }],
         }),
         pages: Section::Ready(Shelf {
@@ -492,11 +503,13 @@ fn 記録を読み切れていなければ_返事待ちが無いとは言わず_
         flow.from = NOW - 3 * 60 * MINUTE;
         flow.tasks.clear();
     }
-    assert_eq!(zeros(&board), before);
+    // 「TPM が答える番」「TPM が待つ」「控え」は、0 と見せない（前の答えで 0 だった「TPM が待つ」と「控え」の 0 も消える）。
+    assert_eq!(zeros(&board), before - 2);
     assert!(has(&opened(&board), "より後だけを読みました"));
     if let Section::Ready(flow) = &mut board.messages {
         flow.partial = false;
     }
+    // 読み切れていれば、どちらも 0。
     assert_eq!(zeros(&board), before + 1);
     assert!(!has(&opened(&board), "より後だけを読みました"));
 }
@@ -988,17 +1001,21 @@ fn drag(harness: &mut Harness<'_, App>, from: egui::Pos2, by: Vec2) {
 #[test]
 fn 板の外で引くと図が回り_板の上で引いても回らない() {
     let mut harness = opened_in(&board(), Lang::Ja, vec2(1440.0, 900.0));
+    // 板の高さ（行の高さを計った後）と、それに合わせた目が落ち着くまで。
+    harness.run();
+    harness.run();
     let cards = cards(&harness);
-    let before = tag_at(&harness, "Product Manager");
+    // 回る軸（Product Manager の近く）から離れた、課題の名札で見る。
+    let before = tag_at(&harness, "APP-12");
     // 左の板の真ん中から引く: 図は動かない。
     drag(&mut harness, cards[0].center(), vec2(160.0, 0.0));
-    let after = tag_at(&harness, "Product Manager");
+    let after = tag_at(&harness, "APP-12");
     assert!((after - before).length() < 1.0, "{before:?} → {after:?}");
     // 図の真ん中の、板の無い所から引く: 図が回る。
     let free = pos2(720.0, 600.0);
     assert!(!cards.iter().any(|card| card.contains(free)));
     drag(&mut harness, free, vec2(160.0, 0.0));
-    let turned = tag_at(&harness, "Product Manager");
+    let turned = tag_at(&harness, "APP-12");
     assert!((turned - before).length() > 10.0, "{before:?} → {turned:?}");
 }
 
@@ -1091,6 +1108,81 @@ fn 上の帯の音の印は_図を窓いっぱいにしても_板に覆われず
             .any(|effect| matches!(effect, Effect::Save("sound", _)));
         assert!(saved, "{size:?}: 押しても替わらない: {effects:?}");
     }
+}
+
+#[test]
+fn 左の板の見出しは_答える番と_tpm_が待つ物と_控えに分ける() {
+    let mut board = board();
+    // ops は仕事を終えて次の依頼を待つ（控え）。swe は TPM に問うている（控えではない）。
+    say(
+        &mut board,
+        "ops",
+        Some((WaitKind::Tpm, "回答待ち(TPM): 次の依頼", 4)),
+        None,
+    );
+    say(
+        &mut board,
+        "swe",
+        Some((WaitKind::Tpm, "回答待ち(TPM): 答え", 4)),
+        None,
+    );
+    let harness = opened(&board);
+    for name in [
+        "PM が答える番",
+        "レビューする番",
+        "TPM が答える番",
+        "TPM が待つ",
+        "控え（急がない）",
+    ] {
+        assert!(has(&harness, name), "{name}");
+    }
+    // 控えの行は ops だけ。TPM が答える番の行は、問うている課題。
+    let below = |label: &str| harness.get_by_label(label).rect().top();
+    let standby = below("控え（急がない）");
+    assert!(
+        harness
+            .query_all_by_label("ops")
+            .any(|node| node.rect().top() > standby)
+    );
+    assert!(
+        !harness
+            .query_all_by_label("APP-12")
+            .any(|node| node.rect().top() > standby && node.rect().top() < standby + 40.0)
+    );
+    assert!(has(&harness, "TPM に相談"));
+}
+
+#[test]
+fn ページの無い_pm_への問いも_pm_が答える番に数え_行を出す() {
+    let mut board = board();
+    let Section::Ready(flow) = &mut board.messages else {
+        unreachable!()
+    };
+    flow.tasks.push(Task {
+        project: "w-garden".to_owned(),
+        key: "APP-40".to_owned(),
+        status: Status::Idle,
+        turns: vec![Turn {
+            id: "q-40".to_owned(),
+            heading: "ask-pm".to_owned(),
+            answerer: Answerer::Pm,
+            since: NOW - 9 * MINUTE,
+            from: "APP-40".to_owned(),
+            to: "tpm".to_owned(),
+            from_id: None,
+            to_id: None,
+            to_project: None,
+        }],
+    });
+    // APP-40 のメンバーが居ないと、現況の答えに課題が載らない作りだが、画面は載った物をそのまま描く。
+    let harness = opened(&board);
+    let head = harness.get_by_label("PM が答える番").rect();
+    // 数はページ 1 と、ページの無い問い 1。
+    let two = harness
+        .query_all_by_label("2")
+        .any(|n| (n.rect().center().y - head.center().y).abs() < 4.0);
+    assert!(two, "PM が答える番の数が 2 でない");
+    assert!(has(&harness, "APP-40"));
 }
 
 #[test]

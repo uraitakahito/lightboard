@@ -87,6 +87,7 @@ pub fn message(record: Record) -> Message {
         via: record.via,
         deliveries: record.deliveries,
         reply_to: record.reply_to,
+        to_project: record.to_project,
         sender: record.sender.and_then(|by| Some(by.session?.id)),
         updated_at: millis(record.updated_at),
     }

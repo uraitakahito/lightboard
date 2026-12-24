@@ -246,6 +246,11 @@ impl ::aws_smithy_runtime_api::client::interceptors::Intercept
                 captured.insert("sessionRef", value);
             }
         }
+        if requested.should_capture("toProject") {
+            if let ::std::option::Option::Some(value) = input.to_project.as_deref() {
+                captured.insert("toProject", value);
+            }
+        }
 
         cfg.interceptor_state().store_put(captured);
         ::std::result::Result::Ok(())
@@ -725,6 +730,11 @@ mod put_message_test {
             expected_output.status,
             "Unexpected value for `status`"
         );
+        ::pretty_assertions::assert_eq!(
+            parsed.to_project,
+            expected_output.to_project,
+            "Unexpected value for `to_project`"
+        );
     }
 
     /// もうある id なら 200 で、書き足した後の記録
@@ -877,6 +887,11 @@ mod put_message_test {
             parsed.status,
             expected_output.status,
             "Unexpected value for `status`"
+        );
+        ::pretty_assertions::assert_eq!(
+            parsed.to_project,
+            expected_output.to_project,
+            "Unexpected value for `to_project`"
         );
     }
 }
