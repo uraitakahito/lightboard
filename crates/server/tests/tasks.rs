@@ -24,7 +24,7 @@ fn app(url: &str) -> Router {
 
 /// 今から `hours` 時間前。
 fn ago(hours: i64) -> String {
-    let at = OffsetDateTime::now_utc() - Duration::hours(hours);
+    let at = common::now() - Duration::hours(hours);
     at.format(&Rfc3339).unwrap()
 }
 
