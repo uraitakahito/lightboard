@@ -2,8 +2,11 @@
 
 版ごとに、画面と、上流（castlist・artifact-shelf・pagetray・four-keys・actions-stopwatch）の要る版と、動かし方（設定・image）が変わったかを書く。release の workflow は、tag の版の節（`## <版>`）が無いと何も出さない（`ci/check-release-version.sh`）。出す前の変更は `## Unreleased` の節に書き、出す時にその節を版の節にする。
 
-## Unreleased
+## 1.1.0
 
+盤面の画面の日本語の名を「現況」に替えた版。英語の名 Board と URL の `/board` は替えない。設定と動かし方は 1.0.0 と同じ。上流の要る版も 1.0.0 と同じ。
+
+- 盤面の画面の日本語の名を「現況」に替えた（上の帯・tab の題・入口の link・図の読み上げの名）。前の版の項の「盤面」は、その時の名のまま残す
 - 使用量: DevOps の役割の説明で、共有の環境の例を「callboard」から「画面のサーバー」に替えた
 
 ## 1.0.0
