@@ -303,7 +303,10 @@ fn count_row<'a>(
         terms: rule.map(|rule| rule.terms).unwrap_or_default().to_owned(),
         ..Model::default()
     });
-    model.threshold = tokens;
+    // 欄の境は、表の値より先（行の順に依らない）。
+    if row.long_threshold.is_some() {
+        model.threshold = tokens;
+    }
     let (over, extra, straddle) = match (row.long, rule) {
         (Some(long), _) => (long.requests, Some(long.extra), 0),
         (None, Some(rule)) => {
@@ -389,12 +392,6 @@ pub struct Panel {
     pub helper_hours: Vec<i64>,
 }
 
-/// 時（`to_at` を時の初めに切り下げた時刻）。
-fn hour_of(row: &Row) -> i64 {
-    const HOUR: i64 = 3_600_000;
-    row.to_at - row.to_at.rem_euclid(HOUR)
-}
-
 /// 行が割増のリクエストを持つか。欄の在る行は欄で、無い行は表の越えたと数える段にリクエストが在るかで決める（またぐ段は
 /// 数えない）。
 fn has_long(row: &Row, rule: Option<&Threshold>) -> bool {
@@ -440,14 +437,17 @@ pub fn panel(rows: &[Row]) -> Panel {
             continue;
         };
         let side = usize::from(row.helper());
-        if lines[side].as_ref().is_none_or(|(p, _)| place < *p) {
+        // 表の順の初めの model。同じ model なら、欄の境を表の値より先にする（行の順に依らない）。
+        let better =
+            |(p, _): &(usize, Line)| place < *p || (place == *p && row.long_threshold.is_some());
+        if lines[side].as_ref().is_none_or(better) {
             lines[side] = Some((place, line));
         }
         if has_long(row, threshold(&row.model)) {
-            hours[side].insert(hour_of(row));
+            hours[side].insert(super::summary::hour(row));
         }
         if row.helper() {
-            let peak = helper.entry(hour_of(row)).or_default();
+            let peak = helper.entry(super::summary::hour(row)).or_default();
             *peak = row.peak_total_input_tokens.max(*peak);
         }
     }

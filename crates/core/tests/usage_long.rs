@@ -451,3 +451,23 @@ fn パネルの境の線は_境の在る_model_の側にだけ引き_赤い時�
     assert_eq!(long.main_hours, vec![5 * HOUR]);
     assert!(long.helper.is_empty());
 }
+
+#[test]
+fn 欄の境は_行の順に依らず_表の値より先() {
+    use lightboard_core::usage::long::panel;
+    let sessions = [session("s5", "staff-engineer", None, "codex")];
+    let new = at(
+        counted(
+            row("s5", "gpt-6.3-astra", None, 290_000, &[(11, 1, 10)]),
+            1,
+            5,
+            Some(280_000),
+        ),
+        1,
+    );
+    let old = at(row("s5", "gpt-6.3-astra", None, 290_000, &[(11, 1, 10)]), 2);
+    for rows in [[new.clone(), old.clone()], [old, new]] {
+        assert_eq!(summarize(&rows, &sessions).models[0].threshold, 280_000);
+        assert_eq!(panel(&rows).main_line.map(|l| l.tokens), Some(280_000));
+    }
+}
