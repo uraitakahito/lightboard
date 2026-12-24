@@ -1,11 +1,13 @@
 //! どの画面も使う、小さい部品。
+use std::ops::Range;
+
 use egui::text::{LayoutJob, TextFormat};
 use egui::{
     Align2, Area, CollapsingHeader, Color32, Event, Frame, IntoAtoms, Key, Label, Modifiers, Order,
     Panel, Response, RichText, ScrollArea, Sense, Stroke, TextEdit, TextStyle, Ui, vec2,
 };
 use lightboard_core::clock;
-use lightboard_core::find::hits;
+use lightboard_core::find::{hits, loose_hits};
 use serde::de::DeserializeOwned;
 
 use crate::i18n::{t, t_with, text};
@@ -145,11 +147,25 @@ pub fn moment(at: i64) -> String {
 
 /// 字に、探す字 `needle` の所の地の色を付けた物。`ink` は、ほかの所の字の色。
 pub fn marked(ui: &Ui, text: &str, needle: &str, ink: Color32) -> LayoutJob {
+    painted(ui, text, hits(text, needle), ink)
+}
+
+/// [`marked`] と同じ。ただし、英字の大文字と小文字を分けない。
+pub fn loosely_marked(ui: &Ui, text: &str, needle: &str, ink: Color32) -> LayoutJob {
+    painted(ui, text, loose_hits(text, needle), ink)
+}
+
+fn painted(
+    ui: &Ui,
+    text: &str,
+    hits: impl IntoIterator<Item = Range<usize>>,
+    ink: Color32,
+) -> LayoutJob {
     let colors = colors(ui);
     let font = TextStyle::Body.resolve(ui.style());
     let mut job = LayoutJob::default();
     let mut from = 0;
-    for hit in hits(text, needle) {
+    for hit in hits {
         let plain = TextFormat::simple(font.clone(), ink);
         job.append(&text[from..hit.start], 0.0, plain);
         let found = TextFormat {
