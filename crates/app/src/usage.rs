@@ -251,7 +251,7 @@ fn others(ui: &mut Ui, values: &mut Vec<String>, choices: &[Choice]) -> bool {
     for (n, value) in values.iter_mut().enumerate() {
         let edit = TextEdit::singleline(value)
             .id(base.with(n))
-            .hint_text("tpm.key:t-23zs")
+            .hint_text("tpm.key:EA-1")
             .desired_width(f32::INFINITY);
         let edit = ui.add(edit).labelled_by(label.id);
         submit |= edit.lost_focus() && ui.input(|input| input.key_pressed(Key::Enter));
