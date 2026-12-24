@@ -1,8 +1,10 @@
 # lightboard
 
+[English](README.en.md)
+
 [castlist](https://github.com/uraitakahito/castlist)・[artifact-shelf](https://github.com/uraitakahito/artifact-shelf)・[pagetray](https://github.com/uraitakahito/pagetray)・[four-keys](https://github.com/uraitakahito/four-keys)・[actions-stopwatch](https://github.com/uraitakahito/actions-stopwatch) の記録を、ブラウザで見る画面のサーバー。[callboard](https://github.com/uraitakahito/callboard) の画面を、Rust・WebAssembly・[egui](https://github.com/emilk/egui) で作り直している。
 
-画面は、入口・盤面・相関図・使用量・Four Keys・ページ・メッセージ・課題の一覧・課題 1 つのやりとり。URL は callboard と同じ（盤面は、callboard には無い）。変えたことは [CHANGELOG.md](CHANGELOG.md)。
+画面は、入口・盤面・相関図・使用量・Four Keys・ページ・メッセージ・課題の一覧・課題 1 つのやりとり（[画面の説明](docs/screens.md)）。画面の path は callboard と同じで（盤面は、callboard には無い）、callboard の前の URL は今の URL へ送る。変えたことは [CHANGELOG.md](CHANGELOG.md)。
 
 ## 動かす
 
@@ -17,7 +19,7 @@ LIGHTBOARD_ARTIFACT_SHELF_URL=http://<host>:<port> \
   cargo run --release -p lightboard
 ```
 
-環境変数の名・中身・既定は、[`crates/server/src/config.rs`](crates/server/src/config.rs) の頭の表にある。data は持たない。Host が `127.0.0.1` か `localhost` の問いだけに答える。
+環境変数の名と中身・動いているかの確かめ方・困った時に見る所は [docs/run.md](docs/run.md)。data は持たない。Host が `127.0.0.1` か `localhost` の問いだけに答える。
 
 出した版の image は `ghcr.io/uraitakahito/lightboard:v<版>`（arm64）。container の中では 8080 番で聞く。環境変数は上と同じ。
 
@@ -54,7 +56,7 @@ ci/smoke-image.sh lightboard:local                    # 本物の上流につな
 |---|---|
 | `crates/core` | 画面と server の間の答えの型と、記録から数を組む計算 |
 | `crates/server` | 上流に聞いて JSON で返し、画面を配る server（axum）。画面に見せる字は組まず、鍵と値を返す |
-| `crates/app` | 画面（egui。wasm でだけ build する）。字は `crates/app/locales/` の日本語と英語 |
+| `crates/app` | 画面（egui）。ブラウザには wasm で配り、試験はブラウザ無しで流す。字は `crates/app/locales/` の日本語と英語 |
 | `crates/*-client` | 上流の定義（Smithy の model）から作った client。`ci/gen.sh` が作り、手では直さない |
 | `e2e` | ブラウザの試験（Playwright）。出した版の上流を一時の DB で起こして、本物のブラウザで見る。流し方は `e2e/playwright.config.ts` の頭 |
 

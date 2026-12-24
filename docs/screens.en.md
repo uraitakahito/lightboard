@@ -1,0 +1,47 @@
+# Screens
+
+[日本語](screens.md)
+
+Every screen keeps its filters and period in the URL, so a copied URL opens the same view. All times are Japan time. Switch between Japanese and English in the top bar; the browser remembers it.
+
+| Screen | Path | What it shows | Parameters |
+|---|---|---|---|
+| Home | `/` | A guide to the screens, and whether each upstream is reachable | |
+| Board | `/board` | Members at work, messages in flight, requests waiting for a reply, who is waiting for what and how long they have been still, CI | |
+| Network | `/graph/network` | A 3D graph of the sessions of each task, and a panel for the selected one | `label`, `from`, `to`, `session`, `task` |
+| Usage | `/usage/` | Cost and tokens by model and role, effort, task and session | `label` (repeatable), `cli`, `from`, `to` |
+| Four Keys | `/four-keys/` | Deployment frequency, lead time, change failure rate, recovery time | `recorded=true` (recorded ones only) |
+| Pages | `/pages/` | Briefs, proposals, results and other pages with their bodies, and the files of a key | `project`, `key`, `kind`, `role`, `workspace`, `q`, `reply`, `on`, `verdict`, `session`, `sort`, `open` |
+| Messages | `/messages` | Messages one by one | `project`, `key`, `to`, `from`, `state`, `q` |
+| Tasks | `/messages/tasks` | The state of each task (whose reply it waits for) | `project`, `status` (`waiting`, `pm`, `staff`, `tpm`, `member`, `idle`, `done`), `days` |
+| One task | `/messages/tasks/<Key>` | A timeline of the exchange and every message | `project`, `at` (a message id) |
+
+- `label` is `key:value`; `from` and `to` look like `2026-11-22 13:00`. Usage covers up to 31 days.
+- A parameter the screen does not know is ignored. If a parameter is repeated, the first one counts (except `label` on Usage).
+- callboard's former URLs (`/actors`, `/graph/timeline`, `/graph/network/task/<Key>` and so on) redirect to the current ones with 308.
+
+## Getting around
+
+- **3D views** (Board, Network): drag to turn, use the wheel or pinch to zoom, hold Shift and drag to pan. Hover over a ring or a ball for details, click to select.
+- **Tables**: right-click a cell to copy it or the whole table (TSV).
+- **Links**: click to go there, Ctrl-click (Cmd on a Mac) or middle-click for a new tab, right-click to copy the URL.
+- **Search**: `/` (or Ctrl-F, Cmd-F) moves to the search box. Typing filters what is already loaded; Enter searches all records (Messages and Pages).
+- **News**: open lists are updated as the upstreams report changes. While that connection is down, the top bar says so.
+
+## Reading the numbers
+
+- **Cost** is an estimate at API prices, not what you pay.
+- **Total input tokens** is the sum of input, cache reads and cache writes of one API request.
+- **Still for** counts from the last tool call or the last change of the waiting text, whichever is later. Only members who say they are working and have made no tool call for more than 15 minutes are shown in red. Members waiting for someone are not, however long it takes.
+- **Waiting** means a request with no reply yet. Older records that do not say what they answer, and requests considered settled by later messages, say why.
+- **Inferred** numbers in Four Keys come from releases with no deployment record. `recorded=true` leaves them out.
+
+## Words
+
+| Word | Meaning |
+|---|---|
+| Member | A coding agent working in one role. A task has one or more |
+| Session | One session of an agent's CLI (Claude Code or Codex CLI) |
+| Task key | The short name of a task. Members are named `<Key>` or `<Key>.<role>` |
+| Ball | Whoever holds the ball owes a reply and moves next |
+| Upstream | A server lightboard asks: castlist, artifact-shelf, pagetray, four-keys, actions-stopwatch |
