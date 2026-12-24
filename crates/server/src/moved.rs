@@ -1,0 +1,89 @@
+//! 前の URL からの送り。callboard の消えた画面・前の引数の名と、終わりの `/` の在る無しを、今の画面の URL へ 308 で送る
+//! （置いたページや記録に残る link を、そのまま生かす）。
+//!
+//! 答えは控えさせない（`no-store`）: 308 は、断らなければブラウザがずっと覚え、「直近 7 日」が初めに開いた日の 7 日間のままになり、
+//! 同じ port で前の版に戻しても、覚えた先へ行く。前の path は、残る link のために、別の物に使い直さない。
+use lightboard_core::clock;
+use lightboard_core::period::{Quick, Window};
+use lightboard_core::query::{self, Pairs};
+use lightboard_core::screen::{Screen, is_task_key};
+
+/// 相関図とページの、送り手のセッションの引数の、前の名と今の名。
+const OLD: &str = "actor";
+const NEW: &str = "session";
+
+/// `path` と `search` が前の URL なら、今の URL。
+pub fn moved(path: &str, search: &str, now: i64) -> Option<String> {
+    let pairs = query::parse(search);
+    let graph = |pairs: &Pairs| Some(query::url(&Screen::Network.path(), pairs));
+    match path {
+        "/actors" | "/actors/" => return graph(&listed(pairs, now)),
+        "/graph/timeline" => return graph(&period(pairs)),
+        _ => {}
+    }
+    if let Some((name, id)) = picked(path) {
+        // 前のセッションの画面の引数は、出来事の表の物で、相関図の期間ではない。
+        let whole = path.starts_with("/actors/");
+        let mut pairs = if whole { Pairs::new() } else { period(pairs) };
+        pairs.push((name.to_owned(), id.to_owned()));
+        return graph(&pairs);
+    }
+    let other = match path.strip_suffix('/') {
+        Some(path) => path.to_owned(),
+        None => format!("{path}/"),
+    };
+    let screen = Screen::parse(path).or_else(|| Screen::parse(&other))?;
+    let renames = matches!(screen, Screen::Network | Screen::Pages);
+    let old = renames && query::one(&pairs, OLD).is_some();
+    let to = screen.path();
+    (old || to != path).then(|| {
+        let pairs = if old { renamed(pairs) } else { pairs };
+        query::url(&to, &pairs)
+    })
+}
+
+/// 相関図で、1 つの物を選んでいた path の、今の引数の名と値。
+fn picked(path: &str) -> Option<(&'static str, &str)> {
+    let (kind, id) = match path.strip_prefix("/graph/network/") {
+        Some(rest) => rest.split_once('/')?,
+        None => ("session", path.strip_prefix("/actors/")?),
+    };
+    let name = match kind {
+        "session" | "actor" => NEW,
+        "task" => "task",
+        _ => return None,
+    };
+    is_task_key(id).then_some((name, id))
+}
+
+/// 期間とラベルだけを残す。
+fn period(mut pairs: Pairs) -> Pairs {
+    pairs.retain(|(name, _)| matches!(name.as_str(), "label" | "from" | "to"));
+    pairs
+}
+
+/// 前のセッションの一覧の引数を、相関図の物にする。期間が無ければ、前の一覧の既定（直近 7 日）を付ける。
+fn listed(pairs: Pairs, now: i64) -> Pairs {
+    let read = |old: &str, new: &str| {
+        let value = query::one(&pairs, old)?;
+        Some((new.to_owned(), value.to_owned()))
+    };
+    let label = read("label", "label");
+    let (mut from, mut to) = (read("active_from", "from"), read("active_to", "to"));
+    if from.is_none() && to.is_none() {
+        let week: Window = Quick::Week.window(now);
+        from = Some(("from".to_owned(), clock::rfc3339(week.from)));
+        to = Some(("to".to_owned(), clock::rfc3339(week.to)));
+    }
+    [label, from, to].into_iter().flatten().collect()
+}
+
+/// 前の名の引数を、今の名にする。今の名も在れば、前の名の方を落とす。
+fn renamed(mut pairs: Pairs) -> Pairs {
+    let known = query::one(&pairs, NEW).is_some();
+    pairs.retain(|(name, _)| !(known && name == OLD));
+    for (name, _) in pairs.iter_mut().filter(|(name, _)| name == OLD) {
+        NEW.clone_into(name);
+    }
+    pairs
+}
