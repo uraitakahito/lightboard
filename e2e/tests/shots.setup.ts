@@ -1,6 +1,7 @@
 // 説明書（docs/）の画面の写しの、見本の記録を上流の API で置く（pnpm shots の時だけ。ふだんの試験は seed.setup.ts）。どれも作り物。
 // 画面が初めて見る人に何の道具かを伝えられるよう、seed.setup.ts より多めに置く: 課題 3 つ・メンバー 5 人・やりとり・返事待ち・使用量。
 // 字は LIGHTBOARD_E2E_SHOTS_LANG（ja・en）で選ぶ（英語の説明書の写しに、日本語の記録が写らないように）。
+// 待ちの字は、現況の球の下で切れない長さにする（英語は 20 字ほどで「…」になる）。
 import { test as setup } from '@playwright/test';
 import { CASTLIST, FOUR_KEYS, PROJECT, ago, mark, putMessage, putPage, send } from './helpers';
 
@@ -31,11 +32,11 @@ const T = {
     ],
   },
   en: {
-    plant: 'Working: planting the flower bed',
-    review: 'Reviewing: the flower bed plan',
-    pm: 'Waiting (PM): watering time',
-    next: 'Waiting (TPM): next brief',
-    compare: 'Working: comparing fertilizers',
+    plant: 'Working: planting',
+    review: 'Reviewing: the plan',
+    pm: 'Waiting (PM): watering',
+    next: 'Waiting (TPM): next',
+    compare: 'Working: fertilizer',
     plan: 'Flower bed plan',
     planReview: 'Review of the flower bed plan',
     waterPlan: 'Watering plan',

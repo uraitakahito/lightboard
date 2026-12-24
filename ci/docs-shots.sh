@@ -35,7 +35,9 @@ gh run download "$run" --repo "$repo" --name docs-shots --dir "$tmp"
 for lang in ja en; do
   [ "$lang" = ja ] && dest=docs/src/images || dest=docs/en/images
   ls "$tmp/$lang"/*.webp >/dev/null 2>&1 || { echo "artifact に $lang/ の webp が無い" >&2; exit 1; }
+  # 前の写しを消してから置く（撮る画面を替えた・減らした時に、古い写しが残らないように。消えた物も git status に出る）。
   mkdir -p "$dest"
+  rm -f "$dest"/*.webp
   cp "$tmp/$lang"/*.webp "$dest/"
 done
 git status --short docs/src/images docs/en/images
