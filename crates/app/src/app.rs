@@ -131,6 +131,8 @@ pub struct App {
     cut: bool,
     /// 動きを減らす。
     calm: bool,
+    /// 上の帯の高さ。
+    bar: f32,
     /// タブが隠れた時刻と、その後に読み直した時刻（UNIX のミリ秒）。
     away: Option<(i64, i64)>,
 }
@@ -159,6 +161,7 @@ impl App {
             renewed: None,
             cut: false,
             calm: false,
+            bar: 0.0,
             away: None,
         };
         app.moved(path, search);
@@ -452,9 +455,15 @@ impl App {
         i18n::set(self.lang);
         let mut follow = Vec::new();
         let mut chosen = self.lang;
-        Panel::top("bar").show(ui, |ui| {
-            ui.horizontal_wrapped(|ui| self.bar(ui, &mut follow, &mut chosen));
+        let bar = Panel::top("bar").show(ui, |ui| {
+            let row = ui.horizontal_wrapped(|ui| self.bar(ui, &mut follow, &mut chosen));
+            row.response.rect.height()
         });
+        // 帯の枠は、前に描いた時の高さで切られる。段の数が替わったら、その場で描き直す。
+        if (bar.inner - self.bar).abs() > 0.5 {
+            self.bar = bar.inner;
+            ui.ctx().request_discard("上の帯の高さが替わった");
+        }
         let mut reload = false;
         match self.screen {
             Some(Screen::Usage) => self.usage.filters(ui, now, &mut follow),

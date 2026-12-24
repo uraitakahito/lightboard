@@ -171,7 +171,7 @@ folder=/api/artifact-shelf/projects/smoke/keys/K-1/files
 test "$(curl -s -o "$tmp/file.json" -w '%{http_code}' -H "Origin: $url" -H 'Content-Type: image/png' --data-binary "@$tmp/dot.png" "$url$folder?name=dot.png")" = 201
 jq -e '.name == "dot-1.png" and .media == "image/png"' "$tmp/file.json" >/dev/null
 api '/api/pages?project=smoke&key=K-1' '[.files.data.files[].name] == ["dot-1.png"]'
-curl -fsS -o "$tmp/back.png" "$url$folder/dot-1.png"
+curl -fsS -o "$tmp/back.png" "$url/api/artifact-shelf/files/smoke/K-1/dot-1.png"
 cmp "$tmp/dot.png" "$tmp/back.png"
 test "$(code "$url/api/tasks/K-1")" = 404
 test "$(code "$url/api/tasks?nope=1")" = 400

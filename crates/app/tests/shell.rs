@@ -292,6 +292,27 @@ fn 狭い幅でも_上の帯の項目がみな在る() {
 }
 
 #[test]
+fn 幅が替わって上の帯の段が増えても_切れずに描く() {
+    let mut harness = opened("/", "/api/home", Ok(home()));
+    harness.set_size(egui::vec2(1400.0, 700.0));
+    harness.run();
+    harness.set_size(egui::vec2(420.0, 700.0));
+    harness.step();
+    // 見えている字（描く字と、その切り取りの枠）。
+    let seen = |text: &str| {
+        let mut shapes = harness.output().shapes.iter();
+        shapes.any(|clipped| match &clipped.shape {
+            egui::Shape::Text(shape) => {
+                shape.galley.text() == text && clipped.clip_rect.contains(shape.pos)
+            }
+            _ => false,
+        })
+    };
+    assert!(seen("メッセージ"));
+    assert!(seen("English"));
+}
+
+#[test]
 fn 今と同じ_url_の_link_は_履歴に積まずに読み直す() {
     let mut harness = opened("/", "/api/home", Ok(home()));
     harness.get_by_role_and_label(Role::Link, "入口").click();
