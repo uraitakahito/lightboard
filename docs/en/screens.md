@@ -43,9 +43,11 @@ The Board screenshot is in "[Overview](index.md)".
 - **News**: open lists are updated as the upstreams report changes. While that connection is down, a note says so at the top right of the list (on the board, under the heading of the happening now card; on the network screen, above the graph).
 - **Sound** (Board only): the "Sound" switch in the top bar (On or Off; click to change) or the Sound page of the settings turns it on and off (on at first). When a confirmation page or a hands-on request (the TPM's `--hand`) newly waits for the Product Manager, it plays once after the next refresh of the board. It does not play for the same wait again, for waits already there when the screen opened, or twice when the screen is open in two tabs (it may rarely play twice when two tabs refresh at the same moment). After the page is reopened the browser does not allow sound until you click once, so the switch stays on but turns yellow and says "On, cannot play yet" (a click anywhere on the board or the Sound settings allows it). The volume (low, medium, high) and when to play (confirmation pages, hands-on requests) are set on the settings screen. In a background tab the board reloads once a minute and the browser slows its timers, so the sound can come up to about 1 min 15 s late.
 
-![The Sound page of the settings. Play sound, current state, volume, when to play, test sound](settings-sound.png)
+![The Sound page of the settings. Play sound, current state, volume, when to play, test sound](images/settings-sound.webp)
 
 - **Kept in this browser** (settings): resetting and deleting touch only the values of lightboard in this browser (other open tabs get it right away). "Delete all" shows a confirmation step listing what goes away and what happens after (for example, unread starts from the next time you open the list); it deletes only when you press again, and cannot be undone. The language cookie and the record of rung waits are not deleted.
+
+![The Kept in this browser page of the settings (sample values)](images/settings-saved.webp)
 
 
 ## Reading the numbers
