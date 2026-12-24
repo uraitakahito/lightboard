@@ -3,7 +3,7 @@ use lightboard_core::screen::Screen;
 
 #[test]
 fn path_から画面を決め_同じ_path_に戻る() {
-    // path は callboard の物を継ぐ（roster の命令・置いたページに書かれた URL を、そのまま生かす）。
+    // 置いたページやほかの道具に書かれた URL を生かすので、path は替えない。
     for (path, screen) in [
         ("/", Screen::Home),
         ("/board", Screen::Board),

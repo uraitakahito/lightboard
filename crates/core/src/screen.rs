@@ -1,7 +1,8 @@
 //! 画面と、その URL の path。
 //!
-//! path は callboard の物を継ぐ（roster の命令や、置いたページに書かれた URL を、そのまま生かす）。server は、画面の
-//! path にだけ画面の HTML を返し、画面は、開いた path から何を出すかを決める。
+//! path は callboard の物を継ぐ（ほかの道具や、置いたページに書かれた URL を、そのまま生かす。盤面だけは、callboard に無い）。
+//! 引数は、画面ごとに読む物が決まっていて、callboard と違う所が在る。server は、画面の path にだけ画面の HTML を返し、画面は、
+//! 開いた path から何を出すかを決める。
 
 /// 画面。
 #[derive(Clone, Debug, PartialEq, Eq)]

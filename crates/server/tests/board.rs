@@ -45,6 +45,8 @@ fn sessions() -> Value {
         "kind": "work", "text": "作業中: 花壇の柵", "hand": false, "changedAt": ago(30), "skewed": false,
     });
     maker["lastActiveAt"] = json!(ago(4));
+    // 来た順に並ぶので、来た時刻を分けておく（同じ「60 分前」でも、作る間にミリ秒が替わると、並びが逆になる）。
+    maker["firstEnteredAt"] = json!(ago(59));
     // 待ちの無い行（前の版の castlist の行も、この形）。
     json!({ "asOf": ago(0), "sessions": [session(LEAD, "garden-tpm.1", lead), maker] })
 }
