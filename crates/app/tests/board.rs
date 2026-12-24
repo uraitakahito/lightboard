@@ -215,7 +215,7 @@ fn 待っている物と_流れと_片付いた物を出す() {
         "m-1 の本文",
         "plan-1 を置いた",
         "actions-stopwatch の設定がありません",
-        "merge した PR 3・成果 2・判定 4・出来事 1",
+        "merge した PR 3・成果 2・判定 4・インシデント 1",
         "garden#7",
     ] {
         assert!(has(&harness, text), "{text}");
