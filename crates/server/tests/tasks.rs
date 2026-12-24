@@ -220,23 +220,24 @@ async fn ほかの_project_の_tpm_の返事を見出しで読み_頼みを閉�
             message("p", id, more)
         };
         // 返事は、課題の Key を付けずに返した物（tpm）も、返した側の課題の Key を付けた物も、見出しで読む。
-        let reply = |id: &str, key: &str, to: &str| {
-            let more = json!({"key": key, "heading": "notify-other-tpm", "from": "tpm", "to": "tpm", "sentAt": ago(1), "replyTo": to});
+        // 時刻は、どれも別の値にする（同じ「何時間前」を別々に作ると、ミリ秒の差で並びが替わる）。
+        let reply = |id: &str, key: &str, to: &str, hours| {
+            let more = json!({"key": key, "heading": "notify-other-tpm", "from": "tpm", "to": "tpm", "sentAt": ago(hours), "replyTo": to});
             message("o", id, more)
         };
         let messages = if replies(&query) {
-            vec![reply("r", "tpm", "a"), reply("k", "O-3", "a2")]
+            vec![reply("r", "tpm", "a", 2), reply("k", "O-3", "a2", 1)]
         } else {
             match query.get("key").map(String::as_str) {
                 Some("A-1") => vec![
-                    ask("a2", "A-1", 2),
-                    ask("a", "A-1", 3),
+                    ask("a2", "A-1", 3),
+                    ask("a", "A-1", 4),
                     brief("b", "A-1", 5),
                 ],
                 None => vec![
-                    ask("u", "tpm", 2),
-                    ask("a2", "A-1", 2),
-                    ask("a", "A-1", 3),
+                    ask("u", "tpm", 3),
+                    ask("a2", "A-1", 3),
+                    ask("a", "A-1", 4),
                     brief("b", "A-1", 5),
                 ],
                 Some(_) => Vec::new(),
@@ -256,13 +257,13 @@ async fn ほかの_project_の_tpm_の返事を見出しで読み_頼みを閉�
         .collect();
     assert_eq!(
         ids,
-        [("p", "b"), ("p", "a"), ("p", "a2"), ("o", "k"), ("o", "r")]
+        [("p", "b"), ("p", "a"), ("p", "a2"), ("o", "r"), ("o", "k")]
     );
     assert_eq!(thread.projects, ["p"]);
     let closes: Vec<_> = thread.built.exchanges.iter().map(|e| e.close).collect();
     assert_eq!(
         closes,
-        [Close::Waiting, Close::Replied(4), Close::Replied(3)]
+        [Close::Waiting, Close::Replied(3), Close::Replied(4)]
     );
     // 返事は、いちばん古い頼みの時刻から後を読む。
     let read_replies: Vec<_> = asked(&pagetray, "/api/messages")
