@@ -12,6 +12,10 @@ lightboard is a server that shows, in the browser, the records of work that AI c
 
 The screens are written in Rust with [egui](https://github.com/emilk/egui) and served to the browser as WebAssembly. It is a rewrite of [callboard](https://github.com/uraitakahito/callboard) and keeps callboard's paths.
 
+![The Board screen. A 3D view with the TPM in the middle, the Product Manager above and a sphere for each task's member around them, with messages in flight and lines for open requests. Lists of open requests on the left, what is happening now on the right, and panels for members, CI and finished work below](images/board.webp)
+
+<small>The Board screen (taken with made-up records)</small>
+
 ## What it does
 
 - **Board**: the members present, messages in flight, open requests, idle times and CI, on one screen with a 3D view and lists.
