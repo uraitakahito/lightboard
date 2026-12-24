@@ -1,6 +1,6 @@
 //! メンバーの待ちと、止まっている時間の、字と色。
 use egui::{Color32, Ui};
-use lightboard_core::board::{Member, Wait, WaitKind};
+use lightboard_core::board::{Member, Pace, Wait, WaitKind};
 
 use crate::i18n::{lasted, t, t_with};
 use crate::network::stage::Role;
@@ -29,7 +29,7 @@ pub fn words(wait: &Wait) -> String {
 
 /// 止まっている時間の字。
 pub fn still(member: &Member, now: i64) -> String {
-    if member.busy(now) {
+    if member.pace == Pace::Busy {
         return t("board-busy");
     }
     match member.still {
@@ -53,10 +53,10 @@ pub fn brief(member: &Member, now: i64, ink: Color32) -> Option<(String, Color32
         line.truncate(end);
         line.push('…');
     }
-    if let Some(still) = member.still.filter(|_| !member.busy(now)) {
+    if let Some(still) = member.still.filter(|_| member.pace != Pace::Busy) {
         line = format!("{line}・{}", lasted(now - still.since));
     }
-    let ink = if member.stuck(now) {
+    let ink = if member.pace == Pace::Stuck {
         STUCK
     } else if wait.hand {
         Role::Human.color()
@@ -73,13 +73,11 @@ pub fn brief(member: &Member, now: i64, ink: Color32) -> Option<(String, Color32
 }
 
 /// 一覧の、止まっている時間の色。
-pub fn ink(ui: &Ui, member: &Member, now: i64) -> Color32 {
+pub fn ink(ui: &Ui, member: &Member) -> Color32 {
     let colors = colors(ui);
-    if member.stuck(now) {
-        colors.bad
-    } else if member.busy(now) {
-        colors.good
-    } else {
-        colors.mute
+    match member.pace {
+        Pace::Stuck => colors.bad,
+        Pace::Busy => colors.good,
+        Pace::Quiet => colors.mute,
     }
 }

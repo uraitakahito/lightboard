@@ -190,3 +190,27 @@ async fn healthz_に_埋め込んだ画面の種類を出す() {
         assert_eq!(web, expected);
     }
 }
+
+#[tokio::test]
+async fn 無い_path_は_ブラウザには画面を_ほかには_json_を_404_で返す() {
+    let browser = [(header::ACCEPT, "text/html,application/xhtml+xml,*/*;q=0.8")];
+    let (_, _, home) = fetch("/", &[]).await;
+    for path in ["/no/such", "/messages/tasks/a%20b", "/pages/x"] {
+        let (status, headers, body) = fetch(path, &browser).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{path}");
+        assert_eq!(body, home, "{path}");
+        assert_eq!(headers[header::CACHE_CONTROL], "no-store", "{path}");
+        assert!(headers.contains_key(header::CONTENT_SECURITY_POLICY));
+    }
+    // 画面が読む物の誤りと、ブラウザでない物への答えは、JSON のまま。
+    for (path, extra) in [
+        ("/api/nope", &browser[..]),
+        ("/static/nope.js", &browser[..]),
+        ("/no/such", &[]),
+        ("/no/such", &[(header::ACCEPT, "*/*")]),
+    ] {
+        let (status, headers, _) = fetch(path, extra).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{path}");
+        assert_eq!(headers[header::CONTENT_TYPE], "application/json", "{path}");
+    }
+}

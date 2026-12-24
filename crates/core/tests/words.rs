@@ -3,11 +3,18 @@
 use std::path::Path;
 use std::process::Command;
 
-/// 使わない字と、代わりに使う語。
-const WORDS: [(char, &str); 1] = [('\u{9801}', "ページ")];
+/// 使わない語と、代わりに使う語（この file が自分で当たらないように、初めの字は番号で書く）。
+const WORDS: [(&str, &str); 6] = [
+    ("\u{9801}", "ページ"),
+    ("\u{53f0}帳", "記録"),
+    ("\u{76ee}録", "カタログ"),
+    ("\u{30a2}クター", "セッション"),
+    ("\u{624b}伝い", "subagent"),
+    ("\u{8cbb}え", "使用量"),
+];
 
 #[test]
-fn 使わないと決めた字を_自分の文に書かない() {
+fn 使わないと決めた語を_自分の文に書かない() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let listed = Command::new("git")
         .args(["ls-files", "-z"])

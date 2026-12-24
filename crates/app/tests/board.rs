@@ -8,7 +8,7 @@ use egui_kittest::kittest::Queryable;
 use lightboard_app::board::plan::plan;
 use lightboard_app::{App, Effect, Lang, Notice};
 use lightboard_core::board::{
-    Board, Done, Flow, Hop, Member, Shelf, Task, Wait, WaitKind, Work, still,
+    Board, Done, Flow, Hop, Member, Pace, Shelf, Task, Wait, WaitKind, Work, pace, still,
 };
 use lightboard_core::exchanges::Holder;
 use lightboard_core::graph::ci::{Repo, Run, Source, State, build};
@@ -42,6 +42,7 @@ fn member(id: &str, role: &str, task: Option<&str>, lead: Option<&str>) -> Membe
         active: None,
         wait: None,
         still: None,
+        pace: Pace::Quiet,
     }
 }
 
@@ -235,6 +236,7 @@ fn say(board: &mut Board, id: &str, wait: Option<(WaitKind, &str, i64)>, active:
         skewed: false,
     });
     member.still = still(NOW, member.wait.as_ref(), member.active);
+    member.pace = pace(NOW, member.wait.as_ref(), member.active);
 }
 
 #[test]

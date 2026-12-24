@@ -6,7 +6,7 @@ use egui::{
     Align2, Color32, CursorIcon, FontId, Painter, PointerButton, Pos2, Rect, Sense, Ui, Vec2,
     WidgetInfo, vec2,
 };
-use lightboard_core::board::{Board, Flow, Hop, Member};
+use lightboard_core::board::{Board, Flow, Hop, Member, Pace};
 use lightboard_core::clock;
 use lightboard_core::exchanges::Holder;
 use lightboard_core::screen::Screen as PageScreen;
@@ -124,7 +124,7 @@ impl Map {
         let view = camera.view(rect);
         let painter = ui.painter_at(rect);
         painter.rect_filled(rect, 0.0, GROUND);
-        let scene = self.scene(members, board, now, time);
+        let scene = self.scene(members, board, time);
         #[cfg(target_arch = "wasm32")]
         crate::scene::paint::Frame {
             view,
@@ -262,7 +262,7 @@ impl Map {
         })
     }
 
-    fn scene(&self, members: &[Member], board: &Board, now: i64, time: f64) -> Scene {
+    fn scene(&self, members: &[Member], board: &Board, time: f64) -> Scene {
         let mut scene = Scene::default();
         let flow = board.messages.ready();
         for hub in &self.plan.hubs {
@@ -273,7 +273,7 @@ impl Map {
             }
         }
         for (n, member) in members.iter().enumerate() {
-            self.member(&mut scene, n, member, members, (flow, now));
+            self.member(&mut scene, n, member, members, flow);
         }
         self.balls(&mut scene, members, flow);
         self.person(&mut scene, board);
@@ -289,13 +289,13 @@ impl Map {
         n: usize,
         member: &Member,
         members: &[Member],
-        (flow, now): (Option<&Flow>, i64),
+        flow: Option<&Flow>,
     ) {
         let Some(at) = self.spot(&member.id) else {
             return;
         };
         let role = role(member);
-        let busy = member.busy(now);
+        let busy = member.pace == Pace::Busy;
         let lead = member.lead.as_deref();
         if let Some(lead) = lead.and_then(|id| self.spot(id)) {
             let same = |other: &&Member| Some(&other.id) == member.lead.as_ref();

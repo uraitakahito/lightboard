@@ -1,9 +1,21 @@
-/* 画面は canvas 1 枚（egui が、その中に描く）。地の色は、画面の地と同じ。 */
+/* 画面は canvas 1 枚（egui が、その中に描く）。地と字の色は、画面の物と同じ（crates/app/src/theme.rs の bg と fg）。 */
+:root {
+  --bg: #0d1016;
+  --fg: #e2e8f2;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #ffffff;
+    --fg: #1d2430;
+  }
+}
+
 html,
 body {
   margin: 0;
   height: 100%;
-  background: #0d1016;
+  background: var(--bg);
   overflow: hidden;
 }
 
@@ -26,7 +38,7 @@ noscript p {
   right: 0;
   margin: 0;
   padding: 0 24px;
-  color: #e2e8f2;
+  color: var(--fg);
   font: 15px/1.6 system-ui, sans-serif;
   text-align: center;
 }

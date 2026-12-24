@@ -22,7 +22,7 @@ pub fn moved(path: &str, search: &str, now: i64) -> Option<String> {
         _ => {}
     }
     if let Some((name, id)) = picked(path) {
-        // 前のセッションの画面の引数は、出来事の表の物で、相関図の期間ではない。
+        // 前のセッションの画面は、引数を取らなかった。期間は、相関図が、そのセッションの居た間から決める。
         let whole = path.starts_with("/actors/");
         let mut pairs = if whole { Pairs::new() } else { period(pairs) };
         pairs.push((name.to_owned(), id.to_owned()));

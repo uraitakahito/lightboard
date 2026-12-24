@@ -2,8 +2,8 @@
 use std::collections::HashMap;
 
 use lightboard_core::board::{
-    BUSY, Board, Flow, Member, Messages, Present, STUCK, Shelf, Source, Still, Wait, WaitKind,
-    Work, build, still,
+    BUSY, Board, Flow, Member, Messages, Pace, Present, STUCK, Shelf, Source, Still, Wait,
+    WaitKind, Work, build, pace, still,
 };
 use lightboard_core::exchanges::Holder;
 use lightboard_core::graph::lanes::Row;
@@ -148,28 +148,19 @@ fn 止まっている時間は_道具の呼びと待ちの替わりの_新しい
 #[test]
 fn 長く止まっているとするのは_作業中のメンバーだけ() {
     let now = 100 * 60_000;
-    let member = |wait: Option<Wait>, active| {
-        let mut source = source(vec![], vec![], vec![]);
-        source.now = now;
-        source.sessions = Section::Ready(vec![Present {
-            row: row("maker", "software-engineer", Some("T-1"), 2),
-            wait,
-            active,
-        }]);
-        members_of(&build(source))[0].clone()
-    };
+    let of = |wait: Option<Wait>, active| pace(now, wait.as_ref(), active);
     let old = Some(now - STUCK);
     let work = || Some(wait(WaitKind::Work, 0));
-    assert!(member(work(), old).stuck(now));
-    assert!(!member(work(), Some(now - STUCK + 1)).stuck(now));
+    assert_eq!(of(work(), old), Pace::Stuck);
+    assert_eq!(of(work(), Some(now - STUCK + 1)), Pace::Quiet);
     // 相手を待っている・待ちを言っていない・道具の呼びの記録が無い（動いていても分からない）。
-    assert!(!member(Some(wait(WaitKind::Tpm, 0)), old).stuck(now));
-    assert!(!member(None, old).stuck(now));
-    assert!(!member(work(), None).stuck(now));
+    assert_eq!(of(Some(wait(WaitKind::Tpm, 0)), old), Pace::Quiet);
+    assert_eq!(of(None, old), Pace::Quiet);
+    assert_eq!(of(work(), None), Pace::Quiet);
     // 手を動かしているかは、最後の道具の呼びで決める。
-    assert!(member(None, Some(now - BUSY + 1)).busy(now));
-    assert!(!member(None, Some(now - BUSY)).busy(now));
-    assert!(!member(Some(wait(WaitKind::Work, now)), None).busy(now));
+    assert_eq!(of(None, Some(now - BUSY + 1)), Pace::Busy);
+    assert_eq!(of(None, Some(now - BUSY)), Pace::Quiet);
+    assert_eq!(of(Some(wait(WaitKind::Work, now)), None), Pace::Quiet);
 }
 
 #[test]

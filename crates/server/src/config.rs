@@ -21,6 +21,22 @@ use lightboard_core::links::Links;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
+/// 要る環境変数と、任意の環境変数の名（使い方に出す）。
+pub const NEEDED: [&str; 3] = [
+    "LIGHTBOARD_CASTLIST_URL",
+    "LIGHTBOARD_PAGETRAY_URL",
+    "LIGHTBOARD_ARTIFACT_SHELF_URL",
+];
+pub const OPTIONAL: [&str; 7] = [
+    "LIGHTBOARD_LISTEN",
+    "LIGHTBOARD_FOUR_KEYS_URL",
+    "LIGHTBOARD_ACTIONS_STOPWATCH_URL",
+    "LIGHTBOARD_ARTIFACT_SHELF_LINK_URL",
+    "LIGHTBOARD_HEPTASCOPE_LINK_URL",
+    "LIGHTBOARD_AUTHZDESK_LINK_URL",
+    "LIGHTBOARD_EXCHANGES_SINCE",
+];
+
 /// 待ち受ける所の既定（container の中）。
 const DEFAULT_LISTEN: &str = "0.0.0.0:8080";
 /// 外の画面を、host のブラウザから開く所の既定。

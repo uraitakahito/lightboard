@@ -119,6 +119,30 @@ fn 上の帯を押すと_画面を替えて_url_を履歴に積む() {
     harness.state_mut().moved("/nowhere", "");
     harness.run();
     harness.get_by_label("この URL の画面はありません");
+    // 行き止まりにしない。
+    harness.get_by_label("入口へ").click();
+    harness.run();
+    harness.get_by_label("つながっています（版 6.0.0）");
+}
+
+#[test]
+fn 入口から_どの画面へも_説明を読んで移れる() {
+    let mut harness = opened("/", "/api/home", Ok(home()));
+    for name in [
+        "盤面",
+        "相関図",
+        "使用量",
+        "Four Keys",
+        "ページ",
+        "メッセージ",
+    ] {
+        harness.get_by_role_and_label(Role::Link, &format!("{name} →"));
+    }
+    harness.get_by_label("相関図 →").click();
+    harness.run();
+    let effects = harness.state_mut().take_effects();
+    let network = Effect::Push("/graph/network".to_owned());
+    assert!(effects.contains(&network), "{effects:?}");
 }
 
 #[test]
@@ -265,6 +289,27 @@ fn 狭い幅でも_上の帯の項目がみな在る() {
             "{label}: {rect:?}"
         );
     }
+}
+
+#[test]
+fn 幅が替わって上の帯の段が増えても_切れずに描く() {
+    let mut harness = opened("/", "/api/home", Ok(home()));
+    harness.set_size(egui::vec2(1400.0, 700.0));
+    harness.run();
+    harness.set_size(egui::vec2(420.0, 700.0));
+    harness.step();
+    // 見えている字（描く字と、その切り取りの枠）。
+    let seen = |text: &str| {
+        let mut shapes = harness.output().shapes.iter();
+        shapes.any(|clipped| match &clipped.shape {
+            egui::Shape::Text(shape) => {
+                shape.galley.text() == text && clipped.clip_rect.contains(shape.pos)
+            }
+            _ => false,
+        })
+    };
+    assert!(seen("メッセージ"));
+    assert!(seen("English"));
 }
 
 #[test]
