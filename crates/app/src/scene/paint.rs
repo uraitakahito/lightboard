@@ -5,7 +5,7 @@ use eframe::egui_wgpu::{self, wgpu};
 use egui::epaint::ViewportInPixels;
 
 use super::gpu::Gpu;
-use super::{Scene, View};
+use super::{Frost, Scene, View};
 
 /// eframe の描き手に、図の描き手を置く（起こす時に 1 度）。
 pub fn install(state: &egui_wgpu::RenderState) {
@@ -35,6 +35,8 @@ pub struct Frame {
     pub view: View,
     pub scene: Arc<Scene>,
     pub time: f32,
+    /// 図の上の板（無ければ空）。
+    pub frost: Frost,
 }
 
 impl Frame {
@@ -66,8 +68,15 @@ impl egui_wgpu::CallbackTrait for Frame {
                 screen.size_in_pixels,
             );
             let size = [onto.width_px, onto.height_px].map(|n| u32::try_from(n).unwrap_or(0));
-            held.gpu
-                .draw(device, queue, encoder, &self.view, size, self.time);
+            held.gpu.draw(
+                device,
+                queue,
+                encoder,
+                &self.view,
+                size,
+                self.time,
+                &self.frost,
+            );
         }
         Vec::new()
     }

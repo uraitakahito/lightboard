@@ -87,6 +87,11 @@ impl Camera {
     }
 
     pub fn view(&self, rect: Rect) -> View {
+        self.view_in(rect, rect)
+    }
+
+    /// 枠 `rect` いっぱいに描くが、真ん中と大きさは `lens` の枠に収めた時と同じ目（`lens` の外にも、続きが写る）。
+    pub fn view_in(&self, rect: Rect, lens: Rect) -> View {
         let [right, up, back] = self.axes();
         View {
             eye: along(self.target, back, self.distance),
@@ -94,6 +99,7 @@ impl Camera {
             up,
             back,
             rect,
+            lens,
         }
     }
 }
@@ -105,7 +111,10 @@ pub struct View {
     pub(super) right: Point,
     pub(super) up: Point,
     pub(super) back: Point,
+    /// 描く枠。
     pub rect: Rect,
+    /// 写しの真ん中と大きさを決める枠（ふつうは `rect` と同じ）。
+    pub lens: Rect,
 }
 
 impl View {
@@ -118,7 +127,7 @@ impl View {
 
     /// 奥行き `depth` の所の、長さ 1 の画面の長さ（点）。
     pub fn unit(&self, depth: f32) -> f32 {
-        self.rect.height() / (2.0 * HALF * depth.max(NEAR))
+        self.lens.height() / (2.0 * HALF * depth.max(NEAR))
     }
 
     /// 画面の位置。目の後ろなら `None`。
@@ -130,7 +139,7 @@ impl View {
     fn at(&self, at: Point, depth: f32) -> Pos2 {
         let from = along(at, self.eye, -1.0);
         let unit = self.unit(depth);
-        let center = self.rect.center();
+        let center = self.lens.center();
         pos2(
             center.x + dot(from, self.right) * unit,
             center.y - dot(from, self.up) * unit,
@@ -154,21 +163,25 @@ impl View {
         Some([cut(ends[0], ends[1]), cut(ends[1], ends[0])])
     }
 
-    /// GPU に渡す写しの行列（列ごと）。
+    /// GPU に渡す写しの行列（列ごと）。`lens` が `rect` の真ん中に無ければ、その分だけ写しの真ん中をずらす。
     pub(super) fn matrix(&self) -> [[f32; 4]; 4] {
-        let aspect = self.rect.width() / self.rect.height().max(1.0);
-        let (x, y) = (1.0 / (HALF * aspect), 1.0 / HALF);
+        let (width, height) = (self.rect.width().max(1.0), self.rect.height().max(1.0));
+        let tall = self.lens.height();
+        let (x, y) = (tall / (HALF * width), tall / (HALF * height));
+        // 奥行き（clip の w）に掛けて足す、真ん中のずれ。
+        let off = self.lens.center() - self.rect.center();
+        let (ox, oy) = (2.0 * off.x / width, -2.0 * off.y / height);
         let z = FAR / (NEAR - FAR);
         let [r, u, b] = [self.right, self.up, self.back];
         let shift = [r, u, b].map(|axis| -dot(axis, self.eye));
-        let column = |i: usize| [r[i] * x, u[i] * y, b[i] * z, -b[i]];
+        let column = |i: usize| [r[i] * x - b[i] * ox, u[i] * y - b[i] * oy, b[i] * z, -b[i]];
         [
             column(0),
             column(1),
             column(2),
             [
-                shift[0] * x,
-                shift[1] * y,
+                shift[0] * x - shift[2] * ox,
+                shift[1] * y - shift[2] * oy,
                 shift[2] * z + NEAR * z,
                 -shift[2],
             ],
@@ -222,6 +235,40 @@ mod tests {
             assert!((0.0..1.0).contains(&(clip[2] / clip[3])));
             assert!((clip[3] - view.depth(at)).abs() < 0.01);
         }
+    }
+
+    #[test]
+    fn 収める枠が描く枠の真ん中に無くても_gpu_の行列は_同じ所に写す() {
+        let lens = Rect::from_min_size(pos2(160.0, 70.0), vec2(420.0, 380.0));
+        let view = CAMERA.view_in(RECT, lens);
+        near(view.place(CAMERA.target).unwrap(), lens.center());
+        let m = view.matrix();
+        for at in [
+            [0.0, 0.0, 0.0],
+            [120.0, -80.0, 60.0],
+            [-90.0, 200.0, -400.0],
+        ] {
+            let p = [at[0], at[1], at[2], 1.0];
+            let clip: [f32; 4] = std::array::from_fn(|row| (0..4).map(|c| m[c][row] * p[c]).sum());
+            let x = RECT.center().x + clip[0] / clip[3] * RECT.width() / 2.0;
+            let y = RECT.center().y - clip[1] / clip[3] * RECT.height() / 2.0;
+            near(pos2(x, y), view.place(at).unwrap());
+        }
+        // 大きさは収める枠の高さで決まる（同じ高さの枠に描いた時と、同じ長さに写る）。
+        let alone = CAMERA.view(lens);
+        let [a, b] = [[0.0, 0.0, 0.0], [120.0, -80.0, 60.0]];
+        let far = |view: &View| view.place(a).unwrap().distance(view.place(b).unwrap());
+        assert!((far(&view) - far(&alone)).abs() < 0.05);
+    }
+
+    #[test]
+    fn 収める枠が真ん中に無くても_引くと_物が指に付いてくる() {
+        let lens = Rect::from_min_size(pos2(160.0, 70.0), vec2(420.0, 380.0));
+        let mut camera = CAMERA;
+        let held = camera.target;
+        camera.shift(vec2(40.0, -25.0), lens);
+        let moved = camera.view_in(RECT, lens).place(held).unwrap();
+        near(moved, lens.center() + vec2(40.0, -25.0));
     }
 
     #[test]

@@ -100,7 +100,8 @@ const LICENSES: &str = "/static/licenses.txt";
 
 /// 覚える見せ方の名。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-pub const SAVED: [&str; 6] = [
+pub const SAVED: [&str; 7] = [
+    board::cards::FOLDED,
     messages::DENSITY,
     tasks::HIDDEN,
     unread::SINCE,
@@ -211,6 +212,7 @@ impl App {
                     self.reload();
                 }
             }
+            board::cards::FOLDED => self.board.restore(value),
             _ => {}
         }
     }
@@ -559,6 +561,7 @@ impl App {
             ("messages", self.messages.feed.first.state().to_owned()),
             ("board", self.board.board.state().to_owned()),
             ("flown", self.board.flown().to_string()),
+            ("folded", self.board.folded()),
             ("network", self.network.graph.state().to_owned()),
             (
                 "panel",
@@ -700,6 +703,9 @@ impl App {
                     links: self.links.data(),
                 };
                 reload = self.board.show(ui, &around, &mut follow);
+                let folded = self.board.take_save();
+                let save = folded.map(|value| Effect::Save(board::cards::FOLDED, value));
+                self.effects.extend(save);
             }
             Some(Screen::FourKeys) => {
                 reload = remote(ui, &self.four_keys, |ui, data| {
