@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::period::Window;
 use labels::Choices;
-use summary::{Hour, Matrix, Summary};
+use summary::{Clis, Effort, Hour, Matrix, Summary};
 
 /// `GET /api/usage` の答え。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -28,14 +28,18 @@ pub struct Usage {
     pub efforts: Efforts,
     /// 絞り込みの候補（引けなければ空）。
     pub choices: Choices,
+    /// 行に出てきた CLI（CLI で絞る前の行で数える）。
+    pub clis: Clis,
 }
 
-/// 使用量の集計。
+/// 使用量の集計（CLI で絞った後の行）。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Tables {
     pub summary: Summary,
     pub matrix: Matrix,
+    /// effort ごと（額の大きい順）。
+    pub efforts: Vec<Effort>,
     /// 時ごとの数（時の順。行の無い時は無い）。
     pub hours: Vec<Hour>,
 }

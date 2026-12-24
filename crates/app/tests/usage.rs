@@ -17,7 +17,9 @@ use lightboard_core::period::Window;
 use lightboard_core::problem::Problem;
 use lightboard_core::text::Text;
 use lightboard_core::usage::labels::{Choice, Choices};
-use lightboard_core::usage::summary::{Bucket, Row, Session, by_hour, by_model, summarize};
+use lightboard_core::usage::summary::{
+    Bucket, Clis, Row, Session, by_effort, by_hour, by_model, summarize,
+};
 use lightboard_core::usage::{Cut, Efforts, Tables, Usage};
 
 /// 2026-11-23 09:00（日本の時刻）。
@@ -31,6 +33,7 @@ fn session(id: &str, labels: &[(&str, &str)]) -> Session {
             .iter()
             .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
             .collect(),
+        cli: None,
     }
 }
 
@@ -48,8 +51,11 @@ fn row(
         to_at: NOON + HOUR + 600_000,
         model: model.to_owned(),
         agent: agent.map(str::to_owned),
+        effort: None,
         api_request_count: buckets.iter().map(|b| b.1).sum(),
         cost: buckets.iter().map(|b| b.2).sum(),
+        total_input_tokens: 0,
+        output_tokens: 0,
         peak_total_input_tokens: peak,
         buckets: buckets
             .iter()
@@ -71,7 +77,7 @@ fn tables() -> Tables {
         session("b", &[("tpm.role", "gardener"), ("tpm.subject", "t-1")]),
         session("c", &[]),
     ];
-    let rows = [
+    let mut rows = [
         row(
             "a",
             "big",
@@ -83,10 +89,15 @@ fn tables() -> Tables {
         row("b", "big", None, 60_000, &[(2, 4, 1_500_000)]),
         row("c", "small", None, 10_000, &[(0, 1, 100_000)]),
     ];
+    // 絞り込みの欄と凡例に無い数にする。
+    rows[1].effort = Some("xhigh".to_owned());
+    rows[1].total_input_tokens = 345_000;
+    rows[1].output_tokens = 67_000;
     let efforts = HashMap::from([("a".to_owned(), "high".to_owned())]);
     Tables {
         summary: summarize(&rows, &sessions),
         matrix: by_model(&rows, &sessions, &efforts),
+        efforts: by_effort(&rows),
         hours: by_hour(&rows),
     }
 }
@@ -104,6 +115,7 @@ fn usage() -> Usage {
         tables: Some(tables()),
         efforts: Efforts::All,
         choices: Choices::default(),
+        clis: Clis::default(),
     }
 }
 
@@ -169,8 +181,8 @@ fn 期間を付けずに開いた時は_直近_7_日だと書く() {
 #[test]
 fn model_と役割の行列は_額とリクエストの数と_effort_を出す() {
     let harness = shown(Lang::Ja, &usage());
-    // 役割の行。effort の分からないセッションは、effort を出さない。
-    harness.get_by_label("high（1 セッション）");
+    // 役割の行。みなが同じ effort なら名だけ。effort の分からないセッションは、effort を出さない。
+    harness.get_by_label("high");
     // subagent の行。
     harness.get_by_label("subagent: Explore");
     // 升は額とリクエストの数。
@@ -189,6 +201,7 @@ fn 役割と_total_input_tokens_と課題の表を出す() {
     for heading in [
         "全体",
         "model と役割ごと",
+        "effort ごと",
         "役割ごと",
         "役割ごとの total input tokens（main）",
         "課題ごと",
@@ -263,7 +276,7 @@ fn 英語でも出す() {
     harness.get_by_label("By model and role");
     harness.get_by_label("10 requests");
     harness.get_by_label("1 request");
-    harness.get_by_label("high (1 session)");
+    harness.get_by_label("high");
 }
 
 #[test]
@@ -342,7 +355,10 @@ fn 狭い幅では_表だけが横に送れて_画面ははみ出さない() {
 fn choice(value: &str, sessions: usize) -> Choice {
     Choice {
         value: value.to_owned(),
-        name: value.split_once(':').unwrap().1.to_owned(),
+        name: value
+            .split_once(':')
+            .map_or(value, |(_, name)| name)
+            .to_owned(),
         sessions: Some(sessions),
     }
 }
@@ -411,6 +427,35 @@ fn 役割を選ぶと_すぐに絞る() {
     harness.get_by_label("software-engineer（12 セッション）");
     harness.get_by_label("すべて").click();
     assert_eq!(pushed(&mut harness).as_deref(), Some("/usage/"));
+}
+
+#[test]
+fn effort_ごとの表は_トークンの和も出す() {
+    let harness = shown(Lang::Ja, &usage());
+    for text in ["xhigh", "345k", "67k"] {
+        assert_eq!(count(&harness, text), 1, "{text}");
+    }
+    // effort の記録の無い行。
+    assert!(count(&harness, "記録なし") >= 1);
+}
+
+#[test]
+fn cli_を選ぶと_すぐに絞り_分からない行の数を書く() {
+    let mut usage = usage();
+    usage.clis = Clis {
+        known: vec![choice("claude", 3), choice("codex", 2)],
+        unknown: 4,
+    };
+    let mut harness = shown(Lang::Ja, &usage);
+    harness.get_by_label("CLI の分からない行 4（「すべて」にだけ入っています）");
+    harness.get_by_role_and_label(Role::ComboBox, "CLI").click();
+    harness.run();
+    harness.get_by_label_contains("codex（2").click();
+    assert_eq!(pushed(&mut harness).as_deref(), Some("/usage/?cli=codex"));
+    // 行に出てこない名でも、URL の絞りは欄に残る。
+    let harness = filtered("?cli=other");
+    let chosen = harness.get_by_role_and_label(Role::ComboBox, "CLI");
+    assert_eq!(chosen.accesskit_node().value().as_deref(), Some("other"));
 }
 
 #[test]

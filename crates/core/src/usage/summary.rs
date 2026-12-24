@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::clock::OFFSET;
 use crate::period::Window;
+use crate::usage::labels::Choice;
 
 /// 役割と課題を読むラベルの鍵。課題は `tpm.subject` を先に見て、無ければ `tpm.key`。
 pub const ROLE: &str = "tpm.role";
@@ -49,9 +50,14 @@ pub struct Row {
     pub model: String,
     /// agent type の名（castlist の行の `agent`）。main の API リクエストなら無い。subagent かは [`Row::helper`] で見る。
     pub agent: Option<String>,
+    /// その区間の effort。送り手が送らなかった行（castlist 6.1.0 より前の行も）には無い。
+    pub effort: Option<String>,
     pub api_request_count: i64,
     /// 額（100 万分の 1 ドル）。
     pub cost: i64,
+    /// total input tokens（入力と、cache の読みと書き）の和と、出力のトークンの和。
+    pub total_input_tokens: i64,
+    pub output_tokens: i64,
     /// 最大の total input tokens（トークン）。
     pub peak_total_input_tokens: i64,
     pub buckets: Vec<Bucket>,
@@ -69,6 +75,86 @@ impl Row {
 pub struct Session {
     pub id: String,
     pub labels: HashMap<String, String>,
+    /// セッションを動かす CLI の名（`claude`・`codex` など）。castlist が引けなければ無い。
+    pub cli: Option<String>,
+}
+
+/// 行に出てきた CLI。
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Clis {
+    /// 名と、行のあるセッションの数（名の順）。
+    pub known: Vec<Choice>,
+    /// CLI の分からない行の数。
+    pub unknown: usize,
+}
+
+/// 行に出てきた CLI を数えてから、`cli` のセッションの行だけを残す（無ければ、みな残す）。CLI の分からない行は、名を選んだ時には
+/// 入れない。
+pub fn pick_cli(rows: &mut Vec<Row>, sessions: &[Session], cli: Option<&str>) -> Clis {
+    let of: HashMap<&str, &str> = sessions
+        .iter()
+        .filter_map(|session| Some((&*session.id, session.cli.as_deref()?)))
+        .collect();
+    let mut known: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    let mut unknown = 0;
+    for row in rows.iter() {
+        match of.get(&*row.session_id) {
+            Some(cli) => {
+                known.entry(cli).or_default().insert(&row.session_id);
+            }
+            None => unknown += 1,
+        }
+    }
+    let known = known.into_iter().map(|(cli, sessions)| Choice {
+        value: cli.to_owned(),
+        name: cli.to_owned(),
+        sessions: Some(sessions.len()),
+    });
+    let known = known.collect();
+    if let Some(cli) = cli {
+        rows.retain(|row| of.get(&*row.session_id) == Some(&cli));
+    }
+    Clis { known, unknown }
+}
+
+/// effort ごと（main と subagent の計）。
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Effort {
+    /// 行に記録された effort。記録が無ければ無い。
+    pub name: Option<String>,
+    /// その effort の行のあるセッションの数。途中で替えたセッションは、どちらにも数える。
+    pub sessions: usize,
+    pub api_request_count: i64,
+    pub cost: i64,
+    pub total_input_tokens: i64,
+    pub output_tokens: i64,
+}
+
+/// effort ごとの数（額の大きい順）。行に記録された値だけで分け、セッションの最新の値では補わない。
+pub fn by_effort(rows: &[Row]) -> Vec<Effort> {
+    let mut sums: BTreeMap<Option<&str>, (BTreeSet<&str>, Effort)> = BTreeMap::new();
+    for row in rows {
+        let (sessions, sum) = sums.entry(row.effort.as_deref()).or_default();
+        sessions.insert(&row.session_id);
+        for (sum, more) in [
+            (&mut sum.api_request_count, row.api_request_count),
+            (&mut sum.cost, row.cost),
+            (&mut sum.total_input_tokens, row.total_input_tokens),
+            (&mut sum.output_tokens, row.output_tokens),
+        ] {
+            *sum = sum.saturating_add(more);
+        }
+    }
+    let efforts = sums.into_iter().map(|(name, (sessions, sum))| Effort {
+        name: name.map(str::to_owned),
+        sessions: sessions.len(),
+        ..sum
+    });
+    let mut efforts: Vec<Effort> = efforts.collect();
+    by_cost(&mut efforts, |effort| effort.cost, |effort| &effort.name);
+    efforts
 }
 
 /// まとめた物。
@@ -432,7 +518,7 @@ pub struct MatrixRow {
     pub cells: Vec<Option<Cell>>,
     /// 行の計。
     pub total: Cell,
-    /// 上の組だけ: その行の main の API リクエストを持つセッションの、最新の effort ごとのセッションの数（セッションの多い順、同じなら名の順）。effort の分からないセッションは数えない。
+    /// 上の組だけ: その行の main の API リクエストを持つセッションの、effort ごとの数（セッションの多い順、同じなら名の順）。途中で effort を替えたセッションは、どちらにも数え、effort の分からないセッションは数えない。
     pub efforts: Vec<(String, usize)>,
     /// 上の組だけ: その行の main の API リクエストを持つセッションの数（effort の分からないセッションも入れる）。下の組は 0。
     pub sessions: usize,
@@ -470,6 +556,7 @@ pub fn heat(cost: i64, whole: i64) -> Option<u8> {
 }
 
 /// 行とセッションと、セッションの id ごとの最新の effort から、行列を作る。`sessions` に無いセッションの行は、役割「無し」に入れる。
+/// effort は、行に記録された値を先に使い、無い行だけ、セッションの最新の値で補う。
 pub fn by_model(rows: &[Row], sessions: &[Session], efforts: &HashMap<String, String>) -> Matrix {
     let labels: HashMap<&str, &HashMap<String, String>> = sessions
         .iter()
@@ -491,6 +578,11 @@ pub fn by_model(rows: &[Row], sessions: &[Session], efforts: &HashMap<String, St
                     .map(String::as_str);
                 let line = roles.entry(role).or_default();
                 line.sessions.insert(row.session_id.as_str());
+                let effort = row.effort.as_ref().or_else(|| efforts.get(&row.session_id));
+                if let Some(effort) = effort {
+                    let sessions = line.efforts.entry(effort).or_default();
+                    sessions.insert(row.session_id.as_str());
+                }
                 line
             }
         };
@@ -516,8 +608,8 @@ pub fn by_model(rows: &[Row], sessions: &[Session], efforts: &HashMap<String, St
     let mut role_rows: Vec<MatrixRow> = roles
         .into_iter()
         .map(|(name, sum)| {
-            let sessions = count_efforts(&sum.sessions, efforts);
-            line(name, sum, sessions)
+            let efforts = count_efforts(&sum.efforts);
+            line(name, sum, efforts)
         })
         .collect();
     by_cost(&mut role_rows, |r| r.total.cost, |r| &r.name);
@@ -556,22 +648,16 @@ struct LineSum<'a> {
     /// model ごとの升。
     cells: BTreeMap<&'a str, Cell>,
     total: Cell,
-    /// 行のリクエストを持つセッション（上の組だけ使う）。
+    /// 行のリクエストを持つセッションと、その effort ごとの分け（上の組だけ使う）。
     sessions: BTreeSet<&'a str>,
+    efforts: BTreeMap<&'a str, BTreeSet<&'a str>>,
 }
 
-/// セッションの、最新の effort ごとの数（セッションの多い順、同じなら名の順）。effort の分からないセッションは数えない。
-fn count_efforts(
-    sessions: &BTreeSet<&str>,
-    efforts: &HashMap<String, String>,
-) -> Vec<(String, usize)> {
-    let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
-    for effort in sessions.iter().filter_map(|id| efforts.get(*id)) {
-        *counts.entry(effort.as_str()).or_default() += 1;
-    }
-    let mut out: Vec<(String, usize)> = counts
-        .into_iter()
-        .map(|(effort, n)| (effort.to_owned(), n))
+/// effort ごとのセッションの数（セッションの多い順、同じなら名の順）。
+fn count_efforts(efforts: &BTreeMap<&str, BTreeSet<&str>>) -> Vec<(String, usize)> {
+    let mut out: Vec<(String, usize)> = efforts
+        .iter()
+        .map(|(effort, sessions)| ((*effort).to_owned(), sessions.len()))
         .collect();
     // 安定な並べ替えなので、同じ数の間は名の順のまま。
     out.sort_by_key(|a| std::cmp::Reverse(a.1));

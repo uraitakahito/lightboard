@@ -20,11 +20,11 @@ const SKIPPED: &[&str] = &["tpm.launch"];
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Choice {
-    /// 送る値（`鍵:値`）。
+    /// 送る値（ラベルは `鍵:値`、CLI は名）。
     pub value: String,
-    /// 値の部分（一覧に出す名）。
+    /// 一覧に出す名（ラベルは、値の部分）。
     pub name: String,
-    /// そのラベルを持つセッションの数。候補に無かった今の値は無い。
+    /// 当たるセッションの数。候補に無かった今の値は無い。
     pub sessions: Option<usize>,
 }
 

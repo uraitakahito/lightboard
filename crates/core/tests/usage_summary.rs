@@ -11,6 +11,7 @@ fn session(id: &str, labels: &[(&str, &str)]) -> Session {
             .iter()
             .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
             .collect(),
+        cli: None,
     }
 }
 
@@ -22,8 +23,11 @@ fn main(session_id: &str, peak_total_input_tokens: i64, buckets: &[(i32, i64, i6
         to_at: 0,
         model: "claude-opus-5-5".to_owned(),
         agent: None,
+        effort: None,
         api_request_count: buckets.iter().map(|b| b.1).sum(),
         cost: buckets.iter().map(|b| b.2).sum(),
+        total_input_tokens: 0,
+        output_tokens: 0,
         peak_total_input_tokens,
         buckets: buckets
             .iter()
@@ -549,6 +553,101 @@ fn effort_は_行の_main_のリクエストを持つセッションを_effort_�
         matrix.roles[0].efforts,
         vec![("high".to_owned(), 1), ("medium".to_owned(), 1)]
     );
+}
+
+#[test]
+fn 行列の_effort_は_行に記録された値を先に使い_無い行だけ最新の値で補う() {
+    let sessions = [session("a", &[]), session("b", &[])];
+    let set = |row: Row, effort: &str| Row {
+        effort: Some(effort.to_owned()),
+        ..row
+    };
+    let latest: HashMap<String, String> = ["a", "b"]
+        .map(|id| (id.to_owned(), "low".to_owned()))
+        .into();
+    let rows = [
+        // 途中で替えたセッションは、どちらにも数える。最新の値は使わない。
+        set(of("a", "m", None, 1, 1), "high"),
+        set(of("a", "m", None, 1, 1), "xhigh"),
+        of("b", "m", None, 1, 1),
+        // subagent の行の値は、役割の行に入れない。
+        set(of("b", "m", Some("Explore"), 1, 1), "max"),
+    ];
+    let matrix = by_model(&rows, &sessions, &latest);
+    let efforts = ["high", "low", "xhigh"].map(|effort| (effort.to_owned(), 1));
+    assert_eq!(matrix.roles[0].efforts, efforts);
+    assert_eq!(matrix.roles[0].sessions, 2);
+}
+
+#[test]
+fn effort_ごとの数は_行の値だけで分け_main_と_subagent_を足し_額の大きい順に並べる() {
+    let row = |id: &str, agent, effort: Option<&str>, cost, tokens: (i64, i64)| Row {
+        effort: effort.map(str::to_owned),
+        total_input_tokens: tokens.0,
+        output_tokens: tokens.1,
+        ..of(id, "m", agent, 2, cost)
+    };
+    let rows = [
+        row("a", None, Some("high"), 5, (100, 10)),
+        row("a", Some("Explore"), Some("high"), 6, (50, 5)),
+        row("a", None, Some("low"), 20, (1, 1)),
+        row("b", None, Some("high"), 0, (7, 7)),
+        // 額が同じなら名の順で、記録の無い物は後ろ。
+        row("b", None, None, 20, (3, 4)),
+    ];
+    let line = |name: Option<&str>, sessions, requests, cost, tokens: (i64, i64)| Effort {
+        name: name.map(str::to_owned),
+        sessions,
+        api_request_count: requests,
+        cost,
+        total_input_tokens: tokens.0,
+        output_tokens: tokens.1,
+    };
+    assert_eq!(
+        by_effort(&rows),
+        [
+            line(Some("low"), 1, 2, 20, (1, 1)),
+            line(None, 1, 2, 20, (3, 4)),
+            line(Some("high"), 2, 6, 11, (157, 22)),
+        ]
+    );
+}
+
+#[test]
+fn cli_で絞ると_分からない行は_すべてにだけ入る() {
+    let of_cli = |id: &str, cli: Option<&str>| Session {
+        cli: cli.map(str::to_owned),
+        ..session(id, &[])
+    };
+    let sessions = [
+        of_cli("a", Some("codex")),
+        of_cli("b", Some("claude")),
+        of_cli("c", Some("claude")),
+        of_cli("d", None),
+    ];
+    // z は、セッションの並びに無い。
+    let all = ["a", "b", "b", "c", "d", "z"].map(|id| of(id, "m", None, 1, 1));
+    let picked = |cli| {
+        let mut rows = all.to_vec();
+        let clis = pick_cli(&mut rows, &sessions, cli);
+        let known: Vec<_> = clis
+            .known
+            .into_iter()
+            .map(|c| (c.value, c.sessions))
+            .collect();
+        // 候補と、分からない行の数は、絞っても替わらない。
+        assert_eq!(
+            known,
+            [
+                ("claude".to_owned(), Some(2)),
+                ("codex".to_owned(), Some(1))
+            ]
+        );
+        assert_eq!(clis.unknown, 2);
+        rows.len()
+    };
+    let counts = [None, Some("claude"), Some("codex"), Some("other")].map(picked);
+    assert_eq!(counts, [6, 3, 1, 0]);
 }
 
 #[test]
