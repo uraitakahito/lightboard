@@ -2,6 +2,10 @@
 
 版ごとに、画面と、上流（castlist・artifact-shelf・pagetray・four-keys・actions-stopwatch）の要る版と、動かし方（設定・image）が変わったかを書く。release の workflow は、tag の版の節（`## <版>`）が無いと何も出さない（`ci/check-release-version.sh`）。出す前の変更は `## Unreleased` の節に書き、出す時にその節を版の節にする。
 
+## Unreleased
+
+- 前の URL からの送り（308）: callboard の消えた画面（`/actors/`・`/actors/<id>`・`/graph/timeline`）・相関図の盤だけの path・セッションの引数の前の名 `actor` で来た URL を、今の相関図とページの URL へ送る。終わりの `/` の在る無しが違う画面の URL（`/pages`・`/usage`・`/messages/` など）も、今の URL へ送る
+
 ## 0.5.0
 
 盤面の画面が出来た版。画面はこれでみな在る。上流の要る版・設定・動かし方は、0.4.0 と同じ。

@@ -10,6 +10,7 @@ mod four_keys;
 mod guard;
 mod lang;
 mod messages;
+mod moved;
 mod network;
 mod pages;
 mod panels;
@@ -25,9 +26,10 @@ use std::time::Duration;
 use axum::extract::{DefaultBodyLimit, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, Uri, header};
 use axum::middleware;
-use axum::response::{IntoResponse, Response};
+use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
+use lightboard_core::clock;
 use lightboard_core::home::{Home, Service};
 use lightboard_core::links::Links;
 use lightboard_core::text::Text;
@@ -180,12 +182,16 @@ async fn links(State(links): State<Links>) -> Json<Links> {
     Json(links)
 }
 
-/// API でない道: 画面と、画面が読む物。どちらでもなければ 404。
+/// API でない道: 画面と、画面が読む物。前の URL なら、今の URL へ送る。どれでもなければ 404。
 async fn page(method: Method, uri: Uri, headers: HeaderMap) -> Response {
-    if method == Method::GET
-        && let Some(response) = web::serve(uri.path(), &headers)
-    {
-        return response;
+    if method == Method::GET {
+        let now = clock::millis(OffsetDateTime::now_utc());
+        if let Some(to) = moved::moved(uri.path(), uri.query().unwrap_or_default(), now) {
+            return Redirect::permanent(&to).into_response();
+        }
+        if let Some(response) = web::serve(uri.path(), &headers) {
+            return response;
+        }
     }
     errors::reply(
         StatusCode::NOT_FOUND,
