@@ -4,7 +4,7 @@
 //! （`Accept-Language`）。だから、画面の言語を server でも決めて、上流への頼みに付ける。
 //!
 //! - 決め方は、画面と同じ: cookie `callboard-lang` → ブラウザの言語の並びの初めの 1 つ → 日本語。`ja`・`en` のほかは日本語。
-//!   cookie の名は callboard の物を継ぐ（同じ URL で入れ替えるので、選んだ言語が残る）。
+//!   cookie の名は callboard の物を継ぐ（同じ URL を継いだので、callboard で選んだ言語が残る）。
 //! - 上流に渡すのは `ja` か `en` だけ。ブラウザの header の字は、そのままでは渡さない。
 use axum::extract::Request;
 use axum::http::{HeaderMap, header};

@@ -1,4 +1,4 @@
-# callboard の画面を egui で作り直す、画面と、それを配るサーバー（lightboard-server）。server は crates/server、
+# callboard の画面を egui で作り直した画面と、それを配るサーバー（lightboard-server）。server は crates/server、
 # 画面（egui。WebAssembly にして server が配る）は crates/app、答えの型と純な計算（server と画面の両方が使う）は crates/core。
 # data は持たない。見せる物は、設定に書いた上流（castlist・pagetray・artifact-shelf ほか）から、聞かれるたびに読む。
 [workspace]
