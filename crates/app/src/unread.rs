@@ -1,7 +1,7 @@
 //! 未読のページ: 初めて一覧を開いた時より後に置かれ、まだ開いていない物。ブラウザが覚える。
 //!
-//! 覚える名と形は callboard と同じ（始まりは ISO の時刻、開いたページは path の JSON の配列）。callboard の URL を継ぐ日に、未読の
-//! 印も引き継ぐため。
+//! 覚える名と形は callboard と同じ（始まりは ISO の時刻、開いたページは path の JSON の配列）。callboard の URL を継いだので、前に
+//! callboard で付いた未読の印も、そのまま効く。
 use std::collections::{HashSet, VecDeque};
 
 use lightboard_core::{clock, period};
