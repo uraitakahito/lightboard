@@ -2,7 +2,7 @@
 
 [日本語](screens.md)
 
-Every screen keeps its filters and period in the URL, so a copied URL opens the same view. All times are Japan time. Switch between Japanese and English in the top bar; the browser remembers it.
+Every screen keeps its filters and period in the URL, so a copied URL opens the same view (except the filters inside the network graph — role, model, effort, text and CI — and the projects hidden from the task list). All times are Japan time. Switch between Japanese and English in the top bar; the browser remembers it.
 
 | Screen | Path | What it shows | Parameters |
 |---|---|---|---|
@@ -26,7 +26,7 @@ Every screen keeps its filters and period in the URL, so a copied URL opens the 
 - **Tables**: right-click a cell to copy it or the whole table (TSV).
 - **Links**: click to go there, Ctrl-click (Cmd on a Mac) or middle-click for a new tab, right-click to copy the URL.
 - **Search**: `/` (or Ctrl-F, Cmd-F) moves to the search box. Typing filters what is already loaded; Enter searches all records (Messages and Pages).
-- **News**: open lists are updated as the upstreams report changes. While that connection is down, the top bar says so.
+- **News**: open lists are updated as the upstreams report changes. While that connection is down, a note says so at the top right of the list or board (above the graph on the network screen).
 
 ## Reading the numbers
 

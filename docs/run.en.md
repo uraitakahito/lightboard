@@ -35,7 +35,7 @@ The commands to start it are in the [README](../README.en.md#run). `<port>` belo
 2. Open `http://127.0.0.1:<port>/`. Under "Upstreams", Home shows the version of each upstream it can reach and the reason for each one it cannot. Without a browser: `curl -s http://127.0.0.1:<port>/api/home`.
 3. Make sure it is not open to the LAN: `lsof -nP -iTCP:<port> -sTCP:LISTEN` must list `127.0.0.1:<port>` only. If you see `*:<port>`, `127.0.0.1:` is missing from `-p`.
 
-**Screen URLs return 200 even when an upstream is down or a parameter is wrong**, because the screen loads first and shows the reason itself. To monitor by status code, use `/healthz` (lightboard) or `/api/…` (including the upstreams).
+**Screen URLs return 200 even when an upstream is down or a parameter is wrong**, because the screen loads first and shows the reason itself. To monitor by status code, use `/healthz` for lightboard, `/api/usage` for castlist, `/api/messages` for pagetray and `/api/pages` for artifact-shelf (503 when the upstream cannot be reached). `/api/home`, `/api/board` and `/api/four-keys` return 200 even then, with the reason in the body.
 
 ## Troubleshooting
 
@@ -43,7 +43,7 @@ The log goes to stdout only (`docker logs <name>`). It has the start and stop li
 
 | What you see | Where to look |
 |---|---|
-| It does not start | The last `lightboard: …` line names the environment variable and what is wrong with it |
+| It does not start | The last `lightboard: …` line names the environment variable and what is wrong with it. If it names none, `LIGHTBOARD_LISTEN` is malformed or the port is already in use |
 | A screen says it cannot ask or reach an upstream | The `上流に聞けない` line: `upstream=` is which one, `api=` is the address, `error=` is the reason (name not found, wrong port, status returned). The start line shows the configured addresses (`castlist=…`) |
 | 403 | The `refused` line. `reason="host"`: Host is not `127.0.0.1` or `localhost`. `reason="origin"`: a write from a page in a browser. `reason="screen"`: a file upload that did not come from this screen |
 | The screen stays blank | Whether the browser supports WebAssembly and WebGPU or WebGL2. The reason is in the browser console |

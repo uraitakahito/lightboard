@@ -35,7 +35,7 @@ lightboard は記録を持たない。上流の server に聞いて、画面に�
 2. ブラウザで `http://127.0.0.1:<port>/` を開く。入口の「上流」に、つながっている物は版が、つながらない物は訳が出る。画面を開かずに見るなら `curl -s http://127.0.0.1:<port>/api/home`。
 3. LAN に開いていないかを見る: `lsof -nP -iTCP:<port> -sTCP:LISTEN` が `127.0.0.1:<port>` だけを出す。`*:<port>` なら、`-p` に `127.0.0.1:` を書き忘れている。
 
-**画面の URL は、上流が止まっていても、引数が誤っていても 200 を返す**（画面が起きてから読み、訳を中に出す）。状態の数で見張るなら、`/healthz`（lightboard）か `/api/…`（上流まで）を見る。
+**画面の URL は、上流が止まっていても、引数が誤っていても 200 を返す**（画面が起きてから読み、訳を中に出す）。状態の数で見張るなら、lightboard は `/healthz`、castlist は `/api/usage`、pagetray は `/api/messages`、artifact-shelf は `/api/pages` を見る（上流に聞けなければ 503）。`/api/home`・`/api/board`・`/api/four-keys` は、上流が止まっていても 200 を返し、訳を本文に書く。
 
 ## 困った時
 
@@ -43,7 +43,7 @@ log は stdout だけに出る（`docker logs <名>`）。出るのは、起き�
 
 | 見えている物 | 見る所 |
 |---|---|
-| 起きない | log の終わりの `lightboard: …` の行。どの環境変数が、なぜ読めないかが書いてある |
+| 起きない | log の終わりの `lightboard: …` の行。どの環境変数が、なぜ読めないかが書いてある。名の無い行は、`LIGHTBOARD_LISTEN` の形が違うか、その port がもう使われている |
 | 画面に「聞けません」「届きません」 | log の `上流に聞けない` の行。`upstream=` がどの上流か、`api=` が聞いた先、`error=` が詳しい訳（名が引けない・port が違う・返った状態）。起きた時の行の `castlist=…` などで、聞く先の設定も見られる |
 | 403 が返る | log の `refused` の行。`reason="host"` は Host が `127.0.0.1`・`localhost` でない、`reason="origin"` はブラウザの中のページからの書き込み、`reason="screen"` は、この画面でない所から file を上げようとした |
 | 画面が白いまま | ブラウザが WebAssembly と、WebGPU か WebGL2 を使えるか。ブラウザの console に訳が出る |
