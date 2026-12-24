@@ -20,6 +20,9 @@ const T = {
       ['b1', 'EA-1', 'brief', false, 240, '花壇に植える依頼書'],
       ['d1', 'EA-1', 'done', true, 150, '花壇の計画を置いた'],
       ['r1', 'EA-1', 'brief', false, 140, '計画のとおりに植える'],
+      ['q1', 'EA-1', 'ask-tpm', true, 70, '球根を植える深さは、どれくらいにするか'],
+      ['a1', 'EA-1', 'notify', false, 65, '10 cm にする'],
+      ['m1', 'EA-1', 'merged', true, 20, '1 列目を植えた'],
       ['b2', 'EA-2', 'brief', false, 200, '水やりの時刻を決める依頼書'],
       ['q2', 'EA-2', 'ask-pm', true, 45, '朝と夕の、どちらにするか'],
       ['b3', 'EA-3', 'brief', false, 90, '肥料を選ぶ依頼書'],
@@ -41,6 +44,9 @@ const T = {
       ['b1', 'EA-1', 'brief', false, 240, 'Brief: plant the flower bed'],
       ['d1', 'EA-1', 'done', true, 150, 'The plan is up'],
       ['r1', 'EA-1', 'brief', false, 140, 'Plant as planned'],
+      ['q1', 'EA-1', 'ask-tpm', true, 70, 'How deep should the bulbs go?'],
+      ['a1', 'EA-1', 'notify', false, 65, '10 cm'],
+      ['m1', 'EA-1', 'merged', true, 20, 'Planted the first row'],
       ['b2', 'EA-2', 'brief', false, 200, 'Brief: decide when to water'],
       ['q2', 'EA-2', 'ask-pm', true, 45, 'Morning or evening?'],
       ['b3', 'EA-3', 'brief', false, 90, 'Brief: choose a fertilizer'],
@@ -51,7 +57,7 @@ const T = {
 }[lang];
 
 // メンバー: 名の頭・課題の Key・役割・model と effort・待ち・来た時刻（何分前）・使用量（1 時間あたりのリクエストの数と額）。
-// 来た時刻をずらすのは、相関図で課題の筋が時刻の順に並ぶように。使用量は、来てから今までの 1 時間ごとに置く（額の移りが線になるように）。
+// 使用量は、来てから今までの 1 時間ごとに置く（額の移りが線になるように）。
 const MEMBERS = [
   { id: 'tpm', key: '', role: 'tpm', model: 'claude-opus-5-5', effort: 'high', kind: 'pm', text: T.pm, came: 600, requests: 4, cost: 320_000 },
   { id: 'ea-2-swe', key: 'EA-2', role: 'software-engineer', model: 'claude-sonnet-5-6', effort: 'medium', kind: 'tpm', text: T.next, came: 480, requests: 8, cost: 240_000 },

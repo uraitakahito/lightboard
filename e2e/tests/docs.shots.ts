@@ -4,7 +4,7 @@
 import { test, type Page } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { collectProblems, open, painted } from './helpers';
+import { PROJECT, collectProblems, open, painted } from './helpers';
 
 const out = process.env.LIGHTBOARD_E2E_SHOTS!;
 const lang = process.env.LIGHTBOARD_E2E_SHOTS_LANG === 'en' ? 'en' : 'ja';
@@ -17,9 +17,10 @@ function jst(minutes: number): string {
 }
 
 // 画面・開く URL・読めた印の名。使用量は、見本の記録の在る直近 12 時間にする（既定の 7 日では、線が終わりに寄る）。
+// 相関図は撮らない（castlist はセッションの来た時刻を受けた時刻で置くので、見本の記録ではみな今に固まり、図が何も言わない）。
 const SHOTS = [
   { name: 'board', url: '/board', state: 'board' },
-  { name: 'network', url: '/graph/network', state: 'network' },
+  { name: 'task', url: `/messages/tasks/EA-1?project=${PROJECT}`, state: 'task' },
   { name: 'usage', url: `/usage/?from=${encodeURIComponent(jst(12 * 60))}&to=${encodeURIComponent(jst(0))}`, state: 'usage' },
 ] as const;
 
