@@ -158,7 +158,7 @@ fn 全体の数と_集めた期間を出す() {
     assert_eq!(clock::local(NOON), "2026-11-23 09:00:00");
     let harness = shown(Lang::Ja, &usage());
     harness.get_by_label_contains("集めた期間: 2026-11-23 09:00:00 から 2026-11-23 12:00:00 まで");
-    harness.get_by_label("表示した時刻: 2026-11-23 11:00:05");
+    harness.get_by_label("表示した時刻: 2026-11-23 11:00:05（時刻は日本時間）");
     // 額 22.10 ドル ÷ 20 リクエスト。subagent は 5 リクエスト・0.50 ドル。
     // 全体の札と、行列の計の行。
     assert_eq!(count(&harness, "$1.105"), 2);

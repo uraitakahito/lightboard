@@ -685,7 +685,9 @@ fn of_session(panel: &SessionPanel) -> Harness<'static, App> {
 fn セッションのパネルに_今の様子と_使用量と_起こした線を出す() {
     let mut harness = of_session(&session_panel());
     for text in [
-        "opus-5-6・high",
+        // 今の値が、指定か実際かと、いつの物かも。
+        "opus-5-6・high（実際。2026-11-22 18:34:56 に受けた）",
+        "最大の total input tokens 900k",
         "claude",
         "最新: 登場",
         "時計のずれ",
@@ -721,7 +723,33 @@ fn 線と使用量を読めなくても_ほかの節は出す() {
     let harness = of_session(&panel);
     let why = "読めません（時間内に答えがありません）";
     assert_eq!(harness.query_all_by_label_contains(why).count(), 2);
-    assert!(has(&harness, "opus-5-6・high"));
+    harness.get_by_label_contains("opus-5-6・high");
+}
+
+#[test]
+fn 起こした人の鎖は_後を継いだ所を書き分け_使用量へは_課題で絞って移る() {
+    let mut panel = session_panel();
+    let Section::Ready(family) = &mut panel.family else {
+        unreachable!()
+    };
+    family.ancestors[0].link = "continued".to_owned();
+    let mut harness = of_session(&panel);
+    assert!(has(&harness, "→（引き継ぎ）→"));
+    asked(&mut harness);
+    let link = harness.get_by_role_and_label(Kind::Link, "使用量の画面");
+    link.click();
+    harness.run();
+    let (_, moved) = asked(&mut harness);
+    assert_eq!(moved, ["/usage/?label=tpm.key:APP-12"]);
+}
+
+#[test]
+fn 課題の_key_の大小が違っても_図の筋を選ぶ() {
+    let task = |key: &str| Pick::Task(key.to_owned());
+    assert_eq!(task("app-12").settled(&graph()), task("APP-12"));
+    assert_eq!(task("T-A1B2").settled(&graph()), task("t-a1b2"));
+    // 図に無い課題は、そのまま。
+    assert_eq!(task("app-99").settled(&graph()), task("app-99"));
 }
 
 #[test]
