@@ -272,11 +272,13 @@ fn 画面だけの引数と_組でない引数は_読む時に落とす() {
     ] {
         open(search, API, &rows);
     }
-    open(
+    // 並べ替えは無くなった（いつも新しい順）。前の URL の `sort` は、付けなかったのと同じで、並べ替えのボタンも無い。
+    let harness = open(
         "?on=review&reply=waiting&sort=created_at",
-        "/api/pages?reply=waiting&on=review&sort=created_at",
+        "/api/pages?reply=waiting&on=review",
         &rows,
     );
+    assert_eq!(seen(&harness, "新しい順") + seen(&harness, "古い順"), 0);
 }
 
 #[test]
@@ -308,15 +310,11 @@ fn 絞り込みは_重ね_もう_1_度押すと外す() {
 
 #[test]
 fn 待ちの数を_帯と題に出し_押すと_その待ちの全部を出す() {
-    let mut app = App::new(Lang::Ja, "/pages/", "?kind=plan&sort=created_at");
+    let mut app = App::new(Lang::Ja, "/pages/", "?kind=plan");
     app.take_effects();
-    app.moved("/pages/", "?kind=plan&sort=created_at");
+    app.moved("/pages/", "?kind=plan");
     let rows = answer(vec![page("plan", 1)], None);
-    answer_fetch(
-        &mut app,
-        "/api/pages?kind=plan&sort=created_at",
-        json(&rows),
-    );
+    answer_fetch(&mut app, "/api/pages?kind=plan", json(&rows));
     let titles = app.take_effects();
     let title = Effect::Title("返事待ち 2 件 ・ ページ · lightboard".to_owned());
     assert_eq!(titles, [title]);
@@ -328,10 +326,7 @@ fn 待ちの数を_帯と題に出し_押すと_その待ちの全部を出す()
     let band = harness.get_all_by_label("返事待ち 2").last().unwrap();
     band.click();
     let url = pushed(&mut harness);
-    assert_eq!(
-        url.as_deref(),
-        Some("/pages/?reply=waiting&sort=created_at")
-    );
+    assert_eq!(url.as_deref(), Some("/pages/?reply=waiting"));
 }
 
 #[test]
@@ -501,7 +496,6 @@ fn 新着の印は_上に足された行だけを数える() {
     };
     let newest = |to| many(1, to).into_iter().rev().collect::<Vec<_>>();
     assert_eq!(news("", newest(60), newest(61)), 1);
-    assert_eq!(news("?sort=created_at", many(1, 60), many(1, 61)), 0);
 }
 
 #[test]

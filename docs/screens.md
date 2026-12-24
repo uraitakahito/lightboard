@@ -11,7 +11,7 @@
 | 相関図 | `/graph/network` | 課題ごとのセッションの 3D の図と、選んだ物のパネル | `label`・`from`・`to`・`session`・`task` |
 | 使用量 | `/usage/` | model と役割・effort・課題・セッションごとの額とトークン | `label`（いくつでも）・`cli`・`from`・`to` |
 | Four Keys | `/four-keys/` | デプロイの頻度・リードタイム・変更障害率・復元時間 | `recorded=true`（記した物だけ） |
-| ページ | `/pages/` | 依頼書・提案・結果などの一覧と本文・Key の file | `project`・`key`・`kind`・`role`・`workspace`・`q`・`reply`・`on`・`verdict`・`session`・`sort`・`open` |
+| ページ | `/pages/` | 依頼書・提案・結果などの一覧と本文・Key の file | `project`・`key`・`kind`・`role`・`workspace`・`q`・`reply`・`on`・`verdict`・`session`・`open` |
 | メッセージ | `/messages` | 1 通ずつの一覧 | `project`・`key`・`to`・`from`・`state`・`q` |
 | 課題の一覧 | `/messages/tasks` | 課題ごとの様子（誰の返事待ちか） | `project`・`status`（`waiting`・`pm`・`staff`・`tpm`・`member`・`idle`・`done`）・`days` |
 | 課題 1 つ | `/messages/tasks/<Key>` | やりとりの時間の軸と、1 通ずつの本文 | `project`・`at`（メッセージの id） |

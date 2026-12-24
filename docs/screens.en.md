@@ -11,7 +11,7 @@ Every screen keeps its filters and period in the URL, so a copied URL opens the 
 | Network | `/graph/network` | A 3D graph of the sessions of each task, and a panel for the selected one | `label`, `from`, `to`, `session`, `task` |
 | Usage | `/usage/` | Cost and tokens by model and role, effort, task and session | `label` (repeatable), `cli`, `from`, `to` |
 | Four Keys | `/four-keys/` | Deployment frequency, lead time, change failure rate, recovery time | `recorded=true` (recorded ones only) |
-| Pages | `/pages/` | Briefs, proposals, results and other pages with their bodies, and the files of a key | `project`, `key`, `kind`, `role`, `workspace`, `q`, `reply`, `on`, `verdict`, `session`, `sort`, `open` |
+| Pages | `/pages/` | Briefs, proposals, results and other pages with their bodies, and the files of a key | `project`, `key`, `kind`, `role`, `workspace`, `q`, `reply`, `on`, `verdict`, `session`, `open` |
 | Messages | `/messages` | Messages one by one | `project`, `key`, `to`, `from`, `state`, `q` |
 | Tasks | `/messages/tasks` | The state of each task (whose reply it waits for) | `project`, `status` (`waiting`, `pm`, `staff`, `tpm`, `member`, `idle`, `done`), `days` |
 | One task | `/messages/tasks/<Key>` | A timeline of the exchange and every message | `project`, `at` (a message id) |

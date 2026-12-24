@@ -155,7 +155,7 @@ async fn ページと_見たレビューと_候補を返す() {
 async fn 絞りは_そのまま_artifact_shelf_に渡し_候補は絞らずに聞く() {
     let upstream = Fake::start(shelf(json!({"pages": []}), none())).await;
     let app = app(&upstream.url());
-    let path = "/api/pages?project=p&kind=plan&role=tpm&workspace=workspace:1&q=%20%E5%9B%B3%20a&reply=waiting&on=review&verdict=approve&session=s-1&sort=created_at&key=";
+    let path = "/api/pages?project=p&kind=plan&role=tpm&workspace=workspace:1&q=%20%E5%9B%B3%20a&reply=waiting&on=review&verdict=approve&session=s-1&key=";
     let answer: Pages = read(&app, path).await;
     assert_eq!((answer.pages.len(), answer.next), (0, None));
     let query = &asked(&upstream, PAGES)[0];
@@ -169,11 +169,12 @@ async fn 絞りは_そのまま_artifact_shelf_に渡し_候補は絞らずに�
         ("on", "review"),
         ("verdict", "approve"),
         ("session", "s-1"),
-        ("sort", "createdAt"),
         ("maxResults", "200"),
     ] {
         assert_eq!(one(query, name), Some(value), "{name}");
     }
+    // 並びは、いつも新しい順（artifact-shelf の既定）。
+    assert_eq!(one(query, "sort"), None);
     assert_eq!((one(query, "key"), one(query, "nextToken")), (None, None));
     assert_eq!(asked(&upstream, FACETS), [vec![]]);
     // 行が無ければ、見たレビューは聞かない。
@@ -301,7 +302,7 @@ async fn 引数の誤りと_一覧を聞けない時は_訳を返す() {
         refusal(
             StatusCode::BAD_REQUEST,
             "ValidationException",
-            "sort が違う",
+            "kind が違う",
         )
     });
     let routes =
@@ -309,11 +310,11 @@ async fn 引数の誤りと_一覧を聞けない時は_訳を返す() {
             .route(PAGES, refusing)
             .merge(fixed(FACETS, StatusCode::OK, facets()));
     let upstream = Fake::start(routes).await;
-    let (status, headers, body) = send(&app(&upstream.url()), get("/api/pages?sort=x")).await;
+    let (status, headers, body) = send(&app(&upstream.url()), get("/api/pages?kind=x")).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     let why = Text::new("upstream-rejected")
         .with("service", "artifact-shelf")
-        .with("detail", "sort が違う");
+        .with("detail", "kind が違う");
     assert_eq!(problem(&headers, &body, "ValidationException").why, why);
-    assert_eq!(one(&asked(&upstream, PAGES)[0], "sort"), Some("x"));
+    assert_eq!(one(&asked(&upstream, PAGES)[0], "kind"), Some("x"));
 }

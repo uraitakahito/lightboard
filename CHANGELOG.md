@@ -2,6 +2,12 @@
 
 版ごとに、画面と、上流（castlist・artifact-shelf・pagetray・four-keys・actions-stopwatch）の要る版と、動かし方（設定・image）が変わったかを書く。release の workflow は、tag の版の節（`## <版>`）が無いと何も出さない（`ci/check-release-version.sh`）。出す前の変更は `## Unreleased` の節に書き、出す時にその節を版の節にする。
 
+## 1.4.0
+
+ページの一覧から並べ替えを外した版。設定と動かし方は 1.3.0 と同じ。上流の要る版も 1.3.0 と同じ。
+
+- ページの一覧: 並べ替えの「新しい順」「古い順」を外し、いつも新しい順にした。前の URL の引数 `sort` は、付けなかったのと同じに扱う（古い順の URL も、新しい順で開く）。server の `GET /api/pages` も `sort` を受けなくなった
+
 ## 1.3.0
 
 現況が、Product Manager の返事待ちが増えた時に音で知らせる版。設定と動かし方は 1.2.0 と同じ。上流の要る版も 1.2.0 と同じ。
