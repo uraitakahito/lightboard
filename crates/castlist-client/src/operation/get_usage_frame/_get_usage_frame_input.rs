@@ -9,7 +9,7 @@ pub struct GetUsageFrameInput {
     pub to: ::std::option::Option<::aws_smithy_types::DateTime>,
     /// 表の名（`usage`・`events`・`work`）。無ければ `usage`。
     pub table: ::std::option::Option<::std::string::String>,
-    /// 続きの印（前の頁の答えの `next` を、そのまま渡す）。
+    /// 続きの印（前のページの答えの `next` を、そのまま渡す）。
     pub next: ::std::option::Option<::std::string::String>,
 }
 impl GetUsageFrameInput {
@@ -25,7 +25,7 @@ impl GetUsageFrameInput {
     pub fn table(&self) -> ::std::option::Option<&str> {
         self.table.as_deref()
     }
-    /// 続きの印（前の頁の答えの `next` を、そのまま渡す）。
+    /// 続きの印（前のページの答えの `next` を、そのまま渡す）。
     pub fn next(&self) -> ::std::option::Option<&str> {
         self.next.as_deref()
     }
@@ -93,17 +93,17 @@ impl GetUsageFrameInputBuilder {
     pub fn get_table(&self) -> &::std::option::Option<::std::string::String> {
         &self.table
     }
-    /// 続きの印（前の頁の答えの `next` を、そのまま渡す）。
+    /// 続きの印（前のページの答えの `next` を、そのまま渡す）。
     pub fn next(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
         self.next = ::std::option::Option::Some(input.into());
         self
     }
-    /// 続きの印（前の頁の答えの `next` を、そのまま渡す）。
+    /// 続きの印（前のページの答えの `next` を、そのまま渡す）。
     pub fn set_next(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
         self.next = input;
         self
     }
-    /// 続きの印（前の頁の答えの `next` を、そのまま渡す）。
+    /// 続きの印（前のページの答えの `next` を、そのまま渡す）。
     pub fn get_next(&self) -> &::std::option::Option<::std::string::String> {
         &self.next
     }

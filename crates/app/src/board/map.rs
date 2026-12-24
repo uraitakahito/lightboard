@@ -16,6 +16,7 @@ use lightboard_core::tasks::Status;
 use super::href;
 use super::lists::Lists;
 use super::plan::{Island, Plan, plan, role};
+use super::waits;
 use crate::i18n::{lasted, t, t_with, text};
 use crate::link::{self, Follow};
 use crate::network::describe;
@@ -31,8 +32,6 @@ const LAND: f64 = 1.4;
 /// 続けて飛ばす時の間（秒）と、1 度に飛ばす数。
 const NEXT: f64 = 0.35;
 const MOST: usize = 12;
-/// 手を動かした印を残す長さ（秒）。
-const BUSY: f64 = 120.0;
 /// 置き場と目が、行き先へ寄る速さ（1 秒あたり）。
 const EASE: f32 = 4.0;
 /// 目の、見下ろす角。
@@ -64,11 +63,8 @@ pub struct Map {
     /// 手で目を動かした（図の広がりが替わっても、動かさない）。
     held: bool,
     flights: Vec<Flight>,
-    /// 次に描く時に飛ばす物（古い順）と、手を動かしたメンバー。
+    /// 次に描く時に飛ばす物（古い順）。
     news: Vec<Hop>,
-    moved: Vec<String>,
-    /// 手を動かしたのを見た時刻。
-    busy: HashMap<String, f64>,
     /// 右のボタンで押したメンバーの URL（指が離れても、メニューはその物の物）。
     menu: Option<String>,
 }
@@ -83,22 +79,20 @@ struct Tag {
 }
 
 impl Map {
-    /// 新しい答えに合わせる。`news` は、新しいメッセージ（古い順）。`moved` は、道具の呼びが増えたメンバー。
-    pub fn renew(&mut self, members: &[Member], mut news: Vec<Hop>, moved: Vec<String>) {
+    /// 新しい答えに合わせる。`news` は、新しいメッセージ（古い順）。
+    pub fn renew(&mut self, members: &[Member], mut news: Vec<Hop>) {
         self.members = members.into();
         self.plan = plan(members);
         self.spots
             .retain(|id, _| members.iter().any(|member| member.id == *id));
         news.drain(..news.len().saturating_sub(MOST));
         self.news.extend(news);
-        self.moved.extend(moved);
     }
 
     /// 飛んでいる物と、待っている物を捨てる。
     pub fn clear(&mut self) {
         self.flights.clear();
         self.news.clear();
-        self.moved.clear();
     }
 
     pub fn show(
@@ -130,7 +124,7 @@ impl Map {
         let view = camera.view(rect);
         let painter = ui.painter_at(rect);
         painter.rect_filled(rect, 0.0, GROUND);
-        let scene = self.scene(members, board, time);
+        let scene = self.scene(members, board, now, time);
         #[cfg(target_arch = "wasm32")]
         crate::scene::paint::Frame {
             view,
@@ -152,7 +146,7 @@ impl Map {
         }
         if let Some(member) = hit {
             ui.set_cursor_icon(CursorIcon::PointingHand);
-            tooltip(ui, response.id, &about(member, flow));
+            tooltip(ui, response.id, &about(member, flow, now));
             link::press(&response, &session_href(&member.id), follow);
         }
         if let Some(href) = &self.menu {
@@ -168,10 +162,6 @@ impl Map {
 
     /// 待っている物を飛ばし、終わった物を片付ける。動きを減らす時は、飛ばさない。
     fn start(&mut self, time: f64, calm: bool) {
-        for id in self.moved.drain(..) {
-            self.busy.insert(id, time);
-        }
-        self.busy.retain(|_, seen| time - *seen < BUSY);
         self.flights
             .retain(|flight| time - flight.start < FLY + LAND);
         let news = std::mem::take(&mut self.news);
@@ -272,7 +262,7 @@ impl Map {
         })
     }
 
-    fn scene(&self, members: &[Member], board: &Board, time: f64) -> Scene {
+    fn scene(&self, members: &[Member], board: &Board, now: i64, time: f64) -> Scene {
         let mut scene = Scene::default();
         let flow = board.messages.ready();
         for hub in &self.plan.hubs {
@@ -283,7 +273,7 @@ impl Map {
             }
         }
         for (n, member) in members.iter().enumerate() {
-            self.member(&mut scene, n, member, members, flow);
+            self.member(&mut scene, n, member, members, (flow, now));
         }
         self.balls(&mut scene, members, flow);
         self.person(&mut scene, board);
@@ -299,13 +289,13 @@ impl Map {
         n: usize,
         member: &Member,
         members: &[Member],
-        flow: Option<&Flow>,
+        (flow, now): (Option<&Flow>, i64),
     ) {
         let Some(at) = self.spot(&member.id) else {
             return;
         };
         let role = role(member);
-        let busy = self.busy.contains_key(&member.id);
+        let busy = member.busy(now);
         let lead = member.lead.as_deref();
         if let Some(lead) = lead.and_then(|id| self.spot(id)) {
             let same = |other: &&Member| Some(&other.id) == member.lead.as_ref();
@@ -492,10 +482,8 @@ impl Map {
                     continue;
                 };
                 let status = flow.and_then(|flow| status(flow, island));
-                let under = first
-                    .wait
-                    .clone()
-                    .map(|wait| (wait, INK))
+                // メンバーが自分で言う待ちが在れば、それを。無ければ、メッセージから組んだ様子を。
+                let under = waits::brief(first, now, INK)
                     .or_else(|| status.map(|status| spoken(status, now)));
                 let task = island.task.as_ref();
                 let href = task.map(|key| task::href(key, &island.project, None));
@@ -714,7 +702,7 @@ fn session_href(id: &str) -> String {
 }
 
 /// メンバーの説明。
-fn about(member: &Member, flow: Option<&Flow>) -> Vec<String> {
+fn about(member: &Member, flow: Option<&Flow>, now: i64) -> Vec<String> {
     let mut lines = vec![member.name.clone(), describe::role(role(member))];
     let model = member.model.as_deref().map(describe::model);
     let setting: Vec<&str> = model.into_iter().chain(member.effort.as_deref()).collect();
@@ -723,10 +711,8 @@ fn about(member: &Member, flow: Option<&Flow>) -> Vec<String> {
     }
     let since = clock::short(member.since);
     lines.push(t_with("board-since", [("since", since.into())]));
-    lines.extend(member.wait.clone());
-    if let Some(calls) = member.calls.filter(|calls| *calls > 0) {
-        lines.push(t_with("board-calls", [("count", calls.into())]));
-    }
+    lines.extend(member.wait.as_ref().map(waits::words));
+    lines.push(waits::still(member, now));
     let late = flow.map_or(0, |flow| late(flow, &member.id));
     if late > 0 {
         lines.push(t_with("board-late", [("count", late.into())]));

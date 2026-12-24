@@ -9,7 +9,7 @@ pub struct ListUsageInput {
     pub to: ::std::option::Option<::aws_smithy_types::DateTime>,
     /// ラベル（`鍵:値`）。重ねれば、どれも持つセッションの行。
     pub label: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
-    /// 1 頁の数（既定 100）。
+    /// 1 ページの数（既定 100）。
     pub max_results: ::std::option::Option<i32>,
     /// 前の答えの `nextToken`。
     pub next_token: ::std::option::Option<::std::string::String>,
@@ -31,7 +31,7 @@ impl ListUsageInput {
     pub fn label(&self) -> &[::std::string::String] {
         self.label.as_deref().unwrap_or_default()
     }
-    /// 1 頁の数（既定 100）。
+    /// 1 ページの数（既定 100）。
     pub fn max_results(&self) -> ::std::option::Option<i32> {
         self.max_results
     }
@@ -118,17 +118,17 @@ impl ListUsageInputBuilder {
     pub fn get_label(&self) -> &::std::option::Option<::std::vec::Vec<::std::string::String>> {
         &self.label
     }
-    /// 1 頁の数（既定 100）。
+    /// 1 ページの数（既定 100）。
     pub fn max_results(mut self, input: i32) -> Self {
         self.max_results = ::std::option::Option::Some(input);
         self
     }
-    /// 1 頁の数（既定 100）。
+    /// 1 ページの数（既定 100）。
     pub fn set_max_results(mut self, input: ::std::option::Option<i32>) -> Self {
         self.max_results = input;
         self
     }
-    /// 1 頁の数（既定 100）。
+    /// 1 ページの数（既定 100）。
     pub fn get_max_results(&self) -> &::std::option::Option<i32> {
         &self.max_results
     }

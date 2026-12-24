@@ -22,7 +22,7 @@ impl crate::operation::list_work::builders::ListWorkInputBuilder {
 }
 /// Fluent builder constructing a request to `ListWork`.
 ///
-/// 仕事の出来事の行を、セッションをまたいで読む（3.1.0 から）。条件はどれも AND。並びは受けた順。集計はしない（まとめるのは呼ぶ側）。 - `from`・`to` は、起きた時刻（`occurredAt`）の窓（`from &lt;= occurredAt &lt; to`。始めは含み、終わりは含まない）。どちらも要る。 `to - from` は 31 日まで（越えれば 400）。受けた時刻（`receivedAt`）とは比べない。 - `label` は `鍵:値`（ListSessions の `label` と同じ）。重ねれば、どれも持つセッションの行。`sessionId` は、そのセッションの行。 `kind` は、その種類の行。 - `sessions` は、この頁の行に出てきたセッションを 1 度ずつ（行に初めて出た順）。 - 頁は受けた順で後ろから続ける（辿る間に行が足されても、元の組に穴も重なりも出ない）。`nextToken` はこの検索の答えの物を渡す（違えば 400）。
+/// 仕事の出来事の行を、セッションをまたいで読む（3.1.0 から）。条件はどれも AND。並びは受けた順。集計はしない（まとめるのは呼ぶ側）。 - `from`・`to` は、起きた時刻（`occurredAt`）の窓（`from &lt;= occurredAt &lt; to`。始めは含み、終わりは含まない）。どちらも要る。 `to - from` は 31 日まで（越えれば 400）。受けた時刻（`receivedAt`）とは比べない。 - `label` は `鍵:値`（ListSessions の `label` と同じ）。重ねれば、どれも持つセッションの行。`sessionId` は、そのセッションの行。 `kind` は、その種類の行。 - `sessions` は、このページの行に出てきたセッションを 1 度ずつ（行に初めて出た順）。 - ページは受けた順で後ろから続ける（辿る間に行が足されても、元の組に穴も重なりも出ない）。`nextToken` はこの検索の答えの物を渡す（違えば 400）。
 #[derive(::std::clone::Clone, ::std::fmt::Debug)]
 pub struct ListWorkFluentBuilder {
     handle: ::std::sync::Arc<crate::client::Handle>,
@@ -184,17 +184,17 @@ impl ListWorkFluentBuilder {
     pub fn get_kind(&self) -> &::std::option::Option<::std::string::String> {
         self.inner.get_kind()
     }
-    /// 1 頁の数（既定 100）。
+    /// 1 ページの数（既定 100）。
     pub fn max_results(mut self, input: i32) -> Self {
         self.inner = self.inner.max_results(input);
         self
     }
-    /// 1 頁の数（既定 100）。
+    /// 1 ページの数（既定 100）。
     pub fn set_max_results(mut self, input: ::std::option::Option<i32>) -> Self {
         self.inner = self.inner.set_max_results(input);
         self
     }
-    /// 1 頁の数（既定 100）。
+    /// 1 ページの数（既定 100）。
     pub fn get_max_results(&self) -> &::std::option::Option<i32> {
         self.inner.get_max_results()
     }

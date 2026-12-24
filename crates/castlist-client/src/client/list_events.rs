@@ -10,13 +10,13 @@ impl super::Client {
     ///   - [`reason(impl Into<String>)`](crate::operation::list_events::builders::ListEventsFluentBuilder::reason) / [`set_reason(Option<String>)`](crate::operation::list_events::builders::ListEventsFluentBuilder::set_reason):<br>required: **false**<br>`detail.reason` がこの字と等しい。<br>
     ///   - [`source(impl Into<String>)`](crate::operation::list_events::builders::ListEventsFluentBuilder::source) / [`set_source(Option<String>)`](crate::operation::list_events::builders::ListEventsFluentBuilder::set_source):<br>required: **false**<br>`detail.source` がこの字と等しい。<br>
     ///   - [`skewed(bool)`](crate::operation::list_events::builders::ListEventsFluentBuilder::skewed) / [`set_skewed(Option<bool>)`](crate::operation::list_events::builders::ListEventsFluentBuilder::set_skewed):<br>required: **false**<br>時刻ずれの行（true だけ）。<br>
-    ///   - [`max_results(i32)`](crate::operation::list_events::builders::ListEventsFluentBuilder::max_results) / [`set_max_results(Option<i32>)`](crate::operation::list_events::builders::ListEventsFluentBuilder::set_max_results):<br>required: **false**<br>1 頁の数（既定 100）。<br>
+    ///   - [`max_results(i32)`](crate::operation::list_events::builders::ListEventsFluentBuilder::max_results) / [`set_max_results(Option<i32>)`](crate::operation::list_events::builders::ListEventsFluentBuilder::set_max_results):<br>required: **false**<br>1 ページの数（既定 100）。<br>
     ///   - [`next_token(impl Into<String>)`](crate::operation::list_events::builders::ListEventsFluentBuilder::next_token) / [`set_next_token(Option<String>)`](crate::operation::list_events::builders::ListEventsFluentBuilder::set_next_token):<br>required: **false**<br>前の答えの `nextToken`。<br>
     ///   - [`session(impl Into<String>)`](crate::operation::list_events::builders::ListEventsFluentBuilder::session) / [`set_session(Option<String>)`](crate::operation::list_events::builders::ListEventsFluentBuilder::set_session):<br>required: **false**<br>このセッションの出来事。<br>
     /// - On success, responds with [`ListEventsOutput`](crate::operation::list_events::ListEventsOutput) with field(s):
     ///   - [`as_of(DateTime)`](crate::operation::list_events::ListEventsOutput::as_of): 読み始める前の castlist の時刻。
     ///   - [`events(Vec::<EventRow>)`](crate::operation::list_events::ListEventsOutput::events): 受けた順。
-    ///   - [`next_token(Option<String>)`](crate::operation::list_events::ListEventsOutput::next_token): 次の頁の印。終わりなら無い。
+    ///   - [`next_token(Option<String>)`](crate::operation::list_events::ListEventsOutput::next_token): 次のページの印。終わりなら無い。
     /// - On failure, responds with [`SdkError<ListEventsError>`](crate::operation::list_events::ListEventsError)
     pub fn list_events(&self) -> crate::operation::list_events::builders::ListEventsFluentBuilder {
         crate::operation::list_events::builders::ListEventsFluentBuilder::new(self.handle.clone())

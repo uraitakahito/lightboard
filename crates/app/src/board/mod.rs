@@ -1,10 +1,11 @@
-//! 盤面: 今居るメンバーと、その間を飛ぶメッセージ・人を待っている物・CI・片付いた物を、1 枚で見せる。
+//! 盤面: 今居るメンバーとその待ち・間を飛ぶメッセージ・人を待っている物・CI・片付いた物を、1 枚で見せる。
 //!
 //! 知らせのたびに読み直し、前の答えに無かったメッセージを、送り手から受け手へ飛ばす。知らせが来ても、つなぎ直しても、時々の読み直しでも、同じ
 //! 道を通る。
 mod lists;
 mod map;
 pub mod plan;
+mod waits;
 
 use std::collections::{HashMap, HashSet};
 
@@ -25,17 +26,15 @@ const WIDE: f32 = 1000.0;
 /// 飛ばすメッセージの古さの限り（ミリ秒）。つなぎ直した時に、前の物をまとめて飛ばさない。
 const RECENT: i64 = 60_000;
 
-/// 新しいメッセージが来た時に、読み直しを空ける間（秒）と、知らせの無い物（メンバー・CI）のために読み直す間（秒）。1 度に
-/// 7 日分の記録を読む（0.2 秒ほど）ので、後の方は短くしない。
-pub const PAUSES: [f64; 2] = [2.0, 30.0];
+/// 新しいメッセージが来た時に、読み直しを空ける間（秒）と、知らせの無い物（メンバーの待ち・CI）のために読み直す間（秒）。
+pub const PAUSES: [f64; 2] = [2.0, 15.0];
 
 /// 盤面の状態。
 #[derive(Default)]
 pub struct Screen {
     pub board: Remote<Board>,
-    /// 前の答えに在ったメッセージと、メンバーごとの道具の呼びの数。
+    /// 前の答えに在ったメッセージ。
     seen: Option<HashSet<(String, String)>>,
-    calls: HashMap<String, i64>,
     map: Map,
     /// 飛ばしたメッセージの数。
     flown: usize,
@@ -85,13 +84,7 @@ impl Screen {
         self.flown += news.len();
         // 読めなかった回は、図は前のメンバーのまま（`Map` が持つ）。
         if let Some(members) = board.members.ready() {
-            let calls = members.iter();
-            let calls = calls.filter_map(|m| Some((m.id.clone(), m.calls?)));
-            let calls: HashMap<String, i64> = calls.collect();
-            let more = |(id, now): (&String, &i64)| (self.calls.get(id)? < now).then(|| id.clone());
-            let moved = calls.iter().filter_map(more).collect();
-            self.calls = calls;
-            self.map.renew(members, news, moved);
+            self.map.renew(members, news);
         }
     }
 
@@ -132,6 +125,7 @@ impl Screen {
                     let size = vec2(ui.available_width(), 380.0);
                     map.show(ui, size, &mut lists, around.calm, false);
                     lists.waiting(ui);
+                    lists.members(ui);
                     lists.flow(ui);
                     lists.checks(ui);
                     lists.done(ui);
@@ -142,6 +136,17 @@ impl Screen {
                 let area = ScrollArea::vertical().id_salt(id).auto_shrink(false);
                 area.show(ui, show);
             };
+            // 横に 3 つ並ぶので、左右の一覧より先に、画面の幅いっぱいに取る。
+            Panel::bottom("board-below")
+                .default_size(230.0)
+                .size_range(80.0..=520.0)
+                .show(ui, |ui| {
+                    ui.columns(3, |columns| {
+                        scroll(&mut columns[0], "members", &mut |ui| lists.members(ui));
+                        scroll(&mut columns[1], "checks", &mut |ui| lists.checks(ui));
+                        scroll(&mut columns[2], "done", &mut |ui| lists.done(ui));
+                    });
+                });
             Panel::left("board-waiting")
                 .default_size(280.0)
                 .size_range(200.0..=460.0)
@@ -152,15 +157,6 @@ impl Screen {
                 .default_size(320.0)
                 .size_range(220.0..=560.0)
                 .show(ui, |ui| scroll(ui, "flow", &mut |ui| lists.flow(ui)));
-            Panel::bottom("board-below")
-                .default_size(190.0)
-                .size_range(80.0..=460.0)
-                .show(ui, |ui| {
-                    ui.columns(2, |columns| {
-                        scroll(&mut columns[0], "checks", &mut |ui| lists.checks(ui));
-                        scroll(&mut columns[1], "done", &mut |ui| lists.done(ui));
-                    });
-                });
             Frame::new().inner_margin(Margin::ZERO).show(ui, |ui| {
                 let size = ui.available_size();
                 map.show(ui, size, &mut lists, around.calm, true);

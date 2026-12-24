@@ -401,6 +401,16 @@ impl ::aws_smithy_runtime_api::client::ser_de::SerializeRequest for ListSessions
                         query.push_kv("nextToken", &::aws_smithy_http::query::fmt_string(inner_16));
                     }
                 }
+                if let ::std::option::Option::Some(inner_17) = &_input.include {
+                    {
+                        for inner_18 in inner_17 {
+                            query.push_kv(
+                                "include",
+                                &::aws_smithy_http::query::fmt_string(inner_18),
+                            );
+                        }
+                    }
+                }
                 ::std::result::Result::Ok(())
             }
             #[allow(clippy::unnecessary_wraps)]
@@ -549,7 +559,40 @@ mod list_sessions_test {
         ::pretty_assertions::assert_eq!(uri.path(), "/api/sessions", "path was incorrect");
     }
 
-    /// 行は一覧の形（url はセッションの盤）。次の頁が無ければ nextToken が無い
+    /// include=wait を付けた時だけ、行に待ちと最後に道具を呼んだ時刻を足す（6.2.0 から）
+    /// Test ID: ListSessionsIncludeWaitRequest
+    #[::tokio::test]
+    #[::tracing_test::traced_test]
+    async fn list_sessions_include_wait_request_request() {
+        let (http_client, request_receiver) =
+            ::aws_smithy_http_client::test_util::capture_request(None);
+        let config_builder = crate::config::Config::builder()
+            .with_test_defaults()
+            // TODO(https://github.com/smithy-lang/smithy-rs/issues/4177):
+            //  Until the incorrect separation is addressed, we need to rely on this workaround.
+            .allow_no_auth()
+            .endpoint_url("https://example.com");
+
+        let client = crate::Client::from_conf(config_builder.http_client(http_client).build());
+        let result = client
+            .list_sessions()
+            .set_active(::std::option::Option::Some(true))
+            .set_include(::std::option::Option::Some(vec!["wait".to_owned()]))
+            .send()
+            .await;
+        let _ = dbg!(result);
+        let http_request = request_receiver.expect_request();
+        let expected_query_params = &["active=true", "include=wait"];
+        ::aws_smithy_protocol_test::assert_ok(::aws_smithy_protocol_test::validate_query_string(
+            &http_request,
+            expected_query_params,
+        ));
+        let uri: ::http_1x::Uri = http_request.uri().parse().expect("invalid URI sent");
+        ::pretty_assertions::assert_eq!(http_request.method(), "GET", "method was incorrect");
+        ::pretty_assertions::assert_eq!(uri.path(), "/api/sessions", "path was incorrect");
+    }
+
+    /// 行は一覧の形（url はセッションの盤）。次のページが無ければ nextToken が無い
     /// Test ID: ListSessionsResponse
     #[::tokio::test]
     #[::tracing_test::traced_test]
@@ -649,7 +692,113 @@ mod list_sessions_test {
         );
     }
 
-    /// 次の頁があれば nextToken を付ける
+    /// include=wait の答えの行は、最後の待ち（wait）と、最後に道具を呼んだ時刻（lastActiveAt）を持つ
+    /// Test ID: ListSessionsResponseWithWait
+    #[::tokio::test]
+    #[::tracing_test::traced_test]
+    async fn list_sessions_response_with_wait_response() {
+        let expected_output = crate::operation::list_sessions::ListSessionsOutput::builder()
+            .set_as_of(::std::option::Option::Some(
+                ::aws_smithy_types::DateTime::from_fractional_secs(1795479000, 0_f64),
+            ))
+            .set_sessions(::std::option::Option::Some(vec![
+                crate::types::SessionRow::builder()
+                    .set_id(::std::option::Option::Some(
+                        "019abcde-0000-7000-8000-000000000001".to_owned(),
+                    ))
+                    .set_name(::std::option::Option::Some("se.1".to_owned()))
+                    .set_kind(::std::option::Option::Some("ai".to_owned()))
+                    .set_issuer(::std::option::Option::Some("tpm".to_owned()))
+                    .set_sent_at(::std::option::Option::Some(
+                        ::aws_smithy_types::DateTime::from_fractional_secs(1795478400, 0_f64),
+                    ))
+                    .set_received_at(::std::option::Option::Some(
+                        ::aws_smithy_types::DateTime::from_fractional_secs(1795478401, 0_f64),
+                    ))
+                    .set_clock_skew(::std::option::Option::Some(false))
+                    .set_labels(::std::option::Option::Some(
+                        ::std::collections::HashMap::new(),
+                    ))
+                    .set_present(::std::option::Option::Some(true))
+                    .set_inferred(::std::option::Option::Some(false))
+                    .set_url(::std::option::Option::Some(
+                        "/graph/network?session=019abcde-0000-7000-8000-000000000001".to_owned(),
+                    ))
+                    .set_wait(::std::option::Option::Some(
+                        crate::types::SessionWait::builder()
+                            .set_kind(::std::option::Option::Some("work".to_owned()))
+                            .set_text(::std::option::Option::Some("作業中: 計画を書く".to_owned()))
+                            .set_hand(::std::option::Option::Some(false))
+                            .set_changed_at(::std::option::Option::Some(
+                                ::aws_smithy_types::DateTime::from_fractional_secs(
+                                    1795478700, 0_f64,
+                                ),
+                            ))
+                            .set_skewed(::std::option::Option::Some(false))
+                            .build()
+                            .unwrap(),
+                    ))
+                    .set_last_active_at(::std::option::Option::Some(
+                        ::aws_smithy_types::DateTime::from_fractional_secs(1795478880, 0_f64),
+                    ))
+                    .build()
+                    .unwrap(),
+            ]))
+            .build()
+            .unwrap();
+        let mut http_response = ::aws_smithy_runtime_api::http::Response::try_from(::http_1x::response::Builder::new()
+        .header("Content-Type", "application/json")
+        .status(200)
+                    .body(::aws_smithy_types::body::SdkBody::from("{\"asOf\":\"2026-11-24T00:10:00Z\",\"sessions\":[{\"id\":\"019abcde-0000-7000-8000-000000000001\",\"name\":\"se.1\",\"kind\":\"ai\",\"issuer\":\"tpm\",\"sentAt\":\"2026-11-24T00:00:00Z\",\"receivedAt\":\"2026-11-24T00:00:01Z\",\"clockSkew\":false,\"labels\":{},\"present\":true,\"inferred\":false,\"url\":\"/graph/network?session=019abcde-0000-7000-8000-000000000001\",\"wait\":{\"kind\":\"work\",\"text\":\"作業中: 計画を書く\",\"hand\":false,\"changedAt\":\"2026-11-24T00:05:00Z\",\"skewed\":false},\"lastActiveAt\":\"2026-11-24T00:08:00Z\"}]}"))
+                    .unwrap()
+                    ).unwrap();
+        use ::aws_smithy_runtime_api::client::runtime_plugin::RuntimePlugin;
+        use ::aws_smithy_runtime_api::client::ser_de::DeserializeResponse;
+
+        let op = crate::operation::list_sessions::ListSessions::new();
+        let config = op.config().expect("the operation has config");
+        let de = config
+            .load::<::aws_smithy_runtime_api::client::ser_de::SharedResponseDeserializer>()
+            .expect("the config must have a deserializer");
+
+        // Build a config bag with the protocol for schema-based deserialization
+        #[allow(unused_mut)]
+        let mut test_cfg = ::aws_smithy_types::config_bag::ConfigBag::base();
+
+        let parsed = de.deserialize_streaming_with_config(&mut http_response, &test_cfg);
+        let parsed = parsed.unwrap_or_else(|| {
+            let http_response = http_response.map(|body| {
+                ::aws_smithy_types::body::SdkBody::from(::bytes::Bytes::copy_from_slice(
+                    &::aws_smithy_protocol_test::decode_body_data(
+                        body.bytes().unwrap(),
+                        ::aws_smithy_protocol_test::MediaType::from("application/json"),
+                    ),
+                ))
+            });
+            de.deserialize_nonstreaming_with_config(&http_response, &test_cfg)
+        });
+        let parsed = parsed
+            .expect("should be successful response")
+            .downcast::<crate::operation::list_sessions::ListSessionsOutput>()
+            .unwrap();
+        ::pretty_assertions::assert_eq!(
+            parsed.as_of,
+            expected_output.as_of,
+            "Unexpected value for `as_of`"
+        );
+        ::pretty_assertions::assert_eq!(
+            parsed.sessions,
+            expected_output.sessions,
+            "Unexpected value for `sessions`"
+        );
+        ::pretty_assertions::assert_eq!(
+            parsed.next_token,
+            expected_output.next_token,
+            "Unexpected value for `next_token`"
+        );
+    }
+
+    /// 次のページがあれば nextToken を付ける
     /// Test ID: ListSessionsResponseWithNextToken
     #[::tokio::test]
     #[::tracing_test::traced_test]

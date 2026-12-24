@@ -47,6 +47,8 @@ pub use crate::types::_frame_text::FrameTextBuilder;
 
 pub use crate::types::_frame_field::FrameFieldBuilder;
 
+pub use crate::types::_session_wait::SessionWaitBuilder;
+
 pub use crate::types::_frame_value_notes::FrameValueNotesBuilder;
 
 pub use crate::types::_frame_link::FrameLinkBuilder;

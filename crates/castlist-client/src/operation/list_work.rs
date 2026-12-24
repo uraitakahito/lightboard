@@ -451,7 +451,7 @@ mod list_work_test {
         ::pretty_assertions::assert_eq!(uri.path(), "/api/work", "path was incorrect");
     }
 
-    /// 行は PutWork の答えと同じ形。sessions は、頁に出てきたセッションを 1 度ずつ
+    /// 行は PutWork の答えと同じ形。sessions は、ページに出てきたセッションを 1 度ずつ
     /// Test ID: ListWorkResponse
     #[::tokio::test]
     #[::tracing_test::traced_test]

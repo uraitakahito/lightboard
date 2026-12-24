@@ -7,7 +7,9 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use lightboard_app::board::plan::plan;
 use lightboard_app::{App, Effect, Lang, Notice};
-use lightboard_core::board::{Board, Done, Flow, Hop, Member, Shelf, Task, Work};
+use lightboard_core::board::{
+    Board, Done, Flow, Hop, Member, Shelf, Task, Wait, WaitKind, Work, still,
+};
 use lightboard_core::exchanges::Holder;
 use lightboard_core::graph::ci::{Repo, Run, Source, State, build};
 use lightboard_core::pages::Page;
@@ -37,8 +39,9 @@ fn member(id: &str, role: &str, task: Option<&str>, lead: Option<&str>) -> Membe
         model: Some("claude-opus-5-6".to_owned()),
         effort: Some("high".to_owned()),
         since: NOW - 90 * MINUTE,
-        calls: Some(10),
+        active: None,
         wait: None,
+        still: None,
     }
 }
 
@@ -217,6 +220,118 @@ fn 待っている物と_流れと_片付いた物を出す() {
     }
 }
 
+/// `id` のメンバーに、待ちと、最後に道具を呼んだ時刻（今から何分前か）を付ける。
+fn say(board: &mut Board, id: &str, wait: Option<(WaitKind, &str, i64)>, active: Option<i64>) {
+    let Section::Ready(members) = &mut board.members else {
+        unreachable!()
+    };
+    let member = members.iter_mut().find(|m| m.id == id).unwrap();
+    member.active = active.map(|minutes| NOW - minutes * MINUTE);
+    member.wait = wait.map(|(kind, text, minutes)| Wait {
+        kind,
+        text: (!text.is_empty()).then(|| text.to_owned()),
+        hand: false,
+        changed: NOW - minutes * MINUTE,
+        skewed: false,
+    });
+    member.still = still(NOW, member.wait.as_ref(), member.active);
+}
+
+#[test]
+fn メンバーの待ちと_止まっている時間を出す() {
+    let mut board = board();
+    say(&mut board, "tpm", None, Some(3));
+    say(
+        &mut board,
+        "swe",
+        Some((WaitKind::Work, "作業中: 柵を塗る", 40)),
+        Some(20),
+    );
+    say(&mut board, "staff", Some((WaitKind::Review, "", 5)), None);
+    let harness = opened(&board);
+    for text in [
+        "作業中: 柵を塗る",
+        "止まって 20 分",
+        // 字の無い待ちは、種類の名。道具の呼びの記録が無ければ、待ちを替えてからの時間だと分かるように。
+        "レビュー待ち",
+        "待ちを替えてから 5 分",
+        // 待ちを言っていない。
+        "止まって 3 分",
+        "待ちの記録が無い",
+        // どちらの時刻も無い。
+        "止まっている時間は分からない",
+    ] {
+        assert!(has(&harness, text), "{text}");
+    }
+    // 長く止まっている者が、上。
+    let top = |text: &str| harness.get_by_label(text).rect().top();
+    assert!(top("止まって 20 分") < top("止まって 3 分"));
+}
+
+#[test]
+fn 名の同じメンバーは_project_の名で見分ける() {
+    let mut board = board();
+    let Section::Ready(members) = &mut board.members else {
+        unreachable!()
+    };
+    let mut other = member("tpm-2", "tpm", None, None);
+    other.project = Some("w-orchard".to_owned());
+    members.push(other);
+    // 図の輪の名は字の絵なので、読み上げの木に在るのは、一覧の物だけ。
+    let harness = opened(&board);
+    let count = |text: &str| harness.query_all_by_label(text).count();
+    assert_eq!((count("w-garden"), count("w-orchard")), (1, 1));
+}
+
+#[test]
+fn 手を動かしている者と_product_manager_の手待ちを分ける() {
+    let mut board = board();
+    say(
+        &mut board,
+        "swe",
+        Some((WaitKind::Work, "作業中: 種まき", 40)),
+        Some(1),
+    );
+    say(
+        &mut board,
+        "ops",
+        Some((WaitKind::Pm, "回答待ち(PM): 鍵を開ける", 8)),
+        Some(9),
+    );
+    if let Section::Ready(members) = &mut board.members {
+        let wait = members.iter_mut().find(|m| m.id == "ops").unwrap();
+        wait.wait.as_mut().unwrap().hand = true;
+    }
+    let harness = opened(&board);
+    assert!(has(&harness, "手を動かしている") && has(&harness, "PM の手待ち"));
+    let top = |text: &str| harness.get_by_label(text).rect().top();
+    assert!(top("回答待ち(PM): 鍵を開ける") < top("作業中: 種まき"));
+}
+
+#[test]
+fn 長い待ちの字でも_行と図の並びは崩れない() {
+    let long = "作業中: ".to_owned() + &"とても長い段の名".repeat(30);
+    let mut board = board();
+    let highs = |board: &Board| {
+        let harness = opened(board);
+        ["swe", "ops"].map(|id| {
+            let name = if id == "swe" { "APP-12" } else { "ops" };
+            let rows = harness
+                .query_all_by_label(name)
+                .map(|node| node.rect().height());
+            rows.fold(0.0, f32::max)
+        })
+    };
+    let before = highs(&board);
+    say(
+        &mut board,
+        "swe",
+        Some((WaitKind::Work, &long, 40)),
+        Some(20),
+    );
+    assert_eq!(highs(&board), before);
+}
+
 #[test]
 fn ci_は_落ちた物を先に出し_記録の在る_repo_の名を添える() {
     let run = |run: i64, conclusion: &str, ago: i64| Run {
@@ -392,6 +507,6 @@ fn 知らせが無くても_時々読み直す() {
         let board = |effect: &&Effect| matches!(effect, Effect::Fetch(f) if f.url == BOARD);
         effects.iter().filter(board).count()
     };
-    assert_eq!(later(20.0), 0);
-    assert_eq!(later(20.0), 1);
+    assert_eq!(later(10.0), 0);
+    assert_eq!(later(10.0), 1);
 }

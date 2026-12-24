@@ -15,7 +15,7 @@ pub struct ListEventsInput {
     pub source: ::std::option::Option<::std::string::String>,
     /// 時刻ずれの行（true だけ）。
     pub skewed: ::std::option::Option<bool>,
-    /// 1 頁の数（既定 100）。
+    /// 1 ページの数（既定 100）。
     pub max_results: ::std::option::Option<i32>,
     /// 前の答えの `nextToken`。
     pub next_token: ::std::option::Option<::std::string::String>,
@@ -49,7 +49,7 @@ impl ListEventsInput {
     pub fn skewed(&self) -> ::std::option::Option<bool> {
         self.skewed
     }
-    /// 1 頁の数（既定 100）。
+    /// 1 ページの数（既定 100）。
     pub fn max_results(&self) -> ::std::option::Option<i32> {
         self.max_results
     }
@@ -179,17 +179,17 @@ impl ListEventsInputBuilder {
     pub fn get_skewed(&self) -> &::std::option::Option<bool> {
         &self.skewed
     }
-    /// 1 頁の数（既定 100）。
+    /// 1 ページの数（既定 100）。
     pub fn max_results(mut self, input: i32) -> Self {
         self.max_results = ::std::option::Option::Some(input);
         self
     }
-    /// 1 頁の数（既定 100）。
+    /// 1 ページの数（既定 100）。
     pub fn set_max_results(mut self, input: ::std::option::Option<i32>) -> Self {
         self.max_results = input;
         self
     }
-    /// 1 頁の数（既定 100）。
+    /// 1 ページの数（既定 100）。
     pub fn get_max_results(&self) -> &::std::option::Option<i32> {
         &self.max_results
     }

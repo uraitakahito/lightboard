@@ -11,12 +11,12 @@ impl super::Client {
     ///   - [`to(DateTime)`](crate::operation::list_settings::builders::ListSettingsFluentBuilder::to) / [`set_to(Option<DateTime>)`](crate::operation::list_settings::builders::ListSettingsFluentBuilder::set_to):<br>required: **false**<br>受けた時刻の窓の終わり（含む）。<br>
     ///   - [`mismatch(bool)`](crate::operation::list_settings::builders::ListSettingsFluentBuilder::mismatch) / [`set_mismatch(Option<bool>)`](crate::operation::list_settings::builders::ListSettingsFluentBuilder::set_mismatch):<br>required: **false**<br>見た物が、その前に頼んだ物と違う行（true だけ）。<br>
     ///   - [`skewed(bool)`](crate::operation::list_settings::builders::ListSettingsFluentBuilder::skewed) / [`set_skewed(Option<bool>)`](crate::operation::list_settings::builders::ListSettingsFluentBuilder::set_skewed):<br>required: **false**<br>時刻ずれの行（true だけ）。<br>
-    ///   - [`max_results(i32)`](crate::operation::list_settings::builders::ListSettingsFluentBuilder::max_results) / [`set_max_results(Option<i32>)`](crate::operation::list_settings::builders::ListSettingsFluentBuilder::set_max_results):<br>required: **false**<br>1 頁の数（既定 100）。<br>
+    ///   - [`max_results(i32)`](crate::operation::list_settings::builders::ListSettingsFluentBuilder::max_results) / [`set_max_results(Option<i32>)`](crate::operation::list_settings::builders::ListSettingsFluentBuilder::set_max_results):<br>required: **false**<br>1 ページの数（既定 100）。<br>
     ///   - [`next_token(impl Into<String>)`](crate::operation::list_settings::builders::ListSettingsFluentBuilder::next_token) / [`set_next_token(Option<String>)`](crate::operation::list_settings::builders::ListSettingsFluentBuilder::set_next_token):<br>required: **false**<br>前の答えの `nextToken`。<br>
     /// - On success, responds with [`ListSettingsOutput`](crate::operation::list_settings::ListSettingsOutput) with field(s):
     ///   - [`as_of(DateTime)`](crate::operation::list_settings::ListSettingsOutput::as_of): 読み始める前の castlist の時刻。
     ///   - [`settings(Vec::<SettingRow>)`](crate::operation::list_settings::ListSettingsOutput::settings): 受けた順。
-    ///   - [`next_token(Option<String>)`](crate::operation::list_settings::ListSettingsOutput::next_token): 次の頁の印。終わりなら無い。
+    ///   - [`next_token(Option<String>)`](crate::operation::list_settings::ListSettingsOutput::next_token): 次のページの印。終わりなら無い。
     /// - On failure, responds with [`SdkError<ListSettingsError>`](crate::operation::list_settings::ListSettingsError)
     pub fn list_settings(
         &self,
