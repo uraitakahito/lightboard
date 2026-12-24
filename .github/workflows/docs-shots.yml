@@ -6,14 +6,26 @@ name: docs-shots
 #   - 撮る手の file を触る PR: 撮れるかを見る（artifact も残るので、写しをレビューで見られる）。
 # 撮るだけで、repo には書かない（権限は contents: read だけ）。上流の binary が arm64 の Linux なので、e2e と同じ runner で動く。
 
+# 回の名に、起こした者が渡す印を入れる（ci/docs-shots.sh が、自分の起こした回を、この印で見分ける）。
+run-name: docs-shots ${{ inputs.mark }}
+
 on:
   workflow_dispatch:
+    inputs:
+      mark:
+        description: 回を見分ける印（ci/docs-shots.sh が付ける）
+        required: false
+        default: ""
+  # 撮る手の file と、job e2e と揃えている物（ci.yml・上流の版・e2e の依存）を触る PR で動く（揃え漏れに気づくため）。
   pull_request:
     paths:
       - .github/workflows/docs-shots.yml
+      - .github/workflows/ci.yml
       - ci/docs-shots.sh
+      - ci/upstream.env
       - e2e/playwright.config.ts
       - e2e/package.json
+      - e2e/pnpm-lock.yaml
       - e2e/tests/shots.setup.ts
       - e2e/tests/docs.shots.ts
 
@@ -21,6 +33,7 @@ permissions:
   contents: read
 
 # action は commit の SHA で固定する（tag は後から中身が替わりうる）。
+# 段は ci.yml の job web・e2e と揃える（action の SHA・上流の取り方・Chromium の入れ方）。片方を直したら、もう片方も。
 jobs:
   shots:
     runs-on: ubuntu-24.04-arm

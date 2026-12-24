@@ -12,21 +12,23 @@ if [ "${1:-}" = "--run" ]; then
   run=${2:?--run の後に回の id を書く}
 else
   ref=${1:-main}
-  since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-  gh workflow run docs-shots.yml --repo "$repo" --ref "$ref"
-  # 起こしてすぐは、新しい回が一覧に無い。起こした時刻より後に作られた回が出るまで引く。
+  # 回の名に入れる印。自分の起こした回だけを、この印で引く（いちばん新しい回を取ると、ほかの人や PR の回を取りうる）。
+  mark="shots-$(date -u +%Y%m%dT%H%M%SZ)-$$-$RANDOM"
+  gh workflow run docs-shots.yml --repo "$repo" --ref "$ref" -f mark="$mark"
+  # 起こしてすぐは、新しい回が一覧に無い。印の回が出るまで引く。
   run=
   for _ in $(seq 30); do
-    run=$(gh run list --repo "$repo" --workflow docs-shots.yml --event workflow_dispatch --branch "$ref" --limit 1 \
-      --json databaseId,createdAt --jq ".[] | select(.createdAt >= \"$since\") | .databaseId")
+    run=$(gh run list --repo "$repo" --workflow docs-shots.yml --event workflow_dispatch --limit 20 \
+      --json databaseId,displayTitle --jq ".[] | select(.displayTitle == \"docs-shots $mark\") | .databaseId")
     [ -n "$run" ] && break
     sleep 2
   done
-  [ -n "$run" ] || { echo "起こした回が一覧に出ない（gh run list --workflow docs-shots.yml で見る）" >&2; exit 1; }
+  [ -n "$run" ] || { echo "起こした回（印 $mark）が一覧に出ない（gh run list --workflow docs-shots.yml で見る）" >&2; exit 1; }
   echo "回: https://github.com/$repo/actions/runs/$run"
   gh run watch "$run" --repo "$repo" --exit-status >/dev/null
 fi
 
+echo "撮った commit: $(gh run view "$run" --repo "$repo" --json headSha,headBranch --jq '.headSha + "（" + .headBranch + "）"')"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 gh run download "$run" --repo "$repo" --name docs-shots --dir "$tmp"
