@@ -13,9 +13,9 @@ use crate::app::{AWAY, SAVED};
 use crate::chooser::{self, Chooser};
 use crate::frame::PageFrame;
 use crate::live::{Live, hidden};
-use crate::sound;
 use crate::unread::SEEN;
 use crate::{App, Effect, Failure, Fetch, Lang, picture, scene, theme};
+use crate::{settings, sound};
 
 /// 開いたページに、`window.opener` も referrer も渡さない。
 const OPEN_FEATURES: &str = "noopener,noreferrer";
@@ -211,13 +211,23 @@ impl Shell {
                 }
                 Ok(())
             }
-            Effect::Lang(lang) => remember(lang),
+            Effect::Lang(lang) => remember(lang).and_then(|()| match window.local_storage() {
+                // cookie には知らせが無いので、ほかのタブへは、これで届ける。
+                Ok(Some(storage)) => storage.set_item(settings::LANG, lang.id()),
+                Ok(None) => Ok(()),
+                Err(error) => Err(error),
+            }),
             Effect::Save(name, value) => match window.local_storage() {
                 Ok(Some(storage)) => storage.set_item(name, &value),
                 Ok(None) => Ok(()),
                 Err(error) => Err(error),
             },
-            Effect::Ring(names) => self.ring(&window, &names),
+            Effect::Ring(names, volume) => self.ring(&window, &names, volume.loudness()),
+            Effect::Chime(volume) => match self.audio.borrow().as_ref() {
+                // 鳴らせるのを待っている間でも、頼んでおけば、鳴らせるようになった時に鳴る。
+                Some(audio) => rise(audio, volume.loudness()),
+                None => Ok(()),
+            },
         };
         if let Err(error) = done {
             log::error!("ブラウザに頼めない: {error:?}");
@@ -233,7 +243,12 @@ impl Shell {
     }
 
     /// 新しく増えた待ちを、ほかの tab がまだ鳴らしていなければ、覚えて 1 度鳴らす。
-    fn ring(&self, window: &web_sys::Window, names: &[String]) -> Result<(), JsValue> {
+    fn ring(
+        &self,
+        window: &web_sys::Window,
+        names: &[String],
+        loudness: f32,
+    ) -> Result<(), JsValue> {
         let audio = self.audio.borrow();
         let Some(audio) = audio.as_ref() else {
             return Ok(());
@@ -248,7 +263,7 @@ impl Shell {
         if let Some(storage) = storage {
             storage.set_item(sound::RUNG, &next)?;
         }
-        rise(audio)?;
+        rise(audio, loudness)?;
         self.rung.set(self.rung.get() + 1);
         Ok(())
     }
@@ -353,8 +368,8 @@ impl eframe::App for Shell {
             self.app.noticed(notice);
         }
         for (name, value) in self.saved.try_iter() {
-            // 見せ方は、選んだタブだけの物。開いたページは、どのタブで開いても、読んだ物。
-            if name == SEEN {
+            // 見せ方は、選んだタブだけの物。開いたページと設定は、どのタブで替えても同じ物。
+            if [SEEN, sound::SOUND, settings::SETTINGS, settings::LANG].contains(&name.as_str()) {
                 self.app.restore(&name, &value);
             }
         }
@@ -392,11 +407,8 @@ impl eframe::App for Shell {
     }
 }
 
-/// 大きさ（0〜1）。
-const LOUDNESS: f32 = 0.30;
-
-/// 「上がる 2 音」（659 Hz と 880 Hz の sine を、少し重ねて続ける）を、今から鳴らす。
-fn rise(audio: &web_sys::AudioContext) -> Result<(), JsValue> {
+/// 「上がる 2 音」（659 Hz と 880 Hz の sine を、少し重ねて続ける）を、今から強さ `loudness`（0〜1）で鳴らす。
+fn rise(audio: &web_sys::AudioContext, loudness: f32) -> Result<(), JsValue> {
     // 周波数・始め・長さ・減りきる時（秒）・強さ。
     for (frequency, at, length, decay, peak) in
         [(659.0, 0.0, 0.2, 0.18, 0.5), (880.0, 0.14, 0.35, 0.32, 0.5)]
@@ -408,7 +420,7 @@ fn rise(audio: &web_sys::AudioContext) -> Result<(), JsValue> {
         let start = audio.current_time() + at;
         let loud = gain.gain();
         loud.set_value_at_time(0.0001, start)?;
-        loud.exponential_ramp_to_value_at_time(LOUDNESS * peak, start + 0.01)?;
+        loud.exponential_ramp_to_value_at_time(loudness * peak, start + 0.01)?;
         loud.exponential_ramp_to_value_at_time(0.0001, start + decay)?;
         tone.connect_with_audio_node(&gain)?;
         gain.connect_with_audio_node(&audio.destination())?;

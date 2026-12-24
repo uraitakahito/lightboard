@@ -632,7 +632,7 @@ fn ほかの_tab_が少し前に鳴らした待ちは_鳴らさない() {
 fn rings(harness: &mut Harness<'_, App>) -> Vec<Vec<String>> {
     let effects = harness.state_mut().take_effects().into_iter();
     let rings = effects.filter_map(|effect| match effect {
-        Effect::Ring(names) => Some(names),
+        Effect::Ring(names, _) => Some(names),
         _ => None,
     });
     rings.collect()
@@ -678,16 +678,16 @@ fn 音の印は現況の上の帯にだけ出し_押すと入り切りする() {
     assert!(harness.state().wants_sound());
     assert_eq!(harness.state().status()["sound"], "locked");
     // 鳴らせない間に押すと、押した事で鳴らせるようになる（web の側）。入り切りは替えない。色だけに頼らず、字で言う。
-    harness.get_by_label("音: 押して入れる").click();
+    harness.get_by_label("音、オン・まだ鳴らせない").click();
     harness.run();
     assert_eq!(saved(&mut harness), Vec::<String>::new());
     harness.state_mut().audible(true);
     harness.run();
-    harness.get_by_label("音: 入").click();
+    harness.get_by_label("音、オン").click();
     harness.run();
     assert_eq!(saved(&mut harness), ["off"]);
     harness.run();
-    harness.get_by_label("音: 切").click();
+    harness.get_by_label("音、オフ").click();
     harness.run();
     assert_eq!(saved(&mut harness), ["on"]);
     assert_eq!(harness.state().status()["sound"], "on");
@@ -697,10 +697,10 @@ fn 音の印は現況の上の帯にだけ出し_押すと入り切りする() {
     app.calm(true);
     answer_fetch(&mut app, BOARD, json(&board()));
     let english = common::harness(app);
-    english.get_by_label("Sound: click to enable");
+    english.get_by_label("Sound: On, cannot play yet");
     // ほかの画面には出さず、押しても鳴らせるようにしない。
     let other = common::harness(App::new(Lang::Ja, "/messages", ""));
-    assert_eq!(other.query_all_by_label_contains("音:").count(), 0);
+    assert_eq!(other.query_all_by_label_contains("音、").count(), 0);
     assert!(!other.state().wants_sound());
 }
 
@@ -717,18 +717,18 @@ fn 押した事で鳴らせるようになった押しでは_印の上でも切�
     harness.state_mut().audible(true);
     harness.run();
     harness.state_mut().unlocked();
-    harness.get_by_label("音: 入").click();
+    harness.get_by_label("音、オン").click();
     harness.run();
     assert_eq!(saved(&mut harness), 0);
     assert_eq!(harness.state().status()["sound"], "on");
     // 次の押しは、ふつうに切る。
-    harness.get_by_label("音: 入").click();
+    harness.get_by_label("音、オン").click();
     harness.run();
     assert_eq!(saved(&mut harness), 1);
     assert_eq!(harness.state().status()["sound"], "off");
     // 切ってある時に、押した事で鳴らせるようになっても、ふつうに入れる。
     harness.state_mut().unlocked();
-    harness.get_by_label("音: 切").click();
+    harness.get_by_label("音、オフ").click();
     harness.run();
     assert_eq!(saved(&mut harness), 1);
     assert_eq!(harness.state().status()["sound"], "on");
