@@ -4,7 +4,7 @@
 
 A server that shows the records of [castlist](https://github.com/uraitakahito/castlist), [artifact-shelf](https://github.com/uraitakahito/artifact-shelf), [pagetray](https://github.com/uraitakahito/pagetray), [four-keys](https://github.com/uraitakahito/four-keys) and [actions-stopwatch](https://github.com/uraitakahito/actions-stopwatch) in the browser. It is a rewrite of [callboard](https://github.com/uraitakahito/callboard) in Rust, WebAssembly and [egui](https://github.com/emilk/egui).
 
-The screens are Home, Board, Network, Usage, Four Keys, Pages, Messages, the task list and the thread of one task ([what each one shows](docs/screens.en.md)). They keep callboard's paths (Board is new), and callboard's former URLs redirect to the current ones. Changes are listed in [CHANGELOG.md](CHANGELOG.md) (Japanese).
+The screens are Home, Board, Network, Usage, Four Keys, Pages, Messages, the task list and the thread of one task ([what each one shows](docs/en/screens.md)). They keep callboard's paths (Board is new), and callboard's former URLs redirect to the current ones. Changes are listed in [CHANGELOG.md](CHANGELOG.md) (Japanese).
 
 ## Run
 
@@ -29,7 +29,7 @@ docker run --rm -p 127.0.0.1:18810:8080 \
   ghcr.io/uraitakahito/lightboard:v<version>
 ```
 
-The settings, how to check that it works and where to look when it does not are in [docs/run.en.md](docs/run.en.md). It stores no data, and only answers requests whose Host is `127.0.0.1` or `localhost`.
+The settings, how to check that it works and where to look when it does not are in [docs/en/run.md](docs/en/run.md). It stores no data, and only answers requests whose Host is `127.0.0.1` or `localhost`.
 
 ### Upgrade
 
@@ -41,4 +41,4 @@ Stop and remove the old container, then start the new version with the same envi
 
 ## Development
 
-The layout of the crates, how to build an image locally and how to release are described in Japanese in [README.md](README.md#作り) and [docs/release.md](docs/release.md). CI (`.github/workflows/ci.yml`) runs the same commands you can run locally: `cargo fmt --all --check`, `cargo clippy --locked --all-targets -- -D warnings` and `cargo test --locked --workspace`.
+The layout of the crates, how to build an image locally and how to release are described in Japanese in [README.md](README.md#作り) and [docs/src/release.md](docs/src/release.md). CI (`.github/workflows/ci.yml`) runs the same commands you can run locally: `cargo fmt --all --check`, `cargo clippy --locked --all-targets -- -D warnings` and `cargo test --locked --workspace`.

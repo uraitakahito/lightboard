@@ -1,6 +1,6 @@
 # 画面
 
-[English](screens.en.md)
+[English](../en/screens.md)
 
 どの画面も、絞り込みと期間を URL に持つ。URL を写せば、同じ所が開く（相関図の図の中の絞り〔役割・model・effort・字・CI〕と、課題の一覧で外した project は、URL に入らない）。時刻はどれも日本時間。言語（日本語・English）は上の帯で替え、ブラウザが覚える。
 

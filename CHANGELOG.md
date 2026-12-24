@@ -36,7 +36,7 @@
 
 callboard 6.1.0 の画面と 1 行ずつ見比べ、抜けていた働きを足した版。設定と動かし方は 0.5.0 と同じ。上流は castlist 6.2.0・artifact-shelf 2.1.0・pagetray 4.0.2・four-keys 0.3.0・actions-stopwatch 0.1.0 で確かめた（castlist が 6.2.0 より前でも動き、盤面に待ちが出ないだけ）。
 
-- 文書: 動かし方と困った時に見る所（[docs/run.md](docs/run.md)）・画面の説明（[docs/screens.md](docs/screens.md)）を、日本語と英語で足した。README の英語版も足した
+- 文書: 動かし方と困った時に見る所（[docs/run.md](docs/src/run.md)）・画面の説明（[docs/screens.md](docs/src/screens.md)）を、日本語と英語で足した。README の英語版も足した
 - 無い URL をブラウザで開いた時は、JSON でなく、画面で「この URL の画面はありません」と知らせ、入口への link を出す（答えは 404 のまま）
 - 入口: 画面ごとの説明と link を足した
 - 窓の幅を狭めた直後に、上の帯の 2 段目からが、マウスを動かすまで見えなかったのを直した

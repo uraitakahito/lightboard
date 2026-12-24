@@ -1,6 +1,6 @@
 # Screens
 
-[日本語](screens.md)
+[日本語](../src/screens.md)
 
 Every screen keeps its filters and period in the URL, so a copied URL opens the same view (except the filters inside the network graph — role, model, effort, text and CI — and the projects hidden from the task list). All times are Japan time. Switch between Japanese and English in the top bar; the browser remembers it.
 

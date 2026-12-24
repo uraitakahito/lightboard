@@ -1,6 +1,6 @@
 # 版を出す
 
-image は `ghcr.io/uraitakahito/lightboard:v<版>`。作るのも置くのも release の workflow（[`.github/workflows/release.yml`](../.github/workflows/release.yml)）だけで、手元からは置かない（手元の build には、commit していない file と、home の path が入りうる）。
+image は `ghcr.io/uraitakahito/lightboard:v<版>`。作るのも置くのも release の workflow（[`.github/workflows/release.yml`](../../.github/workflows/release.yml)）だけで、手元からは置かない（手元の build には、commit していない file と、home の path が入りうる）。
 
 repo が public なので、置いた image は、初めからだれでも取れる。人が中身を見られるのは tag を打つ前だけなので、確かめ（`ci/check-image.sh`・`ci/smoke-image.sh`）を緩める PR は、よく見てから merge する。
 
