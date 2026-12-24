@@ -1,7 +1,5 @@
 # Screens
 
-[日本語](../src/screens.md)
-
 Every screen keeps its filters and period in the URL, so a copied URL opens the same view (except the filters inside the network graph — role, model, effort, text and CI — and the projects hidden from the task list). All times are Japan time. Switch between Japanese and English in the top bar; the browser remembers it.
 
 | Screen | Path | What it shows | Parameters |
@@ -35,7 +33,7 @@ Every screen keeps its filters and period in the URL, so a copied URL opens the 
 - **Total input tokens** is the sum of input, cache reads and cache writes of one API request.
 - **Still for** counts from the last tool call or the last change of the waiting text, whichever is later. Only members who say they are working and have made no tool call for more than 15 minutes are shown in red. Members waiting for someone are not, however long it takes.
 - **Waiting** means a request with no reply yet. Older records that do not say what they answer, and requests considered settled by later messages, say why.
-- **Another project's TPM**: requests and notices to the TPM of another project have tpm as both sender and recipient in the record, so they show as "<project of the record> TPM → another project's TPM" (the record does not name the other project). The reply is recorded in the other project, but it also goes into the task of the request it answers and closes that request. Messages sent without a task key are gathered in the row with the key tpm (the TPM of that project).
+- **Another project's TPM**: requests and notices to the TPM of another project have tpm as both sender and recipient in the record, so they show as "`<project of the record>` TPM → another project's TPM" (the record does not name the other project). The reply is recorded in the other project, but it also goes into the task of the request it answers and closes that request. Messages sent without a task key are gathered in the row with the key tpm (the TPM of that project).
 - **Inferred** numbers in Four Keys come from releases with no deployment record. `recorded=true` leaves them out.
 
 ## Words

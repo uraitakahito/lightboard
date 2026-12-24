@@ -1,8 +1,31 @@
-# 動かす・確かめる
-
-[English](../en/run.md)
+# 動かす
 
 lightboard は記録を持たない。上流の server に聞いて、画面にして返すだけなので、止めても失う物は無い。`127.0.0.1` にだけ出す使い方を前提にし、サインインは無い（Host が `127.0.0.1` か `localhost` でない問いは断る）。
+
+## 起こす
+
+出した版の image は `ghcr.io/uraitakahito/lightboard:v<版>`（arm64。[release](https://github.com/uraitakahito/lightboard/releases) に版ごとの digest がある）。container の中では 8080 番で聞く。聞く先（`<host>:<port>`）は、下の「設定」を見て、動いている上流の物を書く。
+
+```sh
+docker run --rm -p 127.0.0.1:18810:8080 \
+  -e LIGHTBOARD_CASTLIST_URL=http://<host>:<port> \
+  -e LIGHTBOARD_PAGETRAY_URL=http://<host>:<port> \
+  -e LIGHTBOARD_ARTIFACT_SHELF_URL=http://<host>:<port> \
+  ghcr.io/uraitakahito/lightboard:v<版>
+```
+
+`-p` には `127.0.0.1:` を必ず書く（書かないと LAN に開く）。
+
+source から起こすなら、Rust（版は `rust-toolchain.toml`）と、`curl`・`bash` が要る。
+
+```sh
+ci/build-web.sh   # 画面を wasm にして、crates/server/web/ に置く（server の build が埋め込む）
+LIGHTBOARD_LISTEN=127.0.0.1:18810 \
+LIGHTBOARD_CASTLIST_URL=http://<host>:<port> \
+LIGHTBOARD_PAGETRAY_URL=http://<host>:<port> \
+LIGHTBOARD_ARTIFACT_SHELF_URL=http://<host>:<port> \
+  cargo run --release -p lightboard
+```
 
 ## 設定
 
@@ -25,17 +48,25 @@ lightboard は記録を持たない。上流の server に聞いて、画面に�
 - **聞く先と link の頭は別**。聞く先は lightboard が（container なら中から）つなぐ所で、container の中の `127.0.0.1` は container 自身を指す。同じ network の container の名か、host の名で書く。link の頭は、人がブラウザで開く所。
 - 名と値の形は callboard の `CALLBOARD_…` と同じなので、頭を替えればそのまま写せる。
 
-上流の要る版は、版ごとに [CHANGELOG](../../CHANGELOG.md) の「上流」の行に書く。
+上流の要る版は、版ごとに [CHANGELOG](https://github.com/uraitakahito/lightboard/blob/main/CHANGELOG.md) の「上流」の行に書く。
 
 ## 確かめる
 
-起こす命令は [README](../../README.md#動かす)。下の `<port>` は、起こした時に開けた port。
+起こす命令は上の「[起こす](#起こす)」。下の `<port>` は、起こした時に開けた port。
 
 1. `curl -s http://127.0.0.1:<port>/healthz` が `{"status":"ok","version":"<版>",…}` を返す。lightboard 自身が生きているかだけを答え、上流には聞かない。
 2. ブラウザで `http://127.0.0.1:<port>/` を開く。入口の「上流」に、つながっている物は版が、つながらない物は訳が出る。画面を開かずに見るなら `curl -s http://127.0.0.1:<port>/api/home`。
 3. LAN に開いていないかを見る: `lsof -nP -iTCP:<port> -sTCP:LISTEN` が `127.0.0.1:<port>` だけを出す。`*:<port>` なら、`-p` に `127.0.0.1:` を書き忘れている。
 
 **画面の URL は、上流が止まっていても、引数が誤っていても 200 を返す**（画面が起きてから読み、訳を中に出す）。状態の数で見張るなら、lightboard は `/healthz`、castlist は `/api/usage`、pagetray は `/api/messages`、artifact-shelf は `/api/pages` を見る（上流に聞けなければ 503）。`/api/home`・`/api/board`・`/api/four-keys` は、上流が止まっていても 200 を返し、訳を本文に書く。
+
+## 版を上げる
+
+data を持たないので、前の container を止めて消し、同じ環境変数で新しい版を起こすだけ。戻す時も、前の版で同じことをする。
+
+1. [CHANGELOG](https://github.com/uraitakahito/lightboard/blob/main/CHANGELOG.md) の間の版の節で、上流の要る版と、環境変数が変わっていないかを見る。
+2. 前の container の名・port・環境変数を控えてから（`docker inspect <名>`）、止めて消し、同じ物を付けて、image の `v<版>` だけを替えて起こす。release に書いた digest を `v<版>@sha256:<digest>` と付ければ、出した物と同じ物だけが起きる。
+3. `/healthz` の `version` が新しい版になったのを見る。開いたままの画面は、読み直すと新しくなる。
 
 ## 困った時
 
