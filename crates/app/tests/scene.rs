@@ -2,6 +2,7 @@
 // 試験の道具なので、file を同期で書く。
 #![allow(clippy::disallowed_methods)]
 use std::pin::pin;
+use std::sync::LazyLock;
 use std::task::{Context, Poll, Waker};
 
 use egui::{Color32, Pos2, Rect, vec2};
@@ -48,8 +49,22 @@ fn draw(scene: &Scene, camera: &Camera, time: f32) -> Picture {
     draw_under(scene, camera, time, &Frost::default())
 }
 
-/// 図の上に板 `frost` を置いて描く。
-fn draw_under(scene: &Scene, camera: &Camera, time: f32, frost: &Frost) -> Picture {
+struct Card {
+    adapter: wgpu::Adapter,
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+}
+
+/// 試験はみな、この 1 つの device で描く（作るのは初めの 1 度だけ。process の終わりまで閉じない）。
+///
+/// 試験ごとに instance と device を作ると、並べて流れる試験が、Vulkan の loader の中の
+/// instance と device の並びを同時に替えては読む。Vulkan-Loader の 1.4.344 までは、並びを替える側
+/// （`vkEnumeratePhysicalDevices` が、物理の device の無い driver を外す所など）と、device から並びを引く側
+/// （`vkSetDebugUtilsObjectNameEXT` などが通る `loader_get_icd_and_device`）が別の鍵を取るので、
+/// 引く側が外された物を読み、process が SIGSEGV で止まる（1.4.345 の KhronosGroup/Vulkan-Loader#1866 で
+/// 鍵が 1 つになった）。CI の Ubuntu 26.04 の loader は 1.4.341。device を 1 つにすれば、並びを替えるのは
+/// 初めの 1 度だけになり、後の試験は読むだけになる。
+static CARD: LazyLock<Card> = LazyLock::new(|| {
     let instance = wgpu::Instance::default();
     let adapter = now(instance.request_adapter(&Default::default())).expect("GPU が無い");
     let limits = wgpu::Limits::downlevel_webgl2_defaults().using_resolution(adapter.limits());
@@ -58,6 +73,20 @@ fn draw_under(scene: &Scene, camera: &Camera, time: f32, frost: &Frost) -> Pictu
         ..Default::default()
     }))
     .unwrap();
+    Card {
+        adapter,
+        device,
+        queue,
+    }
+});
+
+/// 図の上に板 `frost` を置いて描く。
+fn draw_under(scene: &Scene, camera: &Camera, time: f32, frost: &Frost) -> Picture {
+    let Card {
+        adapter,
+        device,
+        queue,
+    } = &*CARD;
     let format = wgpu::TextureFormat::Rgba8Unorm;
     let [width, height] = SIZE;
     let extent = wgpu::Extent3d {
@@ -77,10 +106,10 @@ fn draw_under(scene: &Scene, camera: &Camera, time: f32, frost: &Frost) -> Pictu
     });
     let rect = Rect::from_min_size(Pos2::ZERO, vec2(width as f32, height as f32));
     let view = camera.view(rect);
-    let mut gpu = Gpu::new(&adapter, &device, format);
-    gpu.place(&device, scene);
+    let mut gpu = Gpu::new(adapter, device, format);
+    gpu.place(device, scene);
     let mut encoder = device.create_command_encoder(&Default::default());
-    gpu.draw(&device, &queue, &mut encoder, &view, SIZE, time, frost);
+    gpu.draw(device, queue, &mut encoder, &view, SIZE, time, frost);
     let onto = target.create_view(&Default::default());
     let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
         color_attachments: &[Some(wgpu::RenderPassColorAttachment {
