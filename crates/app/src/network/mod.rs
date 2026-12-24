@@ -231,7 +231,7 @@ impl Screen {
                 .color(colors(ui).mute),
         );
         let edit = TextEdit::singleline(&mut self.form.label)
-            .hint_text("tpm.key:AI-47")
+            .hint_text("tpm.key:EA-1")
             .desired_width(f32::INFINITY);
         let edit = ui.add(edit).labelled_by(name.id);
         submit |= edit.lost_focus() && ui.input(|input| input.key_pressed(Key::Enter));
