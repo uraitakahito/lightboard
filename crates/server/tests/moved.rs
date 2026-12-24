@@ -11,6 +11,10 @@ const ID: &str = "019a0000-0000-7000-8000-000000000003";
 async fn asked(path: &str) -> (StatusCode, Option<String>) {
     let (status, headers, _) = send(&lightboard::app(&settings()), get(path)).await;
     let to = headers.get(header::LOCATION);
+    // 送り先を、ブラウザに覚えさせない。
+    if to.is_some() {
+        assert_eq!(headers[header::CACHE_CONTROL], "no-store", "{path}");
+    }
     (status, to.map(|to| to.to_str().unwrap().to_owned()))
 }
 
@@ -20,6 +24,10 @@ async fn 前の_url_を_今の画面へ_308_で送る() {
     for (old, new) in [
         // セッションの前の画面。
         (format!("/actors/{ID}"), session.clone()),
+        (
+            format!("/actors/{ID}?label=a:b&from=2026-12-01"),
+            session.clone(),
+        ),
         // 前のタイムライン。知らない引数は落とす。
         ("/graph/timeline".to_owned(), "/graph/network".to_owned()),
         (

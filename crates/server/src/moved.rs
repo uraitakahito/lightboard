@@ -1,7 +1,8 @@
 //! 前の URL からの送り。callboard の消えた画面・前の引数の名と、終わりの `/` の在る無しを、今の画面の URL へ 308 で送る
 //! （置いたページや記録に残る link を、そのまま生かす）。
 //!
-//! 308 はブラウザが覚えるので、ここに在る前の path は、別の物に使い直さない。
+//! 答えは控えさせない（`no-store`）: 308 は、断らなければブラウザがずっと覚え、「直近 7 日」が初めに開いた日の 7 日間のままになり、
+//! 同じ port で前の版に戻しても、覚えた先へ行く。前の path は、残る link のために、別の物に使い直さない。
 use lightboard_core::clock;
 use lightboard_core::period::{Quick, Window};
 use lightboard_core::query::{self, Pairs};
@@ -21,7 +22,9 @@ pub fn moved(path: &str, search: &str, now: i64) -> Option<String> {
         _ => {}
     }
     if let Some((name, id)) = picked(path) {
-        let mut pairs = period(pairs);
+        // 前のセッションの画面の引数は、出来事の表の物で、相関図の期間ではない。
+        let whole = path.starts_with("/actors/");
+        let mut pairs = if whole { Pairs::new() } else { period(pairs) };
         pairs.push((name.to_owned(), id.to_owned()));
         return graph(&pairs);
     }

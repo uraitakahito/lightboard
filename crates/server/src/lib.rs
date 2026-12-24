@@ -187,7 +187,8 @@ async fn page(method: Method, uri: Uri, headers: HeaderMap) -> Response {
     if method == Method::GET {
         let now = clock::millis(OffsetDateTime::now_utc());
         if let Some(to) = moved::moved(uri.path(), uri.query().unwrap_or_default(), now) {
-            return Redirect::permanent(&to).into_response();
+            let stay = [(header::CACHE_CONTROL, "no-store")];
+            return (stay, Redirect::permanent(&to)).into_response();
         }
         if let Some(response) = web::serve(uri.path(), &headers) {
             return response;
