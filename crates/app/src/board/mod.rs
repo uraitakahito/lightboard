@@ -18,6 +18,7 @@ use lightboard_core::screen::Screen as PageScreen;
 use crate::link::Follow;
 use crate::parts::{over, remote};
 use crate::remote::{Failure, Remote};
+use crate::sound::Bell;
 use lists::Lists;
 use map::Map;
 
@@ -42,6 +43,8 @@ pub struct Screen {
     lit: HashMap<String, Option<f64>>,
     /// 一覧の行の高さ。
     highs: [f32; 2],
+    /// 鳴らすかを決めるために見た、返事待ち。
+    bell: Bell,
 }
 
 impl Screen {
@@ -49,9 +52,12 @@ impl Screen {
     pub fn moved(&mut self) {
         self.map.clear();
         self.lit.clear();
+        // 開いた時にもう在る待ちでは、鳴らさない。
+        self.bell = Bell::default();
     }
 
-    pub fn answered(&mut self, id: u64, answer: &Result<Vec<u8>, Failure>) {
+    /// 読みの答えを受ける。返すのは、新しく増えた Product Manager の返事待ちの名（[`Bell::heard`]）。
+    pub fn answered(&mut self, id: u64, answer: &Result<Vec<u8>, Failure>) -> Vec<String> {
         let pages = |board: &Board| -> HashSet<String> {
             let shelf = board.pages.ready().into_iter();
             let recent = shelf.flat_map(|shelf| &shelf.recent);
@@ -59,11 +65,12 @@ impl Screen {
         };
         let before = self.board.data().map(pages);
         if !self.board.answered(id, answer) {
-            return;
+            return Vec::new();
         }
         let Some(board) = self.board.data() else {
-            return;
+            return Vec::new();
         };
+        let rung = self.bell.heard(board);
         if let Some(before) = before.filter(|before| !before.is_empty()) {
             let new = pages(board).into_iter().filter(|p| !before.contains(p));
             self.lit.extend(new.map(|path| (path, None)));
@@ -86,6 +93,7 @@ impl Screen {
         if let Some(members) = board.members.ready() {
             self.map.renew(members, news);
         }
+        rung
     }
 
     /// 飛ばしたメッセージの数（ブラウザの試験が見る）。

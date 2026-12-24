@@ -6,6 +6,7 @@ use egui::accesskit::Role as Kind;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use lightboard_app::board::plan::plan;
+use lightboard_app::sound::{Bell, REMEMBER, fresh};
 use lightboard_app::{App, Effect, Lang, Notice};
 use lightboard_core::board::{
     Board, Done, Flow, Hop, Member, Pace, Shelf, Task, Wait, WaitKind, Work, pace, still,
@@ -214,7 +215,7 @@ fn 待っている物と_流れと_片付いた物を出す() {
         "m-1 の本文",
         "plan-1 を置いた",
         "actions-stopwatch の設定がありません",
-        "merge した PR 3・成果 2・判定 4・出来事 1",
+        "merge した PR 3・成果 2・判定 4・インシデント 1",
         "garden#7",
     ] {
         assert!(has(&harness, text), "{text}");
@@ -535,4 +536,222 @@ fn 知らせが無くても_時々読み直す() {
     };
     assert_eq!(later(10.0), 0);
     assert_eq!(later(10.0), 1);
+}
+
+/// Product Manager の返事待ちの確認のページを足した答え。
+fn asking(board: &Board, name: &str) -> Board {
+    let mut board = board.clone();
+    let Section::Ready(shelf) = &mut board.pages else {
+        unreachable!()
+    };
+    shelf.waiting.push(page(name, "APP-12", "ほかの案を選ぶ"));
+    board
+}
+
+/// `id` のメンバーに、Product Manager の手の操作を待つ待ち（字は `text`）を付けた答え。
+fn handing(board: &Board, id: &str, text: &str) -> Board {
+    let mut board = board.clone();
+    say(&mut board, id, Some((WaitKind::Pm, text, 1)), None);
+    let Section::Ready(members) = &mut board.members else {
+        unreachable!()
+    };
+    let member = members.iter_mut().find(|m| m.id == id).unwrap();
+    member.wait.as_mut().unwrap().hand = true;
+    board
+}
+
+#[test]
+fn 鳴らすのは_読み直しで新しく増えた_pm_の返事待ちだけ() {
+    let mut bell = Bell::default();
+    // 開いて初めて読めた待ちは、覚えるだけ。
+    assert_eq!(bell.heard(&board()), Vec::<String>::new());
+    let asked = asking(&board(), "confirm-3");
+    assert_eq!(bell.heard(&asked), ["page /w-garden/APP-12/confirm-3.html"]);
+    // 同じ待ちは 2 度目から鳴らさない。消えて、また出ても。
+    assert_eq!(bell.heard(&asked), Vec::<String>::new());
+    assert_eq!(bell.heard(&board()), Vec::<String>::new());
+    assert_eq!(bell.heard(&asked), Vec::<String>::new());
+    // 手の操作の頼み。字を替えて頼み直したら、別の待ち。ただの PM の答え待ちは数えない。
+    let mut plain = asked.clone();
+    say(
+        &mut plain,
+        "tpm",
+        Some((WaitKind::Pm, "答えを待つ", 1)),
+        None,
+    );
+    assert_eq!(bell.heard(&plain), Vec::<String>::new());
+    let handed = handing(&asked, "tpm", "鍵を挿す");
+    assert_eq!(bell.heard(&handed), ["hand tpm 鍵を挿す"]);
+    assert_eq!(bell.heard(&handed), Vec::<String>::new());
+    let again = handing(&asked, "tpm", "鍵を挿し直す");
+    assert_eq!(bell.heard(&again), ["hand tpm 鍵を挿し直す"]);
+
+    // 初めの読みで読めなかった節は、初めて読めた時に覚えるだけ（読めなかった間に在った物を、増えたと見ない）。
+    let mut bell = Bell::default();
+    let mut unread = board();
+    unread.pages = Section::Failed(Text::new("upstream-unreachable"));
+    unread.members = Section::Failed(Text::new("upstream-unreachable"));
+    assert_eq!(bell.heard(&unread), Vec::<String>::new());
+    assert_eq!(
+        bell.heard(&handing(&asked, "tpm", "鍵を挿す")),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        bell.heard(&asking(&asked, "confirm-4")),
+        ["page /w-garden/APP-12/confirm-4.html"]
+    );
+}
+
+#[test]
+fn ほかの_tab_が少し前に鳴らした待ちは_鳴らさない() {
+    let names = |names: &[&str]| {
+        names
+            .iter()
+            .map(|name| (*name).to_owned())
+            .collect::<Vec<_>>()
+    };
+    let now = NOW;
+    assert_eq!(
+        fresh("", &names(&["a"]), now).as_deref(),
+        Some(format!("{now} a").as_str())
+    );
+    let rung = format!("{} a", now - MINUTE);
+    assert_eq!(fresh(&rung, &names(&["a"]), now), None);
+    // 1 つでも鳴らしていない物が在れば、鳴らして、みな覚える。
+    let next = fresh(&rung, &names(&["a", "b"]), now).unwrap();
+    assert_eq!(next, format!("{} a\n{now} b", now - MINUTE));
+    // 覚えるのは少しの間だけ。片付いた後に同じ字で頼み直した物は、また鳴る。古い物と読めない行は捨てる。
+    let old = format!("{} a\n壊れた行\n{} c", now - REMEMBER, now - MINUTE);
+    assert_eq!(
+        fresh(&old, &names(&["a"]), now),
+        Some(format!("{} c\n{now} a", now - MINUTE))
+    );
+}
+
+/// 頼みのうち、鳴らす物の名。
+fn rings(harness: &mut Harness<'_, App>) -> Vec<Vec<String>> {
+    let effects = harness.state_mut().take_effects().into_iter();
+    let rings = effects.filter_map(|effect| match effect {
+        Effect::Ring(names) => Some(names),
+        _ => None,
+    });
+    rings.collect()
+}
+
+#[test]
+fn 現況は_返事待ちが増えた読み直しの後に_1_度だけ鳴らす() {
+    let mut app = App::new(Lang::Ja, "/board", "");
+    app.calm(true);
+    app.audible(true);
+    answer_fetch(&mut app, BOARD, json(&board()));
+    let mut harness = common::harness(app);
+    assert!(rings(&mut harness).is_empty(), "開いた時にもう在る待ち");
+    let asked = asking(&board(), "confirm-3");
+    noticed(&mut harness, &asked);
+    assert_eq!(
+        rings(&mut harness),
+        [vec!["page /w-garden/APP-12/confirm-3.html".to_owned()]]
+    );
+    noticed(&mut harness, &asked);
+    assert!(rings(&mut harness).is_empty(), "同じ待ち");
+    // 鳴らせない間（開き直した後に、まだ押していない）と、切ってある間は、鳴らさない。
+    harness.state_mut().audible(false);
+    noticed(&mut harness, &asking(&asked, "confirm-4"));
+    assert!(rings(&mut harness).is_empty());
+    harness.state_mut().audible(true);
+    harness.state_mut().restore("sound", "off");
+    noticed(&mut harness, &asking(&asked, "confirm-5"));
+    assert!(rings(&mut harness).is_empty());
+}
+
+#[test]
+fn 音の印は現況の上の帯にだけ出し_押すと入り切りする() {
+    let saved = |harness: &mut Harness<'_, App>| {
+        let effects = harness.state_mut().take_effects().into_iter();
+        let saved = effects.filter_map(|effect| match effect {
+            Effect::Save("sound", value) => Some(value),
+            _ => None,
+        });
+        saved.collect::<Vec<_>>()
+    };
+    let mut harness = opened(&board());
+    assert!(harness.state().wants_sound());
+    assert_eq!(harness.state().status()["sound"], "locked");
+    // 鳴らせない間に押すと、押した事で鳴らせるようになる（web の側）。入り切りは替えない。色だけに頼らず、字で言う。
+    harness.get_by_label("音: 押して入れる").click();
+    harness.run();
+    assert_eq!(saved(&mut harness), Vec::<String>::new());
+    harness.state_mut().audible(true);
+    harness.run();
+    harness.get_by_label("音: 入").click();
+    harness.run();
+    assert_eq!(saved(&mut harness), ["off"]);
+    harness.run();
+    harness.get_by_label("音: 切").click();
+    harness.run();
+    assert_eq!(saved(&mut harness), ["on"]);
+    assert_eq!(harness.state().status()["sound"], "on");
+
+    // 英語も字で言う。
+    let mut app = App::new(Lang::En, "/board", "");
+    app.calm(true);
+    answer_fetch(&mut app, BOARD, json(&board()));
+    let english = common::harness(app);
+    english.get_by_label("Sound: click to enable");
+    // ほかの画面には出さず、押しても鳴らせるようにしない。
+    let other = common::harness(App::new(Lang::Ja, "/messages", ""));
+    assert_eq!(other.query_all_by_label_contains("音:").count(), 0);
+    assert!(!other.state().wants_sound());
+}
+
+#[test]
+fn 押した事で鳴らせるようになった押しでは_印の上でも切らない() {
+    let saved = |harness: &mut Harness<'_, App>| {
+        let effects = harness.state_mut().take_effects().into_iter();
+        effects
+            .filter(|e| matches!(e, Effect::Save("sound", _)))
+            .count()
+    };
+    let mut harness = opened(&board());
+    // 印を押した時に、web の側が鳴らせるようにした。押しを受ける描きでは、印はもう「入」に見える。
+    harness.state_mut().audible(true);
+    harness.run();
+    harness.state_mut().unlocked();
+    harness.get_by_label("音: 入").click();
+    harness.run();
+    assert_eq!(saved(&mut harness), 0);
+    assert_eq!(harness.state().status()["sound"], "on");
+    // 次の押しは、ふつうに切る。
+    harness.get_by_label("音: 入").click();
+    harness.run();
+    assert_eq!(saved(&mut harness), 1);
+    assert_eq!(harness.state().status()["sound"], "off");
+    // 切ってある時に、押した事で鳴らせるようになっても、ふつうに入れる。
+    harness.state_mut().unlocked();
+    harness.get_by_label("音: 切").click();
+    harness.run();
+    assert_eq!(saved(&mut harness), 1);
+    assert_eq!(harness.state().status()["sound"], "on");
+}
+
+#[test]
+fn 音を鳴らせる現況は_隠れたタブでも_時々読み直す() {
+    let reads = |app: &mut App| {
+        let effects = app.take_effects().into_iter();
+        effects
+            .filter(|e| matches!(e, Effect::Fetch(fetch) if fetch.url == BOARD))
+            .count()
+    };
+    let mut app = App::new(Lang::Ja, "/board", "");
+    app.take_effects();
+    // 鳴らせない間（押されていない）は、読み直しても鳴らせないので、読まない。
+    app.away(true, NOW);
+    app.away(true, NOW + 60_000);
+    assert_eq!(reads(&mut app), 0);
+    app.audible(true);
+    app.away(true, NOW + 120_000);
+    assert_eq!(reads(&mut app), 1);
+    app.restore("sound", "off");
+    app.away(true, NOW + 180_000);
+    assert_eq!(reads(&mut app), 0);
 }

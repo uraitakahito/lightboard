@@ -20,6 +20,7 @@ use crate::network::{self, stage::Pick};
 use crate::pages;
 use crate::parts::{heading, note, remote};
 use crate::remote::{Failure, Fetch, Remote};
+use crate::sound::{self, Sound};
 use crate::task;
 use crate::tasks;
 use crate::theme::colors;
@@ -45,6 +46,8 @@ pub enum Effect {
     Save(&'static str, String),
     /// 手元の file を選ぶ窓を開く。値は、出す拡張子（`.png,.txt`）。選んだ物は [`App::chosen`] に渡す。
     Choose(String),
+    /// 現況で、返事待ちが新しく増えた（値は、その待ちの名）。ほかの tab がもう鳴らした待ち（[`sound::fresh`]）でなければ、1 度鳴らす。
+    Ring(Vec<String>),
     /// この URL の図を読んで、見本の大きさに縮める。[`App::pictured`] に渡す。
     Picture(String),
     /// file を送る。答えは [`App::answered`] に渡す。
@@ -92,14 +95,15 @@ const LICENSES: &str = "/static/licenses.txt";
 
 /// 覚える見せ方の名。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-pub const SAVED: [&str; 4] = [
+pub const SAVED: [&str; 5] = [
     messages::DENSITY,
     tasks::HIDDEN,
     unread::SINCE,
     unread::SEEN,
+    sound::SOUND,
 ];
 
-/// 隠れたタブで、題の数のために読み直す間（ミリ秒）。
+/// 隠れたタブで、題の数と音のために読み直す間（ミリ秒）。
 pub const AWAY: i64 = 60_000;
 
 /// 画面の全部。
@@ -135,6 +139,12 @@ pub struct App {
     bar: f32,
     /// タブが隠れた時刻と、その後に読み直した時刻（UNIX のミリ秒）。
     away: Option<(i64, i64)>,
+    /// 音を入れてある（切ったことはブラウザが覚える）。
+    sound: bool,
+    /// ブラウザが、今、音を鳴らさせる。
+    audible: bool,
+    /// 今の押しで鳴らせるようになったなら [`Sound::Locked`]（その押しが音の印の上でも、入り切りを替えない）。離したら無くす。
+    pressed: Option<Sound>,
 }
 
 impl App {
@@ -163,6 +173,9 @@ impl App {
             calm: false,
             bar: 0.0,
             away: None,
+            sound: true,
+            audible: false,
+            pressed: None,
         };
         app.moved(path, search);
         app
@@ -174,8 +187,50 @@ impl App {
             messages::DENSITY => self.messages.restore(value),
             unread::SINCE | unread::SEEN => self.pages.unread.restore(name, value),
             tasks::HIDDEN => self.tasks.restore(value),
+            sound::SOUND => self.sound = value != "off",
             _ => {}
         }
+    }
+
+    /// ブラウザが、今、音を鳴らさせるかを伝える（開き直した後は、画面を 1 度押すまで鳴らさせない）。
+    pub fn audible(&mut self, audible: bool) {
+        self.audible = audible;
+    }
+
+    /// 音の様子。
+    pub fn sound(&self) -> Sound {
+        match (self.sound, self.audible) {
+            (false, _) => Sound::Off,
+            (true, true) => Sound::On,
+            (true, false) => Sound::Locked,
+        }
+    }
+
+    /// 押した事で、鳴らせるようになった（web の側が、押した時の扱いの中で鳴らせるようにした）。その押しが音の印の上でも、
+    /// 印が「入」に替わった後に離した事で切らない。
+    pub fn unlocked(&mut self) {
+        // 切ってある時の押しは、ふつうに入れる。
+        if self.sound {
+            self.pressed = Some(Sound::Locked);
+        }
+    }
+
+    /// 押すと音を鳴らせるようにする画面か（現況。鳴らせるようにするのは web の側で、押した時の扱いの中でする）。
+    pub fn wants_sound(&self) -> bool {
+        self.screen == Some(Screen::Board)
+    }
+
+    /// 上の帯の音の印を押した（`shown` は、押した時の印の姿。押した事で鳴らせるようになったなら [`Sound::Locked`]）。切ってあれば入れ、入っていれば切る（鳴らせない間は、押した事で
+    /// 鳴らせるようになるので、替えない）。
+    fn toggle_sound(&mut self, shown: Sound) {
+        let next = match shown {
+            Sound::On => "off",
+            Sound::Locked => return,
+            Sound::Off => "on",
+        };
+        self.sound = next == "on";
+        self.effects
+            .push(Effect::Save(sound::SOUND, next.to_owned()));
     }
 
     /// 新着の知らせを聞く画面か（聞くのは、今の画面が使う時だけ。つなぎは、ブラウザの同じ相手への枠を 1 本使い続ける）。
@@ -260,12 +315,16 @@ impl App {
         })
     }
 
-    /// 題に、数を出す画面か（隠れたタブでも、時々読み直す）。
+    /// 隠れたタブでも、時々読み直す画面か（題に数を出す画面と、音を鳴らせる現況）。
     pub fn counted(&self) -> bool {
-        matches!(self.screen, Some(Screen::Messages | Screen::Pages))
+        match self.screen {
+            Some(Screen::Messages | Screen::Pages) => true,
+            Some(Screen::Board) => self.sound() == Sound::On,
+            _ => false,
+        }
     }
 
-    /// タブが隠れているか（`away`）を伝える。隠れている間は知らせを聞かないので、題の数のために [`AWAY`] ごとに読み直す。
+    /// タブが隠れているか（`away`）を伝える。隠れている間は知らせを聞かないので、題の数と音のために [`AWAY`] ごとに読み直す。
     pub fn away(&mut self, away: bool, now: i64) {
         match self.away {
             Some(_) if !away => {
@@ -294,7 +353,10 @@ impl App {
         self.four_keys.answered(id, &answer);
         self.tasks.tasks.answered(id, &answer);
         self.task.answered(id, &answer);
-        self.board.answered(id, &answer);
+        let rung = self.board.answered(id, &answer);
+        if !rung.is_empty() && self.screen == Some(Screen::Board) && self.sound() == Sound::On {
+            self.effects.push(Effect::Ring(rung));
+        }
         self.network.answered(id, &answer);
         if self.messages.answered(id, &answer) && self.screen == Some(Screen::Messages) {
             // 題に、まだ届いていない数を出す。
@@ -447,6 +509,7 @@ impl App {
             ("upload", self.pages.shelf.state().to_owned()),
             ("tasks", self.tasks.tasks.state().to_owned()),
             ("task", self.task.thread.state().to_owned()),
+            ("sound", format!("{:?}", self.sound()).to_lowercase()),
         ])
     }
 
@@ -455,10 +518,21 @@ impl App {
         i18n::set(self.lang);
         let mut follow = Vec::new();
         let mut chosen = self.lang;
+        let mut mark = None;
         let bar = Panel::top("bar").show(ui, |ui| {
-            let row = ui.horizontal_wrapped(|ui| self.bar(ui, &mut follow, &mut chosen));
+            let row = ui.horizontal_wrapped(|ui| {
+                self.bar(ui, &mut follow, &mut chosen);
+                mark = self.sound_mark(ui);
+            });
             row.response.rect.height()
         });
+        if mark.is_some_and(|mark| mark.clicked()) {
+            let shown = self.pressed.take().unwrap_or(self.sound());
+            self.toggle_sound(shown);
+        }
+        if ui.input(|input| input.pointer.any_released()) {
+            self.pressed = None;
+        }
         // 帯の枠は、前に描いた時の高さで切られる。段の数が替わったら、その場で描き直す。
         if (bar.inner - self.bar).abs() > 0.5 {
             self.bar = bar.inner;
@@ -619,6 +693,24 @@ impl App {
         for lang in Lang::ALL {
             ui.selectable_value(chosen, lang, lang.name());
         }
+    }
+
+    /// 上の帯の音の印（音を鳴らす現況だけ）。
+    fn sound_mark(&self, ui: &mut Ui) -> Option<egui::Response> {
+        if self.screen != Some(Screen::Board) {
+            return None;
+        }
+        ui.separator();
+        let (name, why) = match self.sound() {
+            Sound::On => (RichText::new(t("sound-on")), t("sound-on-why")),
+            // 色だけに頼らず、字でも言う。
+            Sound::Locked => {
+                let name = RichText::new(t("sound-locked")).color(colors(ui).warn);
+                (name, t("sound-locked-why"))
+            }
+            Sound::Off => (RichText::new(t("sound-off")), t("sound-off-why")),
+        };
+        Some(ui.button(name).on_hover_text(why))
     }
 
     fn follow(&mut self, follow: Follow) {

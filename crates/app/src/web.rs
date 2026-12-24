@@ -13,6 +13,7 @@ use crate::app::{AWAY, SAVED};
 use crate::chooser::{self, Chooser};
 use crate::frame::PageFrame;
 use crate::live::{Live, hidden};
+use crate::sound;
 use crate::unread::SEEN;
 use crate::{App, Effect, Failure, Fetch, Lang, picture, scene, theme};
 
@@ -85,6 +86,16 @@ struct Shell {
     _popstate: Closure<dyn FnMut()>,
     /// `<body>` の `data-` に書いた様子。
     written: RefCell<BTreeMap<&'static str, String>>,
+    /// 音を鳴らす所（現況で初めて押された時に作る。押した時の扱いが、鳴らせるようにする）。
+    audio: Rc<RefCell<Option<web_sys::AudioContext>>>,
+    /// 今の画面が、押すと音を鳴らせるようにする画面か（[`App::wants_sound`]）。
+    wants_sound: Rc<Cell<bool>>,
+    /// 押した事で、鳴らせるようにした（次の描きで [`App::unlocked`] に伝える）。
+    unlocked: Rc<Cell<bool>>,
+    /// `pointerdown` の聞き手（落とすと外れるので、持っておく）。
+    _unlock: Closure<dyn FnMut()>,
+    /// 鳴らした数（ブラウザの試験が、`data-rung` で読む）。
+    rung: Cell<usize>,
 }
 
 impl Shell {
@@ -100,6 +111,10 @@ impl Shell {
         });
         keep_find_key();
         let saved_elsewhere = hear_saved(ctx);
+        let audio = Rc::new(RefCell::new(None));
+        let wants_sound = Rc::new(Cell::new(false));
+        let unlocked = Rc::new(Cell::new(false));
+        let unlock = hear_unlock(ctx, &audio, &wants_sound, &unlocked);
         if let Some(window) = web_sys::window() {
             let listener = popstate.as_ref().unchecked_ref();
             if let Err(error) = window.add_event_listener_with_callback("popstate", listener) {
@@ -131,6 +146,11 @@ impl Shell {
             drawn: false,
             _popstate: popstate,
             written: RefCell::default(),
+            audio,
+            wants_sound,
+            unlocked,
+            _unlock: unlock,
+            rung: Cell::new(0),
         }
     }
 
@@ -197,10 +217,40 @@ impl Shell {
                 Ok(None) => Ok(()),
                 Err(error) => Err(error),
             },
+            Effect::Ring(names) => self.ring(&window, &names),
         };
         if let Err(error) = done {
             log::error!("ブラウザに頼めない: {error:?}");
         }
+    }
+
+    /// ブラウザが、今、音を鳴らさせるか。
+    fn audible(&self) -> bool {
+        let audio = self.audio.borrow();
+        audio
+            .as_ref()
+            .is_some_and(|audio| audio.state() == web_sys::AudioContextState::Running)
+    }
+
+    /// 新しく増えた待ちを、ほかの tab がまだ鳴らしていなければ、覚えて 1 度鳴らす。
+    fn ring(&self, window: &web_sys::Window, names: &[String]) -> Result<(), JsValue> {
+        let audio = self.audio.borrow();
+        let Some(audio) = audio.as_ref() else {
+            return Ok(());
+        };
+        let storage = window.local_storage()?;
+        let rung = storage
+            .as_ref()
+            .and_then(|storage| storage.get_item(sound::RUNG).ok()?);
+        let Some(next) = sound::fresh(&rung.unwrap_or_default(), names, now()) else {
+            return Ok(());
+        };
+        if let Some(storage) = storage {
+            storage.set_item(sound::RUNG, &next)?;
+        }
+        rise(audio)?;
+        self.rung.set(self.rung.get() + 1);
+        Ok(())
     }
 
     /// 待って、答えを画面に渡す。
@@ -261,7 +311,8 @@ impl Shell {
         let Some(body) = document().and_then(|document| document.body()) else {
             return;
         };
-        let status = self.app.status();
+        let mut status = self.app.status();
+        status.insert("rung", self.rung.get().to_string());
         let mut written = self.written.borrow_mut();
         for (name, value) in &status {
             if written.get(name) != Some(value)
@@ -280,6 +331,11 @@ impl eframe::App for Shell {
         while let Ok(answer) = self.answers.1.try_recv() {
             answer(&mut self.app);
         }
+        if self.unlocked.take() {
+            self.app.unlocked();
+        }
+        self.app.audible(self.audible());
+        self.wants_sound.set(self.app.wants_sound());
         let hidden = hidden();
         self.app.away(hidden, now());
         if hidden {
@@ -336,10 +392,91 @@ impl eframe::App for Shell {
     }
 }
 
+/// 大きさ（0〜1）。
+const LOUDNESS: f32 = 0.30;
+
+/// 「上がる 2 音」（659 Hz と 880 Hz の sine を、少し重ねて続ける）を、今から鳴らす。
+fn rise(audio: &web_sys::AudioContext) -> Result<(), JsValue> {
+    // 周波数・始め・長さ・減りきる時（秒）・強さ。
+    for (frequency, at, length, decay, peak) in
+        [(659.0, 0.0, 0.2, 0.18, 0.5), (880.0, 0.14, 0.35, 0.32, 0.5)]
+    {
+        let tone = audio.create_oscillator()?;
+        tone.set_type(web_sys::OscillatorType::Sine);
+        tone.frequency().set_value(frequency);
+        let gain = audio.create_gain()?;
+        let start = audio.current_time() + at;
+        let loud = gain.gain();
+        loud.set_value_at_time(0.0001, start)?;
+        loud.exponential_ramp_to_value_at_time(LOUDNESS * peak, start + 0.01)?;
+        loud.exponential_ramp_to_value_at_time(0.0001, start + decay)?;
+        tone.connect_with_audio_node(&gain)?;
+        gain.connect_with_audio_node(&audio.destination())?;
+        tone.start_with_when(start)?;
+        tone.stop_with_when(start + length)?;
+    }
+    Ok(())
+}
+
 /// 今の時刻（UNIX のミリ秒）。
 fn now() -> i64 {
     // 小数の付いたミリ秒。i64 に収まる。
     js_sys::Date::now() as i64
+}
+
+/// 押した時に、音を鳴らせるようにする（`wants_sound` の画面だけ）。ブラウザ（とくに Safari）は、押した時の扱いの中で頼まないと、
+/// 鳴らさせない事が在るので、egui の次の描きを待たずに、`pointerdown` の中で頼む。鳴らせるようになったら、描き直して印を替える。
+fn hear_unlock(
+    ctx: &egui::Context,
+    audio: &Rc<RefCell<Option<web_sys::AudioContext>>>,
+    wants_sound: &Rc<Cell<bool>>,
+    unlocked: &Rc<Cell<bool>>,
+) -> Closure<dyn FnMut()> {
+    let (ctx, audio, wants_sound) = (ctx.clone(), audio.clone(), wants_sound.clone());
+    let unlocked = unlocked.clone();
+    let listener = Closure::new(move || {
+        if !wants_sound.get() {
+            return;
+        }
+        let mut audio = audio.borrow_mut();
+        let running =
+            |audio: &web_sys::AudioContext| audio.state() == web_sys::AudioContextState::Running;
+        if audio.as_ref().is_some_and(running) {
+            return;
+        }
+        // 押した時の扱いの中で作ると、作った時にもう鳴らせる事が在る。どちらでも、この押しで鳴らせるようにした。
+        unlocked.set(true);
+        let audio = match audio.as_ref() {
+            Some(audio) => audio,
+            None => match web_sys::AudioContext::new() {
+                Ok(made) => audio.insert(made),
+                Err(error) => return log::warn!("音を鳴らす所を作れない: {error:?}"),
+            },
+        };
+        if running(audio) {
+            return ctx.request_repaint();
+        }
+        let resumed = match audio.resume() {
+            Ok(resumed) => wasm_bindgen_futures::JsFuture::from(resumed),
+            Err(error) => return log::warn!("音を鳴らせるようにできない: {error:?}"),
+        };
+        let ctx = ctx.clone();
+        wasm_bindgen_futures::spawn_local(async move {
+            if let Err(error) = resumed.await {
+                log::warn!("音を鳴らせるようにできない: {error:?}");
+            }
+            ctx.request_repaint();
+        });
+    });
+    if let Some(window) = web_sys::window() {
+        let function = listener.as_ref().unchecked_ref();
+        // eframe は canvas の上の押した事を先へ伝えないので、伝わる前（capture の段）に聞く。
+        let heard = window.add_event_listener_with_callback_and_bool("pointerdown", function, true);
+        if let Err(error) = heard {
+            log::error!("押した事を聞けない: {error:?}");
+        }
+    }
+    listener
 }
 
 /// ほかのタブが、覚える所（localStorage）に書いた物を聞く。

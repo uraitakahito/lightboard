@@ -28,6 +28,13 @@ nav-four-keys = Four Keys
 nav-messages = メッセージ
 nav-tasks = 課題
 nav-pages = ページ
+# 現況だけに出す、音の印（押すと替わる）。
+sound-on = 音: 入
+sound-on-why = PM の返事待ちの確認のページか、手の操作の頼みが新しく増えると、読み直しの後に 1 度鳴らす。押すと切る
+sound-locked = 音: 押して入れる
+sound-locked-why = 開き直した後は、ブラウザの決まりで、この画面を 1 度押すまで鳴らせない。どこを押しても鳴るようになる
+sound-off = 音: 切
+sound-off-why = 押すと入れる（PM の返事待ちが新しく増えた時に鳴らす）
 
 # link の右クリックの menu
 link-open = 新しいタブで開く
@@ -362,7 +369,7 @@ tasks-none = 課題 { $key } の記録はありません
 kind-brief = 依頼書
 kind-dismiss = 片付けの指示
 kind-ask-pm = PM に確認
-kind-ask-review = レビューの頼み
+kind-ask-review = レビュー依頼
 kind-ask-tpm = TPM に相談
 kind-ask-devops = DevOps に頼む
 kind-ask-lead = Tech Lead に相談
@@ -373,7 +380,7 @@ kind-answer = 答え
 kind-notify = 知らせ
 kind-merged = merge した
 kind-doc-fix = 文書の直し
-kind-incident = 出来事
+kind-incident = インシデント
 kind-ask-other-tpm = ほかの TPM に頼む
 kind-notify-other-tpm = ほかの TPM への知らせ
 # ほかの project の TPM メンバーへ送った物の、送り手と受け手（記録では、どちらも tpm）。
@@ -656,7 +663,7 @@ board-ci-repos = 記録の在る repo: { $repos }
 board-ci-unset = actions-stopwatch の設定がありません
 board-ci-numbers = 走っている { $live }・落ちた { $failed }・みなで { $all }
 board-done = 片付いた物（直近 24 時間）
-board-done-numbers = merge した PR { $merged }・成果 { $done }・判定 { $reviews }・出来事 { $incidents }
+board-done-numbers = merge した PR { $merged }・成果 { $done }・判定 { $reviews }・インシデント { $incidents }
 board-unread = { $name }を読めません: { $why }
 board-keys = 飛ぶ光: メッセージ・色の付いた線: 返事待ち（頼んだ側から、持ち手へ流れる）・緑の輪: この 2 分に手を動かした・上の点: まだ届いていない・赤い字: 作業中のまま 15 分より長く止まっている
 board-nobody = 今居るメンバーはいません
