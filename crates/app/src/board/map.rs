@@ -389,7 +389,7 @@ impl Map {
             self.member(&mut scene, n, member, members, flow);
         }
         self.balls(&mut scene, board, time);
-        self.person(&mut scene, board);
+        self.person(&mut scene, board, time);
         for flight in &self.flights {
             self.comet(&mut scene, flight, members, time);
         }
@@ -485,27 +485,36 @@ impl Map {
 
     /// 答える番の光の大きさ（`time` は秒）。止める時は、ふくらまない。
     fn halo(&self, time: f64) -> f32 {
-        if self.still {
-            return HALO;
-        }
-        let wave = (time / PULSE * std::f64::consts::TAU).sin() as f32;
-        HALO * (1.0 + 0.1 * wave)
+        HALO * self.swell(time)
     }
 
-    /// 答える番の線の粒を、`dt` 秒ぶん進める。速さは、その線の弧を今の目で画面に写した長さから決め、[`BEAD`] を越えない。
-    /// 止める時は進めない。無くなった番の粒は捨てる。
+    /// 答える番の光の、ふくらみの倍率（1 の前後 1 割。止める時は 1）。Product Manager の光も同じ倍率でふくらむ。
+    fn swell(&self, time: f64) -> f32 {
+        if self.still {
+            return 1.0;
+        }
+        let wave = (time / PULSE * std::f64::consts::TAU).sin() as f32;
+        1.0 + 0.1 * wave
+    }
+
+    /// 答える番の線の粒を、`dt` 秒ぶん進める。速さは、粒の今の所での、弧の割合あたりの画面の長さから決め（2 次の弧は割合あたりの
+    /// 速さが一様でないので、平均でなく今の所で）、画面の上で [`BEAD`] を越えない。止める時は進めない。無くなった番の粒は捨てる。
     fn advance(&mut self, board: &Board, view: &View, dt: f32) {
+        const STEPS: usize = 4;
         let mut beads = HashMap::new();
         for turn in turns::all(board) {
-            let at = self.beads.get(&turn.id).copied().unwrap_or_default();
-            let step = match self.turn_ends(turn) {
-                Some([from, to]) if !self.still => {
-                    let long = screen_length(view, [from, arch(from, to, 0.18), to]);
-                    if long > 1.0 { dt * BEAD / long } else { 0.0 }
+            let mut at = self.beads.get(&turn.id).copied().unwrap_or_default();
+            if let Some([from, to]) = self.turn_ends(turn).filter(|_| !self.still) {
+                let arc = [from, arch(from, to, 0.18), to];
+                for _ in 0..STEPS {
+                    let pace = screen_pace(view, arc, at);
+                    if pace <= 1.0 {
+                        break;
+                    }
+                    at = (at + dt / STEPS as f32 * BEAD / pace).fract();
                 }
-                _ => 0.0,
-            };
-            beads.insert(turn.id.clone(), (at + step).fract());
+            }
+            beads.insert(turn.id.clone(), at);
         }
         self.beads = beads;
     }
@@ -553,7 +562,7 @@ impl Map {
         }
     }
 
-    fn person(&self, scene: &mut Scene, board: &Board) {
+    fn person(&self, scene: &mut Scene, board: &Board, time: f64) {
         // 答える番が在る時だけ光る（返事待ちの確認のページか、開いた PM への問い）。
         let waiting = turns::pm_owed(board) > 0;
         let (at, color) = (self.plan.person, Role::Human.color());
@@ -565,7 +574,8 @@ impl Map {
         scene.solids.push((Role::Human.form(), solid));
         if waiting {
             let glow = Ink::new(color, 0.35, 1.0);
-            scene.marks.push(Mark::new(Sign::Glow, at, 44.0, glow));
+            let radius = 44.0 * self.swell(time);
+            scene.marks.push(Mark::new(Sign::Glow, at, radius, glow));
         }
     }
 
@@ -935,12 +945,15 @@ fn ring(scene: &mut Scene, [x, y, z]: Point, radius: f32) {
 /// 答える番の光の、ふくらまない時の大きさ。
 const HALO: f32 = 40.0;
 
-/// 弧を、目 `view` で画面に写した長さ（点）。目の後ろに抜ける所は数えない。
-fn screen_length(view: &View, [from, bend, to]: [Point; 3]) -> f32 {
-    const PIECES: usize = 16;
-    let point = |n: usize| view.place(curve(from, bend, to, n as f32 / PIECES as f32));
-    let pairs = (0..PIECES).filter_map(|n| Some(point(n)?.distance(point(n + 1)?)));
-    pairs.sum()
+/// 弧の割合 `t` の所で、割合 1 あたりに画面の上を進む長さ（点）。目の後ろに抜ける所は 0。
+fn screen_pace(view: &View, [from, bend, to]: [Point; 3], t: f32) -> f32 {
+    const EPS: f32 = 1e-3;
+    let (a, b) = (t.min(1.0 - EPS), t.min(1.0 - EPS) + EPS);
+    let place = |t: f32| view.place(curve(from, bend, to, t));
+    match (place(a), place(b)) {
+        (Some(a), Some(b)) => a.distance(b) / EPS,
+        _ => 0.0,
+    }
 }
 
 /// 上へ弧を描く線の、引く点。`high` は、道のりに対する高さ。
@@ -1261,7 +1274,7 @@ mod tests {
                 let far = at(&map, &next).distance(before);
                 // 弧の始めに戻る 1 回は、跳びでなく 1 周の終わり。
                 if map.beads[&turn.id] > 0.05 {
-                    assert!(far <= BEAD * dt * 1.05 + 0.5, "{step}: {far}");
+                    assert!(far <= BEAD * dt + 0.5, "{step}: {far}");
                 }
             }
         }
