@@ -400,7 +400,6 @@ pub fn summarize(rows: &[Row], sessions: &[Session]) -> Summary {
 }
 
 /// 行の、時（`to_at` を時の初めに切り下げた時刻）。
-/// 行の時（`to_at` を時の初めに切り下げた時刻）。
 pub(crate) fn hour(row: &Row) -> i64 {
     row.to_at - row.to_at.rem_euclid(HOUR)
 }
