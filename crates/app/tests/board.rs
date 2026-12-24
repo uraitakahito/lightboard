@@ -1115,6 +1115,92 @@ fn ページの無い_pm_への問いも_pm_が答える番に数え_行を出�
 }
 
 #[test]
+fn github_へ飛ぶ行は_行き先を読み上げる() {
+    let harness = opened(&board());
+    let row = harness.get_by_role_and_label(Kind::Link, "GitHub で garden#7 を開く");
+    assert!(row.rect().width() > 100.0);
+}
+
+/// 描いた形のうち、texture の在る物（GitHub の印。ほかの字の形は font の texture なので、大きさで分ける）の枠。
+fn marks(harness: &Harness<'_, App>) -> Vec<Rect> {
+    let shapes = harness.output().shapes.iter();
+    let meshes = shapes.filter_map(|clipped| match &clipped.shape {
+        egui::Shape::Mesh(mesh) if mesh.texture_id != egui::TextureId::default() => {
+            Some(mesh.calc_bounds())
+        }
+        _ => None,
+    });
+    // 印は 12 点の四角。
+    let square =
+        |rect: &Rect| (rect.width() - 12.0).abs() < 0.5 && (rect.height() - 12.0).abs() < 0.5;
+    meshes.filter(square).collect()
+}
+
+#[test]
+fn github_の印は_github_へ飛ぶ行にだけ描き_keyboard_で選んだ行は指の下と同じ地() {
+    let mut harness = opened(&board());
+    harness.run();
+    let marks = marks(&harness);
+    // 見本で GitHub へ飛ぶ行は、片付いた物の merge の 1 行だけ。
+    assert_eq!(marks.len(), 1, "{marks:?}");
+    let row = harness
+        .get_by_role_and_label(Kind::Link, "GitHub で garden#7 を開く")
+        .rect();
+    assert!(row.expand(2.0).contains_rect(marks[0]), "{row:?} {marks:?}");
+    // ページの行（花壇の案を選ぶ）には描かない。
+    let page = harness.get_by_label("花壇の案を選ぶ").rect();
+    assert!(
+        marks
+            .iter()
+            .all(|mark| (mark.center().y - page.center().y).abs() > 8.0)
+    );
+    // keyboard で行を選ぶと、指の下の行と同じ地（card の色）を敷く。
+    let card = |harness: &Harness<'_, App>| {
+        let mut shapes = harness.output().shapes.iter();
+        shapes.any(|clipped| match &clipped.shape {
+            egui::Shape::Rect(rect) => {
+                rect.fill == egui::Color32::from_rgb(28, 33, 44)
+                    && rect.rect.expand(1.0).contains_rect(row.shrink(4.0))
+            }
+            _ => false,
+        })
+    };
+    assert!(!card(&harness));
+    harness
+        .get_by_role_and_label(Kind::Link, "GitHub で garden#7 を開く")
+        .focus();
+    harness.run();
+    harness.run();
+    assert!(card(&harness));
+}
+
+#[test]
+fn 狭い窓でも_名札は図の見方の行と重ならない() {
+    // 人数 20 は、見方の行を避けないと、名札がそこへ入る場面（直しの前の形で確かめた）。
+    for width in [700.0, 900.0] {
+        let harness = opened_in(&crowd(20), Lang::Ja, vec2(width, 2000.0));
+        let canvas = harness.get_by_role(Kind::Canvas).rect();
+        // 見方の行は図の下の端（試験の font では 11 点の字の 1 行で 14 点・下に 8 点の余白）。名札はそこへ入らない。
+        let legend = Rect::from_min_max(
+            egui::pos2(canvas.left(), canvas.bottom() - 22.0),
+            canvas.right_bottom(),
+        );
+        let tags = harness.query_all_by_role(Kind::Link);
+        let inside = tags.filter(|tag| canvas.contains(tag.rect().center()));
+        let mut seen = 0;
+        for tag in inside {
+            seen += 1;
+            assert!(
+                !tag.rect().intersects(legend),
+                "{width}: 名札 {:?} が見方の行 {legend:?} に重なる",
+                tag.rect()
+            );
+        }
+        assert!(seen > 5, "{width}: 名札が {seen}");
+    }
+}
+
+#[test]
 fn ほかの_tab_でたたみ方を消した後に_この_tab_でたたんでも_消した値は戻らない() {
     let mut harness = opened(&board());
     harness.state_mut().restore(FOLDED, "flow");

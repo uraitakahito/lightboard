@@ -10,8 +10,10 @@
 # 手元で build した画面は入れない（image の build が、中で作る）。
 crates/server/web
 !ci/build-web.sh
-# 許しの文（image の /licenses）を作る物: cargo-about の設定と形・musl と著作権の行の file・lightboard の LICENSE。
+# 許しの文（image の /licenses と画面の /static/licenses.txt）を作る物: cargo-about の設定と形・musl と著作権の行の file・
+# lightboard の LICENSE と NOTICE（画面に出す GitHub の印の元と商標の断り）。
 !about.toml
 !about.hbs
 !licenses
 !LICENSE
+!NOTICE

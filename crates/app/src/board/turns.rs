@@ -1,6 +1,6 @@
 //! 答える番（だれが・だれに・何を待つか）の、図と一覧に共通の決まり。
 use egui::Color32;
-use lightboard_core::board::{Board, Member, Task, Turn, WaitKind};
+use lightboard_core::board::{Board, Member, Pace, Task, Turn, WaitKind};
 use lightboard_core::pages::Page;
 use lightboard_core::tasks::Answerer;
 
@@ -37,14 +37,16 @@ pub fn standby(board: &Board) -> Option<Vec<&Member>> {
     complete(board).then(|| members.collect())
 }
 
-/// [`standby`] の 1 人分（番を残らず読めない時は、控えとしない）。
+/// [`standby`] の 1 人分（番を残らず読めない時と、手を動かしている時は、控えとしない。依頼書を受けた直後は、待ちの字がまだ
+/// 「TPM の答え待ち」のことがある）。
 pub fn is_standby(board: &Board, member: &Member) -> bool {
     let waits = member
         .wait
         .as_ref()
         .is_some_and(|wait| wait.kind == WaitKind::Tpm);
     let asking = all(board).any(|turn| turn.from_id.as_deref() == Some(&member.id));
-    complete(board) && waits && !asking && role(member) != Role::Tpm
+    let busy = member.pace == Pace::Busy;
+    complete(board) && waits && !asking && !busy && role(member) != Role::Tpm
 }
 
 /// 答える者が `answerer`（Product Manager かレビュー）の番のうち、同じ課題の返事待ちのページ（`pages`）が無い物。数と一覧は、

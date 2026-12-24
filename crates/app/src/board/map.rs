@@ -39,6 +39,10 @@ const EASE: f32 = 4.0;
 const PITCH: f32 = 0.86;
 /// 粒の尾の数。
 const TAIL: usize = 9;
+/// 答える番の線の粒が、画面の上で 1 秒に進む長さの上限（点）。
+const BEAD: f32 = 60.0;
+/// 答える番の光がふくらむ周期（秒）。
+const PULSE: f64 = 2.4;
 
 const RINGS: Color32 = Color32::from_rgb(27, 53, 80);
 const LINES: Color32 = Color32::from_rgb(48, 82, 118);
@@ -68,6 +72,11 @@ pub struct Map {
     news: Vec<Hop>,
     /// 右のボタンで押したメンバーの URL（指が離れても、メニューはその物の物）。
     menu: Option<String>,
+    /// 答える番の線ごとの粒の位置（頼みの id → 弧の上の割合。0〜1）。位置の続きはここで持ち、毎回の速さが替わっても粒が跳ばない
+    /// ようにする（GPU には位置だけを渡す）。
+    beads: HashMap<String, f32>,
+    /// 動きを止める（動きを減らす設定の時）。粒を進めず、光もふくらませない。
+    still: bool,
     /// 目を収める枠の、描く枠の内での余り（左上と右下）。板をたたむ・開くと替わるので、目と同じ速さで寄せる。描く枠に対する
     /// 余りで持つので、描く枠が動いても（巻き取り・窓の大きさ）、収める枠は遅れずに付いてくる。
     inset: Option<[Vec2; 2]>,
@@ -162,6 +171,8 @@ impl Map {
         let view = camera.view_in(rect, lens);
         let painter = ui.painter_at(rect);
         painter.rect_filled(rect, 0.0, GROUND);
+        self.still = calm;
+        self.advance(board, &view, dt);
         let scene = self.scene(members, board, time);
         #[cfg(target_arch = "wasm32")]
         crate::scene::paint::Frame {
@@ -173,10 +184,12 @@ impl Map {
         .paint(&painter);
         #[cfg(not(target_arch = "wasm32"))]
         drop(Arc::new(scene));
-        words(&painter, lens, rects, board, members.is_empty());
+        let legend = words(&painter, lens, rects, board, members.is_empty());
         self.arrows(&painter, &view, board, rects);
         let tags = self.tags(members, flow, board, now);
-        let on_tag = self.write(ui, &painter, &view, tags, rects, follow);
+        // 名札は、板と図の見方の行を避ける。
+        let avoid: Vec<Rect> = rects.iter().copied().chain([legend]).collect();
+        let on_tag = self.write(ui, &painter, &view, tags, &avoid, follow);
         self.headings(&painter, &view, members, rects, time);
         let under = response.hover_pos().filter(|_| !response.dragged());
         let hit = under.and_then(|at| self.hit(&view, members, at));
@@ -377,8 +390,8 @@ impl Map {
         for (n, member) in members.iter().enumerate() {
             self.member(&mut scene, n, member, members, flow);
         }
-        self.balls(&mut scene, board);
-        self.person(&mut scene, board);
+        self.balls(&mut scene, board, time);
+        self.person(&mut scene, board, time);
         for flight in &self.flights {
             self.comet(&mut scene, flight, members, time);
         }
@@ -433,7 +446,7 @@ impl Map {
     }
 
     /// 返事待ち: 頼んだ側から、持ち手へ、持ち手の色の粒が流れる線。
-    fn balls(&self, scene: &mut Scene, board: &Board) {
+    fn balls(&self, scene: &mut Scene, board: &Board, time: f64) {
         let mut owed: Vec<(Point, Answerer)> = Vec::new();
         for turn in turns::all(board) {
             let Some([from, to]) = self.turn_ends(turn) else {
@@ -452,21 +465,60 @@ impl Map {
                 0.0
             };
             arc(scene, [from, bend, to], 1.0, ink, dash);
-            scene.sparks.extend((0..3).map(|n| Spark {
+            // 線 1 本に粒 1 つ。位置は [`Self::advance`] が進める（GPU では動かさない）。
+            scene.sparks.push(Spark {
                 from,
-                phase: n as f32 / 3.0,
+                phase: self.beads.get(&turn.id).copied().unwrap_or_default(),
                 bend,
                 radius: 4.0,
                 to,
-                speed: 0.28,
+                speed: 0.0,
                 ink: Ink::new(color, 1.0, 2.0),
-            }));
+            });
         }
-        // 答える番の在る者は、答える者の色で光る（Product Manager は [`Self::person`]）。
+        // 答える番の在る者は、答える者の色で光る（Product Manager は [`Self::person`]）。光は、ゆっくりふくらむ。
         for (at, answerer) in owed {
             let glow = Ink::new(turns::color(answerer), 0.4, 1.4);
-            scene.marks.push(Mark::new(Sign::Glow, at, 40.0, glow));
+            scene
+                .marks
+                .push(Mark::new(Sign::Glow, at, self.halo(time), glow));
         }
+    }
+
+    /// 答える番の光の大きさ（`time` は秒）。止める時は、ふくらまない。
+    fn halo(&self, time: f64) -> f32 {
+        HALO * self.swell(time)
+    }
+
+    /// 答える番の光の、ふくらみの倍率（1 の前後 1 割。止める時は 1）。Product Manager の光も同じ倍率でふくらむ。
+    fn swell(&self, time: f64) -> f32 {
+        if self.still {
+            return 1.0;
+        }
+        let wave = (time / PULSE * std::f64::consts::TAU).sin() as f32;
+        1.0 + 0.1 * wave
+    }
+
+    /// 答える番の線の粒を、`dt` 秒ぶん進める。速さは、粒の今の所での、弧の割合あたりの画面の長さから決め（2 次の弧は割合あたりの
+    /// 速さが一様でないので、平均でなく今の所で）、画面の上で [`BEAD`] を越えない。止める時は進めない。無くなった番の粒は捨てる。
+    fn advance(&mut self, board: &Board, view: &View, dt: f32) {
+        const STEPS: usize = 4;
+        let mut beads = HashMap::new();
+        for turn in turns::all(board) {
+            let mut at = self.beads.get(&turn.id).copied().unwrap_or_default();
+            if let Some([from, to]) = self.turn_ends(turn).filter(|_| !self.still) {
+                let arc = [from, arch(from, to, 0.18), to];
+                for _ in 0..STEPS {
+                    let pace = screen_pace(view, arc, at);
+                    if pace <= 1.0 {
+                        break;
+                    }
+                    at = (at + dt / STEPS as f32 * BEAD / pace).fract();
+                }
+            }
+            beads.insert(turn.id.clone(), at);
+        }
+        self.beads = beads;
     }
 
     /// 答える番の、待つ者と答える者の置き場。答える者の居ない番（宛先の分からない・居ない）は無い。
@@ -512,7 +564,7 @@ impl Map {
         }
     }
 
-    fn person(&self, scene: &mut Scene, board: &Board) {
+    fn person(&self, scene: &mut Scene, board: &Board, time: f64) {
         // 答える番が在る時だけ光る（返事待ちの確認のページか、開いた PM への問い）。
         let waiting = turns::pm_owed(board) > 0;
         let (at, color) = (self.plan.person, Role::Human.color());
@@ -524,7 +576,8 @@ impl Map {
         scene.solids.push((Role::Human.form(), solid));
         if waiting {
             let glow = Ink::new(color, 0.35, 1.0);
-            scene.marks.push(Mark::new(Sign::Glow, at, 44.0, glow));
+            let radius = 44.0 * self.swell(time);
+            scene.marks.push(Mark::new(Sign::Glow, at, radius, glow));
         }
     }
 
@@ -796,7 +849,8 @@ impl Map {
 
 /// 図の見方（収める枠 `rect` の下の端）と、メンバーが居ない・読めない時の訳（図が空なら真ん中、前の図が在れば上の端）。
 /// 見方の行は、板 `rects` に重なるなら、その右から書く。
-fn words(painter: &Painter, rect: Rect, rects: &[Rect], board: &Board, empty: bool) {
+/// 見方の行を描いた枠を返す（名札が避ける）。
+fn words(painter: &Painter, rect: Rect, rects: &[Rect], board: &Board, empty: bool) -> Rect {
     let font = FontId::proportional(11.0);
     let left = |from: f32| {
         let wide = rect.right() - from - 12.0;
@@ -818,11 +872,12 @@ fn words(painter: &Painter, rect: Rect, rects: &[Rect], board: &Board, empty: bo
     if let Some(from) = over(&keys, at) {
         (keys, at) = left(from);
     }
+    let legend = Rect::from_min_size(at, keys.size());
     painter.galley(at, keys, MUTE);
     let wide = rect.width() - 24.0;
     let why = match &board.members {
         Section::Ready(members) if members.is_empty() => t("board-nobody"),
-        Section::Ready(_) => return,
+        Section::Ready(_) => return legend,
         Section::Failed(why) => t_with("board-members-unread", [("why", text(why).into())]),
     };
     let why = painter.layout(why, FontId::proportional(13.0), INK, wide);
@@ -833,6 +888,7 @@ fn words(painter: &Painter, rect: Rect, rects: &[Rect], board: &Board, empty: bo
         Pos2::new(middle.x, rect.top() + 12.0)
     };
     painter.galley(at, why, INK);
+    legend
 }
 
 /// 描く枠 `rect` の内の、収める枠の余り `at` を、行き先 `to` の余りへ `share`（0〜1）だけ寄せる。寄せた余りと、それを `rect` に
@@ -889,6 +945,20 @@ fn ring(scene: &mut Scene, [x, y, z]: Point, radius: f32) {
     let ink = Ink::new(RINGS, 1.0, 1.0);
     let sides = (0..SIDES).map(|n| beam(point(n), point(n + 1), 0.8, ink));
     scene.beams.extend(sides);
+}
+
+/// 答える番の光の、ふくらまない時の大きさ。
+const HALO: f32 = 40.0;
+
+/// 弧の割合 `t` の所で、割合 1 あたりに画面の上を進む長さ（点）。目の後ろに抜ける所は 0。
+fn screen_pace(view: &View, [from, bend, to]: [Point; 3], t: f32) -> f32 {
+    const EPS: f32 = 1e-3;
+    let (a, b) = (t.min(1.0 - EPS), t.min(1.0 - EPS) + EPS);
+    let place = |t: f32| view.place(curve(from, bend, to, t));
+    match (place(a), place(b)) {
+        (Some(a), Some(b)) => a.distance(b) / EPS,
+        _ => 0.0,
+    }
 }
 
 /// 上へ弧を描く線の、引く点。`high` は、道のりに対する高さ。
@@ -1162,6 +1232,11 @@ mod tests {
         }
         assert!(!turns::is_standby(&board, idle));
         assert!(turns::standby(&board).is_none());
+        // 手を動かしている者も、控えにしない。
+        let (_, ready) = scene_board(Vec::new());
+        let mut busy = idle.clone();
+        busy.pace = Pace::Busy;
+        assert!(!turns::is_standby(&ready, &busy));
         board.messages = Section::Failed(lightboard_core::text::Text::new("upstream-unreachable"));
         assert!(!turns::is_standby(&board, idle));
         let (map, _) = drawn(&members, &board);
@@ -1171,6 +1246,71 @@ mod tests {
             tag.under.as_ref().map(|u| u.0.as_str()),
             Some("控え・次の依頼まで")
         );
+    }
+
+    #[test]
+    fn 粒は線_1_本に_1_つで_目を動かしても_1_枚の間に_60px_毎秒より大きく動かない() {
+        crate::i18n::set(crate::Lang::Ja);
+        let (members, board) = scene_board(vec![
+            turn("q1", Answerer::Tpm, "swe", Some("w-garden-tpm"), None),
+            turn(
+                "q2",
+                Answerer::OtherTpm,
+                "w-garden-tpm",
+                Some("w-orchard-tpm"),
+                Some("w-orchard"),
+            ),
+        ]);
+        let (mut map, scene) = drawn(&members, &board);
+        assert_eq!(scene.sparks.len(), 2);
+        let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(1400.0, 800.0));
+        let camera = map.fitted(rect.aspect_ratio());
+        let turn = &board.messages.ready().unwrap().tasks[0].turns[0];
+        let [from, to] = map.turn_ends(turn).unwrap();
+        let bend = arch(from, to, 0.18);
+        let at = |map: &Map, view: &View| {
+            let phase = map.beads[&turn.id];
+            view.place(curve(from, bend, to, phase)).unwrap()
+        };
+        let dt = 0.1;
+        for step in 0..30 {
+            // 目を寄せたり引いたりしながら進める（速さは毎回替わる）。
+            let mut moved = camera;
+            moved.zoom(1.0 + 0.04 * step as f32);
+            let next = moved.view(rect);
+            let before = map.beads.get(&turn.id).map(|_| at(&map, &next));
+            map.advance(&board, &next, dt);
+            if let Some(before) = before {
+                let far = at(&map, &next).distance(before);
+                // 弧の始めに戻る 1 回は、跳びでなく 1 周の終わり。
+                if map.beads[&turn.id] > 0.05 {
+                    assert!(far <= BEAD * dt + 0.5, "{step}: {far}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn 動きを減らす時は_粒を進めず_光もふくらませない() {
+        crate::i18n::set(crate::Lang::Ja);
+        let (members, board) = scene_board(vec![turn(
+            "q1",
+            Answerer::Tpm,
+            "swe",
+            Some("w-garden-tpm"),
+            None,
+        )]);
+        let (mut map, _) = drawn(&members, &board);
+        map.still = true;
+        let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(1400.0, 800.0));
+        let view = map.fitted(rect.aspect_ratio()).view(rect);
+        map.advance(&board, &view, 0.1);
+        let at = map.beads["q1"];
+        map.advance(&board, &view, 0.5);
+        assert_eq!(map.beads["q1"], at);
+        assert_eq!(map.halo(0.3), map.halo(1.7));
+        map.still = false;
+        assert_ne!(map.halo(0.3), map.halo(1.0));
     }
 
     #[test]

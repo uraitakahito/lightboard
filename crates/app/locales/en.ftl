@@ -759,6 +759,7 @@ board-tpm-waits = The TPM is waiting
 board-standby = Standing by (no rush)
 board-standby-short = Standing by for the next brief
 board-turns = { $count } to answer
+board-open-github = Open { $name } on GitHub
 board-asking = Waiting for an answer: { $heading }, { $lasted }
 board-tpm-asking = Waiting → { $to }: { $heading }, { $lasted }
 board-undelivered = Undelivered messages
