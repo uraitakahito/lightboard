@@ -21,7 +21,8 @@
   "infra": {
     // 画面のサーバー（lightboard の container）。止めると、開いている画面が読み直せなくなる。data も volume も持たないので、
     // 起こし直しても失う物は無い。起こす・止める・消すのは、DevOps Engineer メンバーだけ（guard: tpm）。
-    // 作る・起こす・確かめるのは、roster setup の画面のサーバーの段。ここには守りだけを書く（start を書くと、2 か所が同じ container を起こす）。
+    // 作る・起こす・確かめるのは、roster setup の画面のサーバーの段。ここには守りだけを書く（start を書くと、
+    // その段を前の画面のサーバーに戻した時に、止めた lightboard まで起こし、port を取り合う）。
     "lightboard": {
       "guard": "tpm",
       "match": [
