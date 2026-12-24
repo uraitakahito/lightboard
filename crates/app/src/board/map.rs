@@ -184,10 +184,12 @@ impl Map {
         .paint(&painter);
         #[cfg(not(target_arch = "wasm32"))]
         drop(Arc::new(scene));
-        words(&painter, lens, rects, board, members.is_empty());
+        let legend = words(&painter, lens, rects, board, members.is_empty());
         self.arrows(&painter, &view, board, rects);
         let tags = self.tags(members, flow, board, now);
-        let on_tag = self.write(ui, &painter, &view, tags, rects, follow);
+        // 名札は、板と図の見方の行を避ける。
+        let avoid: Vec<Rect> = rects.iter().copied().chain([legend]).collect();
+        let on_tag = self.write(ui, &painter, &view, tags, &avoid, follow);
         self.headings(&painter, &view, members, rects, time);
         let under = response.hover_pos().filter(|_| !response.dragged());
         let hit = under.and_then(|at| self.hit(&view, members, at));
@@ -847,7 +849,8 @@ impl Map {
 
 /// 図の見方（収める枠 `rect` の下の端）と、メンバーが居ない・読めない時の訳（図が空なら真ん中、前の図が在れば上の端）。
 /// 見方の行は、板 `rects` に重なるなら、その右から書く。
-fn words(painter: &Painter, rect: Rect, rects: &[Rect], board: &Board, empty: bool) {
+/// 見方の行を描いた枠を返す（名札が避ける）。
+fn words(painter: &Painter, rect: Rect, rects: &[Rect], board: &Board, empty: bool) -> Rect {
     let font = FontId::proportional(11.0);
     let left = |from: f32| {
         let wide = rect.right() - from - 12.0;
@@ -869,11 +872,12 @@ fn words(painter: &Painter, rect: Rect, rects: &[Rect], board: &Board, empty: bo
     if let Some(from) = over(&keys, at) {
         (keys, at) = left(from);
     }
+    let legend = Rect::from_min_size(at, keys.size());
     painter.galley(at, keys, MUTE);
     let wide = rect.width() - 24.0;
     let why = match &board.members {
         Section::Ready(members) if members.is_empty() => t("board-nobody"),
-        Section::Ready(_) => return,
+        Section::Ready(_) => return legend,
         Section::Failed(why) => t_with("board-members-unread", [("why", text(why).into())]),
     };
     let why = painter.layout(why, FontId::proportional(13.0), INK, wide);
@@ -884,6 +888,7 @@ fn words(painter: &Painter, rect: Rect, rects: &[Rect], board: &Board, empty: bo
         Pos2::new(middle.x, rect.top() + 12.0)
     };
     painter.galley(at, why, INK);
+    legend
 }
 
 /// 描く枠 `rect` の内の、収める枠の余り `at` を、行き先 `to` の余りへ `share`（0〜1）だけ寄せる。寄せた余りと、それを `rect` に
