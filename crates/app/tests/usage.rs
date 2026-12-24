@@ -715,3 +715,64 @@ fn 狭い幅では_全体の札は折り返し_図は幅に収まる() {
     let chart = harness.get_by_label_contains("いちばん大きいのは").rect();
     assert!(chart.right() <= 480.0, "{chart:?}");
 }
+
+/// 割増の板だけを持つ使用量（数はみな作り物）。
+fn with_long(long: lightboard_core::usage::long::Long) -> Usage {
+    let mut usage = usage();
+    usage.tables.as_mut().unwrap().summary.long = long;
+    usage
+}
+
+#[test]
+fn 割増の板は_出せない余分を_ーで_分からない_model_を名で出し_段の注は段から数えた時だけ() {
+    use lightboard_core::usage::long::{Long, Model};
+    let model = |name: &str, terms: &str, extra: Option<i64>| Model {
+        model: name.to_owned(),
+        threshold: 272_000,
+        terms: terms.to_owned(),
+        requests: 40,
+        over: 4,
+        extra,
+        ..Model::default()
+    };
+    let bands = "送り手が数えた欄の無い前の行は";
+    let banded = Long {
+        models: vec![
+            model(
+                "claude-haiku-5-5",
+                "usage-long-terms-haiku",
+                Some(3_000_000),
+            ),
+            model("gpt-6.3-astra", "usage-long-terms-astra", None),
+        ],
+        unknown: vec!["x-model".to_owned()],
+        banded: true,
+        ..Long::default()
+    };
+    let harness = shown(Lang::Ja, &with_long(banded));
+    assert!(count(&harness, "$3.00") >= 1);
+    // 「—」はほかの表にも在るので、板の無い見本との差で見る（Astra の余分の 1 つ）。
+    let plain = shown(Lang::Ja, &with_long(Long::default()));
+    assert_eq!(count(&harness, "—"), count(&plain, "—") + 1);
+    assert_eq!(count(&harness, "記録なし"), 1, "effort の表の 1 つだけ");
+    assert!(has_contains(
+        &harness,
+        "割増が分からない model（境の表に無い）: x-model"
+    ));
+    assert!(has_contains(&harness, bands));
+    // 欄の在る行だけ: 余分が一部だけの印と、表に無い model の境の字。段の注は出さない。
+    let mut partial = model("gpt-6.3-astra", "usage-long-terms-astra", Some(500_000));
+    partial.extra_partial = true;
+    let counted = Long {
+        models: vec![partial, model("claude-new-6-0", "", Some(10_000))],
+        ..Long::default()
+    };
+    let harness = shown(Lang::Ja, &with_long(counted));
+    assert_eq!(count(&harness, "$0.50（出せた行の分だけ）"), 1);
+    assert_eq!(count(&harness, "272k から（倍は分からない）"), 1);
+    assert!(!has_contains(&harness, bands));
+}
+
+fn has_contains(harness: &Harness<'_, App>, text: &str) -> bool {
+    harness.query_all_by_label_contains(text).count() > 0
+}

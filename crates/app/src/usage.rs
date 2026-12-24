@@ -411,14 +411,18 @@ fn long_input(ui: &mut Ui, long: &Long) {
                         Cell::new(count(model.requests)),
                         Cell::new(over),
                         Cell::maybe(percent(model.over, model.requests)),
-                        Cell::maybe(model.extra.map(|extra| {
-                            let extra = dollars(extra);
-                            if model.extra_partial {
-                                t_with("usage-long-partial", [("extra", extra.into())])
-                            } else {
-                                extra
-                            }
-                        })),
+                        // 出せない余分は、余分に払った所の表と同じ「—」（記録が無いのでなく、記録から出せない）。
+                        model.extra.map_or_else(
+                            || Cell::quiet("—".to_owned()),
+                            |extra| {
+                                let extra = dollars(extra);
+                                Cell::new(if model.extra_partial {
+                                    t_with("usage-long-partial", [("extra", extra.into())])
+                                } else {
+                                    extra
+                                })
+                            },
+                        ),
                         Cell::new(peak),
                     ]
                 })
