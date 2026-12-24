@@ -51,4 +51,4 @@ Open `http://127.0.0.1:18810/` in the browser. The Home screen shows whether eac
 | [Development](development.md) | The crates, checks, building an image locally, dependency advisories, editing this book |
 | [Releasing](release.md) | How to release, and what to do when it fails |
 
-Changes are listed in the [CHANGELOG](https://github.com/uraitakahito/lightboard/blob/main/CHANGELOG.md) (Japanese). The license is [MIT](https://github.com/uraitakahito/lightboard/blob/main/LICENSE).
+Changes are listed in the [CHANGELOG](https://github.com/uraitakahito/lightboard/blob/main/CHANGELOG.md) (Japanese). The license is [MIT](https://github.com/uraitakahito/lightboard/blob/main/LICENSE). The GitHub mark shown on the board is a trademark of GitHub, Inc., and the license does not apply to it ([NOTICE](https://github.com/uraitakahito/lightboard/blob/main/NOTICE)).

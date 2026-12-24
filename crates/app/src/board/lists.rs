@@ -17,6 +17,7 @@ use lightboard_core::section::Section;
 use lightboard_core::tasks::Answerer;
 use lightboard_core::tasks::shared_head;
 
+use super::dest::{self, Destination};
 use super::href;
 use super::plan::role;
 use super::turns;
@@ -374,9 +375,12 @@ impl<'a> Lists<'a> {
         let sense = UiBuilder::new()
             .id_salt((part, id, href))
             .sense(Sense::click());
+        let dest = Destination::of(href);
         let row = ui.scope_builder(sense, |ui| {
             let colors = colors(ui);
-            let ground = ui.response().contains_pointer().then_some(colors.card);
+            // 指の下と、keyboard の focus の行は、同じ姿。
+            let near = ui.response().contains_pointer() || ui.response().has_focus();
+            let ground = near.then_some(colors.card);
             // 新しく来た行は、地を塗らずに左の線で知らせる（板の透けた地の上で、字と地の比を下げない）。
             let glow = (left > 0.0).then(|| colors.accent.gamma_multiply(left as f32));
             // 高さは描いてみるまで分からないので、地は後から敷く。
@@ -386,11 +390,20 @@ impl<'a> Lists<'a> {
             style.wrap_mode = Some(TextWrapMode::Truncate);
             ui.spacing_mut().item_spacing.y = 1.0;
             let margin = Margin::symmetric(6, 4);
+            // 右に、行き先の印の場所を空ける。
             let inside = egui::Frame::new().inner_margin(margin).show(ui, |ui| {
-                ui.set_width(ui.available_width());
+                ui.set_width(ui.available_width() - dest::ROOM);
                 show(ui);
             });
             let rect = inside.response.rect;
+            let mark = Rect::from_min_max(
+                rect.right_top(),
+                rect.right_bottom() + vec2(dest::ROOM, 0.0),
+            );
+            dest.paint(ui, mark);
+            // 印の所も、行の押せる所に入れる。
+            ui.advance_cursor_after_rect(mark);
+            let rect = rect.union(mark);
             if let Some(ground) = ground {
                 let shape = egui::Shape::rect_filled(rect, CornerRadius::same(4), ground);
                 ui.painter().set(under, shape);
@@ -401,7 +414,17 @@ impl<'a> Lists<'a> {
             }
         });
         self.highs[lines - 1] = row.response.rect.height();
-        act(&row.response, href, self.follow);
+        if dest == Destination::GitHub {
+            let name = t_with(
+                "board-open-github",
+                [("name", link_label(href, "", "").into())],
+            );
+            let role = egui::accesskit::Role::Link;
+            row.response
+                .widget_info(|| egui::WidgetInfo::labeled(role, true, &name));
+        }
+        let row = row.response.on_hover_cursor(egui::CursorIcon::PointingHand);
+        act(&row, href, self.follow);
     }
 
     /// 答える番 1 つ: 名（課題の Key か、宛先）・見出し・待った長さ。押すと、その頼みの所の課題のやりとりへ。
