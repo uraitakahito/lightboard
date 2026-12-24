@@ -1232,6 +1232,11 @@ mod tests {
         }
         assert!(!turns::is_standby(&board, idle));
         assert!(turns::standby(&board).is_none());
+        // 手を動かしている者も、控えにしない。
+        let (_, ready) = scene_board(Vec::new());
+        let mut busy = idle.clone();
+        busy.pace = Pace::Busy;
+        assert!(!turns::is_standby(&ready, &busy));
         board.messages = Section::Failed(lightboard_core::text::Text::new("upstream-unreachable"));
         assert!(!turns::is_standby(&board, idle));
         let (map, _) = drawn(&members, &board);
