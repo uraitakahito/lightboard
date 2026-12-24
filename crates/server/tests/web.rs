@@ -57,6 +57,8 @@ async fn 画面の_path_には_どれも同じ_html_を返し_csp_を付ける()
         "/messages/tasks",
         "/messages/tasks/AI-82",
         "/pages/",
+        "/settings/sound",
+        "/settings/look",
     ] {
         let (status, headers, body) = fetch(path, &[]).await;
         assert_eq!(status, StatusCode::OK, "{path}");
@@ -73,9 +75,16 @@ async fn 画面の_path_には_どれも同じ_html_を返し_csp_を付ける()
         let (status, _, body) = fetch(path, &[(header::IF_NONE_MATCH, "*")]).await;
         assert_eq!((status, body), (StatusCode::OK, home.clone()), "{path}");
     }
-    let (status, headers, _) = fetch("/usage/no-such", &[]).await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
-    assert_eq!(headers[header::CONTENT_TYPE], "application/json");
+    // 設定は、分類を書かなければ音の分類へ送る。
+    let (status, headers, _) = fetch("/settings", &[]).await;
+    assert_eq!(status, StatusCode::PERMANENT_REDIRECT);
+    assert_eq!(headers[header::LOCATION], "/settings/sound");
+    // 知らない path と、設定のまだ無い分類は 404。
+    for path in ["/usage/no-such", "/settings/saved"] {
+        let (status, headers, _) = fetch(path, &[]).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{path}");
+        assert_eq!(headers[header::CONTENT_TYPE], "application/json");
+    }
 }
 
 #[tokio::test]

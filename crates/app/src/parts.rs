@@ -204,3 +204,104 @@ pub fn find(ui: &mut Ui, id: &str, hint: String, text: &mut String) -> bool {
         .accesskit_node_builder(id, |node| node.set_label(hint.clone()));
     edit.lost_focus() && ui.input(|input| input.key_pressed(Key::Enter))
 }
+
+/// 入り切りの部品の見え方: オン・オフと、オンだが今は効かない（黄）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Switch {
+    On,
+    Off,
+    /// オンだが、今は効かない（音なら、ブラウザがまだ鳴らさせない）。
+    Waiting,
+}
+
+/// 入り切りの部品（つまみと、状態の字）。押したら `clicked()`。読み上げは「名、オン」の形（`name` が名、`state` が状態の字）。
+/// どの入り切りも、この 1 つの部品で描く。
+pub fn switch(ui: &mut Ui, look: Switch, name: &str, state: &str) -> Response {
+    let colors = colors(ui);
+    let font = egui::TextStyle::Body.resolve(ui.style());
+    let ink = match look {
+        Switch::Waiting => colors.warn,
+        Switch::On | Switch::Off => colors.fg,
+    };
+    let text = ui.painter().layout_no_wrap(state.to_owned(), font, ink);
+    let track = egui::vec2(30.0, 16.0);
+    let size = egui::vec2(track.x + 6.0 + text.size().x, track.y.max(text.size().y));
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+    let on = look != Switch::Off;
+    response.widget_info(|| {
+        let label = t_with(
+            "switch-label",
+            [("name", name.into()), ("state", state.into())],
+        );
+        egui::WidgetInfo::selected(egui::accesskit::Role::Switch, ui.is_enabled(), on, label)
+    });
+    if ui.is_rect_visible(rect) {
+        let painter = ui.painter();
+        let bar = egui::Rect::from_min_size(
+            egui::pos2(rect.left(), rect.center().y - track.y / 2.0),
+            track,
+        );
+        let fill = match look {
+            Switch::On => colors.accent,
+            Switch::Waiting => colors.warn,
+            Switch::Off => colors.line,
+        };
+        painter.rect_filled(bar, track.y / 2.0, fill);
+        let knob_x = if on {
+            bar.right() - track.y / 2.0
+        } else {
+            bar.left() + track.y / 2.0
+        };
+        painter.circle_filled(
+            egui::pos2(knob_x, bar.center().y),
+            track.y / 2.0 - 2.0,
+            colors.bg,
+        );
+        if response.has_focus() {
+            painter.rect_stroke(
+                bar.expand(2.0),
+                track.y / 2.0 + 2.0,
+                Stroke::new(1.0, colors.accent),
+                egui::StrokeKind::Outside,
+            );
+        }
+        let at = egui::pos2(bar.right() + 6.0, rect.center().y - text.size().y / 2.0);
+        painter.galley(at, text, ink);
+    }
+    response
+}
+
+/// 歯車の釦（設定）。`selected` なら、今の札と同じ地を付ける。読み上げの名は `name`。
+pub fn gear(ui: &mut Ui, selected: bool, name: &str) -> Response {
+    let size = egui::vec2(24.0, 20.0);
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(
+            egui::accesskit::Role::Button,
+            ui.is_enabled(),
+            selected,
+            name,
+        )
+    });
+    if ui.is_rect_visible(rect) {
+        let visuals = ui.style().interact_selectable(&response, selected);
+        let painter = ui.painter();
+        if selected || response.hovered() || response.has_focus() {
+            painter.rect_filled(rect, 4.0, visuals.weak_bg_fill);
+        }
+        let ink = visuals.text_color();
+        let center = rect.center();
+        // 円と、8 つの歯。
+        for n in 0..8 {
+            let angle = std::f32::consts::TAU * n as f32 / 8.0;
+            let dir = egui::vec2(angle.cos(), angle.sin());
+            painter.line_segment(
+                [center + dir * 5.0, center + dir * 8.0],
+                Stroke::new(2.5, ink),
+            );
+        }
+        painter.circle_stroke(center, 5.0, Stroke::new(2.0, ink));
+        painter.circle_filled(center, 2.0, ink);
+    }
+    response
+}

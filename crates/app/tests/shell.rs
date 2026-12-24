@@ -219,19 +219,23 @@ fn 戻る_進むで_url_が替わったら_画面を合わせ_履歴には積ま
 
 #[test]
 fn 言語を替えると_字が替わり_答えも取り直す() {
-    // 上流の断りの文は、取った時の言語に固まっているので、取り直す。
+    // 言葉は設定の画面で替える。上流の断りの文は、取った時の言語に固まっているので、取り直す。
     let mut harness = opened("/", "/api/home", Ok(home()));
+    harness.state_mut().moved("/settings/look", "");
+    harness.run();
+    harness.state_mut().take_effects();
+    // 間違えて替えた人が戻れるよう、項の名はどちらの言葉でも同じ。
+    harness.get_by_label("言葉 / Language");
     harness.get_by_label("English").click();
     harness.run();
     harness.get_by_role_and_label(Role::Link, "Usage");
+    harness.get_by_label("言葉 / Language");
     let effects = harness.state_mut().take_effects();
     assert!(effects.contains(&Effect::Lang(Lang::En)), "{effects:?}");
-    assert!(
-        effects
-            .iter()
-            .any(|e| matches!(e, Effect::Fetch(f) if f.url == "/api/home")),
-        "{effects:?}"
-    );
+    // 帯の言葉の切り替えは無い。
+    let mut home = opened("/", "/api/home", Ok(home()));
+    home.run();
+    assert_eq!(home.query_all_by_label("English").count(), 0);
 }
 
 #[test]
@@ -308,8 +312,9 @@ fn 幅が替わって上の帯の段が増えても_切れずに描く() {
             _ => false,
         })
     };
+    // 帯の終わりの字（言葉の切り替えは、設定の画面へ移った）。
     assert!(seen("メッセージ"));
-    assert!(seen("English"));
+    assert!(seen("authzdesk ↗"));
 }
 
 #[test]

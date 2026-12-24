@@ -1,0 +1,212 @@
+//! 設定: browser に覚える、画面の好み（音・言葉と見た目）。
+//!
+//! 値の型と、覚える所との読み書きは、ここだけでする。画面の部品は、[`Settings`] を読み、替えた値を渡すだけ。
+//! - 音の入り切りは、前の版からの名 [`crate::sound::SOUND`]（`on`・`off`）のまま。
+//! - 新しい値（大きさ・鳴らす時・明暗・動き）は、1 つの名 [`SETTINGS`] に JSON でまとめる。読めない欄・知らない値の欄は、その欄だけ
+//!   既定にする（壊れた値で、ほかの欄を失わない）。
+//! - 言葉は、server も読む cookie のまま（web の側）。ほかの tab へ届けるために、替えた時に [`LANG`] にも写す。
+pub mod screen;
+
+use egui::ThemePreference;
+use serde_json::{Map, Value, json};
+
+use crate::Lang;
+use crate::sound::SOUND;
+
+/// 新しい値を覚える名（localStorage）。
+pub const SETTINGS: &str = "lightboard-settings";
+/// 選んだ言葉を、ほかの tab へ届けるために写す名（localStorage。読むのは cookie で、これは知らせだけに使う）。
+pub const LANG: &str = "lightboard-lang";
+
+/// 音の大きさ。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Volume {
+    Low,
+    Middle,
+    High,
+}
+
+impl Volume {
+    pub const ALL: [Self; 3] = [Self::Low, Self::Middle, Self::High];
+
+    /// 鳴らす強さ（0〜1）。中が前の版の決め打ちの 0.30。
+    pub fn loudness(self) -> f32 {
+        match self {
+            Self::Low => 0.15,
+            Self::Middle => 0.30,
+            Self::High => 0.50,
+        }
+    }
+
+    fn id(self) -> &'static str {
+        match self {
+            Self::Low => "low",
+            Self::Middle => "middle",
+            Self::High => "high",
+        }
+    }
+}
+
+/// 明暗。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Brightness {
+    /// OS の設定に従う。
+    System,
+    Dark,
+    Light,
+}
+
+impl Brightness {
+    pub const ALL: [Self; 3] = [Self::System, Self::Dark, Self::Light];
+
+    fn id(self) -> &'static str {
+        match self {
+            Self::System => "system",
+            Self::Dark => "dark",
+            Self::Light => "light",
+        }
+    }
+}
+
+/// 動き。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Motion {
+    /// OS の「動きを減らす」に従う。
+    System,
+    /// 減らす（OS の「動きを減らす」と同じ扱い）。
+    Calm,
+    /// 動かす。
+    Moving,
+}
+
+impl Motion {
+    pub const ALL: [Self; 3] = [Self::System, Self::Calm, Self::Moving];
+
+    fn id(self) -> &'static str {
+        match self {
+            Self::System => "system",
+            Self::Calm => "calm",
+            Self::Moving => "moving",
+        }
+    }
+}
+
+/// 設定の全部。既定は、覚えた値が無い時の物。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Settings {
+    /// 現況で、返事待ちが増えた時に鳴らす。
+    pub sound: bool,
+    pub volume: Volume,
+    /// 鳴らす時: 返事待ちの確認のページが増えた時。
+    pub ring_pages: bool,
+    /// 鳴らす時: 手の操作の頼みが増えた時。
+    pub ring_hands: bool,
+    pub brightness: Brightness,
+    pub motion: Motion,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            sound: true,
+            volume: Volume::Middle,
+            ring_pages: true,
+            ring_hands: true,
+            brightness: Brightness::System,
+            motion: Motion::System,
+        }
+    }
+}
+
+impl Settings {
+    /// 覚えた名と値を 1 つ読む（[`SOUND`] と [`SETTINGS`]）。知らない名は、何もしない。
+    pub fn restore(&mut self, name: &str, value: &str) {
+        match name {
+            SOUND => self.sound = value != "off",
+            SETTINGS => self.restore_stored(value),
+            _ => {}
+        }
+    }
+
+    fn restore_stored(&mut self, value: &str) {
+        let fresh = Self {
+            sound: self.sound,
+            ..Self::default()
+        };
+        *self = fresh;
+        let Ok(Value::Object(stored)) = serde_json::from_str::<Value>(value) else {
+            return;
+        };
+        let text = |name: &str| stored.get(name).and_then(Value::as_str);
+        let pick =
+            |name: &str, ids: &[&str]| text(name).and_then(|v| ids.iter().position(|id| *id == v));
+        if let Some(n) = pick("volume", &Volume::ALL.map(Volume::id)) {
+            self.volume = Volume::ALL[n];
+        }
+        if let Some(n) = pick("brightness", &Brightness::ALL.map(Brightness::id)) {
+            self.brightness = Brightness::ALL[n];
+        }
+        if let Some(n) = pick("motion", &Motion::ALL.map(Motion::id)) {
+            self.motion = Motion::ALL[n];
+        }
+        let flag = |name: &str| stored.get(name).and_then(Value::as_bool);
+        if let Some(on) = flag("ringPages") {
+            self.ring_pages = on;
+        }
+        if let Some(on) = flag("ringHands") {
+            self.ring_hands = on;
+        }
+    }
+
+    /// 覚える名と値（替わった物だけでなく、みな）。
+    pub fn saves(&self) -> [(&'static str, String); 2] {
+        let mut stored = Map::new();
+        stored.insert("volume".to_owned(), json!(self.volume.id()));
+        stored.insert("ringPages".to_owned(), json!(self.ring_pages));
+        stored.insert("ringHands".to_owned(), json!(self.ring_hands));
+        stored.insert("brightness".to_owned(), json!(self.brightness.id()));
+        stored.insert("motion".to_owned(), json!(self.motion.id()));
+        let sound = if self.sound { "on" } else { "off" };
+        [
+            (SOUND, sound.to_owned()),
+            (SETTINGS, Value::Object(stored).to_string()),
+        ]
+    }
+
+    /// 新しく増えた待ちの名（[`crate::sound::Bell::heard`]）のうち、鳴らす物。
+    pub fn rings(&self, names: Vec<String>) -> Vec<String> {
+        let kept = |name: &String| {
+            if name.starts_with("page ") {
+                self.ring_pages
+            } else if name.starts_with("hand ") {
+                self.ring_hands
+            } else {
+                true
+            }
+        };
+        names.into_iter().filter(kept).collect()
+    }
+
+    /// 動きを減らすか（`system` は、OS の「動きを減らす」）。
+    pub fn calm(&self, system: bool) -> bool {
+        match self.motion {
+            Motion::System => system,
+            Motion::Calm => true,
+            Motion::Moving => false,
+        }
+    }
+
+    /// egui に渡す明暗。
+    pub fn theme(&self) -> ThemePreference {
+        match self.brightness {
+            Brightness::System => ThemePreference::System,
+            Brightness::Dark => ThemePreference::Dark,
+            Brightness::Light => ThemePreference::Light,
+        }
+    }
+}
+
+/// [`LANG`] の値（ほかの tab が選んだ言葉）。
+pub fn lang_of(value: &str) -> Option<Lang> {
+    Lang::parse(value)
+}

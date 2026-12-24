@@ -28,13 +28,46 @@ nav-four-keys = Four Keys
 nav-messages = メッセージ
 nav-tasks = 課題
 nav-pages = ページ
-# 現況だけに出す、音の印（押すと替わる）。
-sound-on = 音: 入
+nav-settings = 設定
+# 入り切りの部品の、状態の字。
+switch-on = オン
+switch-off = オフ
+switch-label = { $name }、{ $state }
+# 現況だけに出す、音の印（状態はつまみと字、押すと何が起きるかは重ねた時の字）。
+sound-name = 音
 sound-on-why = PM の返事待ちの確認のページか、手の操作の頼みが新しく増えると、読み直しの後に 1 度鳴らす。押すと切る
-sound-locked = 音: 押して入れる
-sound-locked-why = 開き直した後は、ブラウザの決まりで、この画面を 1 度押すまで鳴らせない。どこを押しても鳴るようになる
-sound-off = 音: 切
+sound-locked = オン・まだ鳴らせない
+sound-locked-why = 開き直した後は、ブラウザの決まりで、この画面を 1 度押すまで鳴らせない。画面のどこかを 1 度押すと鳴らせる
 sound-off-why = 押すと入れる（PM の返事待ちが新しく増えた時に鳴らす）
+
+# 設定
+settings-back = ← 元の画面へ（Esc）
+settings-browser = 設定は、この browser だけに覚える（ほかの browser では、初めの値で開く）。
+settings-sound = 音
+settings-look = 言葉と見た目
+settings-sound-about = 現況の画面で、PM の返事待ちが新しく増えた時に鳴らす。
+settings-sound-on = 音を鳴らす
+settings-sound-now = 今の状態
+settings-sound-ready = この tab で鳴らせる
+settings-sound-locked = まだ鳴らせない（開き直した後は、ブラウザの決まりで、画面を 1 度押すまで鳴らせない）
+settings-sound-unlock = 鳴らせるようにする
+settings-sound-off = 鳴らさない（音を鳴らすがオフ）
+settings-volume = 大きさ
+settings-volume-low = 小
+settings-volume-middle = 中
+settings-volume-high = 大
+settings-ring = 鳴らす時
+settings-ring-pages = 返事待ちの確認のページが増えた時
+settings-ring-hands = 手の操作の頼みが増えた時
+settings-chime = 試しに鳴らす
+settings-brightness = 明暗
+settings-brightness-system = OS に従う
+settings-brightness-dark = 暗い
+settings-brightness-light = 明るい
+settings-motion = 動き
+settings-motion-system = OS に従う
+settings-motion-calm = 控えめ
+settings-motion-moving = 動かす
 
 # link の右クリックの menu
 link-open = 新しいタブで開く
@@ -699,3 +732,8 @@ board-unread = { $name }を読めません: { $why }
 board-keys = 飛ぶ光: メッセージ・色の付いた線: 返事待ち（頼んだ側から、持ち手へ流れる）・緑の輪: この 2 分に手を動かした・上の点: まだ届いていない・赤い字: 作業中のまま 15 分より長く止まっている
 board-nobody = 今居るメンバーはいません
 board-members-unread = メンバーを読めません（{ $why }）
+board-waiting = 人を待っている物
+board-fold = { $name }をたたむ
+board-unfold = { $name }を開く
+board-ci-short = 走っている { $live }・落ちた { $failed }
+board-done-short = merge { $merged }・成果 { $done }

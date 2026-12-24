@@ -16,8 +16,13 @@ pub const NOW: i64 = 1_795_404_896_789;
 
 /// 画面を、試験の枠に載せる。日本語の字は試験の font に無いので、幅は見ない。
 pub fn harness(app: App) -> Harness<'static, App> {
+    sized(app, egui::vec2(1280.0, 800.0))
+}
+
+/// 画面を、大きさ `size` の枠に載せる。
+pub fn sized(app: App, size: egui::Vec2) -> Harness<'static, App> {
     let mut harness = Harness::builder()
-        .with_size(egui::vec2(1280.0, 800.0))
+        .with_size(size)
         .allow_missing_glyphs()
         .build_ui_state(|ui, app: &mut App| app.ui(ui, NOW), app);
     harness.run();

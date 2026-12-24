@@ -1,5 +1,5 @@
 //! 画面と、その URL の path。
-use lightboard_core::screen::Screen;
+use lightboard_core::screen::{Screen, Topic};
 
 #[test]
 fn path_から画面を決め_同じ_path_に戻る() {
@@ -18,10 +18,17 @@ fn path_から画面を決め_同じ_path_に戻る() {
             Screen::Task("roster_330".to_owned()),
         ),
         ("/pages/", Screen::Pages),
+        ("/settings/sound", Screen::Settings(Topic::Sound)),
+        ("/settings/look", Screen::Settings(Topic::Look)),
     ] {
         assert_eq!(Screen::parse(path), Some(screen.clone()), "{path}");
         assert_eq!(screen.path(), path);
     }
+    // 設定は、分類を書かなければ音。
+    assert_eq!(
+        Screen::parse("/settings"),
+        Some(Screen::Settings(Topic::Sound))
+    );
 }
 
 #[test]
@@ -38,6 +45,11 @@ fn 画面でない_path_は_決めない() {
         "/api/home",
         "/static/boot.js",
         "/no/such",
+        // 設定の 2 段目の分類は、まだ無い。
+        "/settings/saved",
+        "/settings/about",
+        "/settings/board",
+        "/settings/",
     ] {
         assert_eq!(Screen::parse(path), None, "{path}");
     }

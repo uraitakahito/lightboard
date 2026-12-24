@@ -2,12 +2,15 @@
 //!
 //! 物は、画面の色より広い明るさを持てる自前の絵に描く（[`FORMAT`]。標本 4 つ・深さ付き）。その明るい所を半分ずつ縮めた絵に
 //! ぼかして重ね、明るさをまとめて、描く先へ不透明で写す。描く先に透明や深さが在るかには依らない。
+//!
+//! 図の上に板（[`Frost`]）が在れば、絵の全体を 1/2・1/4・1/8 に縮めてから戻したぼかしの絵も作り、仕上げで板の所だけ、それを
+//! 地の色と混ぜて、明るさに限りを付ける。
 use std::collections::BTreeMap;
 
 use bytemuck::{Pod, Zeroable};
 use wgpu::util::DeviceExt as _;
 
-use super::{Beam, Form, Mark, Scene, Solid, Spark, View};
+use super::{Beam, Form, Frost, Mark, Scene, Solid, Spark, View};
 
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 /// [`FORMAT`] に描けない GPU で使う形（明るさは 1 で切れ、滲みは弱くなる）。
@@ -15,6 +18,54 @@ const PLAIN: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth24Plus;
 /// 滲みの段の数。
 const LEVELS: usize = 6;
+/// 板の所のぼかしの段の数（1/2 から）。
+const FROSTS: usize = 3;
+/// 1 度に描ける板の数。
+const COVERS: usize = 8;
+
+/// 仕上げに渡す、板の枠と地。
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Pod, Zeroable)]
+struct Cover {
+    /// 板の枠（描く先の画素。左上と右下）。
+    rects: [[f32; 4]; COVERS],
+    /// 地の色（線形）と濃さ。
+    ground: [f32; 4],
+    /// 板の数・角の丸み（画素）・明るさの限り・下の限りなら 1。
+    more: [f32; 4],
+}
+
+impl Cover {
+    fn new(frost: &Frost, view: &View, size: [u32; 2]) -> Self {
+        let rect = view.rect;
+        let scale = [
+            size[0] as f32 / rect.width().max(1.0),
+            size[1] as f32 / rect.height().max(1.0),
+        ];
+        let mut rects = [[0.0; 4]; COVERS];
+        let shown = frost.rects.iter().take(COVERS);
+        for (onto, card) in rects.iter_mut().zip(shown) {
+            let (min, max) = (card.min - rect.min, card.max - rect.min);
+            *onto = [
+                min.x * scale[0],
+                min.y * scale[1],
+                max.x * scale[0],
+                max.y * scale[1],
+            ];
+        }
+        let ground = egui::Rgba::from(frost.ground);
+        Self {
+            rects,
+            ground: [ground.r(), ground.g(), ground.b(), frost.opacity],
+            more: [
+                frost.rects.len().min(COVERS) as f32,
+                frost.round * scale[1],
+                frost.limit,
+                if frost.floor { 1.0 } else { 0.0 },
+            ],
+        }
+    }
+}
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
@@ -88,6 +139,11 @@ struct Pictures {
     reads: Vec<wgpu::BindGroup>,
     /// 仕上げで読む組（`color` と、滲みの初めの段）。
     last: wgpu::BindGroup,
+    /// 板の所のぼかしの段（大きい順）と、それを作る時に読む組（`color`、続けて段を順に）。
+    frosts: Vec<wgpu::TextureView>,
+    frost_reads: Vec<wgpu::BindGroup>,
+    /// 仕上げで読む、板の組（ぼかしの初めの段と、板の枠）。
+    cover: wgpu::BindGroup,
 }
 
 struct Pipelines {
@@ -108,6 +164,9 @@ pub struct Gpu {
     uniform: wgpu::Buffer,
     bind: wgpu::BindGroup,
     read: wgpu::BindGroupLayout,
+    /// 仕上げで読む、板の組の形と、板の枠を置く buffer。
+    covering: wgpu::BindGroupLayout,
+    cover: wgpu::Buffer,
     sampler: wgpu::Sampler,
     meshes: BTreeMap<Form, Rows>,
     placed: Placed,
@@ -199,6 +258,28 @@ impl Gpu {
                 picture(2),
             ],
         });
+        let covering = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("図の板"),
+            entries: &[
+                picture(0),
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                },
+            ],
+        });
+        let cover = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("図の板"),
+            size: size_of::<Cover>() as u64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
         let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("図の目"),
             layout: &eye,
@@ -210,10 +291,12 @@ impl Gpu {
         Self {
             format,
             samples,
-            pipelines: Pipelines::new(device, [&eye, &read], format, samples, target),
+            pipelines: Pipelines::new(device, [&eye, &read, &covering], format, samples, target),
             uniform,
             bind,
             read,
+            covering,
+            cover,
             sampler: device.create_sampler(&wgpu::SamplerDescriptor {
                 mag_filter: wgpu::FilterMode::Linear,
                 min_filter: wgpu::FilterMode::Linear,
@@ -243,7 +326,8 @@ impl Gpu {
         };
     }
 
-    /// 自前の絵に描く。`size` は枠の画素の数、`time` は動きの時刻（秒）。
+    /// 自前の絵に描く。`size` は枠の画素の数、`time` は動きの時刻（秒）、`frost` は図の上の板。
+    #[allow(clippy::too_many_arguments)]
     pub fn draw(
         &mut self,
         device: &wgpu::Device,
@@ -252,6 +336,7 @@ impl Gpu {
         view: &View,
         size: [u32; 2],
         time: f32,
+        frost: &Frost,
     ) {
         let size = size.map(|n| n.max(1));
         if self.pictures.as_ref().is_none_or(|p| p.size != size) {
@@ -262,6 +347,8 @@ impl Gpu {
         };
         let uniform = Uniform::new(view, size, time);
         queue.write_buffer(&self.uniform, 0, bytemuck::bytes_of(&uniform));
+        let cover = Cover::new(frost, view, size);
+        queue.write_buffer(&self.cover, 0, bytemuck::bytes_of(&cover));
 
         let (view, resolve_target) = match &pictures.many {
             Some(many) => (many, Some(&pictures.color)),
@@ -311,11 +398,14 @@ impl Gpu {
         drop(pass);
 
         // 明るい所を縮めながらぼかし、小さい段から順に、大きい段へ足し戻す。
-        let mut step = |pipeline: &wgpu::RenderPipeline, from: usize, to: usize, load| {
+        let mut step = |pipeline: &wgpu::RenderPipeline,
+                        from: &wgpu::BindGroup,
+                        to: &wgpu::TextureView,
+                        load| {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("図の滲み"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &pictures.levels[to],
+                    view: to,
                     resolve_target: None,
                     depth_slice: None,
                     ops: wgpu::Operations {
@@ -326,16 +416,40 @@ impl Gpu {
                 ..Default::default()
             });
             pass.set_pipeline(pipeline);
-            pass.set_bind_group(0, &pictures.reads[from], &[]);
+            pass.set_bind_group(0, from, &[]);
             pass.draw(0..3, 0..1);
         };
         let clear = wgpu::LoadOp::Clear(wgpu::Color::BLACK);
-        step(&self.pipelines.bright, 0, 0, clear);
-        for level in 1..pictures.levels.len() {
-            step(&self.pipelines.down, level, level, clear);
+        let (levels, reads) = (&pictures.levels, &pictures.reads);
+        step(&self.pipelines.bright, &reads[0], &levels[0], clear);
+        for level in 1..levels.len() {
+            step(&self.pipelines.down, &reads[level], &levels[level], clear);
         }
-        for level in (1..pictures.levels.len()).rev() {
-            step(&self.pipelines.up, level + 1, level - 1, wgpu::LoadOp::Load);
+        for level in (1..levels.len()).rev() {
+            let load = wgpu::LoadOp::Load;
+            step(
+                &self.pipelines.up,
+                &reads[level + 1],
+                &levels[level - 1],
+                load,
+            );
+        }
+        // 板の所のぼかし: 絵の全体を縮め、小さい段から足し戻す（仕上げで、足した段の数で割る）。板が無ければ作らない。
+        if frost.rects.is_empty() {
+            return;
+        }
+        let (frosts, reads) = (&pictures.frosts, &pictures.frost_reads);
+        for level in 0..frosts.len() {
+            step(&self.pipelines.down, &reads[level], &frosts[level], clear);
+        }
+        for level in (1..frosts.len()).rev() {
+            let load = wgpu::LoadOp::Load;
+            step(
+                &self.pipelines.up,
+                &reads[level + 1],
+                &frosts[level - 1],
+                load,
+            );
         }
     }
 
@@ -344,6 +458,7 @@ impl Gpu {
         if let Some(pictures) = &self.pictures {
             pass.set_pipeline(&self.pipelines.finish);
             pass.set_bind_group(0, &pictures.last, &[]);
+            pass.set_bind_group(1, &pictures.cover, &[]);
             pass.draw(0..3, 0..1);
         }
     }
@@ -398,6 +513,24 @@ impl Gpu {
                 ],
             })
         };
+        let frosts: Vec<_> = (1..=FROSTS)
+            .map(|level| size.map(|n| (n >> level).max(1)))
+            .map(|size| make(size, self.format, 1, read))
+            .collect();
+        let cover = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("図の板"),
+            layout: &self.covering,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(&frosts[0]),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: self.cover.as_entire_binding(),
+                },
+            ],
+        });
         Pictures {
             size,
             many: (self.samples > 1).then(|| make(size, self.format, self.samples, none)),
@@ -407,6 +540,12 @@ impl Gpu {
                 .map(|from| bind(from, from))
                 .collect(),
             last: bind(&color, &levels[0]),
+            frost_reads: std::iter::once(&color)
+                .chain(&frosts)
+                .map(|from| bind(from, from))
+                .collect(),
+            cover,
+            frosts,
             color,
             levels,
         }
@@ -416,7 +555,7 @@ impl Gpu {
 impl Pipelines {
     fn new(
         device: &wgpu::Device,
-        [eye, read]: [&wgpu::BindGroupLayout; 2],
+        [eye, read, covering]: [&wgpu::BindGroupLayout; 3],
         format: wgpu::TextureFormat,
         samples: u32,
         target: wgpu::TextureFormat,
@@ -429,14 +568,18 @@ impl Pipelines {
         };
         let things = shader("図の物", include_str!("scene.wgsl"));
         let screen = shader("図の仕上げ", include_str!("finish.wgsl"));
-        let layout_of = |group| {
+        let layout_of = |groups: &[Option<&wgpu::BindGroupLayout>]| {
             device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some("図"),
-                bind_group_layouts: &[Some(group)],
+                bind_group_layouts: groups,
                 immediate_size: 0,
             })
         };
-        let (eye, read) = (layout_of(eye), layout_of(read));
+        let (eye, last) = (
+            layout_of(&[Some(eye)]),
+            layout_of(&[Some(read), Some(covering)]),
+        );
+        let read = layout_of(&[Some(read)]);
 
         let thing = |name: &str, buffers: &[Option<wgpu::VertexBufferLayout<'_>>], solid: bool| {
             let add = wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING;
@@ -483,10 +626,10 @@ impl Pipelines {
                 cache: None,
             })
         };
-        let full = |entry: &str, format, blend| {
+        let full = |entry: &str, format, blend, layout: &wgpu::PipelineLayout| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(entry),
-                layout: Some(&read),
+                layout: Some(layout),
                 vertex: wgpu::VertexState {
                     module: &screen,
                     entry_point: Some("full_vs"),
@@ -549,9 +692,9 @@ impl Pipelines {
                 &[Some(layout(size_of::<Spark>(), each, &spark))],
                 false,
             ),
-            bright: full("bright_fs", format, None),
-            down: full("down_fs", format, None),
-            up: full("up_fs", format, Some(add)),
+            bright: full("bright_fs", format, None, &read),
+            down: full("down_fs", format, None, &read),
+            up: full("up_fs", format, Some(add), &read),
             finish: full(
                 if target.is_srgb() {
                     "finish_linear_fs"
@@ -560,6 +703,7 @@ impl Pipelines {
                 },
                 target,
                 None,
+                &last,
             ),
         }
     }

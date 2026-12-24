@@ -26,13 +26,46 @@ nav-four-keys = Four Keys
 nav-messages = Messages
 nav-tasks = Tasks
 nav-pages = Pages
-# The sound switch, shown on the Board only (click to change).
-sound-on = Sound: on
+nav-settings = Settings
+# The state words of an on/off switch.
+switch-on = On
+switch-off = Off
+switch-label = { $name }: { $state }
+# The sound switch, shown on the Board only (the switch and words give the state; the hover text says what a click does).
+sound-name = Sound
 sound-on-why = Plays once after the board refreshes, when a confirmation page or a hands-on request newly waits for the PM. Click to turn off
-sound-locked = Sound: click to enable
+sound-locked = On, cannot play yet
 sound-locked-why = After the page is reopened, the browser does not allow sound until you click this screen once. A click anywhere allows it
-sound-off = Sound: off
 sound-off-why = Click to turn on (plays when something newly waits for the PM)
+
+# Settings
+settings-back = ← Back (Esc)
+settings-browser = Settings are kept in this browser only (another browser opens with the defaults).
+settings-sound = Sound
+settings-look = Language and look
+settings-sound-about = Plays on the Board when something newly waits for the PM.
+settings-sound-on = Play sound
+settings-sound-now = Now
+settings-sound-ready = Can play in this tab
+settings-sound-locked = Cannot play yet (after the page is reopened, the browser does not allow sound until you click once)
+settings-sound-unlock = Allow sound
+settings-sound-off = Does not play (Play sound is off)
+settings-volume = Volume
+settings-volume-low = Low
+settings-volume-middle = Medium
+settings-volume-high = High
+settings-ring = Play when
+settings-ring-pages = A confirmation page newly waits
+settings-ring-hands = A hands-on request newly waits
+settings-chime = Play a test sound
+settings-brightness = Brightness
+settings-brightness-system = Follow the OS
+settings-brightness-dark = Dark
+settings-brightness-light = Light
+settings-motion = Motion
+settings-motion-system = Follow the OS
+settings-motion-calm = Reduced
+settings-motion-moving = Full
 
 # The context menu of a link
 link-open = Open in a new tab
@@ -705,3 +738,8 @@ board-unread = Could not read { $name }: { $why }
 board-keys = Flying lights: messages. Colored lines: waiting for a reply (from who asked to who has it). Green ring: worked in the last 2 minutes. Dots above: undelivered. Red text: says it is working, but still for over 15 minutes
 board-nobody = No members are here now
 board-members-unread = Could not read the members ({ $why })
+board-waiting = Waiting on people
+board-fold = Fold { $name }
+board-unfold = Open { $name }
+board-ci-short = { $live } running, { $failed } failed
+board-done-short = { $merged } merged, { $done } reports

@@ -6,7 +6,9 @@ use std::task::{Context, Poll, Waker};
 
 use egui::{Color32, Pos2, Rect, vec2};
 use lightboard_app::scene::gpu::Gpu;
-use lightboard_app::scene::{Beam, Camera, Form, Ink, Mark, Scene, Sign, Solid, Spark, View};
+use lightboard_app::scene::{
+    Beam, Camera, Form, Frost, Ink, Mark, Scene, Sign, Solid, Spark, View,
+};
 
 const SIZE: [u32; 2] = [768, 512];
 const CAMERA: Camera = Camera {
@@ -43,6 +45,11 @@ impl Picture {
 }
 
 fn draw(scene: &Scene, camera: &Camera, time: f32) -> Picture {
+    draw_under(scene, camera, time, &Frost::default())
+}
+
+/// 図の上に板 `frost` を置いて描く。
+fn draw_under(scene: &Scene, camera: &Camera, time: f32, frost: &Frost) -> Picture {
     let instance = wgpu::Instance::default();
     let adapter = now(instance.request_adapter(&Default::default())).expect("GPU が無い");
     let limits = wgpu::Limits::downlevel_webgl2_defaults().using_resolution(adapter.limits());
@@ -73,7 +80,7 @@ fn draw(scene: &Scene, camera: &Camera, time: f32) -> Picture {
     let mut gpu = Gpu::new(&adapter, &device, format);
     gpu.place(&device, scene);
     let mut encoder = device.create_command_encoder(&Default::default());
-    gpu.draw(&device, &queue, &mut encoder, &view, SIZE, time);
+    gpu.draw(&device, &queue, &mut encoder, &view, SIZE, time, frost);
     let onto = target.create_view(&Default::default());
     let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
         color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -197,4 +204,74 @@ fn 立体は_後ろの棒を隠し_手前の棒を隠さない() {
         back > front + 200,
         "手前に立体: {front}・後ろに立体: {back}"
     );
+}
+
+/// 画素の相対の明るさ（WCAG。描く先は gamma の形）。
+fn luminance([r, g, b]: [u8; 3]) -> f32 {
+    let channel = |c: u8| {
+        let c = f32::from(c) / 255.0;
+        if c <= 0.04045 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
+}
+
+#[test]
+fn 板の所は_後ろに明るい物が来ても_明るさの限りを越えない() {
+    // 板の真ん中を、明るい太い棒が横切る。
+    let bright = |power| Scene {
+        beams: vec![Beam {
+            radius: 30.0,
+            ..beam([-300.0, 0.0, 0.0], [300.0, 0.0, 0.0], power)
+        }],
+        ..Scene::default()
+    };
+    let card = Rect::from_min_size(Pos2::new(40.0, 150.0), vec2(300.0, 200.0));
+    // 揺らぎと 8 bit の丸めの分（sRGB の値の 1 段）だけは越えてよい: 明るさ `limit` の灰を、sRGB の値で `steps` 段ずらした灰の明るさ。
+    let gray = |limit: f32, steps: f32| {
+        let encoded = if limit <= 0.003_130_8 {
+            limit * 12.92
+        } else {
+            1.055 * limit.powf(1.0 / 2.4) - 0.055
+        };
+        let value = (encoded * 255.0 + steps).clamp(0.0, 255.0).round() as u8;
+        luminance([value; 3])
+    };
+    for theme in [egui::Theme::Dark, egui::Theme::Light] {
+        let glass = lightboard_app::theme::of(theme).glass;
+        let (limit, floor) = (glass.limit, glass.light);
+        let frost = Frost {
+            rects: vec![card],
+            round: 10.0,
+            ground: glass.ground,
+            opacity: glass.opacity,
+            limit,
+            floor,
+        };
+        let picture = draw_under(&bright(4.0), &CAMERA, 0.0, &frost);
+        let inside = picture.view.place([-120.0, 0.0, 0.0]).unwrap();
+        assert!(card.contains(inside), "{inside:?}");
+        let light = luminance(picture.at(inside));
+        if floor {
+            assert!(light >= gray(limit, -1.0), "明るい組の板: {light}");
+        } else {
+            assert!(light <= gray(limit, 1.0), "暗い組の板: {light}");
+        }
+        // 板の外の同じ棒は、限りよりずっと明るい（棒が板の所でだけ抑えられている）。
+        let outside = picture.view.place([120.0, 0.0, 0.0]).unwrap();
+        assert!(!card.contains(outside));
+        assert!(luminance(picture.at(outside)) > 0.2);
+        // 板の所に明るい物が無ければ、地の色と混ぜたまま（暗い組では限りより暗い）。
+        let quiet = draw_under(&Scene::default(), &CAMERA, 0.0, &frost);
+        let light = luminance(quiet.at(card.center()));
+        if !floor {
+            assert!(
+                light < limit * 0.8,
+                "明るい物の無い所も限りまで明るい: {light}"
+            );
+        }
+    }
 }

@@ -24,6 +24,21 @@ pub struct Scene {
     pub sparks: Vec<Spark>,
 }
 
+/// 図の上に浮かべた板。板の所の図を、ぼかして地の色と混ぜ、明るさに限りを付ける（板の上の字を、後ろに何が来ても読めるように）。
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Frost {
+    /// 板の枠（画面の点。図の枠と同じ座標）。8 枚まで。
+    pub rects: Vec<egui::Rect>,
+    /// 角の丸み（点）。
+    pub round: f32,
+    /// 混ぜる地の色と、その濃さ（0〜1）。
+    pub ground: Color32,
+    pub opacity: f32,
+    /// 地の相対の明るさの限りと、それが下の限りか（`false` なら上の限り）。
+    pub limit: f32,
+    pub floor: bool,
+}
+
 /// 色と、光の強さ（1 を超えると、まわりに滲む）。
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
