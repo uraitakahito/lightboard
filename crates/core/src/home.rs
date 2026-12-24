@@ -1,4 +1,4 @@
-//! 入口（`GET /api/home`）: 上流ごとの、つながっているか。
+//! 入口（`GET /api/home`）: server の版と、上流ごとの、つながっているか。
 use serde::{Deserialize, Serialize};
 
 use crate::text::Text;
@@ -6,6 +6,9 @@ use crate::text::Text;
 /// 答えの全部。上流の並びは、画面に出す順。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Home {
+    /// server の版（前の版の server には無い）。
+    #[serde(default)]
+    pub version: String,
     pub services: Vec<Service>,
 }
 

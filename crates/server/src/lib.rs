@@ -167,6 +167,7 @@ async fn healthz() -> Response {
 async fn home(State(upstreams): State<Arc<Upstreams>>) -> Json<Home> {
     let services = upstreams.health().await;
     Json(Home {
+        version: env!("CARGO_PKG_VERSION").to_owned(),
         services: services
             .into_iter()
             .map(|(id, status)| Service {

@@ -41,8 +41,8 @@ async fn 前の_url_を_今の画面へ_308_で送る() {
             format!("/graph/network?from=2026-12-01&session={ID}"),
         ),
         (
-            "/graph/network/task/AI-82?label=a:b".to_owned(),
-            "/graph/network?label=a:b&task=AI-82".to_owned(),
+            "/graph/network/task/EA-1?label=a:b".to_owned(),
+            "/graph/network?label=a:b&task=EA-1".to_owned(),
         ),
         // 引数の前の名。ほかの引数と並びは残し、今の名も在れば、そちらを取る。
         (format!("/graph/network?actor={ID}"), session),
@@ -65,8 +65,8 @@ async fn 前の_url_を_今の画面へ_308_で送る() {
         ("/messages/".to_owned(), "/messages".to_owned()),
         ("/messages/tasks/".to_owned(), "/messages/tasks".to_owned()),
         (
-            "/messages/tasks/AI-82/?at=n".to_owned(),
-            "/messages/tasks/AI-82?at=n".to_owned(),
+            "/messages/tasks/EA-1/?at=n".to_owned(),
+            "/messages/tasks/EA-1?at=n".to_owned(),
         ),
     ] {
         let to = (StatusCode::PERMANENT_REDIRECT, Some(new.clone()));

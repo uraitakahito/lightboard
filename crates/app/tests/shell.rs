@@ -23,6 +23,7 @@ fn home() -> Vec<u8> {
         version: version.to_owned(),
     };
     serde_json::to_vec(&Home {
+        version: "9.9.9".to_owned(),
         services: vec![
             service("castlist", up("6.0.0")),
             service("artifact-shelf", up("2.1.0")),

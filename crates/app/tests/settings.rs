@@ -117,7 +117,7 @@ fn 鳴らす時と_動きと_明暗は_設定に従う() {
 }
 
 #[test]
-fn 設定の画面は_1_段目の分類だけを左に出し_歯車と_esc_で元の画面へ戻る() {
+fn 設定の画面は_5_つの分類を左に出し_歯車と_esc_で元の画面へ戻る() {
     // 歯車で開くと、音の分類。元の画面へ戻る行き先は、開く前の画面。
     let mut harness = open("/messages");
     harness.run();
@@ -127,17 +127,12 @@ fn 設定の画面は_1_段目の分類だけを左に出し_歯車と_esc_で�
     assert_eq!(pushed(&mut harness), ["/settings/sound"]);
     harness.run();
     assert_eq!(harness.state().status()["screen"], "/settings/sound");
-    for topic in ["音", "言葉と見た目"] {
+    for topic in ["音", "言葉と見た目", "覚えている物", "この画面について"] {
         harness.get_by_role_and_label(egui::accesskit::Role::Link, topic);
     }
-    // 2 段目の分類は、まだ出さない。
-    for later in ["覚えている物", "この画面について"] {
-        assert_eq!(
-            harness.query_all_by_label_contains(later).count(),
-            0,
-            "{later}"
-        );
-    }
+    // 「現況」は、上の帯の札と分類の 2 つ。
+    let board = harness.query_all_by_role_and_label(egui::accesskit::Role::Link, "現況");
+    assert_eq!(board.count(), 2);
     harness.get_by_label("← 元の画面へ（Esc）").click();
     harness.run();
     assert_eq!(pushed(&mut harness), ["/messages"]);

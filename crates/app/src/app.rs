@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use egui::{CentralPanel, ColorImage, Panel, RichText, ScrollArea, TextWrapMode, Ui};
+use lightboard_core::clock;
 use lightboard_core::four_keys::FourKeys;
 use lightboard_core::home::{Home, Service, Status};
 use lightboard_core::links::Links;
@@ -20,6 +21,8 @@ use crate::network::{self, stage::Pick};
 use crate::pages;
 use crate::parts::{Switch, gear, heading, note, remote, switch};
 use crate::remote::{Failure, Fetch, Remote};
+use crate::settings::saved::{self, Group};
+use crate::settings::screen::Forget;
 use crate::settings::{self, Settings, Volume};
 use crate::sound::{self, Sound};
 use crate::task;
@@ -46,6 +49,8 @@ pub enum Effect {
     Lang(Lang),
     /// 選んだ見せ方（名と値）を覚える。次に開いた時に [`App::restore`] に渡す。
     Save(&'static str, String),
+    /// 覚えた物を、覚える所から消す（ほかの tab には、消した知らせが届き、[`App::forget`] に渡す）。
+    Forget(&'static str),
     /// 手元の file を選ぶ窓を開く。値は、出す拡張子（`.png,.txt`）。選んだ物は [`App::chosen`] に渡す。
     Choose(String),
     /// 現況で、返事待ちが新しく増えた（値は、その待ちの名と、大きさ）。ほかの tab がもう鳴らした待ち（[`sound::fresh`]）で
@@ -154,6 +159,8 @@ pub struct App {
     audible: bool,
     /// 設定の画面の「元の画面へ」の行き先（設定の画面を開く前の画面。無ければ現況）。
     back: Option<String>,
+    /// 設定の「みな消す」の確かめの段にいる。
+    asking: bool,
     /// 今の押しで鳴らせるようになったなら [`Sound::Locked`]（その押しが音の印の上でも、入り切りを替えない）。離したら無くす。
     pressed: Option<Sound>,
 }
@@ -189,12 +196,109 @@ impl App {
             audible: false,
             pressed: None,
             back: None,
+            asking: false,
         };
         app.moved(path, search);
         app
     }
 
     /// 覚えた見せ方を戻す。知らない名と値は、何もしない。
+    /// 覚えた物が消えた（この tab か、ほかの tab で）。tab ごとに持つ見せ方でも、手元の値を既定にする（読み直しでなく、
+    /// 既定に戻す。そうしないと、次に覚え直す時に古い値を書き戻す）。
+    pub fn forget(&mut self, name: &str) {
+        match name {
+            messages::DENSITY => self.messages.forget(),
+            unread::SINCE | unread::SEEN => self.pages.unread.forget(),
+            tasks::HIDDEN => self.tasks.restore(""),
+            board::cards::FOLDED => self.board.restore(""),
+            sound::SOUND | settings::SETTINGS => {
+                self.settings.restore(name, "");
+                self.calm = self.settings.calm(self.calm_system);
+            }
+            // 言葉の写し（`lightboard-lang`）を消しても、言葉は cookie のまま替えない。
+            _ => {}
+        }
+    }
+
+    /// まとまり 1 つを、この tab で既定にし、覚える所から消す。
+    fn forget_group(&mut self, group: Group) {
+        for name in group.names() {
+            self.forget(name);
+            self.effects.push(Effect::Forget(name));
+        }
+    }
+
+    /// 設定の「覚えている物」に並べる行。
+    fn saved_lines(&self) -> Vec<saved::Line> {
+        let none = || t("saved-none");
+        Group::ALL
+            .into_iter()
+            .map(|group| {
+                let (content, kept) = match group {
+                    Group::Hidden => {
+                        let hidden = self.tasks.hidden();
+                        let names: Vec<&str> = hidden.iter().map(String::as_str).collect();
+                        (
+                            if names.is_empty() {
+                                none()
+                            } else {
+                                names.join("、")
+                            },
+                            !names.is_empty(),
+                        )
+                    }
+                    Group::Unread => match self.pages.unread.kept() {
+                        (Some(since), seen) => (
+                            t_with(
+                                "saved-unread-content",
+                                [("since", clock::local(since).into()), ("seen", seen.into())],
+                            ),
+                            true,
+                        ),
+                        (None, _) => (none(), false),
+                    },
+                    Group::Density => {
+                        let dense = self.messages.dense();
+                        let name = if dense {
+                            t("saved-density-dense")
+                        } else {
+                            t("saved-density-wide")
+                        };
+                        (name, dense)
+                    }
+                    Group::Folded => {
+                        let cards = self.board.folded_cards();
+                        let names: Vec<String> = cards.iter().map(|card| card.title()).collect();
+                        (
+                            if names.is_empty() {
+                                none()
+                            } else {
+                                names.join("、")
+                            },
+                            !names.is_empty(),
+                        )
+                    }
+                    Group::Settings => {
+                        let changed = self.settings != Settings::default();
+                        (
+                            if changed {
+                                t("saved-settings-changed")
+                            } else {
+                                t("saved-settings-default")
+                            },
+                            changed,
+                        )
+                    }
+                };
+                saved::Line {
+                    group,
+                    content,
+                    kept,
+                }
+            })
+            .collect()
+    }
+
     pub fn restore(&mut self, name: &str, value: &str) {
         match name {
             messages::DENSITY => self.messages.restore(value),
@@ -479,7 +583,9 @@ impl App {
             self.fetch("/api/links", |app| &mut app.links);
         }
         match self.screen {
-            Some(Screen::Home) => self.fetch("/api/home", |app| &mut app.home),
+            Some(Screen::Home | Screen::Settings(Topic::About)) => {
+                self.fetch("/api/home", |app| &mut app.home);
+            }
             Some(Screen::Board) => self.fetch("/api/board", |app| &mut app.board.board),
             // 絞りの引数は、そのまま server に渡す（確かめるのは server）。
             Some(Screen::Usage) => {
@@ -670,10 +776,23 @@ impl App {
         let mut more_pages = None;
         let mut changed = None;
         let (sound_now, back) = (self.sound(), self.back_href());
+        let saved = self.saved_lines();
         CentralPanel::default().show(ui, |ui| match &self.screen {
             Some(Screen::Settings(topic)) => {
-                let now = (&self.settings, self.lang, sound_now);
-                changed = Some(settings::screen::body(ui, *topic, now, &back, &mut follow));
+                let now = settings::screen::Now {
+                    settings: &self.settings,
+                    lang: self.lang,
+                    sound: sound_now,
+                    saved: &saved,
+                    asking: self.asking,
+                };
+                let about = |ui: &mut Ui, follow: &mut Vec<Follow>| {
+                    reload = remote(ui, &self.home, |ui, home| {
+                        about_screen(ui, home, self.links.data(), follow);
+                    });
+                };
+                let body = settings::screen::body(ui, *topic, &now, &back, &mut follow, about);
+                changed = Some(body);
             }
             Some(Screen::Home) => {
                 reload = remote(ui, &self.home, |ui, home| {
@@ -752,6 +871,16 @@ impl App {
             chosen = changes.lang;
             if changes.chime {
                 self.effects.push(Effect::Chime(self.settings.volume));
+            }
+            if let Some(asking) = changes.asking {
+                self.asking = asking;
+            }
+            match changes.forget {
+                Some(Forget::Group(group)) => self.forget_group(group),
+                Some(Forget::All) => Group::ALL
+                    .into_iter()
+                    .for_each(|group| self.forget_group(group)),
+                None => {}
             }
         }
         if chosen != self.lang {
@@ -895,6 +1024,41 @@ fn about() -> [String; 7] {
 }
 
 /// 入口の、上流 1 つ。
+/// 設定の「この画面について」: 画面と server の版・上流・外の link の先・説明書。見るだけ。
+fn about_screen(ui: &mut Ui, home: &Home, links: Option<&Links>, follow: &mut Vec<Follow>) {
+    let mine = env!("CARGO_PKG_VERSION");
+    ui.label(t_with("about-version", [("version", mine.into())]));
+    if !home.version.is_empty() && home.version != mine {
+        // 開いたままの画面は、読み直すまで前の版で動く。
+        let text = t_with(
+            "about-server-newer",
+            [("version", home.version.as_str().into())],
+        );
+        ui.label(RichText::new(text).color(colors(ui).warn));
+    }
+    heading(ui, t("home-services"));
+    home.services.iter().for_each(|s| service(ui, s));
+    if let Some(links) = links {
+        heading(ui, t("about-links"));
+        for (name, url) in [
+            ("heptascope", &links.heptascope),
+            ("authzdesk", &links.authzdesk),
+        ] {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(name);
+                ui.label(if url.is_empty() {
+                    t("about-link-unset")
+                } else {
+                    url.clone()
+                });
+            });
+        }
+    }
+    ui.add_space(6.0);
+    link::link(ui, &t("about-docs"), &t("about-docs-url"), follow);
+    link::link(ui, &t("home-licenses"), LICENSES, follow);
+}
+
 fn service(ui: &mut Ui, service: &Service) {
     let purpose = match service.id.as_str() {
         "castlist" => t("home-castlist"),

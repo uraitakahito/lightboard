@@ -207,6 +207,16 @@ impl Screen {
     }
 
     /// 覚えた密度に戻す。
+    /// 覚えた密度を消した（既定の「広げる」に戻す）。
+    pub fn forget(&mut self) {
+        self.dense = false;
+    }
+
+    /// 今の密度が既定と違うか。
+    pub fn dense(&self) -> bool {
+        self.dense
+    }
+
     pub fn restore(&mut self, density: &str) {
         match density {
             "dense" => self.dense = true,

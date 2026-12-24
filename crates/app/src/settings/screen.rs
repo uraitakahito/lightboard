@@ -1,10 +1,11 @@
-//! 設定の画面: 左に分類、右に 1 つ（1 段目は、音と、言葉と見た目）。値は [`super::Settings`] を読み、替えた値を返すだけで、
-//! 覚えるのは画面の外（[`crate::App`]）。
+//! 設定の画面: 左に分類、右に 1 つ（音・言葉と見た目・現況・覚えている物・この画面について）。値は [`super::Settings`] と
+//! 覚えている物の行（[`saved::Line`]）を読み、替えた値と押した物を返すだけで、覚えるのも消すのも画面の外（[`crate::App`]）。
 use egui::{Panel, RichText, ScrollArea, Ui};
 use lightboard_core::screen::{Screen as PageScreen, Topic};
 
+use super::saved::{self, Group, KEPT};
 use super::{Brightness, Motion, Settings, Volume};
-use crate::i18n::{Lang, t};
+use crate::i18n::{Lang, t, t_with};
 use crate::link::{Follow, link, tab};
 use crate::parts::{Switch, heading, note, switch};
 use crate::sound::Sound;
@@ -20,6 +21,30 @@ pub struct Changes {
     pub lang: Lang,
     /// 「試しに鳴らす」を押した。
     pub chime: bool,
+    /// 覚えている物を消す（「戻す」「みな開く」も、消して既定にする）。
+    pub forget: Option<Forget>,
+    /// 「みな消す」の確かめの段に入る（`true`）・やめる（`false`）。
+    pub asking: Option<bool>,
+}
+
+/// 消す物。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Forget {
+    Group(Group),
+    /// 覚えている物を、みな（確かめの段で「消す」を押した）。
+    All,
+}
+
+/// 画面に出す、今の様子。
+pub struct Now<'a> {
+    pub settings: &'a Settings,
+    pub lang: Lang,
+    /// 音の様子（設定がオンでも、ブラウザがまだ鳴らさせないことがある）。
+    pub sound: Sound,
+    /// 覚えている物の行。
+    pub saved: &'a [saved::Line],
+    /// 「みな消す」の確かめの段にいる。
+    pub asking: bool,
 }
 
 /// 分類の列（左。狭い窓では上）。中の板より先に描く。
@@ -45,30 +70,39 @@ pub fn topics(ui: &mut Ui, topic: Topic, follow: &mut Vec<Follow>) {
     }
 }
 
-/// 中の板。`back` は「元の画面へ」の行き先、`now` は今の設定・言葉・音の様子（設定がオンでも、ブラウザがまだ鳴らさせない
-/// ことがある）。
+/// 中の板。`back` は「元の画面へ」の行き先。「この画面について」の中身は、読む物が画面の外に在るので `about` が描く。
 pub fn body(
     ui: &mut Ui,
     topic: Topic,
-    now: (&Settings, Lang, Sound),
+    now: &Now<'_>,
     back: &str,
     follow: &mut Vec<Follow>,
+    about: impl FnOnce(&mut Ui, &mut Vec<Follow>),
 ) -> Changes {
-    let (settings, lang, sound) = now;
     let mut changes = Changes {
-        settings: *settings,
-        lang,
+        settings: *now.settings,
+        lang: now.lang,
         chime: false,
+        forget: None,
+        asking: None,
     };
     ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
         link(ui, &t("settings-back"), back, follow);
         ui.add_space(6.0);
         match topic {
-            Topic::Sound => sound_topic(ui, &mut changes, sound),
+            Topic::Sound => sound_topic(ui, &mut changes, now.sound),
             Topic::Look => look_topic(ui, &mut changes),
+            Topic::Board => board_topic(ui, &mut changes, now.saved),
+            Topic::Saved => saved_topic(ui, &mut changes, now),
+            Topic::About => {
+                heading(ui, t("settings-about"));
+                about(ui, follow);
+            }
         }
         ui.add_space(10.0);
-        note(ui, t("settings-browser"));
+        if topic != Topic::About {
+            note(ui, t("settings-browser"));
+        }
     });
     changes
 }
@@ -78,6 +112,9 @@ pub fn name(topic: Topic) -> String {
     match topic {
         Topic::Sound => t("settings-sound"),
         Topic::Look => t("settings-look"),
+        Topic::Board => t("settings-board"),
+        Topic::Saved => t("settings-saved"),
+        Topic::About => t("settings-about"),
     }
 }
 
@@ -188,4 +225,80 @@ fn volumes() -> [String; 3] {
         t("settings-volume-middle"),
         t("settings-volume-high"),
     ]
+}
+
+/// 行の中の、まとまり 1 つ。
+fn line(saved: &[saved::Line], group: Group) -> Option<&saved::Line> {
+    saved.iter().find(|line| line.group == group)
+}
+
+fn board_topic(ui: &mut Ui, changes: &mut Changes, saved: &[saved::Line]) {
+    heading(ui, t("settings-board"));
+    let Some(folded) = line(saved, Group::Folded) else {
+        return;
+    };
+    row(ui, &t("settings-board-folded"), |ui| {
+        ui.label(folded.content.as_str());
+        if ui
+            .add_enabled(folded.kept, egui::Button::new(t("settings-board-unfold")))
+            .clicked()
+        {
+            changes.forget = Some(Forget::Group(Group::Folded));
+        }
+    });
+    note(ui, t("settings-board-motion"));
+}
+
+fn saved_topic(ui: &mut Ui, changes: &mut Changes, now: &Now<'_>) {
+    heading(ui, t("settings-saved"));
+    note(ui, t("settings-saved-about"));
+    for each in now.saved {
+        row(ui, &each.group.title(), |ui| {
+            ui.label(each.content.as_str());
+            let reset = egui::Button::new(t("settings-saved-reset"));
+            let response = ui.add_enabled(each.kept && !now.asking, reset);
+            if response.on_hover_text(each.group.after()).clicked() {
+                changes.forget = Some(Forget::Group(each.group));
+            }
+        });
+    }
+    ui.add_space(8.0);
+    if !now.asking {
+        if ui.button(t("settings-saved-all")).clicked() {
+            changes.asking = Some(true);
+        }
+        return;
+    }
+    // 確かめの段: 消える物と、消した後に起きる事と、戻せない事を、押す前に並べる。
+    egui::Frame::group(ui.style())
+        .stroke(egui::Stroke::new(1.5, colors(ui).warn))
+        .show(ui, |ui| {
+            ui.label(
+                RichText::new(t("settings-saved-ask"))
+                    .strong()
+                    .color(colors(ui).warn),
+            );
+            for group in Group::ALL {
+                ui.label(t_with(
+                    "settings-saved-ask-line",
+                    [
+                        ("name", group.title().into()),
+                        ("after", group.after().into()),
+                    ],
+                ));
+            }
+            note(
+                ui,
+                t_with("settings-saved-kept", [("names", KEPT.join("・").into())]),
+            );
+            ui.horizontal(|ui| {
+                if ui.button(t("settings-saved-forget")).clicked() {
+                    changes.forget = Some(Forget::All);
+                    changes.asking = Some(false);
+                }
+                if ui.button(t("settings-saved-cancel")).clicked() {
+                    changes.asking = Some(false);
+                }
+            });
+        });
 }

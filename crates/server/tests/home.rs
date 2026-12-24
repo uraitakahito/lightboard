@@ -178,3 +178,10 @@ fn 上流を待つ長さは_server_自身の時間切れより短い() {
     use lightboard::upstream::{HEALTH_TIMEOUT, TIMEOUT};
     assert!(HEALTH_TIMEOUT < TIMEOUT && TIMEOUT < lightboard::REQUEST_TIMEOUT);
 }
+
+#[tokio::test]
+async fn 答えに_server_の版を付ける() {
+    let app = lightboard::app(&settings_with(&[]));
+    let home: Home = read(&app, "/api/home").await;
+    assert_eq!(home.version, env!("CARGO_PKG_VERSION"));
+}
