@@ -451,3 +451,41 @@ async fn 候補を引けない時と遅い時も_使用量は待たせずに返�
         assert_eq!(usage.tables.unwrap().summary.total.cost, 7_260_000);
     }
 }
+
+#[tokio::test]
+async fn 割増の欄の在る行は欄で_無い行は段で数え_片方だけの欄は無い物として読む() {
+    let mut rows = rows();
+    // castlist 6.4.0 の形の行（送り手が数えた数と余分と境）と、欄の無い前の行と、片方だけの欄の行。
+    for (i, (count, extra, threshold)) in [
+        (Some(3), Some(7_000), Some(100_000)),
+        (None, None, None),
+        (Some(9), None, Some(100_000)),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        rows[i]["model"] = json!("claude-haiku-5-5");
+        if let Some(count) = count {
+            rows[i]["longRequestCount"] = json!(count);
+        }
+        if let Some(extra) = extra {
+            rows[i]["longExtraCostMicroUsd"] = json!(extra);
+        }
+        if let Some(threshold) = threshold {
+            rows[i]["longThresholdTokens"] = json!(threshold);
+        }
+    }
+    // 行 3 は、段から数えれば越えた回が在る所に置く（片方だけの欄を読んだら 9 回になり、分かる）。
+    rows[2]["buckets"] = json!([{"bucket": 4, "apiRequestCount": 4, "costMicroUsd": 250_000}]);
+    let castlist = start(vec![page(rows, sessions(), None)]).await;
+    let usage: Usage = read(&app(&castlist.url()), WINDOW).await;
+    let long = usage.tables.unwrap().summary.long;
+    let haiku = &long.models[0];
+    assert_eq!(haiku.model, "claude-haiku-5-5");
+    // 行 1 は欄の 3 回・7,000。行 2（段 9 の 2 回・500,000 × 4/5）と行 3（段 4 の 4 回・250,000 × 4/5。片方だけの欄は読まない）は段から。
+    assert_eq!(
+        (haiku.over, haiku.extra),
+        (3 + 2 + 4, Some(7_000 + 400_000 + 200_000))
+    );
+    assert!(long.banded);
+}

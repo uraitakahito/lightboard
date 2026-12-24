@@ -275,6 +275,33 @@ where
                                     .transpose()?,
                                 );
                             }
+                            "longRequestCount" => {
+                                builder = builder.set_long_request_count(
+                                    ::aws_smithy_json::deserialize::token::expect_number_or_null(
+                                        tokens.next(),
+                                    )?
+                                    .map(i64::try_from)
+                                    .transpose()?,
+                                );
+                            }
+                            "longExtraCostMicroUsd" => {
+                                builder = builder.set_long_extra_cost_micro_usd(
+                                    ::aws_smithy_json::deserialize::token::expect_number_or_null(
+                                        tokens.next(),
+                                    )?
+                                    .map(i64::try_from)
+                                    .transpose()?,
+                                );
+                            }
+                            "longThresholdTokens" => {
+                                builder = builder.set_long_threshold_tokens(
+                                    ::aws_smithy_json::deserialize::token::expect_number_or_null(
+                                        tokens.next(),
+                                    )?
+                                    .map(i64::try_from)
+                                    .transpose()?,
+                                );
+                            }
                             _ => ::aws_smithy_json::deserialize::token::skip_value(tokens)?,
                         }
                     }

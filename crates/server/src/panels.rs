@@ -26,6 +26,7 @@ use lightboard_core::screen::is_task_key;
 use lightboard_core::section::Section;
 use lightboard_core::tasks::{DAY_MS, Thread};
 use lightboard_core::text::Text;
+use lightboard_core::usage::long;
 use lightboard_core::usage::summary::{peaks, summarize};
 use serde_json::Value;
 use time::OffsetDateTime;
@@ -220,6 +221,7 @@ fn used(window: Window, read: UsageRows) -> Usage {
         window,
         total: summarize(&rows, &[]).total,
         peaks: peaks(&rows),
+        long: long::panel(&rows),
         cut,
     }
 }

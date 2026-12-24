@@ -37,6 +37,8 @@ fn main(session_id: &str, peak_total_input_tokens: i64, buckets: &[(i32, i64, i6
                 cost,
             })
             .collect(),
+        long: None,
+        long_threshold: None,
     }
 }
 

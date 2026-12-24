@@ -664,6 +664,7 @@ fn session_panel() -> SessionPanel {
                     tokens: 120_000,
                 },
             ],
+            long: Default::default(),
             cut: None,
         }),
     }
@@ -905,4 +906,35 @@ fn 図の右のボタンのメニューは_指が離れても残り_押した物
     let url = format!("/graph/network?from={SINCE}&session={id}");
     let effects = harness.state_mut().take_effects();
     assert!(effects.contains(&Effect::Open(url)), "{effects:?}");
+}
+
+#[test]
+fn subagent_に割増の境の在る_model_が在れば_その図と黄の破線の注を出す() {
+    use lightboard_core::usage::long::{Line, Panel};
+    let heading = "subagent の、時ごとの最大の total input tokens";
+    let keys = "黄の破線: 長い入力の割増の境";
+    // 割増の境の在る行が無ければ、図も注も出さない。
+    let harness = of_session(&session_panel());
+    assert!(!has(&harness, heading));
+    assert!(!has(&harness, keys));
+    let mut panel = session_panel();
+    let Section::Ready(usage) = &mut panel.usage else {
+        unreachable!()
+    };
+    usage.long = Panel {
+        helper: vec![Peak {
+            at: at(7),
+            tokens: 120_000,
+        }],
+        helper_line: Some(Line {
+            model: "claude-haiku-5-5".to_owned(),
+            tokens: 100_000,
+            terms: "usage-long-terms-haiku".to_owned(),
+        }),
+        helper_hours: vec![at(7)],
+        ..Panel::default()
+    };
+    let harness = of_session(&panel);
+    assert!(has(&harness, heading));
+    assert!(has(&harness, keys));
 }

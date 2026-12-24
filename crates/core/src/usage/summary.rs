@@ -12,11 +12,14 @@ use serde::{Deserialize, Serialize};
 use crate::clock::OFFSET;
 use crate::period::Window;
 use crate::usage::labels::Choice;
+use crate::usage::long::{self, Long};
 
 /// 役割と課題を読むラベルの鍵。課題は `tpm.subject` を先に見て、無ければ `tpm.key`。
 pub const ROLE: &str = "tpm.role";
 const SUBJECT: &str = "tpm.subject";
 const KEY: &str = "tpm.key";
+/// 課題の名のラベル（前の物が無ければ、次の物）。
+pub const SUBJECT_LABELS: [&str; 2] = [SUBJECT, KEY];
 
 /// 1 時間（ミリ秒）。
 const HOUR: i64 = 3_600_000;
@@ -61,6 +64,20 @@ pub struct Row {
     /// 最大の total input tokens（トークン）。
     pub peak_total_input_tokens: i64,
     pub buckets: Vec<Bucket>,
+    /// 長い入力の割増の、送り手が値段の表で数えた数と余分（castlist 6.4.0 から。2 つとも在る行だけ。前の行と、送り手の値段の表に
+    /// 無い model の行には無い）。
+    pub long: Option<LongCount>,
+    /// その行の model の割増の境（castlist 6.4.0 から。境の無い model の行と、前の行には無い）。
+    pub long_threshold: Option<i64>,
+}
+
+/// 長い入力の割増の、行の数（[`Row::long`]）。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LongCount {
+    /// 割増の値段で数えた API リクエストの数。
+    pub requests: i64,
+    /// 割増で余分になった額（100 万分の 1 ドル）。
+    pub extra: i64,
 }
 
 impl Row {
@@ -166,6 +183,8 @@ pub struct Summary {
     pub roles: Vec<Role>,
     /// 課題ごと（額の大きい順）。
     pub subjects: Vec<Subject>,
+    /// 長い入力の割増。
+    pub long: Long,
 }
 
 /// 全体。
@@ -273,6 +292,7 @@ fn by_cost<T>(items: &mut [T], cost: impl Fn(&T) -> i64, name: impl Fn(&T) -> &O
 
 /// 行とセッションから、全体・役割ごと・課題ごとの数を出す。`sessions` に無いセッションの行は、役割も課題も「無し」に入れる。
 pub fn summarize(rows: &[Row], sessions: &[Session]) -> Summary {
+    let labels_of = sessions;
     let labels: HashMap<&str, &HashMap<String, String>> = sessions
         .iter()
         .map(|a| (a.id.as_str(), &a.labels))
@@ -375,11 +395,12 @@ pub fn summarize(rows: &[Row], sessions: &[Session]) -> Summary {
         total,
         roles,
         subjects,
+        long: long::summarize(rows, labels_of),
     }
 }
 
 /// 行の、時（`to_at` を時の初めに切り下げた時刻）。
-fn hour(row: &Row) -> i64 {
+pub(crate) fn hour(row: &Row) -> i64 {
     row.to_at - row.to_at.rem_euclid(HOUR)
 }
 
