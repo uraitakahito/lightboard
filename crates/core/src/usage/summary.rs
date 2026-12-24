@@ -64,6 +64,20 @@ pub struct Row {
     /// 最大の total input tokens（トークン）。
     pub peak_total_input_tokens: i64,
     pub buckets: Vec<Bucket>,
+    /// 長い入力の割増の、送り手が値段の表で数えた数と余分（castlist 6.4.0 から。2 つとも在る行だけ。前の行と、送り手の値段の表に
+    /// 無い model の行には無い）。
+    pub long: Option<LongCount>,
+    /// その行の model の割増の境（castlist 6.4.0 から。境の無い model の行と、前の行には無い）。
+    pub long_threshold: Option<i64>,
+}
+
+/// 長い入力の割増の、行の数（[`Row::long`]）。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LongCount {
+    /// 割増の値段で数えた API リクエストの数。
+    pub requests: i64,
+    /// 割増で余分になった額（100 万分の 1 ドル）。
+    pub extra: i64,
 }
 
 impl Row {

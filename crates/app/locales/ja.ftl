@@ -209,6 +209,8 @@ usage-long-model = model
 usage-long-terms = 境と倍
 usage-long-terms-haiku = 100k から・どの欄も 5 倍
 usage-long-terms-astra = 272k から・入力と cache 2 倍・出力 1.5 倍
+usage-long-terms-plain = { $tokens } から（倍は分からない）
+usage-long-partial = { $extra }（出せた行の分だけ）
 usage-long-over = 越えた回
 usage-long-share = 割合
 usage-long-extra = 余分
@@ -222,7 +224,7 @@ usage-long-subject = 課題 { $name }
 usage-long-note-cost = 額は、使った量を API の値段に直した目安です。払う額ではありません（Codex は契約の枠の内で使っています）。
 usage-long-note-extra = 余分は、割増の値段で数えた額と、割増でなかった時の額の差です。倍が欄ごとに違う model（gpt-6.3-astra）は、記録が欄を分けないので出しません（—）。
 usage-long-note-straddle = 段（25k 刻み）が境をまたぐ所は、越えたかどうか分かりません（gpt-6.3-astra の 250k〜275k）。
-usage-long-note-bands = 記録の段から数えた近い値です。越えた回は段の端で決まり、余分は段の額に倍を当てた目安です。
+usage-long-note-bands = 送り手が数えた欄の無い前の行は、記録の段から数えた近い値です（越えた回は段の端で決まり、余分は段の額に倍を当てた目安）。
 usage-long-unknown = 割増が分からない model（境の表に無い）: { $models }
 usage-long-empty = この期間に、境の在る model のリクエストはありません。
 

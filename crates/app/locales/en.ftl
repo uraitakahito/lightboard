@@ -215,6 +215,8 @@ usage-long-model = Model
 usage-long-terms = Threshold and rate
 usage-long-terms-haiku = From 100k, 5× on every item
 usage-long-terms-astra = From 272k, 2× input and cache, 1.5× output
+usage-long-terms-plain = From { $tokens } (rate unknown)
+usage-long-partial = { $extra } (only rows that can be counted)
 usage-long-over = Over
 usage-long-share = Share
 usage-long-extra = Extra
@@ -228,7 +230,7 @@ usage-long-subject = Task { $name }
 usage-long-note-cost = Amounts are estimates at API prices, not what is paid (Codex runs within the plan's limits).
 usage-long-note-extra = Extra is the cost at surcharge prices minus the cost at normal prices. It is not shown (—) for models whose rate differs by item (gpt-6.3-astra), since the records do not split items.
 usage-long-note-straddle = Where a 25k band crosses the threshold, it is unknown whether a request went over (gpt-6.3-astra, 250k–275k).
-usage-long-note-bands = These are approximations from the recorded bands: "over" is decided at band edges, and extra applies the rate to the band's cost.
+usage-long-note-bands = Older rows without the sender's counts are approximated from the recorded bands ("over" is decided at band edges, and extra applies the rate to the band's cost).
 usage-long-unknown = Models with unknown surcharge (not in the threshold table): { $models }
 usage-long-empty = No requests to models with a threshold in this period.
 

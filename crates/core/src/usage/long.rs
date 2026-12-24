@@ -1,7 +1,8 @@
-//! 長い入力の割増: model ごとの境（total input tokens）を越えたリクエスト。記録の段（[`BUCKET_WIDTH`] 刻み）から数える。
+//! 長い入力の割増: model ごとの境（total input tokens）を越えたリクエスト。
 //!
-//! 境と倍の表（[`THRESHOLDS`]）と、それを使う計算は、この module に閉じる。castlist が行ごとに割増の数と余分を送るように
-//! なったら（その欄の無い前の行のためだけに）、この表を縮められるように。
+//! - 送り手が数えた欄（[`Row::long`]。castlist 6.4.0 から）の在る行は、その数と余分を足す。
+//! - 欄の無い行（前の行）は、記録の段（[`BUCKET_WIDTH`] 刻み）から、境と倍の表（[`THRESHOLDS`]）で数える。1 つの行を両方では
+//!   数えない。表と、それを使う計算は、この module に閉じる（欄の無い前の行が要らなくなったら、表を縮められるように）。
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use serde::{Deserialize, Serialize};
@@ -101,6 +102,8 @@ pub struct Long {
     pub plain: Vec<Payer>,
     /// 期間にリクエストの在った、表に無い model（割増が分からない）。
     pub unknown: Vec<String>,
+    /// 段から数えた行が在る（数が近い値。またぐ段と近い値の注を出す）。
+    pub banded: bool,
 }
 
 /// 境の在る model 1 つ。
@@ -116,8 +119,10 @@ pub struct Model {
     pub over: i64,
     /// 境をまたぐ段に入った回（越えたかどうか分からない）。
     pub straddle: i64,
-    /// 余分（100 万分の 1 ドル）。出せない model は無い。
+    /// 余分（100 万分の 1 ドル）。どの行からも出せない model は無い。
     pub extra: Option<i64>,
+    /// 余分を出せない行（倍が欄ごとに違う model の、段から数えた行）で、越えた回が在る（余分は、出せた行の分だけ）。
+    pub extra_partial: bool,
     /// 最大の total input tokens。
     pub peak: i64,
 }
@@ -155,67 +160,57 @@ pub fn summarize(rows: &[Row], sessions: &[Session]) -> Long {
         let session = of.get(row.session_id.as_str())?;
         session.labels.get(key).map(String::as_str)
     };
-    let mut models: BTreeMap<usize, Model> = BTreeMap::new();
+    let mut models: BTreeMap<String, Model> = BTreeMap::new();
     let mut payers: BTreeMap<(Option<&str>, Option<&str>), Payer> = BTreeMap::new();
     let mut subjects: BTreeMap<Option<&str>, Payer> = BTreeMap::new();
     let mut plain: BTreeMap<(Option<&str>, Option<&str>), Payer> = BTreeMap::new();
     let mut unknown = BTreeSet::new();
+    let mut banded = false;
     for row in rows {
-        let Some(rule) = threshold(&row.model) else {
-            if row.api_request_count > 0 {
-                unknown.insert(row.model.clone());
-            }
+        // 送り手が数えて、境を付けなかった行は、割増の無い model（「分からない」でもない）。
+        if row.long.is_some() && row.long_threshold.is_none() {
             continue;
-        };
-        let Some(tokens) = rule.tokens else {
-            continue;
-        };
-        let n = THRESHOLDS
-            .iter()
-            .position(|t| t.model == rule.model)
-            .unwrap_or_default();
-        let model = models.entry(n).or_insert_with(|| Model {
-            model: rule.model.to_owned(),
-            threshold: tokens,
-            terms: rule.terms.to_owned(),
-            extra: rule.extra.map(|_| 0),
-            ..Model::default()
-        });
-        let over: Vec<_> = row
-            .buckets
-            .iter()
-            .filter(|b| b.bucket >= rule.over_from)
-            .collect();
-        let over_requests: i64 = over.iter().map(|b| b.api_request_count).sum();
-        let over_cost: i64 = over.iter().map(|b| b.cost).sum();
-        let straddle: i64 = row
-            .buckets
-            .iter()
-            .filter(|b| Some(b.bucket) == rule.straddle)
-            .map(|b| b.api_request_count)
-            .sum();
-        model.requests = model.requests.saturating_add(row.api_request_count);
-        model.over = model.over.saturating_add(over_requests);
-        model.straddle = model.straddle.saturating_add(straddle);
-        model.peak = model.peak.max(row.peak_total_input_tokens);
-        let role = label(row, ROLE);
-        match rule.extra {
-            Some((num, den)) => {
-                let extra = over_cost.saturating_mul(num) / den;
-                model.extra = model.extra.map(|sum| sum.saturating_add(extra));
-                let payer = payers.entry((row.agent.as_deref(), role)).or_default();
-                add(payer, extra, over_requests);
-                let subject = SUBJECT_LABELS.iter().find_map(|key| label(row, key));
-                add(subjects.entry(subject).or_default(), extra, over_requests);
-            }
-            None => {
-                let cli = of
-                    .get(row.session_id.as_str())
-                    .and_then(|s| s.cli.as_deref());
-                let payer = plain.entry((role, cli)).or_default();
-                add(payer, 0, over_requests);
-            }
         }
+        let rule = threshold(&row.model);
+        let Some(rule) = rule else {
+            // 表に無い model でも、送り手が境を付けて数えた行は数える。
+            if row.long.is_none() {
+                if row.api_request_count > 0 {
+                    unknown.insert(row.model.clone());
+                }
+                continue;
+            }
+            count_row(
+                row,
+                None,
+                &mut Counts {
+                    models: &mut models,
+                    payers: &mut payers,
+                    subjects: &mut subjects,
+                    plain: &mut plain,
+                },
+                &label,
+                &of,
+                &mut banded,
+            );
+            continue;
+        };
+        if rule.tokens.is_none() && row.long_threshold.is_none() {
+            continue;
+        }
+        count_row(
+            row,
+            Some(rule),
+            &mut Counts {
+                models: &mut models,
+                payers: &mut payers,
+                subjects: &mut subjects,
+                plain: &mut plain,
+            },
+            &label,
+            &of,
+            &mut banded,
+        );
     }
     let mut payers: Vec<Payer> = payers
         .into_iter()
@@ -257,13 +252,103 @@ pub fn summarize(rows: &[Row], sessions: &[Session]) -> Long {
             .cmp(&a.over)
             .then_with(|| (&a.name, &a.cli).cmp(&(&b.name, &b.cli)))
     });
+    // 表の順（表に無い物は後ろに、名の順）。
+    let mut models: Vec<Model> = models.into_values().collect();
+    for model in &mut models {
+        model.extra_partial &= model.extra.is_some();
+    }
+    let place = |m: &Model| {
+        THRESHOLDS
+            .iter()
+            .position(|t| t.model == m.model)
+            .unwrap_or(usize::MAX)
+    };
+    models.sort_by(|a, b| place(a).cmp(&place(b)).then_with(|| a.model.cmp(&b.model)));
     Long {
-        models: models.into_values().collect(),
+        models,
         payers,
         rest,
         subjects,
         plain,
         unknown: unknown.into_iter().collect(),
+        banded,
+    }
+}
+
+/// 数えて足す先。
+struct Counts<'m, 'a> {
+    models: &'m mut BTreeMap<String, Model>,
+    payers: &'m mut BTreeMap<(Option<&'a str>, Option<&'a str>), Payer>,
+    subjects: &'m mut BTreeMap<Option<&'a str>, Payer>,
+    plain: &'m mut BTreeMap<(Option<&'a str>, Option<&'a str>), Payer>,
+}
+
+/// 行 1 つを数える。送り手の欄が在れば欄を、無ければ段から表（`rule`）で数える。
+fn count_row<'a>(
+    row: &'a Row,
+    rule: Option<&'static Threshold>,
+    to: &mut Counts<'_, 'a>,
+    label: &impl Fn(&'a Row, &str) -> Option<&'a str>,
+    of: &HashMap<&str, &'a Session>,
+    banded: &mut bool,
+) {
+    // 境は、送り手の欄を先に使う。
+    let Some(tokens) = row.long_threshold.or(rule.and_then(|rule| rule.tokens)) else {
+        return;
+    };
+    let name = rule.map_or(row.model.as_str(), |rule| rule.model);
+    let model = to.models.entry(name.to_owned()).or_insert_with(|| Model {
+        model: name.to_owned(),
+        threshold: tokens,
+        terms: rule.map(|rule| rule.terms).unwrap_or_default().to_owned(),
+        ..Model::default()
+    });
+    model.threshold = tokens;
+    let (over, extra, straddle) = match (row.long, rule) {
+        (Some(long), _) => (long.requests, Some(long.extra), 0),
+        (None, Some(rule)) => {
+            *banded = true;
+            let over_buckets = row.buckets.iter().filter(|b| b.bucket >= rule.over_from);
+            let (over, cost) = over_buckets.fold((0i64, 0i64), |(n, c), b| {
+                (
+                    n.saturating_add(b.api_request_count),
+                    c.saturating_add(b.cost),
+                )
+            });
+            let straddle = row
+                .buckets
+                .iter()
+                .filter(|b| Some(b.bucket) == rule.straddle);
+            let straddle = straddle.map(|b| b.api_request_count).sum();
+            let extra = rule.extra.map(|(num, den)| cost.saturating_mul(num) / den);
+            (over, extra, straddle)
+        }
+        (None, None) => return,
+    };
+    model.requests = model.requests.saturating_add(row.api_request_count);
+    model.over = model.over.saturating_add(over);
+    model.straddle = model.straddle.saturating_add(straddle);
+    model.peak = model.peak.max(row.peak_total_input_tokens);
+    let role = label(row, ROLE);
+    match extra {
+        Some(extra) => {
+            model.extra = Some(model.extra.unwrap_or_default().saturating_add(extra));
+            add(
+                to.payers.entry((row.agent.as_deref(), role)).or_default(),
+                extra,
+                over,
+            );
+            let subject = SUBJECT_LABELS.iter().find_map(|key| label(row, key));
+            add(to.subjects.entry(subject).or_default(), extra, over);
+        }
+        None => {
+            // 余分を出せる行が 1 つも無ければ、後で外す（その時は「出せない」）。
+            model.extra_partial |= over > 0;
+            let cli = of
+                .get(row.session_id.as_str())
+                .and_then(|s| s.cli.as_deref());
+            add(to.plain.entry((role, cli)).or_default(), 0, over);
+        }
     }
 }
 

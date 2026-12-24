@@ -359,12 +359,15 @@ fn sections(ui: &mut Ui, tables: &Tables, usage: &Usage) {
     long_input(ui, long);
 }
 
-/// 「境と倍」の字（鍵は core の表が決める）。
-fn terms(key: &str) -> String {
+/// 「境と倍」の字（鍵は core の表が決める。表に無い model は、境だけ）。
+fn terms(key: &str, threshold: i64) -> String {
     match key {
         "usage-long-terms-haiku" => t("usage-long-terms-haiku"),
         "usage-long-terms-astra" => t("usage-long-terms-astra"),
-        other => other.to_owned(),
+        _ => t_with(
+            "usage-long-terms-plain",
+            [("tokens", kilo(threshold).into())],
+        ),
     }
 }
 
@@ -404,11 +407,18 @@ fn long_input(ui: &mut Ui, long: &Long) {
                     }
                     vec![
                         Cell::new(model.model.clone()),
-                        Cell::new(terms(&model.terms)),
+                        Cell::new(terms(&model.terms, model.threshold)),
                         Cell::new(count(model.requests)),
                         Cell::new(over),
                         Cell::maybe(percent(model.over, model.requests)),
-                        Cell::maybe(model.extra.map(dollars)),
+                        Cell::maybe(model.extra.map(|extra| {
+                            let extra = dollars(extra);
+                            if model.extra_partial {
+                                t_with("usage-long-partial", [("extra", extra.into())])
+                            } else {
+                                extra
+                            }
+                        })),
                         Cell::new(peak),
                     ]
                 })
@@ -462,8 +472,11 @@ fn long_input(ui: &mut Ui, long: &Long) {
         }
         note(ui, t("usage-long-note-cost"));
         note(ui, t("usage-long-note-extra"));
-        note(ui, t("usage-long-note-straddle"));
-        note(ui, t("usage-long-note-bands"));
+        // 段から数えた行（送り手の欄の無い前の行）が在る時だけ。
+        if long.banded {
+            note(ui, t("usage-long-note-straddle"));
+            note(ui, t("usage-long-note-bands"));
+        }
     }
     if !long.unknown.is_empty() {
         let models = long.unknown.join("・");

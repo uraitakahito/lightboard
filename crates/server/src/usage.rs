@@ -156,5 +156,11 @@ pub(crate) fn row((session_id, row): (String, castlist_client::types::Usage)) ->
                 cost: b.cost_micro_usd,
             })
             .collect(),
+        // 2 つとも在る行だけを、送り手が数えた行と見る（片方だけの行は、段から数える）。
+        long: match (row.long_request_count, row.long_extra_cost_micro_usd) {
+            (Some(requests), Some(extra)) => Some(summary::LongCount { requests, extra }),
+            _ => None,
+        },
+        long_threshold: row.long_threshold_tokens,
     }
 }

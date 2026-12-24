@@ -65,6 +65,8 @@ fn row(
                 cost,
             })
             .collect(),
+        long: None,
+        long_threshold: None,
     }
 }
 

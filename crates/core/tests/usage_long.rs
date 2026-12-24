@@ -40,6 +40,8 @@ fn row(
                 cost,
             })
             .collect(),
+        long: None,
+        long_threshold: None,
     }
 }
 
@@ -211,11 +213,134 @@ fn 答えは_json_で往復しても同じ() {
             over: 1,
             straddle: 0,
             extra: Some(40),
+            extra_partial: false,
             peak: 120_000,
         }],
         unknown: vec!["x".to_owned()],
+        banded: true,
         ..Long::default()
     };
     let json = serde_json::to_string(&long).unwrap();
     assert_eq!(serde_json::from_str::<Long>(&json).unwrap(), long);
+}
+
+/// 送り手が数えた欄を付けた行。
+fn counted(mut row: Row, requests: i64, extra: i64, threshold: Option<i64>) -> Row {
+    row.long = Some(lightboard_core::usage::summary::LongCount { requests, extra });
+    row.long_threshold = threshold;
+    row
+}
+
+#[test]
+fn 欄の在る行は欄で_無い行は段で数え_混ざっても二重にも抜けにもしない() {
+    let sessions = [session("s1", "software-engineer", Some("K-1"), "claude")];
+    // 欄の在る行: 段では 2 回越えて見えても、欄の 3 回と余分 7,000 を使う。
+    let new = counted(
+        row(
+            "s1",
+            "claude-haiku-5-5",
+            Some("Explore"),
+            140_000,
+            &[(4, 2, 5_000)],
+        ),
+        3,
+        7_000,
+        Some(100_000),
+    );
+    // 欄の無い前の行: 段から 1 回・余分 4,000（5,000 × 4/5）。
+    let old = row(
+        "s1",
+        "claude-haiku-5-5",
+        Some("Explore"),
+        110_000,
+        &[(4, 1, 5_000)],
+    );
+    let long = summarize(&[new.clone(), old.clone()], &sessions);
+    let haiku = &long.models[0];
+    assert_eq!(
+        (haiku.requests, haiku.over, haiku.extra),
+        (3, 4, Some(11_000))
+    );
+    assert!(long.banded);
+    // 欄の在る行だけなら、段から数えた行は無い。
+    let only_new = summarize(&[new], &sessions);
+    assert_eq!(
+        (only_new.models[0].over, only_new.models[0].extra),
+        (3, Some(7_000))
+    );
+    assert!(!only_new.banded);
+    // 片方の欄だけの行は、欄の無い行として段から数える。
+    let mut half = old;
+    half.long_threshold = Some(100_000);
+    let long = summarize(&[half], &sessions);
+    assert_eq!(
+        (long.models[0].over, long.models[0].extra),
+        (1, Some(4_000))
+    );
+    assert!(long.banded);
+}
+
+#[test]
+fn 境は欄の値を先に使い_欄の在る倍の違う_model_も余分を出す() {
+    let sessions = [session("s2", "staff-engineer", None, "codex")];
+    // 欄の境（280k）が、表の境（272k）より先。
+    let new = counted(
+        row("s2", "gpt-6.3-astra", None, 290_000, &[(11, 2, 900)]),
+        2,
+        600,
+        Some(280_000),
+    );
+    let long = summarize(&[new.clone()], &sessions);
+    let astra = &long.models[0];
+    assert_eq!(
+        (
+            astra.threshold,
+            astra.over,
+            astra.extra,
+            astra.extra_partial
+        ),
+        (280_000, 2, Some(600), false)
+    );
+    assert_eq!(long.payers.len(), 1);
+    // 欄の無い行も混ざると、余分は欄の在る行の分だけ（一部だけと分かる）。
+    let old = row("s2", "gpt-6.3-astra", None, 290_000, &[(11, 1, 400)]);
+    let long = summarize(&[new, old], &sessions);
+    let astra = &long.models[0];
+    assert_eq!(
+        (astra.over, astra.extra, astra.extra_partial),
+        (3, Some(600), true)
+    );
+    assert_eq!(long.plain.len(), 1);
+}
+
+#[test]
+fn 表に無い_model_でも_欄と境の在る行は数える() {
+    let sessions = [session("s3", "tpm", None, "claude")];
+    let new = counted(
+        row("s3", "claude-new-6-0", None, 210_000, &[(8, 1, 100)]),
+        1,
+        50,
+        Some(200_000),
+    );
+    let long = summarize(&[new], &sessions);
+    assert_eq!(long.models[0].model, "claude-new-6-0");
+    assert_eq!(
+        (long.models[0].threshold, long.models[0].extra),
+        (200_000, Some(50))
+    );
+    assert!(long.unknown.is_empty());
+}
+
+#[test]
+fn 送り手が境を付けずに数えた行は_割増の無い_model_で_分からないにも入れない() {
+    let sessions = [session("s4", "tpm", None, "claude")];
+    // 表に無い model でも、送り手が欄を 0 と 0 で送り境を付けなければ、割増の無い model と分かっている。
+    let known = counted(
+        row("s4", "claude-new-6-0", None, 300_000, &[(12, 3, 900)]),
+        0,
+        0,
+        None,
+    );
+    let long = summarize(&[known], &sessions);
+    assert_eq!(long, Long::default());
 }
