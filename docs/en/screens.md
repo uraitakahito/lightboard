@@ -13,7 +13,7 @@ Every screen keeps its filters and period in the URL, so a copied URL opens the 
 | Messages | `/messages` | Messages one by one | `project`, `key`, `to`, `from`, `state`, `q` |
 | Tasks | `/messages/tasks` | The state of each task (whose reply it waits for) | `project`, `status` (`waiting`, `pm`, `staff`, `tpm`, `member`, `idle`, `done`), `days` |
 | One task | `/messages/tasks/<Key>` | A timeline of the exchange and every message | `project`, `at` (a message id) |
-| Settings | `/settings/sound`, `/settings/look` | Sound (play, current state, volume, when to play, test sound) and Language and look (language, brightness, motion). Opened from the gear at the right end of the top bar; click it again or press Esc to go back. `/settings` redirects to the sound page | |
+| Settings | `/settings/sound`, `/settings/look`, `/settings/board`, `/settings/saved`, `/settings/about` | Sound (play, current state, volume, when to play, test sound), Language and look (language, brightness, motion), Board (open all folded cards), Kept in this browser (see the values kept in this browser with their contents, and reset them one by one or delete all) and About this screen (versions of the screen and the server, upstreams, external link targets). Opened from the gear at the right end of the top bar; click it again or press Esc to go back. `/settings` redirects to the sound page | |
 
 - `label` is `key:value`; `from` and `to` look like `2026-11-22 13:00`. Usage covers up to 31 days.
 - A parameter the screen does not know is ignored. If a parameter is repeated, the first one counts (except `label` on Usage).
@@ -43,7 +43,9 @@ The Board screenshot is in "[Overview](index.md)".
 - **News**: open lists are updated as the upstreams report changes. While that connection is down, a note says so at the top right of the list (on the board, under the heading of the happening now card; on the network screen, above the graph).
 - **Sound** (Board only): the "Sound" switch in the top bar (On or Off; click to change) or the Sound page of the settings turns it on and off (on at first). When a confirmation page or a hands-on request (the TPM's `--hand`) newly waits for the Product Manager, it plays once after the next refresh of the board. It does not play for the same wait again, for waits already there when the screen opened, or twice when the screen is open in two tabs (it may rarely play twice when two tabs refresh at the same moment). After the page is reopened the browser does not allow sound until you click once, so the switch stays on but turns yellow and says "On, cannot play yet" (a click anywhere on the board or the Sound settings allows it). The volume (low, medium, high) and when to play (confirmation pages, hands-on requests) are set on the settings screen. In a background tab the board reloads once a minute and the browser slows its timers, so the sound can come up to about 1 min 15 s late.
 
-![The Sound page of the settings (dark). Play sound, current state, volume, when to play, test sound](settings-sound.png)
+![The Sound page of the settings. Play sound, current state, volume, when to play, test sound](settings-sound.png)
+
+- **Kept in this browser** (settings): resetting and deleting touch only the values of lightboard in this browser (other open tabs get it right away). "Delete all" shows a confirmation step listing what goes away and what happens after (for example, unread starts from the next time you open the list); it deletes only when you press again, and cannot be undone. The language cookie and the record of rung waits are not deleted.
 
 
 ## Reading the numbers

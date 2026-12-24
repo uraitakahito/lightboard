@@ -1092,3 +1092,18 @@ fn 上の帯の音の印は_図を窓いっぱいにしても_板に覆われず
         assert!(saved, "{size:?}: 押しても替わらない: {effects:?}");
     }
 }
+
+#[test]
+fn ほかの_tab_でたたみ方を消した後に_この_tab_でたたんでも_消した値は戻らない() {
+    let mut harness = opened(&board());
+    harness.state_mut().restore(FOLDED, "flow");
+    harness.run();
+    saved(&mut harness);
+    // ほかの tab が消した（設定の「戻す」「みな開く」「みな消す」）。
+    harness.state_mut().forget(FOLDED);
+    harness.run();
+    assert!(has(&harness, "今の流れをたたむ"));
+    harness.get_by_label("メンバーをたたむ").click();
+    harness.run();
+    assert_eq!(saved(&mut harness), [(FOLDED, "members".to_owned())]);
+}

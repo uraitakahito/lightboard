@@ -678,6 +678,16 @@ impl App {
             ("tasks", self.tasks.tasks.state().to_owned()),
             ("task", self.task.thread.state().to_owned()),
             ("sound", format!("{:?}", self.sound()).to_lowercase()),
+            // 設定の画面は読む物が無い（「この画面について」は home で読む）ので、開いていれば描ける。
+            (
+                "settings",
+                if matches!(self.screen, Some(Screen::Settings(_))) {
+                    "ready"
+                } else {
+                    ""
+                }
+                .to_owned(),
+            ),
         ])
     }
 

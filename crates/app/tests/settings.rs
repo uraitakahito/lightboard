@@ -3,8 +3,10 @@ mod common;
 
 use egui::{Key, ThemePreference};
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
-use lightboard_app::settings::{Brightness, Motion, SETTINGS, Settings, Volume};
+use egui_kittest::kittest::{NodeT as _, Queryable};
+use lightboard_app::board::cards::FOLDED;
+use lightboard_app::settings::saved::Group;
+use lightboard_app::settings::{Brightness, LANG, Motion, SETTINGS, Settings, Volume};
 use lightboard_app::{App, Effect, Lang};
 
 fn open(path: &str) -> Harness<'static, App> {
@@ -269,4 +271,147 @@ fn 押すと鳴らせるようにするのは_現況と_設定の音の項だけ
     ] {
         assert_eq!(App::new(Lang::Ja, path, "").wants_sound(), wants, "{path}");
     }
+}
+
+/// 消した物（名）。
+fn forgot(harness: &mut Harness<'_, App>) -> Vec<&'static str> {
+    let effects = harness.state_mut().take_effects().into_iter();
+    let forgot = effects.filter_map(|effect| match effect {
+        Effect::Forget(name) => Some(name),
+        _ => None,
+    });
+    forgot.collect()
+}
+
+#[test]
+fn 現況の項は_たたんだ板の名を出し_みな開くで覚えた値を消す() {
+    let mut harness = open("/settings/board");
+    harness.state_mut().restore(FOLDED, "flow,done");
+    harness.run();
+    harness.state_mut().take_effects();
+    harness.get_by_label("今の流れ、片付いた物（直近 24 時間）");
+    harness.get_by_label("みな開く").click();
+    harness.run();
+    assert_eq!(forgot(&mut harness), [FOLDED]);
+    harness.get_by_label("無し");
+    assert_eq!(harness.state().status()["folded"], "");
+}
+
+#[test]
+fn 覚えている物は中身ごと並べ_戻すと_その値だけを消す() {
+    let (density, hidden) = (Group::Density.names()[0], Group::Hidden.names()[0]);
+    let mut harness = open("/settings/saved");
+    harness.state_mut().restore(density, "dense");
+    harness
+        .state_mut()
+        .restore(hidden, r#"["proj-a","proj-b"]"#);
+    harness.run();
+    harness.state_mut().take_effects();
+    harness.get_by_label("proj-a、proj-b");
+    harness.get_by_label("詰める");
+    // 戻すのは、既定と違う物だけ（並びは 外した project・未読・密度・たたみ・設定）。
+    let resets: Vec<_> = harness.query_all_by_label("戻す").collect();
+    assert_eq!(resets.len(), 5);
+    assert_eq!(
+        resets
+            .iter()
+            .map(|node| !node.accesskit_node().is_disabled())
+            .collect::<Vec<_>>(),
+        [true, false, true, false, false]
+    );
+    resets[2].click();
+    harness.run();
+    assert_eq!(forgot(&mut harness), [density]);
+    harness.get_by_label("広げる");
+    harness.get_by_label("proj-a、proj-b");
+}
+
+#[test]
+fn みな消すは_確かめの段で消すを押した時だけ消し_言葉の_cookie_と鳴らした記録は残す() {
+    let mut harness = open("/settings/saved");
+    harness
+        .state_mut()
+        .restore(Group::Density.names()[0], "dense");
+    harness.run();
+    harness.state_mut().take_effects();
+    harness.get_by_label("みな消す…").click();
+    harness.run();
+    assert!(forgot(&mut harness).is_empty());
+    // 押す前に、消える物と、消した後に起きる事と、戻せない事が読める。
+    harness.get_by_label_contains("戻せません");
+    harness.get_by_label_contains("ページの未読: 未読の始まりは次にページの一覧を開いた時になり");
+    harness.get_by_label_contains("消さない物: callboard-lang・sound-rung");
+    harness.get_by_label("やめる").click();
+    harness.run();
+    assert!(forgot(&mut harness).is_empty());
+    assert_eq!(harness.query_all_by_label_contains("戻せません").count(), 0);
+    harness.get_by_label("詰める");
+
+    harness.get_by_label("みな消す…").click();
+    harness.run();
+    harness.get_by_label("消す（戻せない）").click();
+    harness.run();
+    let effects = harness.state_mut().take_effects();
+    let forgot: Vec<_> = effects
+        .iter()
+        .filter_map(|effect| match effect {
+            Effect::Forget(name) => Some(*name),
+            _ => None,
+        })
+        .collect();
+    // 消すのは決めた名だけ（言葉の写しは消すが、cookie と sound-rung は入らない）。
+    assert_eq!(
+        forgot,
+        [
+            "lightboard-hidden-projects",
+            "callboard.pages.since",
+            "callboard.pages.seen",
+            "lightboard-density",
+            FOLDED,
+            "sound",
+            SETTINGS,
+            LANG
+        ]
+    );
+    // 言葉は替えない（cookie を書き直さない）。
+    assert!(
+        !effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::Lang(_)))
+    );
+    harness.run();
+    harness.get_by_label("広げる");
+}
+
+#[test]
+fn この画面については_版と上流と外の_link_の先を出し_server_が新しければそう言う() {
+    use lightboard_core::home::{Home, Service, Status};
+    let home = |version: &str| {
+        serde_json::to_vec(&Home {
+            version: version.to_owned(),
+            services: vec![Service {
+                id: "castlist".to_owned(),
+                status: Status::Up {
+                    version: "6.4.0".to_owned(),
+                },
+            }],
+        })
+        .unwrap()
+    };
+    let mine = env!("CARGO_PKG_VERSION");
+    let shown = |version: &str| {
+        let mut app = App::new(Lang::Ja, "/settings/about", "");
+        common::answer_fetch(&mut app, "/api/home", Ok(home(version)));
+        let mut harness = common::harness(app);
+        harness.run();
+        harness
+    };
+    let harness = shown(mine);
+    harness.get_by_label(&format!("この画面の版: {mine}"));
+    harness.get_by_label_contains("6.4.0");
+    harness.get_by_label("heptascope");
+    harness.get_by_label("説明書");
+    assert_eq!(harness.query_all_by_label_contains("読み直すと").count(), 0);
+    let harness = shown("99.0.0");
+    harness.get_by_label("server は 99.0.0。読み直すと新しい版の画面になる");
 }
