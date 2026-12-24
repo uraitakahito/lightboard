@@ -2,7 +2,7 @@
 
 版ごとに、画面と、上流（castlist・artifact-shelf・pagetray・four-keys・actions-stopwatch）の要る版と、動かし方（設定・image）が変わったかを書く。release の workflow は、tag の版の節（`## <版>`）が無いと何も出さない（`ci/check-release-version.sh`）。出す前の変更は `## Unreleased` の節に書き、出す時にその節を版の節にする。
 
-## Unreleased
+## 1.9.0
 
 現況で、だれが・だれに・何を待つかを見せる版（光る持ち手と矢）。設定と動かし方は 1.8.0 と同じ。上流は pagetray 4.1.0 で確かめた（4.1.0 より前の pagetray でも動き、ほかの project の TPM への線と宛先が出ないだけ）。
 
