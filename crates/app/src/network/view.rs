@@ -141,6 +141,7 @@ impl Viewer {
             } else {
                 ui.input(|input| input.time % 3600.0) as f32
             },
+            frost: crate::scene::Frost::default(),
         }
         .paint(&painter);
         let on_tag = tags(ui, &painter, &view, stage, shown, follow);

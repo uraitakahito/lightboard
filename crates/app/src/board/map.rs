@@ -67,6 +67,20 @@ pub struct Map {
     news: Vec<Hop>,
     /// 右のボタンで押したメンバーの URL（指が離れても、メニューはその物の物）。
     menu: Option<String>,
+    /// 目を収める枠の、描く枠の内での余り（左上と右下）。板をたたむ・開くと替わるので、目と同じ速さで寄せる。描く枠に対する
+    /// 余りで持つので、描く枠が動いても（巻き取り・窓の大きさ）、収める枠は遅れずに付いてくる。
+    inset: Option<[Vec2; 2]>,
+}
+
+/// 図の上に浮かべた板。
+pub struct Cover<'a> {
+    /// 図を描く枠。
+    pub area: Rect,
+    /// 目を収める枠と、左の板の列も除いた枠。
+    pub lens: Rect,
+    pub narrow: Rect,
+    /// 板と札の枠（名札が避け、GPU がぼかす）。
+    pub rects: &'a [Rect],
 }
 
 /// 図の上の字。
@@ -95,33 +109,55 @@ impl Map {
         self.news.clear();
     }
 
+    /// 描く。`cover` は、図の上に浮かべた板（在れば、ホイールで寄る）。
     pub fn show(
         &mut self,
         ui: &mut Ui,
         size: Vec2,
         lists: &mut Lists<'_>,
         calm: bool,
-        wheel: bool,
+        cover: Option<&Cover<'_>>,
     ) {
         let (board, now) = (lists.board, lists.now);
         let follow = &mut *lists.follow;
         let members = &*Arc::clone(&self.members);
         let flow = board.messages.ready();
-        let (rect, response) =
-            ui.allocate_exact_size(size.max(vec2(80.0, 160.0)), Sense::click_and_drag());
+        let sense = Sense::click_and_drag();
+        let (rect, response) = match cover {
+            // 板の下まで、窓いっぱいに描く。
+            Some(cover) => (cover.area, ui.allocate_rect(cover.area, sense)),
+            None => ui.allocate_exact_size(size.max(vec2(80.0, 160.0)), sense),
+        };
         response.widget_info(|| {
             WidgetInfo::labeled(egui::accesskit::Role::Canvas, true, t("nav-board"))
         });
         let (time, dt) = ui.input(|input| (input.time, input.stable_dt.min(0.05)));
+        let rects = cover.map_or(&[][..], |cover| cover.rects);
+        let lens = match cover {
+            Some(cover) => self.lens(rect, self.choose(cover), dt, calm),
+            // 板が無ければ、描く枠そのもの（寄せない）。
+            None => {
+                self.inset = None;
+                rect
+            }
+        };
         self.start(time, calm);
         self.settle(members, dt, calm);
         if response.double_clicked() {
             // 全体が入る所へ、目を戻す。
             self.held = false;
         }
-        self.look(ui, &response, dt, calm, wheel);
+        self.look(
+            ui,
+            &response,
+            [rect, lens],
+            rects,
+            dt,
+            calm,
+            cover.is_some(),
+        );
         let Some(camera) = self.camera else { return };
-        let view = camera.view(rect);
+        let view = camera.view_in(rect, lens);
         let painter = ui.painter_at(rect);
         painter.rect_filled(rect, 0.0, GROUND);
         let scene = self.scene(members, board, time);
@@ -130,14 +166,15 @@ impl Map {
             view,
             scene: Arc::new(scene),
             time: if calm { 0.0 } else { (time % 3600.0) as f32 },
+            frost: frost(ui, rects),
         }
         .paint(&painter);
         #[cfg(not(target_arch = "wasm32"))]
         drop(Arc::new(scene));
-        words(&painter, rect, board, members.is_empty());
+        words(&painter, lens, rects, board, members.is_empty());
         let tags = self.tags(members, flow, board, now);
-        let on_tag = self.write(ui, &painter, &view, tags, follow);
-        self.headings(&painter, &view, members, time);
+        let on_tag = self.write(ui, &painter, &view, tags, rects, follow);
+        self.headings(&painter, &view, members, rects, time);
         let under = response.hover_pos().filter(|_| !response.dragged());
         let hit = under.and_then(|at| self.hit(&view, members, at));
         let hit = hit.filter(|_| !on_tag).map(|n| &members[n]);
@@ -183,21 +220,53 @@ impl Map {
         }
     }
 
-    /// 目を動かす（引くと回り、ホイールで寄る）。触っていなければ、全体が入る所へ寄せる。
-    fn look(&mut self, ui: &Ui, response: &egui::Response, dt: f32, calm: bool, wheel: bool) {
-        let rect = response.rect;
-        let whole = self.fitted(rect.width() / rect.height().max(1.0));
+    /// 目を収める枠: 左の板の下にメンバーが入らなければ、右と下の板だけを除いた広い枠。入るなら、左の板の列も除いた枠。
+    fn choose(&self, cover: &Cover<'_>) -> Rect {
+        let (wide, narrow) = (cover.lens, cover.narrow);
+        if wide == narrow {
+            return wide;
+        }
+        let whole = self.fitted(wide.width() / wide.height().max(1.0));
+        let (_, clear) = self.uncover(whole, [cover.area, wide], cover.rects, 3);
+        if clear { wide } else { narrow }
+    }
+
+    /// 目を収める枠を、`to` へ寄せる。
+    fn lens(&mut self, rect: Rect, to: Rect, dt: f32, calm: bool) -> Rect {
+        let share = if calm { 1.0 } else { 1.0 - (-dt * EASE).exp() };
+        let (inset, lens) = ease_inset(self.inset, rect, to, share);
+        self.inset = Some(inset);
+        lens
+    }
+
+    /// 目を動かす（引くと回り、ホイールで寄る）。触っていなければ、全体が入る所へ寄せる。`rect` は描く枠、`lens` は収める枠、
+    /// `rects` は図の上の板。
+    #[allow(clippy::too_many_arguments)]
+    fn look(
+        &mut self,
+        ui: &Ui,
+        response: &egui::Response,
+        [rect, lens]: [Rect; 2],
+        rects: &[Rect],
+        dt: f32,
+        calm: bool,
+        wheel: bool,
+    ) {
+        let whole = self.fitted(lens.width() / lens.height().max(1.0));
+        let (whole, _) = self.uncover(whole, [rect, lens], rects, 6);
         let camera = self.camera.get_or_insert(whole);
         if response.dragged() {
             let shift = ui.input(|input| input.modifiers.shift);
             if response.dragged_by(PointerButton::Primary) && !shift {
                 camera.turn(response.drag_delta());
             } else {
-                camera.shift(response.drag_delta(), rect);
+                camera.shift(response.drag_delta(), lens);
             }
             self.held = true;
         }
-        if wheel && response.contains_pointer() {
+        let pointer = ui.input(|input| input.pointer.hover_pos());
+        let on_card = pointer.is_some_and(|at| rects.iter().any(|card| card.contains(at)));
+        if wheel && response.contains_pointer() && !on_card {
             let (wheel, pinch) =
                 ui.input(|input| (input.smooth_scroll_delta().y, input.zoom_delta()));
             let factor = (wheel * 0.002).exp() * pinch;
@@ -210,6 +279,36 @@ impl Map {
             let share = if calm { 1.0 } else { 1.0 - (-dt * EASE).exp() };
             *camera = camera.toward(&whole, share);
         }
+    }
+
+    /// 全体が入る目 `camera` で、メンバーが板の下に入るなら、出るまで少しずつ引く（`tries` 回まで）。板の下から出せたかも返す。
+    fn uncover(
+        &self,
+        mut camera: Camera,
+        [rect, lens]: [Rect; 2],
+        rects: &[Rect],
+        tries: usize,
+    ) -> (Camera, bool) {
+        let points: Vec<Point> = self
+            .spots
+            .values()
+            .copied()
+            .chain([self.plan.person])
+            .collect();
+        let under = |camera: &Camera| {
+            let view = camera.view_in(rect, lens);
+            let mut spots = points.iter().filter_map(|at| view.place(*at));
+            // 点のまわりの輪と名札の分も、板から離す。
+            spots.any(|at| rects.iter().any(|card| card.expand(36.0).contains(at)))
+        };
+        for _ in 0..tries {
+            if !under(&camera) {
+                return (camera, true);
+            }
+            camera.zoom(1.0 / 1.08);
+        }
+        let clear = !under(&camera);
+        (camera, clear)
     }
 
     /// みなが、枠の真ん中に入る目。
@@ -421,8 +520,15 @@ impl Map {
         scene.marks.push(Mark::new(Sign::Glow, at, 6.0, core));
     }
 
-    /// 飛んでいるメッセージに添える、見出しの字。
-    fn headings(&self, painter: &Painter, view: &View, members: &[Member], time: f64) {
+    /// 飛んでいるメッセージに添える、見出しの字（板に重なる所では出さない）。
+    fn headings(
+        &self,
+        painter: &Painter,
+        view: &View,
+        members: &[Member],
+        rects: &[Rect],
+        time: f64,
+    ) {
         for flight in &self.flights {
             let share = (time - flight.start) / FLY;
             if !(0.0..1.0).contains(&share) {
@@ -439,6 +545,9 @@ impl Map {
             let rect = Align2::LEFT_CENTER.anchor_size(at + vec2(16.0, -14.0), text.size());
             let over = (rect.right() + 8.0 - view.rect.right()).max(0.0);
             let rect = rect.translate(vec2(-over, 0.0));
+            if rects.iter().any(|card| card.intersects(rect.expand(6.0))) {
+                continue;
+            }
             painter.rect_filled(
                 rect.expand2(vec2(5.0, 2.0)),
                 4.0,
@@ -498,16 +607,17 @@ impl Map {
         tags
     }
 
-    /// 字を置く。前の字と重なるなら、上か、下へずらす。指が、押せる字の上に在れば `true`。
+    /// 字を置く。前の字か板と重なるなら、上か、下へずらす（どこも重なるなら描かない）。指が、押せる字の上に在れば `true`。
     fn write(
         &self,
         ui: &Ui,
         painter: &Painter,
         view: &View,
         tags: Vec<Tag>,
+        rects: &[Rect],
         follow: &mut Vec<Follow>,
     ) -> bool {
-        let mut placed = Vec::<Rect>::new();
+        let mut placed = rects.to_vec();
         let mut on = false;
         for tag in tags {
             let Some(at) = view.place(tag.at) else {
@@ -578,13 +688,32 @@ impl Map {
     }
 }
 
-/// 図の見方（下の端）と、メンバーが居ない・読めない時の訳（図が空なら真ん中、前の図が在れば上の端）。
-fn words(painter: &Painter, rect: Rect, board: &Board, empty: bool) {
+/// 図の見方（収める枠 `rect` の下の端）と、メンバーが居ない・読めない時の訳（図が空なら真ん中、前の図が在れば上の端）。
+/// 見方の行は、板 `rects` に重なるなら、その右から書く。
+fn words(painter: &Painter, rect: Rect, rects: &[Rect], board: &Board, empty: bool) {
     let font = FontId::proportional(11.0);
-    let wide = rect.width() - 24.0;
-    let keys = painter.layout(t("board-keys"), font.clone(), MUTE, wide);
-    let at = rect.left_bottom() + vec2(12.0, -keys.size().y - 8.0);
+    let left = |from: f32| {
+        let wide = rect.right() - from - 12.0;
+        let keys = painter.layout(t("board-keys"), font.clone(), MUTE, wide.max(80.0));
+        let at = Pos2::new(from + 12.0, rect.bottom() - keys.size().y - 8.0);
+        (keys, at)
+    };
+    let (mut keys, mut at) = left(rect.left());
+    let over = |keys: &egui::Galley, at: Pos2| {
+        let line = Rect::from_min_size(at, keys.size());
+        rects
+            .iter()
+            .filter(|card| card.intersects(line))
+            .map(|card| card.right())
+            .fold(None, |most: Option<f32>, x| {
+                Some(most.map_or(x, |m| m.max(x)))
+            })
+    };
+    if let Some(from) = over(&keys, at) {
+        (keys, at) = left(from);
+    }
     painter.galley(at, keys, MUTE);
+    let wide = rect.width() - 24.0;
     let why = match &board.members {
         Section::Ready(members) if members.is_empty() => t("board-nobody"),
         Section::Ready(_) => return,
@@ -598,6 +727,31 @@ fn words(painter: &Painter, rect: Rect, board: &Board, empty: bool) {
         Pos2::new(middle.x, rect.top() + 12.0)
     };
     painter.galley(at, why, INK);
+}
+
+/// 描く枠 `rect` の内の、収める枠の余り `at` を、行き先 `to` の余りへ `share`（0〜1）だけ寄せる。寄せた余りと、それを `rect` に
+/// 当てた収める枠を返す。
+fn ease_inset(at: Option<[Vec2; 2]>, rect: Rect, to: Rect, share: f32) -> ([Vec2; 2], Rect) {
+    let goal = [to.min - rect.min, rect.max - to.max];
+    let inset = at.map_or(goal, |at| [0, 1].map(|i| at[i] + (goal[i] - at[i]) * share));
+    (
+        inset,
+        Rect::from_min_max(rect.min + inset[0], rect.max - inset[1]),
+    )
+}
+
+/// 板の所の、ぼかしと地（色の組の値で）。
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+fn frost(ui: &Ui, rects: &[Rect]) -> crate::scene::Frost {
+    let glass = crate::theme::colors(ui).glass;
+    crate::scene::Frost {
+        rects: rects.to_vec(),
+        round: super::cards::ROUND,
+        ground: glass.ground,
+        opacity: glass.opacity,
+        limit: glass.limit,
+        floor: glass.light,
+    }
 }
 
 /// メンバーの立体の半径。
@@ -718,4 +872,27 @@ fn about(member: &Member, flow: Option<&Flow>, now: i64) -> Vec<String> {
         lines.push(t_with("board-late", [("count", late.into())]));
     }
     lines
+}
+
+#[cfg(test)]
+mod tests {
+    use egui::{pos2, vec2};
+
+    use super::*;
+
+    #[test]
+    fn 描く枠が動いても_収める枠は遅れずに付いてくる() {
+        let rect = Rect::from_min_size(pos2(0.0, 40.0), vec2(1200.0, 800.0));
+        let lens = Rect::from_min_max(pos2(300.0, 40.0), pos2(900.0, 600.0));
+        let (inset, first) = ease_inset(None, rect, lens, 0.1);
+        assert_eq!(first, lens);
+        // 巻き取りで、描く枠と行き先が一緒に上へ 200 動く。寄せの途中でも、収める枠は同じだけ動く。
+        let up = vec2(0.0, -200.0);
+        let (_, moved) = ease_inset(Some(inset), rect.translate(up), lens.translate(up), 0.1);
+        assert_eq!(moved, lens.translate(up));
+        // 行き先だけが替わった（板を開いた）時は、少しずつ寄る。
+        let narrow = Rect::from_min_max(pos2(300.0, 40.0), pos2(700.0, 600.0));
+        let (_, half) = ease_inset(Some(inset), rect, narrow, 0.5);
+        assert_eq!(half.right(), 800.0);
+    }
 }

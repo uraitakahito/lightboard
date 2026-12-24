@@ -5,7 +5,7 @@ use egui::{
     Color32, CornerRadius, Label, Margin, Rect, Response, RichText, Sense, TextWrapMode, Ui,
     UiBuilder, vec2,
 };
-use lightboard_core::board::{Board, Hop, Member, Pace, Work};
+use lightboard_core::board::{Board, Hop, Member, Pace, Task, Work};
 use lightboard_core::clock;
 use lightboard_core::exchanges::Holder;
 use lightboard_core::graph::ci::Attempt;
@@ -43,6 +43,8 @@ pub struct Lists<'a> {
     /// 1 行の行と、2 行の行の高さ（まだ描いていなければ 0）。
     pub highs: &'a mut [f32; 2],
     pub follow: &'a mut Vec<Follow>,
+    /// 新着の知らせが切れている事を、今の流れの見出しの下に出す（板に置いた時。狭い窓では右上の札が出す）。
+    pub cut: bool,
 }
 
 /// 流れの 1 行。
@@ -64,18 +66,7 @@ impl<'a> Lists<'a> {
     /// 人を待っている物: Product Manager・レビューのメンバー・TPM の返事と、まだ届いていないメッセージ。
     pub fn waiting(&mut self, ui: &mut Ui) {
         let board = self.board;
-        let tpm: Vec<_> = match &board.messages {
-            Section::Ready(flow) => {
-                let held = flow.tasks.iter().filter_map(|task| match &task.status {
-                    Status::Waiting(waiting) if waiting.holder == Holder::Tpm => {
-                        Some((task, waiting.since))
-                    }
-                    _ => None,
-                });
-                held.collect()
-            }
-            Section::Failed(_) => Vec::new(),
-        };
+        let tpm = tpm(board);
         let shelf = unread(ui, t("nav-pages"), &board.pages);
         if let Some(shelf) = shelf {
             for (holder, name, pages) in [
@@ -88,16 +79,9 @@ impl<'a> Lists<'a> {
                 }
             }
         }
-        // 課題は、メンバーとメッセージの両方が読めないと数えられない。読めない時に「0」と見せない。
-        let known = board.members.ready().is_some() && board.messages.ready().is_some();
         let escalated = shelf.map(|shelf| shelf.escalated.as_slice());
-        let n = escalated
-            .filter(|_| known)
-            .map(|pages| pages.len() + tpm.len());
         let partial = board.messages.ready().filter(|flow| flow.partial);
-        // 読み切れていない時は、在る分だけを数え、無いとは言わない。
-        let n = n.filter(|n| *n > 0 || partial.is_none());
-        head(ui, Some(Holder::Tpm), t("board-tpm"), n);
+        head(ui, Some(Holder::Tpm), t("board-tpm"), self.tpm_count());
         if let Some(flow) = partial {
             let from = clock::short(flow.from);
             note(ui, t_with("tasks-partial", [("from", from.into())]));
@@ -135,10 +119,77 @@ impl<'a> Lists<'a> {
         }
     }
 
+    /// TPM の返事待ちの数（分からなければ `None`）。
+    fn tpm_count(&self) -> Option<usize> {
+        let board = self.board;
+        // 課題は、メンバーとメッセージの両方が読めないと数えられない。読めない時に「0」と見せない。
+        let known = board.members.ready().is_some() && board.messages.ready().is_some();
+        let escalated = board.pages.ready().map(|shelf| shelf.escalated.len());
+        let n = escalated.filter(|_| known).map(|n| n + tpm(board).len());
+        let partial = board.messages.ready().is_some_and(|flow| flow.partial);
+        // 読み切れていない時は、在る分だけを数え、無いとは言わない。
+        n.filter(|n| *n > 0 || !partial)
+    }
+
+    /// 人を待っている物の数: Product Manager・レビュー・TPM・まだ届いていないメッセージ（分からなければ `None`）。
+    pub fn waiting_counts(&self) -> [Option<usize>; 4] {
+        let shelf = self.board.pages.ready();
+        let flow = self.board.messages.ready();
+        [
+            shelf.map(|shelf| shelf.waiting.len()),
+            shelf.map(|shelf| shelf.reviews.len()),
+            self.tpm_count(),
+            flow.map(|flow| flow.undelivered.len()),
+        ]
+    }
+
+    /// 今の流れの、いちばん新しい 1 行（送り手 → 受け手 と見出し）。
+    pub fn latest(&self) -> Option<String> {
+        let hop = self.board.messages.ready()?.recent.first();
+        let page = self
+            .board
+            .pages
+            .ready()
+            .and_then(|shelf| shelf.recent.first());
+        let page_first =
+            page.is_some_and(|page| hop.is_none_or(|hop| hop.sent_at < page.created_at));
+        if let Some(page) = page.filter(|_| page_first) {
+            let name = t_with("board-placed", [("page", name(page).into())]);
+            return Some(format!("{} {name}", page.key));
+        }
+        hop.map(|hop| format!("{} → {} {}", hop.from, hop.to, kind(&hop.heading)))
+    }
+
+    /// CI の数の字（設定に無い・読めなければ `None`）。
+    pub fn check_numbers(&self) -> Option<String> {
+        let ci = self.board.ci.as_ref()?.ready()?;
+        let live = ci.attempts.iter().filter(|attempt| attempt.live).count();
+        let failed = ci.attempts.iter().filter(|a| a.failed_at.is_some()).count();
+        Some(t_with(
+            "board-ci-short",
+            [("live", live.into()), ("failed", failed.into())],
+        ))
+    }
+
+    /// 片付いた物の数の字。
+    pub fn done_numbers(&self) -> Option<String> {
+        let done = self.board.work.ready()?;
+        Some(t_with(
+            "board-done-short",
+            [("merged", done.merged.into()), ("done", done.done.into())],
+        ))
+    }
+
     /// 今の流れ: メッセージと、置かれたページを、新しい順に。
     pub fn flow(&mut self, ui: &mut Ui) {
         let board = self.board;
         heading(ui, t("board-flow"));
+        if self.cut {
+            let cut = RichText::new(t("events-cut"))
+                .small()
+                .color(colors(ui).warn);
+            ui.add(Label::new(cut).wrap());
+        }
         let mut items = Vec::new();
         if let Some(flow) = unread(ui, t("nav-messages"), &board.messages) {
             items.extend(flow.recent.iter().map(|hop| (hop.sent_at, Item::Hop(hop))));
@@ -300,11 +351,9 @@ impl<'a> Lists<'a> {
             .sense(Sense::click());
         let row = ui.scope_builder(sense, |ui| {
             let colors = colors(ui);
-            let ground = if ui.response().contains_pointer() {
-                Some(colors.card)
-            } else {
-                (left > 0.0).then(|| colors.accent.gamma_multiply(0.25 * left as f32))
-            };
+            let ground = ui.response().contains_pointer().then_some(colors.card);
+            // 新しく来た行は、地を塗らずに左の線で知らせる（板の透けた地の上で、字と地の比を下げない）。
+            let glow = (left > 0.0).then(|| colors.accent.gamma_multiply(left as f32));
             // 高さは描いてみるまで分からないので、地は後から敷く。
             let under = ui.painter().add(egui::Shape::Noop);
             let style = ui.style_mut();
@@ -316,10 +365,14 @@ impl<'a> Lists<'a> {
                 ui.set_width(ui.available_width());
                 show(ui);
             });
+            let rect = inside.response.rect;
             if let Some(ground) = ground {
-                let rect = inside.response.rect;
                 let shape = egui::Shape::rect_filled(rect, CornerRadius::same(4), ground);
                 ui.painter().set(under, shape);
+            }
+            if let Some(glow) = glow {
+                let line = egui::Stroke::new(3.0, glow);
+                ui.painter().vline(rect.left() + 1.5, rect.y_range(), line);
             }
         });
         self.highs[lines - 1] = row.response.rect.height();
@@ -449,6 +502,18 @@ impl<'a> Lists<'a> {
             });
         });
     }
+}
+
+/// TPM の返事待ちの課題と、その始まり。
+fn tpm(board: &Board) -> Vec<(&Task, i64)> {
+    let Section::Ready(flow) = &board.messages else {
+        return Vec::new();
+    };
+    let held = flow.tasks.iter().filter_map(|task| match &task.status {
+        Status::Waiting(waiting) if waiting.holder == Holder::Tpm => Some((task, waiting.since)),
+        _ => None,
+    });
+    held.collect()
 }
 
 /// ページを開いた、ページの画面の URL。

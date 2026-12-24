@@ -20,11 +20,12 @@ Every screen keeps its filters and period in the URL, so a copied URL opens the 
 
 ## Getting around
 
-- **3D views** (Board, Network): drag to turn, use the wheel or pinch to zoom, hold Shift and drag to pan. Hover over a ring or a ball for details, click to select.
+- **3D views** (Board, Network): drag to turn, use the wheel or pinch to zoom, hold Shift and drag to pan. Double-click to fit the whole graph again. Hover over a ring or a ball for details, click to select.
+- **Board cards**: in a window wider than about 1000, the graph fills the window and the lists float over it as see-through cards (top left: waiting on people, top right: happening now, bottom: members, CI, finished). Fold a card with the "—" at its top right to leave a small chip with its name and numbers; click the chip to open it again. The browser remembers which cards are folded. The graph fits around the open cards, and you can turn, zoom and pan it anywhere outside them. Cards cannot be resized by dragging (fold them to give the graph more room). In a narrow window, the lists stay below the graph as before.
 - **Tables**: right-click a cell to copy it or the whole table (TSV).
 - **Links**: click to go there, Ctrl-click (Cmd on a Mac) or middle-click for a new tab, right-click to copy the URL.
 - **Search**: `/` (or Ctrl-F, Cmd-F) moves to the search box. Typing filters what is already loaded; Enter searches all records (Messages and Pages).
-- **News**: open lists are updated as the upstreams report changes. While that connection is down, a note says so at the top right of the list or board (above the graph on the network screen).
+- **News**: open lists are updated as the upstreams report changes. While that connection is down, a note says so at the top right of the list (on the board, under the heading of the happening now card; on the network screen, above the graph).
 - **Sound** (Board only): the "Sound" switch at the right of the top bar turns it on and off (on at first). When a confirmation page or a hands-on request (the TPM's `--hand`) newly waits for the Product Manager, it plays once after the next refresh of the board. It does not play for the same wait again, for waits already there when the screen opened, or twice when the screen is open in two tabs (it may rarely play twice when two tabs refresh at the same moment). After the page is reopened the browser does not allow sound until you click the board once, so the switch says "Sound: click to enable" (a click anywhere on the board allows it). In a background tab the board reloads once a minute and the browser slows its timers, so the sound can come up to about 1 min 15 s late.
 
 ## Reading the numbers

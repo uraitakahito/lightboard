@@ -3,8 +3,10 @@ mod common;
 
 use common::{NOW, answer_fetch};
 use egui::accesskit::Role as Kind;
+use egui::{Order, Rect, Vec2, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
+use lightboard_app::board::cards::FOLDED;
 use lightboard_app::board::plan::plan;
 use lightboard_app::sound::{Bell, REMEMBER, fresh};
 use lightboard_app::{App, Effect, Lang, Notice};
@@ -138,11 +140,16 @@ fn json(board: &Board) -> Result<Vec<u8>, lightboard_app::Failure> {
     Ok(serde_json::to_vec(board).unwrap())
 }
 
+/// 現況を開く。下の板は決めた高さなので、どの行も見える高さの窓で（見えない行は組まない）。
 fn opened(board: &Board) -> Harness<'static, App> {
-    let mut app = App::new(Lang::Ja, "/board", "");
+    opened_in(board, Lang::Ja, vec2(1280.0, 1400.0))
+}
+
+fn opened_in(board: &Board, lang: Lang, size: Vec2) -> Harness<'static, App> {
+    let mut app = App::new(lang, "/board", "");
     app.calm(true);
     answer_fetch(&mut app, BOARD, json(board));
-    common::harness(app)
+    common::sized(app, size)
 }
 
 fn has(harness: &Harness<'_, App>, label: &str) -> bool {
@@ -304,8 +311,8 @@ fn 名の同じメンバーは_project_の名で見分ける() {
     let mut other = member("tpm-2", "tpm", None, None);
     other.project = Some("w-orchard".to_owned());
     members.push(other);
-    // 図の輪の名は字の絵なので、読み上げの木に在るのは、一覧の物だけ。
-    let harness = opened(&board);
+    // 図の輪の名は字の絵なので、読み上げの木に在るのは、一覧の物だけ。下の板は 5 人を出し切れないので、一覧を積む狭い窓で。
+    let harness = opened_in(&board, Lang::Ja, vec2(900.0, 2400.0));
     let count = |text: &str| harness.query_all_by_label(text).count();
     assert_eq!((count("w-garden"), count("w-orchard")), (1, 1));
 }
@@ -754,4 +761,334 @@ fn 音を鳴らせる現況は_隠れたタブでも_時々読み直す() {
     app.restore("sound", "off");
     app.away(true, NOW + 180_000);
     assert_eq!(reads(&mut app), 0);
+}
+
+/// 図の上に浮かべた板と札の枠（egui の `Area`。上の帯と、ほかの重ねた物は真ん中の層に無い）。
+fn cards(harness: &Harness<'_, App>) -> Vec<Rect> {
+    harness.ctx.memory(|memory| {
+        let layers = memory.layer_ids();
+        let middle = layers.filter(|layer| layer.order == Order::Middle);
+        middle
+            .filter_map(|layer| memory.area_rect(layer.id))
+            .collect()
+    })
+}
+
+/// 覚えさせた見せ方。
+fn saved(harness: &mut Harness<'_, App>) -> Vec<(&'static str, String)> {
+    let effects = harness.state_mut().take_effects().into_iter();
+    let saves = effects.filter_map(|effect| match effect {
+        Effect::Save(name, value) => Some((name, value)),
+        _ => None,
+    });
+    saves.collect()
+}
+
+/// メンバー `n` 人の現況（project 2 つ。待ちの字は長め）。
+fn crowd(n: usize) -> Board {
+    let mut board = board();
+    let Section::Ready(members) = &mut board.members else {
+        unreachable!()
+    };
+    for i in 0..n {
+        let (task, project) = (format!("APP-{}", 100 + i), ["w-garden", "w-orchard"][i % 2]);
+        let mut one = member(
+            &format!("m-{i}"),
+            "software-engineer",
+            Some(&task),
+            Some("tpm"),
+        );
+        one.project = Some(project.to_owned());
+        let text = format!("Working: planting the long row number {i} of tulips along the fence");
+        say_one(&mut one, Some((WaitKind::Work, &text, 3)), Some(1));
+        members.push(one);
+    }
+    board
+}
+
+fn say_one(member: &mut Member, wait: Option<(WaitKind, &str, i64)>, active: Option<i64>) {
+    member.wait = wait.map(|(kind, text, minutes)| Wait {
+        kind,
+        text: Some(text.to_owned()),
+        hand: false,
+        changed: NOW - minutes * MINUTE,
+        skewed: false,
+    });
+    member.active = active.map(|minutes| NOW - minutes * MINUTE);
+    member.still = still(NOW, member.wait.as_ref(), member.active);
+    member.pace = pace(NOW, member.wait.as_ref(), member.active);
+}
+
+#[test]
+fn 板は初め開いていて_たたむと札になり_たたみ方を覚えさせる() {
+    let mut harness = opened(&board());
+    saved(&mut harness);
+    assert_eq!(cards(&harness).len(), 5);
+    for name in [
+        "人を待っている物",
+        "今の流れ",
+        "メンバー",
+        "CI（直近 3 時間）",
+        "片付いた物（直近 24 時間）",
+    ] {
+        assert!(has(&harness, &format!("{name}をたたむ")), "{name}");
+    }
+    let open = cards(&harness);
+    harness.get_by_label("メンバーをたたむ").click();
+    harness.run();
+    harness.run();
+    assert_eq!(saved(&mut harness), [(FOLDED, "members".to_owned())]);
+    assert!(has(&harness, "メンバーを開く") && !has(&harness, "メンバーをたたむ"));
+    // 札は板より小さい（下の 3 枚のうち、左の 1 枚）。
+    let folded = cards(&harness);
+    let area = |rects: &[Rect]| rects.iter().map(|rect| rect.area()).sum::<f32>();
+    assert!(area(&folded) < area(&open));
+    harness.get_by_label("今の流れをたたむ").click();
+    harness.run();
+    assert_eq!(saved(&mut harness), [(FOLDED, "flow,members".to_owned())]);
+    // 札を押すと開き、覚えさせる値からも外れる。
+    harness.get_by_label("メンバーを開く").click();
+    harness.run();
+    assert_eq!(saved(&mut harness), [(FOLDED, "flow".to_owned())]);
+    assert!(has(&harness, "メンバーをたたむ"));
+}
+
+#[test]
+fn 覚えたたたみ方で開き_壊れた値は_読めた名のほかを開いた形で出す() {
+    for (value, folded, open) in [
+        (
+            "flow,members",
+            &["今の流れ", "メンバー"][..],
+            &["人を待っている物", "CI（直近 3 時間）"][..],
+        ),
+        // 空の名・知らない名・形の崩れた名は捨てる。
+        (
+            "flow,,???,members%",
+            &["今の流れ"][..],
+            &["メンバー", "人を待っている物"][..],
+        ),
+        (
+            "{\"broken\": true}",
+            &[][..],
+            &["今の流れ", "メンバー", "片付いた物（直近 24 時間）"][..],
+        ),
+        ("", &[][..], &["今の流れ", "人を待っている物"][..]),
+    ] {
+        let mut app = App::new(Lang::Ja, "/board", "");
+        app.calm(true);
+        app.restore(FOLDED, value);
+        answer_fetch(&mut app, BOARD, json(&board()));
+        let harness = common::sized(app, vec2(1280.0, 1400.0));
+        for name in folded {
+            assert!(has(&harness, &format!("{name}を開く")), "{value}: {name}");
+        }
+        for name in open {
+            assert!(has(&harness, &format!("{name}をたたむ")), "{value}: {name}");
+        }
+    }
+}
+
+#[test]
+fn 板の中の字は_狭い窓でも人が多くても_板の左右の端から出ない() {
+    for lang in [Lang::En, Lang::Ja] {
+        for size in [
+            vec2(1040.0, 700.0),
+            vec2(1440.0, 900.0),
+            vec2(1920.0, 1080.0),
+        ] {
+            let harness = opened_in(&crowd(40), lang, size);
+            let cards = cards(&harness);
+            assert_eq!(cards.len(), 5, "{lang:?} {size:?}");
+            // 板は窓の内に在る（はみ出すと、中の字が窓の外で切れる）。
+            let window = harness.ctx.content_rect();
+            for card in &cards {
+                assert!(
+                    window.contains_rect(*card),
+                    "{lang:?} {size:?}: 板 {card:?} が窓 {window:?} から出る"
+                );
+            }
+            let mut seen = 0;
+            for node in harness.query_all_by_role(Kind::Label) {
+                let rect = node.rect();
+                let Some(card) = cards.iter().find(|card| card.contains(rect.center())) else {
+                    continue;
+                };
+                seen += 1;
+                let inside = card.shrink(1.0);
+                assert!(
+                    inside.left() <= rect.left() && rect.right() <= inside.right(),
+                    "{lang:?} {size:?}: 字 {rect:?} が板 {card:?} から出る"
+                );
+            }
+            assert!(seen > 40, "{lang:?} {size:?}: 板の中の字が {seen}");
+        }
+    }
+}
+
+#[test]
+fn 図の名札は板と重ならない() {
+    for size in [vec2(1040.0, 700.0), vec2(1920.0, 1080.0)] {
+        let harness = opened_in(&crowd(12), Lang::Ja, size);
+        let cards = cards(&harness);
+        let tags: Vec<_> = harness.query_all_by_role(Kind::Link).collect();
+        let mut seen = 0;
+        for tag in tags {
+            let rect = tag.rect();
+            // 板の中の行も link なので、板の中に在る物は除く（名札は図の上の物）。
+            if cards.iter().any(|card| card.contains(rect.center())) {
+                continue;
+            }
+            seen += 1;
+            for card in &cards {
+                assert!(
+                    !card.intersects(rect),
+                    "{size:?}: 名札 {rect:?} が板 {card:?} に重なる"
+                );
+            }
+        }
+        assert!(seen >= 3, "{size:?}: 図の名札が {seen}");
+    }
+}
+
+/// 名札 `label` の真ん中。
+fn tag_at(harness: &Harness<'_, App>, label: &str) -> egui::Pos2 {
+    harness
+        .get_by_role_and_label(Kind::Link, label)
+        .rect()
+        .center()
+}
+
+/// `from` から `by` だけ引く。
+fn drag(harness: &mut Harness<'_, App>, from: egui::Pos2, by: Vec2) {
+    let press = |pressed| egui::Event::PointerButton {
+        pos: if pressed { from } else { from + by },
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    harness
+        .input_mut()
+        .events
+        .push(egui::Event::PointerMoved(from));
+    harness.run();
+    harness.input_mut().events.push(press(true));
+    harness.run();
+    for n in 1..=4 {
+        let at = from + by * (n as f32 / 4.0);
+        harness
+            .input_mut()
+            .events
+            .push(egui::Event::PointerMoved(at));
+        harness.run();
+    }
+    harness.input_mut().events.push(press(false));
+    harness.run();
+}
+
+#[test]
+fn 板の外で引くと図が回り_板の上で引いても回らない() {
+    let mut harness = opened_in(&board(), Lang::Ja, vec2(1440.0, 900.0));
+    let cards = cards(&harness);
+    let before = tag_at(&harness, "Product Manager");
+    // 左の板の真ん中から引く: 図は動かない。
+    drag(&mut harness, cards[0].center(), vec2(160.0, 0.0));
+    let after = tag_at(&harness, "Product Manager");
+    assert!((after - before).length() < 1.0, "{before:?} → {after:?}");
+    // 図の真ん中の、板の無い所から引く: 図が回る。
+    let free = pos2(720.0, 600.0);
+    assert!(!cards.iter().any(|card| card.contains(free)));
+    drag(&mut harness, free, vec2(160.0, 0.0));
+    let turned = tag_at(&harness, "Product Manager");
+    assert!((turned - before).length() > 10.0, "{before:?} → {turned:?}");
+}
+
+#[test]
+fn 板をみなたたむと_図が大きくなる() {
+    let mut harness = opened_in(&crowd(6), Lang::Ja, vec2(1440.0, 900.0));
+    let spread = |harness: &Harness<'_, App>| {
+        let person = tag_at(harness, "Product Manager");
+        let links = harness.query_all_by_role_and_label(Kind::Link, "TPM");
+        let far = links.map(|tpm| tpm.rect().center().distance(person));
+        far.fold(0.0, f32::max)
+    };
+    let open = spread(&harness);
+    for name in [
+        "人を待っている物",
+        "今の流れ",
+        "メンバー",
+        "CI（直近 3 時間）",
+        "片付いた物（直近 24 時間）",
+    ] {
+        harness.get_by_label(&format!("{name}をたたむ")).click();
+        harness.run();
+    }
+    harness.run();
+    let folded = spread(&harness);
+    assert!(folded > open * 1.1, "{open} → {folded}");
+}
+
+#[test]
+fn 広い窓で読み直しが失敗しても_訳と読み直すは図と板に覆われず_押せる() {
+    let mut harness = opened_in(&board(), Lang::Ja, vec2(1440.0, 900.0));
+    // 知らせで読み直し、それが届かない。前の答えは残る。
+    let record = Notice::Event("message-record".to_owned(), "{}".to_owned());
+    harness.state_mut().noticed(record);
+    let time = harness.ctx.input(|input| input.time) + 3.0;
+    harness.input_mut().time = Some(time);
+    harness.run();
+    answer_fetch(
+        harness.state_mut(),
+        BOARD,
+        Err(lightboard_app::Failure::Unreachable),
+    );
+    harness.run();
+    harness.run();
+    let button = harness
+        .get_by_role_and_label(Kind::Button, "読み直す")
+        .rect();
+    for card in cards(&harness) {
+        assert!(
+            !card.intersects(button),
+            "釦 {button:?} が板 {card:?} に覆われる"
+        );
+    }
+    // 前の答えは出したまま。
+    assert!(has(&harness, "花壇の案を選ぶ"));
+    harness
+        .get_by_role_and_label(Kind::Button, "読み直す")
+        .click();
+    harness.run();
+    let effects = harness.state_mut().take_effects();
+    let fetched = effects
+        .iter()
+        .any(|effect| matches!(effect, Effect::Fetch(fetch) if fetch.url == BOARD));
+    assert!(fetched, "読み直していない: {effects:?}");
+}
+
+#[test]
+fn 上の帯の音の印は_図を窓いっぱいにしても_板に覆われず押せる() {
+    for size in [vec2(1040.0, 700.0), vec2(1920.0, 1080.0)] {
+        let mut harness = opened_in(&board(), Lang::Ja, size);
+        let mark = harness.get_by_label_contains("音:").rect();
+        for card in cards(&harness) {
+            assert!(
+                !card.intersects(mark),
+                "{size:?}: 印 {mark:?} が板 {card:?} に覆われる"
+            );
+        }
+        // 鳴らせるようにする初めの押しは替えない（#62 の作り）。その次の押しで、入り切りが替わる。
+        harness.state_mut().audible(true);
+        harness.run();
+        harness.state_mut().unlocked();
+        harness.get_by_label_contains("音:").click();
+        harness.run();
+        harness.state_mut().take_effects();
+        harness.get_by_label_contains("音:").click();
+        harness.run();
+        let effects = harness.state_mut().take_effects();
+        let saved = effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::Save("sound", _)));
+        assert!(saved, "{size:?}: 押しても替わらない: {effects:?}");
+    }
 }

@@ -225,6 +225,18 @@ test('画面で選んだ図は、見て印を付けて送ると、置き場に�
   expect(outside.status()).toBe(403);
 });
 
+test('現況の板のたたみ方は、ブラウザが覚えた値で戻り、読めない名は捨てて開いた形で出す', async ({ page }) => {
+  const problems = collectProblems(page);
+  await page.addInitScript(() => localStorage.setItem('board-folded', 'flow,???,members'));
+  await open(page, '/board', 'board');
+  await expectState(page, 'folded', 'flow,members');
+  // 読めない値だけなら、みな開いた形。
+  await page.addInitScript(() => localStorage.setItem('board-folded', '{"broken": true}'));
+  await open(page, '/board', 'board');
+  await expectState(page, 'folded', '');
+  expect(problems).toEqual([]);
+});
+
 test('画面を取れない時は、訳を出す', async ({ page }) => {
   await page.route('**/static/lightboard_bg.wasm', (route) => route.abort());
   await page.goto('/');
