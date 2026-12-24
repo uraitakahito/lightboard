@@ -588,8 +588,8 @@ fn context(ui: &mut Ui, usage: &Usage, events: &[Event], window: Option<CompactW
     };
     if let Some(window) = window {
         let limit = y(window.tokens as f64);
-        let ends = [pos2(area.left(), limit), pos2(area.right(), limit)];
-        dashed(ends, colors.warn);
+        // 赤の実線（同じ図の破線とは別の意味）。
+        painter.hline(area.x_range(), limit, Stroke::new(1.5, colors.bad));
         // 渡していないセッションの窓は推しなので、名で分ける。
         let tokens = kilo(window.tokens);
         let name = if window.set {
@@ -597,9 +597,9 @@ fn context(ui: &mut Ui, usage: &Usage, events: &[Event], window: Option<CompactW
         } else {
             t_with("panel-context-window-default", [("tokens", tokens.into())])
         };
-        let name = painter.layout_no_wrap(name, font.clone(), colors.warn);
+        let name = painter.layout_no_wrap(name, font.clone(), colors.bad);
         let corner = pos2(area.right() - name.size().x, limit - name.size().y - 1.0);
-        painter.galley(corner, name, colors.warn);
+        painter.galley(corner, name, colors.bad);
     }
     // 記録の無い時では、線を切る。
     for run in peaks.chunk_by(|a, b| a.at + HOUR == b.at) {

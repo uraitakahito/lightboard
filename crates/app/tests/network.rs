@@ -690,7 +690,7 @@ fn of_session(panel: &SessionPanel) -> Harness<'static, App> {
 
 #[test]
 fn 使用量の図の横の線は_claude_code_のセッションの圧縮の窓() {
-    let keys = "横の破線: 会話が自動で要約される目安";
+    let keys = "横の赤い線: 会話が自動で要約される目安";
     let harness = of_session(&session_panel());
     assert!(has(&harness, keys));
     // Codex のセッションには、Claude Code の窓が当たらないので、線を引かない（注もそう言う）。
