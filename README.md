@@ -4,7 +4,7 @@
 
 [castlist](https://github.com/uraitakahito/castlist)・[artifact-shelf](https://github.com/uraitakahito/artifact-shelf)・[pagetray](https://github.com/uraitakahito/pagetray)・[four-keys](https://github.com/uraitakahito/four-keys)・[actions-stopwatch](https://github.com/uraitakahito/actions-stopwatch) の記録を、ブラウザで見る画面のサーバー。[callboard](https://github.com/uraitakahito/callboard) の画面を、Rust・WebAssembly・[egui](https://github.com/emilk/egui) で作り直した物。
 
-画面は、入口・現況・相関図・使用量・Four Keys・ページ・メッセージ・課題の一覧・課題 1 つのやりとり（[画面の説明](docs/screens.md)）。画面の path は callboard と同じで（現況は、callboard には無い）、callboard の前の URL は今の URL へ送る。変えたことは [CHANGELOG.md](CHANGELOG.md)。
+画面は、入口・現況・相関図・使用量・Four Keys・ページ・メッセージ・課題の一覧・課題 1 つのやりとり（[画面の説明](docs/src/screens.md)）。画面の path は callboard と同じで（現況は、callboard には無い）、callboard の前の URL は今の URL へ送る。変えたことは [CHANGELOG.md](CHANGELOG.md)。
 
 ## 動かす
 
@@ -19,7 +19,7 @@ LIGHTBOARD_ARTIFACT_SHELF_URL=http://<host>:<port> \
   cargo run --release -p lightboard
 ```
 
-環境変数の名と中身・動いているかの確かめ方・困った時に見る所は [docs/run.md](docs/run.md)。data は持たない。Host が `127.0.0.1` か `localhost` の問いだけに答える。
+環境変数の名と中身・動いているかの確かめ方・困った時に見る所は [docs/src/run.md](docs/src/run.md)。data は持たない。Host が `127.0.0.1` か `localhost` の問いだけに答える。
 
 出した版の image は `ghcr.io/uraitakahito/lightboard:v<版>`（arm64）。container の中では 8080 番で聞く。環境変数は上と同じ。
 
@@ -48,7 +48,7 @@ docker build -f Containerfile -t lightboard:local .   # container build でも�
 ci/smoke-image.sh lightboard:local                    # 本物の上流につないで、動くかを見る（docker build で作った物に）
 ```
 
-版の出し方は [docs/release.md](docs/release.md)。
+版の出し方は [docs/src/release.md](docs/src/release.md)。
 
 ## 作り
 

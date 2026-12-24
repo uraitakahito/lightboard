@@ -1,6 +1,6 @@
 # Running and checking
 
-[日本語](run.md)
+[日本語](../src/run.md)
 
 lightboard stores nothing. It asks the upstream servers and turns their answers into screens, so stopping it loses nothing. It is meant to be reachable on `127.0.0.1` only and has no sign-in; requests whose Host is not `127.0.0.1` or `localhost` are refused.
 
@@ -25,11 +25,11 @@ Settings are environment variables, read once at startup. If one is malformed, t
 - **Upstream URLs and link URLs are different things.** lightboard itself connects to the upstream URLs; inside a container, `127.0.0.1` is the container, so use a container name on the same network or the name of the host. Link URLs are opened by a person's browser.
 - Names and values match callboard's `CALLBOARD_…`, so you can copy them and change the prefix.
 
-The upstream versions each release needs are in the 「上流」 line of its section in the [CHANGELOG](../CHANGELOG.md).
+The upstream versions each release needs are in the 「上流」 line of its section in the [CHANGELOG](../../CHANGELOG.md).
 
 ## Check
 
-The commands to start it are in the [README](../README.en.md#run). `<port>` below is the port you published.
+The commands to start it are in the [README](../../README.en.md#run). `<port>` below is the port you published.
 
 1. `curl -s http://127.0.0.1:<port>/healthz` returns `{"status":"ok","version":"<version>",…}`. This only says that lightboard is alive; it does not ask the upstreams.
 2. Open `http://127.0.0.1:<port>/`. Under "Upstreams", Home shows the version of each upstream it can reach and the reason for each one it cannot. Without a browser: `curl -s http://127.0.0.1:<port>/api/home`.

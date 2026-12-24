@@ -1,6 +1,6 @@
 # 動かす・確かめる
 
-[English](run.en.md)
+[English](../en/run.md)
 
 lightboard は記録を持たない。上流の server に聞いて、画面にして返すだけなので、止めても失う物は無い。`127.0.0.1` にだけ出す使い方を前提にし、サインインは無い（Host が `127.0.0.1` か `localhost` でない問いは断る）。
 
@@ -25,11 +25,11 @@ lightboard は記録を持たない。上流の server に聞いて、画面に�
 - **聞く先と link の頭は別**。聞く先は lightboard が（container なら中から）つなぐ所で、container の中の `127.0.0.1` は container 自身を指す。同じ network の container の名か、host の名で書く。link の頭は、人がブラウザで開く所。
 - 名と値の形は callboard の `CALLBOARD_…` と同じなので、頭を替えればそのまま写せる。
 
-上流の要る版は、版ごとに [CHANGELOG](../CHANGELOG.md) の「上流」の行に書く。
+上流の要る版は、版ごとに [CHANGELOG](../../CHANGELOG.md) の「上流」の行に書く。
 
 ## 確かめる
 
-起こす命令は [README](../README.md#動かす)。下の `<port>` は、起こした時に開けた port。
+起こす命令は [README](../../README.md#動かす)。下の `<port>` は、起こした時に開けた port。
 
 1. `curl -s http://127.0.0.1:<port>/healthz` が `{"status":"ok","version":"<版>",…}` を返す。lightboard 自身が生きているかだけを答え、上流には聞かない。
 2. ブラウザで `http://127.0.0.1:<port>/` を開く。入口の「上流」に、つながっている物は版が、つながらない物は訳が出る。画面を開かずに見るなら `curl -s http://127.0.0.1:<port>/api/home`。

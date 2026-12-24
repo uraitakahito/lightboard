@@ -5,7 +5,7 @@ name: release
 #   - check: 書き込みの権限を持たない。tag と版・image の build・中身の一覧・設定・秘密の走査・動くかを見て、image を file にして渡す
 #   - push: check が通った時だけ動く。渡された file（確かめたその image）を、作り直さずに置き、release に digest と中身の一覧を書く
 #   - latest: push が通り、tag が rc を除いていちばん新しい版の時だけ、置いたその image（digest）に tag latest も付ける
-# とする。確かめが 1 つでも落ちれば、push は動かず、何も外に出ない。image は手で出さない（tag を打つ手順は docs/release.md）。
+# とする。確かめが 1 つでも落ちれば、push は動かず、何も外に出ない。image は手で出さない（tag を打つ手順は docs/src/release.md）。
 # lightboard に CLI は無いので、release に付ける file も無い。
 #
 # どの tag も Containerfile で作り、空の image の中で動くかを見る。tag に「-rc.」の付く物（v<版>-rc.<n>）は、GitHub の pre-release にする。
