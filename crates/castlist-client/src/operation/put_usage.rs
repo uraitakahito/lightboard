@@ -707,6 +707,21 @@ mod put_usage_test {
             expected_output.effort,
             "Unexpected value for `effort`"
         );
+        ::pretty_assertions::assert_eq!(
+            parsed.long_request_count,
+            expected_output.long_request_count,
+            "Unexpected value for `long_request_count`"
+        );
+        ::pretty_assertions::assert_eq!(
+            parsed.long_extra_cost_micro_usd,
+            expected_output.long_extra_cost_micro_usd,
+            "Unexpected value for `long_extra_cost_micro_usd`"
+        );
+        ::pretty_assertions::assert_eq!(
+            parsed.long_threshold_tokens,
+            expected_output.long_threshold_tokens,
+            "Unexpected value for `long_threshold_tokens`"
+        );
     }
 
     /// 同じ id で同じ本文なら 200 で、前の行を返す
@@ -938,6 +953,21 @@ mod put_usage_test {
             parsed.effort,
             expected_output.effort,
             "Unexpected value for `effort`"
+        );
+        ::pretty_assertions::assert_eq!(
+            parsed.long_request_count,
+            expected_output.long_request_count,
+            "Unexpected value for `long_request_count`"
+        );
+        ::pretty_assertions::assert_eq!(
+            parsed.long_extra_cost_micro_usd,
+            expected_output.long_extra_cost_micro_usd,
+            "Unexpected value for `long_extra_cost_micro_usd`"
+        );
+        ::pretty_assertions::assert_eq!(
+            parsed.long_threshold_tokens,
+            expected_output.long_threshold_tokens,
+            "Unexpected value for `long_threshold_tokens`"
         );
     }
 }
