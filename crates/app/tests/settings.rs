@@ -340,7 +340,7 @@ fn みな消すは_確かめの段で消すを押した時だけ消し_言葉の
     // 押す前に、消える物と、消した後に起きる事と、戻せない事が読める。
     harness.get_by_label_contains("戻せません");
     harness.get_by_label_contains("ページの未読: 未読の始まりは次にページの一覧を開いた時になり");
-    harness.get_by_label_contains("消さない物: callboard-lang・sound-rung");
+    harness.get_by_label_contains("消さない物: callboard-lang、sound-rung");
     harness.get_by_label("やめる").click();
     harness.run();
     assert!(forgot(&mut harness).is_empty());
@@ -414,4 +414,16 @@ fn この画面については_版と上流と外の_link_の先を出し_server
     assert_eq!(harness.query_all_by_label_contains("読み直すと").count(), 0);
     let harness = shown("99.0.0");
     harness.get_by_label("server は 99.0.0。読み直すと新しい版の画面になる");
+}
+
+#[test]
+fn 覚えている物の並べる区切りは_言葉に合わせる() {
+    let mut app = App::new(Lang::En, "/settings/saved", "");
+    app.restore(Group::Hidden.names()[0], r#"["proj-a","proj-b"]"#);
+    let mut harness = common::harness(app);
+    harness.run();
+    harness.get_by_label("proj-a, proj-b");
+    harness.get_by_label("Delete all…").click();
+    harness.run();
+    harness.get_by_label_contains("Not deleted: callboard-lang, sound-rung");
 }

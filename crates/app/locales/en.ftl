@@ -82,7 +82,7 @@ settings-saved-cancel = Cancel
 saved-hidden = Projects left out of the task list
 saved-hidden-after = The projects show in the task list again
 saved-unread = Unread pages
-saved-unread-after = Unread starts from the next time you open the page list, and today's unread marks go away
+saved-unread-after = Unread starts from the next time you open the page list, and the current unread marks go away
 saved-unread-content = Since { $since }, { $seen } pages opened
 saved-density = Message row density
 saved-density-after = Back to "Wide"
@@ -95,6 +95,8 @@ saved-settings-after = Sound turns on, and volume, when to ring, brightness and 
 saved-settings-changed = Changed from the defaults
 saved-settings-default = Defaults
 saved-none = None
+# 並べる時の区切り（前後の空白も字のうち）。
+saved-join = {", "}
 settings-about = About this screen
 about-version = Version of this screen: { $version }
 about-server-newer = The server is { $version }. Reload to get the new screen

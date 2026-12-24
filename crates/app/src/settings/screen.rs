@@ -289,7 +289,10 @@ fn saved_topic(ui: &mut Ui, changes: &mut Changes, now: &Now<'_>) {
             }
             note(
                 ui,
-                t_with("settings-saved-kept", [("names", KEPT.join("・").into())]),
+                t_with(
+                    "settings-saved-kept",
+                    [("names", KEPT.join(&t("saved-join")).into())],
+                ),
             );
             ui.horizontal(|ui| {
                 if ui.button(t("settings-saved-forget")).clicked() {

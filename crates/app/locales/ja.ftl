@@ -97,6 +97,8 @@ saved-settings-after = 音はオンに、大きさ・鳴らす時・明暗・動
 saved-settings-changed = 初めの値から替えてある
 saved-settings-default = 初めの値のまま
 saved-none = 無し
+# 並べる時の区切り（前後の空白も字のうち）。
+saved-join = 、
 settings-about = この画面について
 about-version = この画面の版: { $version }
 about-server-newer = server は { $version }。読み直すと新しい版の画面になる

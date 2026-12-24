@@ -242,7 +242,7 @@ impl App {
                             if names.is_empty() {
                                 none()
                             } else {
-                                names.join("、")
+                                names.join(&t("saved-join"))
                             },
                             !names.is_empty(),
                         )
@@ -273,7 +273,7 @@ impl App {
                             if names.is_empty() {
                                 none()
                             } else {
-                                names.join("、")
+                                names.join(&t("saved-join"))
                             },
                             !names.is_empty(),
                         )
