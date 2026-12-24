@@ -40,10 +40,11 @@ CI の job `advisories`（`cargo deny check advisories`）は、PR ごとと週�
 この本は [mdBook](https://rust-lang.github.io/mdBook/) で作る。版は `.github/workflows/docs.yml` の `MDBOOK_VERSION`（手元には `cargo install mdbook --version <版> --locked`）。
 
 ```sh
-ci/docs-build.sh   # 日本語を docs/book/ に、英語を docs/book/en/ に作り、下の 3 つを見る
+ci/docs-build.sh   # 日本語を docs/book/ に、英語を docs/book/en/ に作り、下の 4 つを見る
 ```
 
 - 日本語（`docs/src/`）と英語（`docs/en/`）は、同じ file の名で、同じ PR で直す。片方にだけ在る章は、作る時に落ちる。
-- 章の中から、本の外の file（CHANGELOG・code など）へは、`https://github.com/uraitakahito/lightboard/blob/main/…` の形の URL で link する（相対の link は site に写らない）。相対の link が本の外か、無い file を指すと、作る時に落ちる。
-- 英語の本の本文に日本語が残ると、作る時に落ちる。わざと残す字（CHANGELOG の節の名など）は `<span lang="ja">…</span>` で囲む。
+- 章の中から、本の外の file（CHANGELOG・code など）へは、`https://github.com/uraitakahito/lightboard/blob/main/…` の形の URL で link する（相対の link は site に写らない）。相対の link が本の外か、無い file を指すと、作る時に落ちる（anchor の `#起こす` などは見ないので、見出しを替えたら、それを指す anchor も直す）。
+- mdbook が警告を出すと、作る時に落ちる。閉じていない HTML の tag は site で字が消えるので、`<名>` のような山かっこの字は `` ` `` で囲む。
+- 英語の本の本文と目次（`docs/en/SUMMARY.md`）に日本語が残ると、作る時に落ちる。わざと残す字（CHANGELOG の節の名など）は `<span lang="ja">…</span>` で囲む。
 - PR と main への push では、文書の workflow が作れるかだけを見る。site に出るのは、release の tag の push か、手で起こした時（「[版を出す](release.md)」）。

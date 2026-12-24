@@ -4,7 +4,7 @@
 #   - 2 冊の章の file の名が揃っているか（片方にだけ在る章を作らない）
 #   - 章の中の相対の link が、同じ冊の中の在る file を指すか（src の外の file は site に写らないので、絶対の URL で書く）
 #   - mdbook が警告を出さないか（閉じていない HTML の tag は、site で字が消える）
-#   - 英語の本の本文に、日本語が残っていないか（わざと残す字は <span lang="ja">…</span> で囲む）
+#   - 英語の本の本文と目次（en/SUMMARY.md）に、日本語が残っていないか（本文でわざと残す字は <span lang="ja">…</span> で囲む）
 # 要る道具（PATH に）: mdbook・perl。版は .github/workflows/docs.yml の env。
 # 使い方: ci/docs-build.sh（CI の docs.yml も、push の前の確かめ（.claude/roles/config.jsonc）も同じ）
 set -euo pipefail
@@ -59,13 +59,14 @@ MDBOOK_BOOK__SRC=en MDBOOK_BOOK__LANGUAGE=en \
   MDBOOK_OUTPUT__HTML__SITE_URL=/lightboard/en/ \
   build -d book/en
 
-# 英語の本の本文に、日本語が残っていないか。
+# 英語の本の本文と目次に、日本語が残っていないか。
 if perl -CSD -0777 -ne '
     next unless m{<main>(.*?)</main>}s;
     (my $text = $1) =~ s{<span lang="ja">.*?</span>}{}gs;
     $text =~ s/<[^>]+>//g;
     for (split /\n/, $text) { if (/[\p{Hiragana}\p{Katakana}\p{Han}]/) { print "$ARGV: $_\n"; $n = 1 } }
-    END { exit !$n }' book/en/*.html; then
+    END { exit !$n }' book/en/*.html ||
+  perl -CSD -ne 'if (/[\p{Hiragana}\p{Katakana}\p{Han}]/) { print "$ARGV: $_"; $n = 1 } END { exit !$n }' en/SUMMARY.md; then
   echo "英語の本に、日本語が残っている（上の行）。訳すか、わざと残す字は <span lang=\"ja\">…</span> で囲む。" >&2
   exit 1
 fi
