@@ -19,6 +19,20 @@ Every screen keeps its filters and period in the URL, so a copied URL opens the 
 - A parameter the screen does not know is ignored. If a parameter is repeated, the first one counts (except `label` on Usage).
 - callboard's former URLs (`/actors`, `/graph/timeline`, `/graph/network/task/<Key>` and so on) redirect to the current ones with 308.
 
+## Examples
+
+All screenshots are taken with made-up records (how to retake them is in "[Development](development.md)").
+
+![The thread of one task. The messages of task EA-1 newest first, with a time axis on the right and bars for the time each request waited for a reply. The top row shows who held the ball](images/task.webp)
+
+<small>The thread of one task (`/messages/tasks/<Key>`)</small>
+
+![The Usage screen. Totals for sessions, API requests and cost, a line of cost per hour, and a table of cost and requests by model and role](images/usage.webp)
+
+<small>Usage (`/usage/`)</small>
+
+The Board screenshot is in "[Overview](index.md)".
+
 ## Getting around
 
 - **3D views** (Board, Network): drag to turn, use the wheel or pinch to zoom, hold Shift and drag to pan. Double-click to fit the whole graph again. Hover over a ring or a ball for details, click to select.

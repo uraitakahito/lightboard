@@ -12,6 +12,10 @@ lightboard は、AI のコーディングのエージェント（Claude Code・C
 
 画面は Rust と [egui](https://github.com/emilk/egui) で書き、WebAssembly にしてブラウザに配る。前の [callboard](https://github.com/uraitakahito/callboard) を作り直した物で、画面の path も callboard と同じ。
 
+![現況の画面。中に TPM、上に Product Manager、まわりに課題ごとのメンバーの球を 3D で描き、飛んでいるメッセージと返事待ちの線を出す。左に返事待ちの一覧、右に今の流れ、下にメンバー・CI・片付いた物の板](images/board.webp)
+
+<small>現況の画面（作り物の記録で撮った物）</small>
+
 ## できること
 
 - **現況**: 今居るメンバー・飛んでいるメッセージ・返事待ち・止まっている時間・CI を、3D の図と一覧で 1 枚に見る。
