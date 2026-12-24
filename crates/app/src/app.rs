@@ -18,7 +18,7 @@ use crate::link::{self, Follow, link, tab};
 use crate::messages;
 use crate::network::{self, stage::Pick};
 use crate::pages;
-use crate::parts::remote;
+use crate::parts::{heading, note, remote};
 use crate::remote::{Failure, Fetch, Remote};
 use crate::task;
 use crate::tasks;
@@ -497,6 +497,14 @@ impl App {
             Some(Screen::Home) => {
                 reload = remote(ui, &self.home, |ui, home| {
                     ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+                        for (screen, about) in SCREENS.iter().zip(about()).skip(1) {
+                            ui.horizontal_wrapped(|ui| {
+                                let (name, path) = (format!("{} →", name(screen)), screen.path());
+                                link::link(ui, &name, &path, &mut follow);
+                                note(ui, about);
+                            });
+                        }
+                        heading(ui, t("home-services"));
                         home.services.iter().for_each(|s| service(ui, s));
                         link::link(ui, &t("home-licenses"), LICENSES, &mut follow);
                     });
@@ -540,6 +548,7 @@ impl App {
             Some(Screen::Task(_)) => reload = self.task.show(ui, now, self.cut, &mut follow),
             _ => {
                 ui.label(t("no-screen"));
+                link::link(ui, &t("no-screen-home"), "/", &mut follow);
             }
         });
         if reload {
@@ -580,21 +589,13 @@ impl App {
     fn bar(&self, ui: &mut Ui, follow: &mut Vec<Follow>, chosen: &mut Lang) {
         // 項目の途中では折らない（入らなければ、項目ごと次の行へ）。
         ui.style_mut().wrap_mode = Some(TextWrapMode::Extend);
-        for screen in [
-            Screen::Home,
-            Screen::Board,
-            Screen::Network,
-            Screen::Usage,
-            Screen::FourKeys,
-            Screen::Pages,
-            Screen::Messages,
-        ] {
+        for screen in &SCREENS {
             let current = match &self.screen {
                 // 課題の画面は、メッセージの内。
-                Some(Screen::Tasks | Screen::Task(_)) => screen == Screen::Messages,
-                now => now.as_ref() == Some(&screen),
+                Some(Screen::Tasks | Screen::Task(_)) => *screen == Screen::Messages,
+                now => now.as_ref() == Some(screen),
             };
-            tab(ui, &name(&screen), current, &screen.path(), follow);
+            tab(ui, &name(screen), current, &screen.path(), follow);
         }
         if let Some(links) = self.links.data() {
             ui.separator();
@@ -662,6 +663,30 @@ fn name(screen: &Screen) -> String {
         Screen::Tasks | Screen::Task(_) => t("nav-tasks"),
         Screen::Pages => t("nav-pages"),
     }
+}
+
+/// 上の帯の画面（出す順）。
+const SCREENS: [Screen; 7] = [
+    Screen::Home,
+    Screen::Board,
+    Screen::Network,
+    Screen::Usage,
+    Screen::FourKeys,
+    Screen::Pages,
+    Screen::Messages,
+];
+
+/// 入口に出す、[`SCREENS`] の画面の説明。
+fn about() -> [String; 7] {
+    [
+        String::new(),
+        t("about-board"),
+        t("about-network"),
+        t("about-usage"),
+        t("about-four-keys"),
+        t("about-pages"),
+        t("about-messages"),
+    ]
 }
 
 /// 入口の、上流 1 つ。

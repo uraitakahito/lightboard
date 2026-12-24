@@ -4,13 +4,17 @@
 //! - 止める合図（SIGTERM・SIGINT）で新しい問い合わせを断り、走っている物を終えてから閉じる。
 use std::process::ExitCode;
 
-use lightboard::config::Settings;
+use lightboard::config::{self, Settings};
 use tokio::signal::unix::{SignalKind, signal};
 
 #[tokio::main]
 async fn main() -> ExitCode {
     if std::env::args().len() > 1 {
-        eprintln!("使い方: lightboard-server（引数は無い。設定は環境変数 LIGHTBOARD_… で渡す）");
+        eprintln!(
+            "使い方: lightboard-server（引数は無い。設定は環境変数で渡す）\n要る: {}\n任意: {}",
+            config::NEEDED.join("・"),
+            config::OPTIONAL.join("・"),
+        );
         return ExitCode::from(2);
     }
     tracing_subscriber::fmt().with_ansi(false).init();

@@ -7,6 +7,7 @@ loading = 読み込み中…
 reload = 読み直す
 events-cut = 新着の知らせが切れています。つなぎ直しています
 no-screen = この URL の画面はありません
+no-screen-home = 入口へ
 
 no-record = 記録なし
 as-of = 表示した時刻: { $at }（時刻は日本時間）
@@ -32,10 +33,17 @@ link-open = 新しいタブで開く
 link-copy = URL を写す
 
 # 入口
+home-services = 上流
+about-board = 今居るメンバーと、飛んでいるメッセージ・待ちと止まっている時間
+about-network = 課題ごとのセッションと、起こした・継いだ線・CI
+about-usage = model と effort・課題ごとの、額とトークン
+about-four-keys = デプロイの頻度・変更のリードタイム・変更障害率・復元時間
+about-pages = 依頼書・提案・結果などのページと、返事待ち
+about-messages = メンバーの間のメッセージと、課題ごとのやりとり
 home-up = つながっています（版 { $version }）
 home-down = 届きません（{ $why }）
 home-unset = 設定がありません
-home-castlist = セッションの台帳と使用量
+home-castlist = セッションの記録と使用量
 home-artifact-shelf = ページと file の置き場
 home-pagetray = メッセージの記録
 home-four-keys = 開発の 4 つの数

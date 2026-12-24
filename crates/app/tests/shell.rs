@@ -119,6 +119,30 @@ fn 上の帯を押すと_画面を替えて_url_を履歴に積む() {
     harness.state_mut().moved("/nowhere", "");
     harness.run();
     harness.get_by_label("この URL の画面はありません");
+    // 行き止まりにしない。
+    harness.get_by_label("入口へ").click();
+    harness.run();
+    harness.get_by_label("つながっています（版 6.0.0）");
+}
+
+#[test]
+fn 入口から_どの画面へも_説明を読んで移れる() {
+    let mut harness = opened("/", "/api/home", Ok(home()));
+    for name in [
+        "盤面",
+        "相関図",
+        "使用量",
+        "Four Keys",
+        "ページ",
+        "メッセージ",
+    ] {
+        harness.get_by_role_and_label(Role::Link, &format!("{name} →"));
+    }
+    harness.get_by_label("相関図 →").click();
+    harness.run();
+    let effects = harness.state_mut().take_effects();
+    let network = Effect::Push("/graph/network".to_owned());
+    assert!(effects.contains(&network), "{effects:?}");
 }
 
 #[test]

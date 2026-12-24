@@ -104,3 +104,27 @@ fn 返事の先を付け始めた時刻は_rfc_3339_で読む() {
     let error = read(&[(name, "2026-11-28")]).unwrap_err();
     assert!(error.starts_with(name), "{error}");
 }
+
+#[test]
+fn 使い方に出す名は_頭の表の名と合う() {
+    let source = include_str!("../src/config.rs");
+    let rows = source
+        .lines()
+        .filter_map(|line| line.strip_prefix("//! | `"));
+    let table: Vec<_> = rows
+        .map(|row| {
+            let name = row.split('`').next().unwrap();
+            (name, row.contains("（要る）"))
+        })
+        .collect();
+    let named = |needed: bool| -> Vec<_> {
+        let rows = table.iter().filter(|row| row.1 == needed);
+        rows.map(|row| row.0).collect()
+    };
+    assert_eq!(named(true), lightboard::config::NEEDED);
+    let mut optional = lightboard::config::OPTIONAL.to_vec();
+    let mut listed = named(false);
+    optional.sort_unstable();
+    listed.sort_unstable();
+    assert_eq!(listed, optional);
+}

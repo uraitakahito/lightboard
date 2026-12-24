@@ -5,7 +5,7 @@ use egui::{
     Color32, CornerRadius, Label, Margin, Rect, Response, RichText, Sense, TextWrapMode, Ui,
     UiBuilder, vec2,
 };
-use lightboard_core::board::{Board, Hop, Member, Work};
+use lightboard_core::board::{Board, Hop, Member, Pace, Work};
 use lightboard_core::clock;
 use lightboard_core::exchanges::Holder;
 use lightboard_core::graph::ci::Attempt;
@@ -152,12 +152,11 @@ impl Lists<'_> {
         let board = self.board;
         let count = board.members.ready().map(Vec::len);
         head(ui, None, t("board-members"), count);
-        let now = self.now;
         // 読めない訳は、図と「人を待っている物」に出ている。
         let mut members: Vec<&Member> = board.members.ready().into_iter().flatten().collect();
         members.sort_by_key(|member| {
             let hand = member.wait.as_ref().is_some_and(|wait| wait.hand);
-            (!hand, !member.stuck(now))
+            (!hand, member.pace != Pace::Stuck)
         });
         let mut projects: Vec<&str> = members
             .iter()
@@ -192,7 +191,7 @@ impl Lists<'_> {
                     ui.label(hand.color(colors(ui).warn));
                 }
                 let still = RichText::new(waits::still(member, now)).small();
-                let still = ui.label(still.color(waits::ink(ui, member, now)));
+                let still = ui.label(still.color(waits::ink(ui, member)));
                 if let Some(at) = member.active {
                     let at = clock::local(at);
                     still.on_hover_text(t_with("board-active", [("at", at.into())]));

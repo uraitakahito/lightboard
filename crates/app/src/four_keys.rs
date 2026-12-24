@@ -28,6 +28,9 @@ pub fn show(ui: &mut Ui, data: &FourKeys, links: Option<&Links>, follow: &mut Ve
     ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
         let Some(report) = &data.report else {
             ui.label(t_with("four-keys-unset", [("name", SETTING.into())]));
+            if let Some(links) = links {
+                heptascope(ui, links, follow);
+            }
             return;
         };
         window(ui, data);
@@ -43,8 +46,7 @@ pub fn show(ui: &mut Ui, data: &FourKeys, links: Option<&Links>, follow: &mut Ve
             }
             if let Some(links) = links {
                 ui.separator();
-                let label = format!("{} ↗", t("four-keys-to-heptascope"));
-                link(ui, &label, &format!("{}/", links.heptascope), follow);
+                heptascope(ui, links, follow);
             }
         });
         if ui.available_width() < WIDE {
@@ -63,6 +65,12 @@ pub fn show(ui: &mut Ui, data: &FourKeys, links: Option<&Links>, follow: &mut Ve
         now(ui, report);
         notes(ui, data.recorded);
     });
+}
+
+/// 課題ごとに調べる、外の画面への link。
+fn heptascope(ui: &mut Ui, links: &Links, follow: &mut Vec<Follow>) {
+    let label = format!("{} ↗", t("four-keys-to-heptascope"));
+    link(ui, &label, &format!("{}/", links.heptascope), follow);
 }
 
 /// 窓。

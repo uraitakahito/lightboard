@@ -30,6 +30,10 @@ jobs:
       # 塞ぐ呼び出し（clippy.toml の disallowed-methods）と、鍵を握ったままの await も、ここで落ちる。
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
+      # 説明の中の、切れた link も落とす。
+      - run: cargo doc --locked --no-deps
+        env:
+          RUSTDOCFLAGS: -D warnings -A rustdoc::private_intra_doc_links
       # 上流を呼ぶ crate（既定の cargo の命令からは外してある）の、定義の例から作った試験も流す。
       - run: cargo test --locked --workspace
       # release の workflow が使う script の試験（tag と版の突き合わせ・同じ tag が無いか・latest を付けるか・image の取り直し）。
@@ -194,3 +198,9 @@ jobs:
           echo "$HOME/deny-tools/bin" >> "$GITHUB_PATH"
       # 弱点と、crate の license（MIT の lightboard と一緒に配れる物か）。決まりは deny.toml。
       - run: cargo deny --workspace check advisories licenses
+      # ブラウザの試験の依存（Node。image には入らない）。
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: e2e/package.json
+      - run: pnpm audit
+        working-directory: e2e

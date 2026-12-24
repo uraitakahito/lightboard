@@ -73,11 +73,25 @@ pub fn serve(path: &str, headers: &HeaderMap) -> Option<Response> {
         return Some(asset.reply(headers));
     }
     Screen::parse(path)?;
+    Some(html())
+}
+
+/// 無い path を開いたブラウザに返す物。画面が起きて、「この URL の画面はありません」と、入口への link を出す。
+pub fn lost(path: &str, headers: &HeaderMap) -> Option<Response> {
+    let accept = headers.get(header::ACCEPT)?.to_str().ok()?;
+    // 画面が読む物（API と `/static/`）の誤りは、画面の HTML にしない。
+    let data = ["/api/", "/static/"]
+        .iter()
+        .any(|top| path.starts_with(top));
+    (accept.contains("text/html") && !data).then(|| (StatusCode::NOT_FOUND, html()).into_response())
+}
+
+fn html() -> Response {
     let marks = [
         (header::CONTENT_TYPE, "text/html; charset=utf-8"),
         (header::CACHE_CONTROL, "no-store"),
     ];
-    Some((marks, HTML).into_response())
+    (marks, HTML).into_response()
 }
 
 impl Asset {

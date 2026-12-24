@@ -182,7 +182,7 @@ async fn links(State(links): State<Links>) -> Json<Links> {
     Json(links)
 }
 
-/// API でない道: 画面と、画面が読む物。前の URL なら、今の URL へ送る。どれでもなければ 404。
+/// API でない道: 画面と、画面が読む物。前の URL なら、今の URL へ送る。どれでもなければ 404（ブラウザが開いた時は、画面で知らせる）。
 async fn page(method: Method, uri: Uri, headers: HeaderMap) -> Response {
     if method == Method::GET {
         let now = clock::millis(OffsetDateTime::now_utc());
@@ -191,6 +191,9 @@ async fn page(method: Method, uri: Uri, headers: HeaderMap) -> Response {
             return (stay, Redirect::permanent(&to)).into_response();
         }
         if let Some(response) = web::serve(uri.path(), &headers) {
+            return response;
+        }
+        if let Some(response) = web::lost(uri.path(), &headers) {
             return response;
         }
     }

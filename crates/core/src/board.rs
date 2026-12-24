@@ -61,12 +61,13 @@ pub struct Member {
     pub effort: Option<String>,
     /// 来た時刻。
     pub since: i64,
-    /// 最後に道具を呼んだ時刻。Claude Code でないセッションには無い。
+    /// 最後に道具を呼んだ時刻。道具の呼びの記録が無いセッション（Claude Code でない物など）には無い。
     pub active: Option<i64>,
     /// 言った待ち。まだ 1 度も言っていなければ無い。
     pub wait: Option<Wait>,
     /// いつから止まっているか。分からなければ無い。
     pub still: Option<Still>,
+    pub pace: Pace,
 }
 
 /// メンバーの待ち。
@@ -138,18 +139,31 @@ pub fn still(now: i64, wait: Option<&Wait>, active: Option<i64>) -> Option<Still
     })
 }
 
-impl Member {
+/// 進み方。読んだ時に決め、画面の時計では替えない（読み直せない間に、動いている者まで長く止まって見えないように）。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Pace {
     /// 手を動かしている。
-    pub fn busy(&self, now: i64) -> bool {
-        let near = |at: i64| (-AHEAD..BUSY).contains(&(now - at));
-        self.active.is_some_and(near)
-    }
+    Busy,
+    /// 「作業中」と言ったまま、長く止まっている。
+    Stuck,
+    /// ほか（待ちの相手が居る時は、止まっていてよい）。
+    #[default]
+    Quiet,
+}
 
-    /// 「作業中」と言ったまま、長く止まっている。待ちの相手が居る時は、止まっていてよい。
-    pub fn stuck(&self, now: i64) -> bool {
-        let working = self.wait.as_ref().map(|wait| wait.kind) == Some(WaitKind::Work);
-        let long = |still: Still| !still.told && now - still.since >= STUCK;
-        working && self.still.is_some_and(long)
+/// 今の進み方。
+pub fn pace(now: i64, wait: Option<&Wait>, active: Option<i64>) -> Pace {
+    let near = |at: i64| (-AHEAD..BUSY).contains(&(now - at));
+    if active.is_some_and(near) {
+        return Pace::Busy;
+    }
+    let working = wait.is_some_and(|wait| wait.kind == WaitKind::Work);
+    let long = |still: Still| !still.told && now - still.since >= STUCK;
+    if working && still(now, wait, active).is_some_and(long) {
+        Pace::Stuck
+    } else {
+        Pace::Quiet
     }
 }
 
@@ -320,6 +334,7 @@ fn members(here: Vec<Present>, now: i64) -> Vec<Member> {
                 lead: None,
                 since: row.entered.unwrap_or(row.received),
                 still: still(now, wait.as_ref(), active),
+                pace: pace(now, wait.as_ref(), active),
                 active,
                 wait,
                 role,

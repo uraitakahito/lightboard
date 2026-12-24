@@ -98,13 +98,21 @@ done
 # 画面: どの path でも同じ HTML で、CSP が付く（crates/server/src/lib.rs の csp と同じ字）。
 csp="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self'; connect-src 'self'; frame-src http://127.0.0.1:8801; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 curl -fsS -o "$tmp/index.html" "$url/"
-for path in / /usage/ /four-keys/ /messages /messages/tasks /messages/tasks/K-1; do
+for path in / /board /graph/network /usage/ /four-keys/ /pages/ /messages /messages/tasks /messages/tasks/K-1; do
   curl -fsS -D "$tmp/head.txt" -o "$tmp/page.html" "$url$path"
   has "$tmp/head.txt" "content-security-policy: $csp"
   has "$tmp/head.txt" 'content-type: text/html; charset=utf-8'
   cmp "$tmp/index.html" "$tmp/page.html"
 done
 test "$(code "$url/no/such")" = 404
+# ブラウザが無い path を開いたら、同じ HTML を 404 で返す。
+test "$(curl -s -o "$tmp/page.html" -w '%{http_code}' -H 'Accept: text/html' "$url/no/such")" = 404
+cmp "$tmp/index.html" "$tmp/page.html"
+# callboard の前の URL は、今の URL へ送る。
+curl -s -D "$tmp/head.txt" -o /dev/null "$url/actors/s-1"
+has "$tmp/head.txt" 'HTTP/1.1 308 Permanent Redirect'
+has "$tmp/head.txt" 'location: /graph/network?session=s-1'
+has "$tmp/head.txt" 'cache-control: no-store'
 # 画面が読む物: 型どおりに、gzip で返る。wasm は、代わりの物でなく本物の大きさ。
 while read -r path kind; do
   curl -fsS --compressed -D "$tmp/head.txt" -o "$tmp/asset" "$url/static/$path"
@@ -153,6 +161,18 @@ api /api/usage 'type == "object"'
 api /api/four-keys 'type == "object"'
 api /api/messages '.messages == []'
 api /api/tasks '.tasks == [] and .partial == false'
+api /api/pages '.pages == []'
+api /api/network/lanes 'type == "object"'
+api /api/board 'type == "object"'
+api /api/links '.artifactShelf == "http://127.0.0.1:8801"'
+# file を上げ、その並びに出て、見本を読める（1 x 1 の PNG）。
+base64 -d >"$tmp/dot.png" <<<'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+folder=/api/artifact-shelf/projects/smoke/keys/K-1/files
+test "$(curl -s -o "$tmp/file.json" -w '%{http_code}' -H "Origin: $url" -H 'Content-Type: image/png' --data-binary "@$tmp/dot.png" "$url$folder?name=dot.png")" = 201
+jq -e '.name == "dot-1.png" and .media == "image/png"' "$tmp/file.json" >/dev/null
+api '/api/pages?project=smoke&key=K-1' '[.files.data.files[].name] == ["dot-1.png"]'
+curl -fsS -o "$tmp/back.png" "$url$folder/dot-1.png"
+cmp "$tmp/dot.png" "$tmp/back.png"
 test "$(code "$url/api/tasks/K-1")" = 404
 test "$(code "$url/api/tasks?nope=1")" = 400
 # 新着の知らせの中継: 本物の artifact-shelf と pagetray の流れ（SSE）につながる。流れは終わらないので、頭を見たら切る

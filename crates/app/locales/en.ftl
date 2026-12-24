@@ -6,6 +6,7 @@ loading = Loading…
 reload = Reload
 events-cut = New records are not arriving. Reconnecting
 no-screen = There is no screen at this URL
+no-screen-home = Go to Home
 no-record = No record
 as-of = Shown at: { $at } (times are in Japan time)
 sent-moment = { $at } (times on screen are in Japan time, as written by the sender)
@@ -30,6 +31,13 @@ link-open = Open in a new tab
 link-copy = Copy the URL
 
 # Home
+home-services = Upstreams
+about-board = Members at work, messages in flight, and who has been waiting how long
+about-network = Sessions of each task, who launched or took over from whom, and CI
+about-usage = Cost and tokens by model, effort and task
+about-four-keys = Deployment frequency, lead time, change failure rate and recovery time
+about-pages = Briefs, proposals, results and other pages, and replies still waiting
+about-messages = Messages between members, and the exchange of each task
 home-up = Connected (version { $version })
 home-down = Unreachable ({ $why })
 home-unset = Not configured
