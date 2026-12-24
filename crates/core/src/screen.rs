@@ -25,6 +25,22 @@ pub enum Screen {
     Task(String),
     /// ページの一覧。
     Pages,
+    /// 設定（中は、分類）。
+    Settings(Topic),
+}
+
+/// 設定の分類（1 段目の物だけ）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Topic {
+    /// 音。
+    Sound,
+    /// 言葉と見た目。
+    Look,
+}
+
+impl Topic {
+    /// 左に並べる順。
+    pub const ALL: [Self; 2] = [Self::Sound, Self::Look];
 }
 
 const TASK: &str = "/messages/tasks/";
@@ -41,6 +57,8 @@ impl Screen {
             "/messages" => Self::Messages,
             "/messages/tasks" => Self::Tasks,
             "/pages/" => Self::Pages,
+            "/settings" | "/settings/sound" => Self::Settings(Topic::Sound),
+            "/settings/look" => Self::Settings(Topic::Look),
             _ => {
                 let key = path.strip_prefix(TASK).filter(|key| is_task_key(key))?;
                 Self::Task(key.to_owned())
@@ -60,6 +78,8 @@ impl Screen {
             Self::Tasks => "/messages/tasks".to_owned(),
             Self::Task(key) => format!("{TASK}{key}"),
             Self::Pages => "/pages/".to_owned(),
+            Self::Settings(Topic::Sound) => "/settings/sound".to_owned(),
+            Self::Settings(Topic::Look) => "/settings/look".to_owned(),
         }
     }
 }
