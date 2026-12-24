@@ -230,8 +230,16 @@ fn 板の所は_後ろに明るい物が来ても_明るさの限りを越えな
         ..Scene::default()
     };
     let card = Rect::from_min_size(Pos2::new(40.0, 150.0), vec2(300.0, 200.0));
-    // 揺らぎと 8 bit の丸め（1/255）の分だけは越えてよい。
-    let step = 1.0 / 255.0;
+    // 揺らぎと 8 bit の丸めの分（sRGB の値の 1 段）だけは越えてよい: 明るさ `limit` の灰を、sRGB の値で `steps` 段ずらした灰の明るさ。
+    let gray = |limit: f32, steps: f32| {
+        let encoded = if limit <= 0.003_130_8 {
+            limit * 12.92
+        } else {
+            1.055 * limit.powf(1.0 / 2.4) - 0.055
+        };
+        let value = (encoded * 255.0 + steps).clamp(0.0, 255.0).round() as u8;
+        luminance([value; 3])
+    };
     for theme in [egui::Theme::Dark, egui::Theme::Light] {
         let glass = lightboard_app::theme::of(theme).glass;
         let (limit, floor) = (glass.limit, glass.light);
@@ -248,9 +256,9 @@ fn 板の所は_後ろに明るい物が来ても_明るさの限りを越えな
         assert!(card.contains(inside), "{inside:?}");
         let light = luminance(picture.at(inside));
         if floor {
-            assert!(light >= limit - step * 2.0, "明るい組の板: {light}");
+            assert!(light >= gray(limit, -1.0), "明るい組の板: {light}");
         } else {
-            assert!(light <= limit + step, "暗い組の板: {light}");
+            assert!(light <= gray(limit, 1.0), "暗い組の板: {light}");
         }
         // 板の外の同じ棒は、限りよりずっと明るい（棒が板の所でだけ抑えられている）。
         let outside = picture.view.place([120.0, 0.0, 0.0]).unwrap();

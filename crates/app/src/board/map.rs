@@ -67,8 +67,9 @@ pub struct Map {
     news: Vec<Hop>,
     /// 右のボタンで押したメンバーの URL（指が離れても、メニューはその物の物）。
     menu: Option<String>,
-    /// 目を収める枠（板をたたむ・開くと替わるので、目と同じ速さで寄せる）。
-    lens: Option<Rect>,
+    /// 目を収める枠の、描く枠の内での余り（左上と右下）。板をたたむ・開くと替わるので、目と同じ速さで寄せる。描く枠に対する
+    /// 余りで持つので、描く枠が動いても（巻き取り・窓の大きさ）、収める枠は遅れずに付いてくる。
+    inset: Option<[Vec2; 2]>,
 }
 
 /// 図の上に浮かべた板。
@@ -132,8 +133,14 @@ impl Map {
         });
         let (time, dt) = ui.input(|input| (input.time, input.stable_dt.min(0.05)));
         let rects = cover.map_or(&[][..], |cover| cover.rects);
-        let lens = cover.map_or(rect, |cover| self.choose(cover));
-        let lens = self.lens(lens, dt, calm);
+        let lens = match cover {
+            Some(cover) => self.lens(rect, self.choose(cover), dt, calm),
+            // 板が無ければ、描く枠そのもの（寄せない）。
+            None => {
+                self.inset = None;
+                rect
+            }
+        };
         self.start(time, calm);
         self.settle(members, dt, calm);
         if response.double_clicked() {
@@ -225,13 +232,10 @@ impl Map {
     }
 
     /// 目を収める枠を、`to` へ寄せる。
-    fn lens(&mut self, to: Rect, dt: f32, calm: bool) -> Rect {
+    fn lens(&mut self, rect: Rect, to: Rect, dt: f32, calm: bool) -> Rect {
         let share = if calm { 1.0 } else { 1.0 - (-dt * EASE).exp() };
-        let lens = self.lens.map_or(to, |at| {
-            let mix = |a: Pos2, b: Pos2| a + (b - a) * share;
-            Rect::from_min_max(mix(at.min, to.min), mix(at.max, to.max))
-        });
-        self.lens = Some(lens);
+        let (inset, lens) = ease_inset(self.inset, rect, to, share);
+        self.inset = Some(inset);
         lens
     }
 
@@ -725,6 +729,17 @@ fn words(painter: &Painter, rect: Rect, rects: &[Rect], board: &Board, empty: bo
     painter.galley(at, why, INK);
 }
 
+/// 描く枠 `rect` の内の、収める枠の余り `at` を、行き先 `to` の余りへ `share`（0〜1）だけ寄せる。寄せた余りと、それを `rect` に
+/// 当てた収める枠を返す。
+fn ease_inset(at: Option<[Vec2; 2]>, rect: Rect, to: Rect, share: f32) -> ([Vec2; 2], Rect) {
+    let goal = [to.min - rect.min, rect.max - to.max];
+    let inset = at.map_or(goal, |at| [0, 1].map(|i| at[i] + (goal[i] - at[i]) * share));
+    (
+        inset,
+        Rect::from_min_max(rect.min + inset[0], rect.max - inset[1]),
+    )
+}
+
 /// 板の所の、ぼかしと地（色の組の値で）。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 fn frost(ui: &Ui, rects: &[Rect]) -> crate::scene::Frost {
@@ -857,4 +872,27 @@ fn about(member: &Member, flow: Option<&Flow>, now: i64) -> Vec<String> {
         lines.push(t_with("board-late", [("count", late.into())]));
     }
     lines
+}
+
+#[cfg(test)]
+mod tests {
+    use egui::{pos2, vec2};
+
+    use super::*;
+
+    #[test]
+    fn 描く枠が動いても_収める枠は遅れずに付いてくる() {
+        let rect = Rect::from_min_size(pos2(0.0, 40.0), vec2(1200.0, 800.0));
+        let lens = Rect::from_min_max(pos2(300.0, 40.0), pos2(900.0, 600.0));
+        let (inset, first) = ease_inset(None, rect, lens, 0.1);
+        assert_eq!(first, lens);
+        // 巻き取りで、描く枠と行き先が一緒に上へ 200 動く。寄せの途中でも、収める枠は同じだけ動く。
+        let up = vec2(0.0, -200.0);
+        let (_, moved) = ease_inset(Some(inset), rect.translate(up), lens.translate(up), 0.1);
+        assert_eq!(moved, lens.translate(up));
+        // 行き先だけが替わった（板を開いた）時は、少しずつ寄る。
+        let narrow = Rect::from_min_max(pos2(300.0, 40.0), pos2(700.0, 600.0));
+        let (_, half) = ease_inset(Some(inset), rect, narrow, 0.5);
+        assert_eq!(half.right(), 800.0);
+    }
 }

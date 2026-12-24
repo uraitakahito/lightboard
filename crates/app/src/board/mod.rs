@@ -125,8 +125,8 @@ impl Screen {
     /// 描く。読み直すなら `true`。
     pub fn show(&mut self, ui: &mut Ui, around: &Around<'_>, follow: &mut Vec<Follow>) -> bool {
         let wide = ui.available_width() >= WIDE;
-        if !wide {
-            // 広い窓では、今の流れの板が出す。
+        if !wide || self.board.data().is_none() {
+            // 広い窓では、今の流れの板が出す（板が出るのは、答えが届いてから）。
             over(ui, None, around.cut);
         }
         let time = ui.input(|input| input.time);
@@ -169,8 +169,12 @@ impl Screen {
                 return;
             }
             // 図を窓いっぱいに描き、一覧は図の上に浮かべる。板は図と別の層なので、先に置いて枠を知る。
-            // 中の盤の余白にも描き、図を窓の縁まで広げる（盤の中の描ける所は、余白を含む）。
-            let area = ui.clip_rect();
+            // 中の盤の余白にも描き、図を窓の縁まで広げる（盤の中の描ける所は、余白を含む）。ただし、読み直せなかった訳と
+            // 「読み直す」が上に在れば、その下から（図と板で覆わない）。
+            let mut area = ui.clip_rect();
+            if ui.cursor().top() > ui.max_rect().top() + 0.5 {
+                area.min.y = ui.cursor().top();
+            }
             let placed = cards::show(ui, area, *folds, &mut lists);
             if let Some(after) = placed.flipped {
                 *folds = after;

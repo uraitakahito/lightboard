@@ -231,13 +231,15 @@ mod tests {
                 };
                 assert!(ratio >= 4.5, "板の地の上の {ink:.3}: {ratio:.2}");
             }
-            // 限りが混ぜる地の色の側に在る（明るい物の無い所は、混ぜた色のまま透ける）。
-            let ground = luminance(glass.ground);
-            assert!(if glass.light {
-                ground >= glass.limit
+            // 暗い組: 明るい物の無い所（図の地はほぼ黒）は、混ぜた色のまま透ける（限りが効くのは、後ろに明るい物が来た時だけ）。
+            // 明るい組: 暗い図と混ぜた色は限りより暗いので、板の所はいつも限りまで白へ寄せる。混ぜるのは線形の色なので、
+            // 明るさも線形に混ざる。
+            let mixed = luminance(glass.ground) * glass.opacity;
+            if glass.light {
+                assert!(mixed < glass.limit, "{mixed}");
             } else {
-                ground <= glass.limit
-            });
+                assert!(mixed <= glass.limit, "{mixed}");
+            }
             // 推し量りを含む数の升。
             assert!(contrast(colors.fg, colors.inferred_ground) >= 4.5);
             // 探した字と、その地が周りから見分けられること。

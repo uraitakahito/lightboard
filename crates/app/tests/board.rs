@@ -1026,3 +1026,41 @@ fn 板をみなたたむと_図が大きくなる() {
     let folded = spread(&harness);
     assert!(folded > open * 1.1, "{open} → {folded}");
 }
+
+#[test]
+fn 広い窓で読み直しが失敗しても_訳と読み直すは図と板に覆われず_押せる() {
+    let mut harness = opened_in(&board(), Lang::Ja, vec2(1440.0, 900.0));
+    // 知らせで読み直し、それが届かない。前の答えは残る。
+    let record = Notice::Event("message-record".to_owned(), "{}".to_owned());
+    harness.state_mut().noticed(record);
+    let time = harness.ctx.input(|input| input.time) + 3.0;
+    harness.input_mut().time = Some(time);
+    harness.run();
+    answer_fetch(
+        harness.state_mut(),
+        BOARD,
+        Err(lightboard_app::Failure::Unreachable),
+    );
+    harness.run();
+    harness.run();
+    let button = harness
+        .get_by_role_and_label(Kind::Button, "読み直す")
+        .rect();
+    for card in cards(&harness) {
+        assert!(
+            !card.intersects(button),
+            "釦 {button:?} が板 {card:?} に覆われる"
+        );
+    }
+    // 前の答えは出したまま。
+    assert!(has(&harness, "花壇の案を選ぶ"));
+    harness
+        .get_by_role_and_label(Kind::Button, "読み直す")
+        .click();
+    harness.run();
+    let effects = harness.state_mut().take_effects();
+    let fetched = effects
+        .iter()
+        .any(|effect| matches!(effect, Effect::Fetch(fetch) if fetch.url == BOARD));
+    assert!(fetched, "読み直していない: {effects:?}");
+}
