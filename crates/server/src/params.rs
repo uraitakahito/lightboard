@@ -50,6 +50,16 @@ impl Params {
         (!value.is_empty()).then(|| value.to_owned())
     }
 
+    /// 名の引数（castlist の名の形）。
+    pub fn name(&self, name: &str) -> Result<Option<String>, Refusal> {
+        match self.text(name) {
+            Some(value) if !is_name(&value) => {
+                Err(invalid(Text::new("params-name").with("value", value)))
+            }
+            value => Ok(value),
+        }
+    }
+
     /// 時刻の引数（UNIX のミリ秒）。
     pub fn time(&self, name: &str) -> Result<Option<i64>, Refusal> {
         let Some(value) = query::one(&self.0, name) else {
@@ -74,15 +84,15 @@ impl Params {
     pub fn labels(&self) -> Result<Vec<String>, Refusal> {
         query::all(&self.0, "label")
             .map(|value| match value.split_once(':') {
-                Some((key, text)) if is_key(key) && is_value(text) => Ok(value.to_owned()),
+                Some((key, text)) if is_name(key) && is_value(text) => Ok(value.to_owned()),
                 _ => Err(invalid(Text::new("params-label").with("value", value))),
             })
             .collect()
     }
 }
 
-/// ラベルの鍵: 英小文字・数字・`-`・`.` で 64 字まで（castlist の決まり）。
-fn is_key(text: &str) -> bool {
+/// ラベルの鍵と CLI の名: 英小文字・数字・`-`・`.` で 64 字まで（castlist の決まり）。
+fn is_name(text: &str) -> bool {
     (1..=64).contains(&text.len())
         && text
             .bytes()

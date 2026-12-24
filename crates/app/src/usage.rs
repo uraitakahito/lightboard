@@ -10,8 +10,8 @@ use lightboard_core::query::{self, Pairs};
 use lightboard_core::screen::Screen as PageScreen;
 use lightboard_core::usage::labels::{Choice, Choices, Picked, pick};
 use lightboard_core::usage::summary::{
-    BUCKET_WIDTH, Cell as Amount, HEAT, Matrix, MatrixRow, Role, Span, Subject, Summary, Total,
-    heat, span_hours, spans,
+    BUCKET_WIDTH, Cell as Amount, Clis, Effort, HEAT, Matrix, MatrixRow, Role, Span, Subject,
+    Summary, Total, heat, span_hours, spans,
 };
 use lightboard_core::usage::{CANDIDATE_LIMIT, Cut, Efforts, Tables, Usage};
 
@@ -37,6 +37,8 @@ pub struct Screen {
     applied: Form,
     /// いちばん新しい候補。絞りを替えて読み直している間も、選べるように残す。
     choices: Choices,
+    /// いちばん新しい答えの、行に出てきた CLI。
+    clis: Clis,
 }
 
 /// 絞り。
@@ -44,6 +46,8 @@ pub struct Screen {
 struct Form {
     /// 役割と課題のラベル（`鍵:値`。「すべて」なら無い）と、ほかのラベル。
     picked: Picked,
+    /// CLI の名（「すべて」なら無い）。
+    cli: Option<String>,
     period: Period,
 }
 
@@ -52,6 +56,7 @@ impl Form {
         let labels: Vec<String> = query::all(query, "label").map(str::to_owned).collect();
         Self {
             picked: pick(&labels),
+            cli: query::one(query, "cli").map(str::to_owned),
             period: Period::read(query::one(query, "from"), query::one(query, "to")),
         }
     }
@@ -69,6 +74,7 @@ impl Form {
             .filter(|label| !label.is_empty())
             .map(|label| ("label".to_owned(), label.to_owned()))
             .collect();
+        pairs.extend(self.cli.iter().map(|cli| ("cli".to_owned(), cli.clone())));
         self.period.write(&mut pairs);
         query::url(&PageScreen::Usage.path(), &pairs)
     }
@@ -84,11 +90,12 @@ impl Screen {
     /// 読みの答えを受ける。
     pub fn answered(&mut self, id: u64, answer: &Result<Vec<u8>, Failure>) {
         self.usage.answered(id, answer);
-        // 候補を引けなかった答えの候補は、空。
-        if let Some(usage) = self.usage.data()
-            && usage.efforts != Efforts::Unread
-        {
-            self.choices = usage.choices.clone();
+        if let Some(usage) = self.usage.data() {
+            self.clis = usage.clis.clone();
+            // 候補を引けなかった答えの候補は、空。
+            if usage.efforts != Efforts::Unread {
+                self.choices = usage.choices.clone();
+            }
         }
     }
 
@@ -108,6 +115,21 @@ impl Screen {
             &mut picked.subject,
             &choices.subjects,
         );
+        let mut clis = self.clis.known.clone();
+        if let Some(cli) = &self.form.cli
+            && !clis.iter().any(|choice| &choice.value == cli)
+        {
+            clis.push(Choice {
+                value: cli.clone(),
+                name: cli.clone(),
+                sessions: None,
+            });
+        }
+        submit |= select(ui, t("usage-cli"), &mut self.form.cli, &clis);
+        if self.clis.unknown > 0 {
+            let rows = sessions(self.clis.unknown);
+            note(ui, t_with("usage-cli-unknown", [("rows", rows.into())]));
+        }
         submit |= others(ui, &mut picked.others, &choices.others);
         submit |= self.form.period.ui(ui, now);
         period::quick(
@@ -318,6 +340,10 @@ fn sections(ui: &mut Ui, tables: &Tables, usage: &Usage) {
     note(ui, t("usage-note-models"));
     note(ui, t("usage-note-effort"));
     note(ui, t("usage-note-helper-model"));
+
+    let efforts = by_effort(&tables.efforts, total.cost);
+    section(ui, "efforts", t("usage-efforts"), &efforts);
+    note(ui, t("usage-note-efforts"));
 
     section(ui, "roles", t("usage-roles"), &by_role(roles, total.cost));
     section(ui, "contexts", t("usage-contexts"), &contexts(roles));
@@ -558,8 +584,13 @@ fn requests(n: i64) -> String {
     )
 }
 
-/// 行のセッションの、最新の effort ごとの数。
+/// 行のセッションの、effort ごとの数。みなが同じなら、名だけ。
 fn efforts(row: &MatrixRow) -> Option<String> {
+    if let [(effort, n)] = &*row.efforts
+        && *n == row.sessions
+    {
+        return Some(effort.clone());
+    }
     let efforts: Vec<String> = row
         .efforts
         .iter()
@@ -572,6 +603,38 @@ fn efforts(row: &MatrixRow) -> Option<String> {
         })
         .collect();
     (!efforts.is_empty()).then(|| efforts.join(&t("list-separator")))
+}
+
+/// effort ごとの、main と subagent の計。
+fn by_effort(efforts: &[Effort], whole: i64) -> Table {
+    Table {
+        columns: vec![
+            Column::text(t("usage-effort")),
+            Column::number(t("usage-sessions")),
+            Column::number(t("usage-all-requests")),
+            Column::number(t("usage-all-input")),
+            Column::number(t("usage-all-output")),
+            Column::number(t("usage-all-cost")),
+            Column::number(t("usage-share")),
+            Column::number(t("usage-all-per-request")),
+        ],
+        rows: efforts
+            .iter()
+            .map(|effort| {
+                vec![
+                    Cell::maybe(effort.name.clone()),
+                    Cell::new(sessions(effort.sessions)),
+                    Cell::new(count(effort.api_request_count)),
+                    Cell::new(kilo(effort.total_input_tokens)),
+                    Cell::new(kilo(effort.output_tokens)),
+                    Cell::new(dollars(effort.cost)),
+                    Cell::maybe(percent(effort.cost, whole)),
+                    Cell::maybe(per_request(effort.cost, effort.api_request_count)),
+                ]
+            })
+            .collect(),
+        foot: Vec::new(),
+    }
 }
 
 /// 役割ごとの、main の数と額。

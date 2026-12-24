@@ -16,6 +16,7 @@ use lightboard_core::clock;
 use lightboard_core::period::{Window, parse};
 use lightboard_core::query::{all, one};
 use lightboard_core::text::Text;
+use lightboard_core::usage::summary::Effort;
 use lightboard_core::usage::{Cut, Efforts, Usage};
 use serde_json::json;
 
@@ -210,6 +211,49 @@ async fn 行が無ければ_集計を付けない() {
 }
 
 #[tokio::test]
+async fn cli_の絞りは_castlist_に渡さず_引いた行を絞る() {
+    let mut sessions = sessions();
+    sessions[0]["cli"] = json!("claude");
+    sessions[1]["cli"] = json!("codex");
+    let mut rows = rows();
+    rows[3]["effort"] = json!("xhigh");
+    rows[3]["totalInputTokens"] = json!(900_000);
+    let castlist = start(vec![page(rows, sessions, None)]).await;
+    let app = app(&castlist.url());
+    let ask = |cli: &'static str| {
+        let app = &app;
+        async move { read::<Usage>(app, &format!("{WINDOW}&cli={cli}")).await }
+    };
+    let (all, codex, none) = (ask("").await, ask("codex").await, ask("other").await);
+    let total = |usage: &Usage| usage.tables.as_ref().map(|t| t.summary.total.cost);
+    assert_eq!(
+        [&all, &codex, &none].map(total),
+        [Some(7_260_000), Some(2_000_000), None]
+    );
+    for usage in [&all, &codex, &none] {
+        // 読んだ行と、CLI の候補は、絞る前の物。
+        assert_eq!((usage.read, usage.clis.unknown), (6, 2));
+        let known = usage.clis.known.iter().map(|c| (&*c.value, c.sessions));
+        assert_eq!(
+            known.collect::<Vec<_>>(),
+            [("claude", Some(1)), ("codex", Some(1))]
+        );
+    }
+    // effort は、行の値で分ける。total input tokens の和の無い行は、入力と cache の読みと書きを足す。
+    let efforts = |usage: &Usage| -> Vec<_> {
+        let efforts = usage.tables.as_ref().unwrap().efforts.iter();
+        let row = |e: &Effort| (e.name.clone(), e.total_input_tokens, e.output_tokens);
+        efforts.map(row).collect()
+    };
+    let xhigh = (Some("xhigh".to_owned()), 900_000, 20);
+    assert_eq!(efforts(&all), [(None, 5 * 80, 5 * 20), xhigh.clone()]);
+    assert_eq!(efforts(&codex), [xhigh]);
+    for query in asked(&castlist, "/api/usage") {
+        assert_eq!(one(&query, "cli"), None);
+    }
+}
+
+#[tokio::test]
 async fn 引数の誤りは_訳を付けた_400_で_castlist_に聞かない() {
     let castlist = sample().await;
     let time = |name: &str| Text::new("params-time").with("name", name);
@@ -218,7 +262,7 @@ async fn 引数の誤りは_訳を付けた_400_で_castlist_に聞かない() {
             "nope=1",
             Text::new("params-unknown")
                 .with("name", "nope")
-                .with("known", ["label", "from", "to"]),
+                .with("known", ["label", "cli", "from", "to"]),
         ),
         (
             "from=2026-11-22T10:00&from=2026-11-22T11:00",
@@ -231,6 +275,14 @@ async fn 引数の誤りは_訳を付けた_400_で_castlist_に聞かない() {
         (
             "label=Tpm:x",
             Text::new("params-label").with("value", "Tpm:x"),
+        ),
+        (
+            "cli=claude&cli=codex",
+            Text::new("params-once").with("name", "cli"),
+        ),
+        (
+            "cli=Codex!",
+            Text::new("params-name").with("value", "Codex!"),
         ),
         ("from=yesterday", time("from")),
         ("to=2026-13-01T00:00", time("to")),
