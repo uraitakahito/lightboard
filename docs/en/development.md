@@ -26,6 +26,18 @@ ci/smoke-image.sh lightboard:local                    # connects to real upstrea
 
 Released images are never built locally ("[Releasing](release.md)").
 
+## Retaking the screenshots
+
+The screenshots in this book (`docs/src/images/`, `docs/en/images/`) are taken by CI with made-up records. Retake them when the screens change.
+
+```sh
+ci/docs-shots.sh   # starts the docs-shots workflow on main and, when it finishes, puts the Japanese and English shots into docs/src/images/ and docs/en/images/
+```
+
+- It runs the same setup as the e2e tests (released upstreams with throwaway databases, and lightboard from the same commit, opened in Chromium). The records are in `e2e/tests/shots.setup.ts` and the screens to take are in `e2e/tests/docs.shots.ts`.
+- PRs that change these files also run the workflow and keep the shots in the artifact `docs-shots`. `ci/docs-shots.sh --run <run id>` puts the shots from such a run in place.
+- Before committing, open each image and check it: no local paths, real names, people's names or conversation text, and nothing broken.
+
 ## When a dependency advisory appears
 
 The CI job `advisories` (`cargo deny check advisories`) checks the dependencies against security advisories ([RustSec](https://rustsec.org/)) on every PR and once a week. Advisories appear regardless of commits, so the job can turn red without any change of ours. `pnpm audit` in the same job checks the dependencies of the browser tests (`e2e/`). If that fails, upgrade to a fixed version in `e2e/` (versions are pinned, so use `pnpm update --latest <name>`).

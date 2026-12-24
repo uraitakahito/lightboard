@@ -26,6 +26,18 @@ ci/smoke-image.sh lightboard:local                    # 本物の上流につな
 
 出す image は手元では作らない（「[版を出す](release.md)」）。
 
+## 画面の写しを撮り直す
+
+この本の画面の写し（`docs/src/images/`・`docs/en/images/`）は、作り物の記録で CI が撮る。画面を替えたら撮り直す。
+
+```sh
+ci/docs-shots.sh   # workflow docs-shots を main で起こし、終わったら、日英の写しを docs/src/images/ と docs/en/images/ に置く
+```
+
+- 撮るのは試験の e2e と同じ物（出した版の上流を一時の DB で起こし、同じ commit の lightboard を Chromium で開く）。記録は `e2e/tests/shots.setup.ts`、撮る画面は `e2e/tests/docs.shots.ts`。
+- 撮る手の file を替えた PR でも workflow が動き、写しが artifact `docs-shots` に残る。`ci/docs-shots.sh --run <回の id>` で、その回の写しを置ける。
+- 置いたら、commit の前に 1 枚ずつ開いて見る: 手元の path・本物の名・人の名・会話の字が写っていないか、絵が崩れていないか。
+
 ## 依存の弱点の知らせが出た日
 
 CI の job `advisories`（`cargo deny check advisories`）は、PR ごとと週に 1 度、依存の弱点の知らせ（[RustSec](https://rustsec.org/)）を見る。知らせは commit と関わりなく出るので、変えていない所で赤くなることがある。同じ job の `pnpm audit` は、ブラウザの試験（`e2e/`）の依存を見る。こちらが落ちたら、`e2e/` で直した版に上げる（版は固定して書いてあるので `pnpm update --latest <名>`）。
