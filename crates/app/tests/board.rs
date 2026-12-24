@@ -1064,3 +1064,31 @@ fn 広い窓で読み直しが失敗しても_訳と読み直すは図と板に�
         .any(|effect| matches!(effect, Effect::Fetch(fetch) if fetch.url == BOARD));
     assert!(fetched, "読み直していない: {effects:?}");
 }
+
+#[test]
+fn 上の帯の音の印は_図を窓いっぱいにしても_板に覆われず押せる() {
+    for size in [vec2(1040.0, 700.0), vec2(1920.0, 1080.0)] {
+        let mut harness = opened_in(&board(), Lang::Ja, size);
+        let mark = harness.get_by_label_contains("音:").rect();
+        for card in cards(&harness) {
+            assert!(
+                !card.intersects(mark),
+                "{size:?}: 印 {mark:?} が板 {card:?} に覆われる"
+            );
+        }
+        // 鳴らせるようにする初めの押しは替えない（#62 の作り）。その次の押しで、入り切りが替わる。
+        harness.state_mut().audible(true);
+        harness.run();
+        harness.state_mut().unlocked();
+        harness.get_by_label_contains("音:").click();
+        harness.run();
+        harness.state_mut().take_effects();
+        harness.get_by_label_contains("音:").click();
+        harness.run();
+        let effects = harness.state_mut().take_effects();
+        let saved = effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::Save("sound", _)));
+        assert!(saved, "{size:?}: 押しても替わらない: {effects:?}");
+    }
+}
