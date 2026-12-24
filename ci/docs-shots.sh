@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 説明書（docs/）の画面の写しを撮り直す: workflow docs-shots を起こし、終わるのを待ち、artifact の png を
+# 説明書（docs/）の画面の写しを撮り直す: workflow docs-shots を起こし、終わるのを待ち、artifact の写し（WebP）を
 # docs/src/images/（日本語）と docs/en/images/（英語）に置く。あとは差分を見て PR にする（docs/src/development.md の「画面の写しを撮り直す」）。
 # 撮るのは CI（上流の binary が arm64 の Linux なので、手元の Mac では撮れない）。要る物: gh（この repo に workflow を起こせる login）。
 # 使い方: ci/docs-shots.sh [<ref>]   ref の既定は main（その commit の画面を撮る）
@@ -34,9 +34,9 @@ trap 'rm -rf "$tmp"' EXIT
 gh run download "$run" --repo "$repo" --name docs-shots --dir "$tmp"
 for lang in ja en; do
   [ "$lang" = ja ] && dest=docs/src/images || dest=docs/en/images
-  ls "$tmp/$lang"/*.png >/dev/null 2>&1 || { echo "artifact に $lang/ の png が無い" >&2; exit 1; }
+  ls "$tmp/$lang"/*.webp >/dev/null 2>&1 || { echo "artifact に $lang/ の webp が無い" >&2; exit 1; }
   mkdir -p "$dest"
-  cp "$tmp/$lang"/*.png "$dest/"
+  cp "$tmp/$lang"/*.webp "$dest/"
 done
 git status --short docs/src/images docs/en/images
 echo "置いた。1 枚ずつ開いて見てから commit する（見る所は docs/src/development.md の「画面の写しを撮り直す」）"

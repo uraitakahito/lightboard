@@ -50,17 +50,20 @@ const T = {
   },
 }[lang];
 
-// メンバー: 名の頭・課題の Key・役割・model と effort・待ち・使用量（リクエストの数と額）。
+// メンバー: 名の頭・課題の Key・役割・model と effort・待ち・来た時刻（何分前）・使用量（1 時間あたりのリクエストの数と額）。
+// 来た時刻をずらすのは、相関図で課題の筋が時刻の順に並ぶように。使用量は、来てから今までの 1 時間ごとに置く（額の移りが線になるように）。
 const MEMBERS = [
-  { id: 'tpm', key: '', role: 'tpm', model: 'claude-opus-5-5', effort: 'high', kind: 'pm', text: T.pm, requests: 40, cost: 3_200_000 },
-  { id: 'ea-1-swe', key: 'EA-1', role: 'software-engineer', model: 'claude-opus-5-5', effort: 'high', kind: 'work', text: T.plant, requests: 120, cost: 9_800_000 },
-  { id: 'ea-1-staff', key: 'EA-1', role: 'staff-engineer', model: 'claude-opus-5-5', effort: 'high', kind: 'work', text: T.review, requests: 30, cost: 2_400_000 },
-  { id: 'ea-2-swe', key: 'EA-2', role: 'software-engineer', model: 'claude-sonnet-5-6', effort: 'medium', kind: 'tpm', text: T.next, requests: 60, cost: 1_900_000 },
-  { id: 'ea-3-swe', key: 'EA-3', role: 'software-engineer', model: 'claude-sonnet-5-6', effort: 'medium', kind: 'work', text: T.compare, requests: 80, cost: 2_700_000 },
+  { id: 'tpm', key: '', role: 'tpm', model: 'claude-opus-5-5', effort: 'high', kind: 'pm', text: T.pm, came: 600, requests: 4, cost: 320_000 },
+  { id: 'ea-2-swe', key: 'EA-2', role: 'software-engineer', model: 'claude-sonnet-5-6', effort: 'medium', kind: 'tpm', text: T.next, came: 480, requests: 8, cost: 240_000 },
+  { id: 'ea-1-swe', key: 'EA-1', role: 'software-engineer', model: 'claude-opus-5-5', effort: 'high', kind: 'work', text: T.plant, came: 300, requests: 24, cost: 1_900_000 },
+  { id: 'ea-1-staff', key: 'EA-1', role: 'staff-engineer', model: 'claude-opus-5-5', effort: 'high', kind: 'work', text: T.review, came: 170, requests: 10, cost: 800_000 },
+  { id: 'ea-3-swe', key: 'EA-3', role: 'software-engineer', model: 'claude-sonnet-5-6', effort: 'medium', kind: 'work', text: T.compare, came: 110, requests: 16, cost: 520_000 },
 ] as const;
 
+const HOUR = 3_600_000;
+
 setup('写しの見本の記録を置く', async ({ request }) => {
-  const hour = new Date(Math.floor(Date.now() / 3_600_000) * 3_600_000).toISOString();
+  const thisHour = Math.floor(Date.now() / HOUR) * HOUR;
   for (const [i, m] of MEMBERS.entries()) {
     const by = `claude.session:s-${m.id}`;
     await send(request, 'post', `${CASTLIST}/api/sessions`, {
@@ -70,9 +73,9 @@ setup('写しの見本の記録を置く', async ({ request }) => {
       labels: { project: PROJECT, 'tpm.project': PROJECT, 'tpm.role': m.role, ...(m.key ? { 'tpm.key': m.key } : {}) },
       bindings: [{ type: 'claude.session', value: `s-${m.id}` }],
       settings: { model: m.model, effort: m.effort },
-      sentAt: ago(0),
+      sentAt: ago(m.came),
     });
-    await send(request, 'put', `${CASTLIST}/api/events/e-${m.id}`, { issuer: 'tpm', by, type: 'entered', sentAt: ago(0) });
+    await send(request, 'put', `${CASTLIST}/api/events/e-${m.id}`, { issuer: 'tpm', by, type: 'entered', sentAt: ago(m.came) });
     await send(request, 'put', `${CASTLIST}/api/waits/w-${m.id}`, {
       issuer: 'tpm',
       by,
@@ -83,27 +86,34 @@ setup('写しの見本の記録を置く', async ({ request }) => {
       changedAt: ago(2 + i * 3),
       sentAt: ago(0),
     });
-    await send(request, 'put', `${CASTLIST}/api/usage/u-${m.id}`, {
-      issuer: 'tpm',
-      by,
-      model: m.model,
-      speed: 'standard',
-      serviceTier: 'standard',
-      fromAt: hour,
-      toAt: hour,
-      apiRequestCount: m.requests,
-      inputTokens: m.requests * 900,
-      outputTokens: m.requests * 1_400,
-      cacheReadTokens: m.requests * 60_000,
-      cacheWrite5mTokens: 0,
-      cacheWrite1hTokens: m.requests * 3_000,
-      webSearchRequests: 0,
-      webFetchRequests: 0,
-      costMicroUsd: m.cost,
-      peakTotalInputTokens: 80_000 + i * 20_000,
-      buckets: [{ bucket: 1, apiRequestCount: m.requests, costMicroUsd: m.cost }],
-      sentAt: ago(0),
-    });
+    // 来た時刻の時から今の時まで、1 時間ごとに 1 行（時ごとに少し揺らす）。
+    for (let at = Math.floor((Date.now() - m.came * 60_000) / HOUR) * HOUR, n = 0; at <= thisHour; at += HOUR, n++) {
+      const scale = 0.6 + ((n * 7 + i * 3) % 9) / 10;
+      const requests = Math.max(1, Math.round(m.requests * scale));
+      const cost = Math.round(m.cost * scale);
+      const hour = new Date(at).toISOString();
+      await send(request, 'put', `${CASTLIST}/api/usage/u-${m.id}-${n}`, {
+        issuer: 'tpm',
+        by,
+        model: m.model,
+        speed: 'standard',
+        serviceTier: 'standard',
+        fromAt: hour,
+        toAt: hour,
+        apiRequestCount: requests,
+        inputTokens: requests * 900,
+        outputTokens: requests * 1_400,
+        cacheReadTokens: requests * 60_000,
+        cacheWrite5mTokens: 0,
+        cacheWrite1hTokens: requests * 3_000,
+        webSearchRequests: 0,
+        webFetchRequests: 0,
+        costMicroUsd: cost,
+        peakTotalInputTokens: 60_000 + ((n * 13 + i * 5) % 10) * 12_000,
+        buckets: [{ bucket: 1, apiRequestCount: requests, costMicroUsd: cost }],
+        sentAt: ago(0),
+      });
+    }
   }
 
   await send(request, 'put', `${FOUR_KEYS}/api/repos/e2e/garden`, { deployFrom: 'container', image: 'ghcr.io/e2e/garden' });

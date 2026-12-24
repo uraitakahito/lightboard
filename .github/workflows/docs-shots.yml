@@ -1,6 +1,6 @@
 name: docs-shots
 
-# 説明書（docs/）の画面の写しを撮り、artifact `docs-shots`（ja/・en/ の png）に置く。試験の e2e と同じ物（出した版の上流 4 つを
+# 説明書（docs/）の画面の写しを撮り、artifact `docs-shots`（ja/・en/ の WebP）に置く。試験の e2e と同じ物（出した版の上流 4 つを
 # 一時の DB で起こし、同じ commit の lightboard を Chromium で開く）を、見本の記録（e2e/tests/shots.setup.ts）で撮る。
 #   - 手動の起動: 撮る。取って docs/ に置くのは ci/docs-shots.sh（起こす・待つ・取る・置くを 1 度にする）。
 #   - 撮る手の file を触る PR: 撮れるかを見る（artifact も残るので、写しをレビューで見られる）。
