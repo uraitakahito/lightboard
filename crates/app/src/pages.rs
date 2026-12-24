@@ -85,7 +85,7 @@ struct View(Pairs);
 
 impl View {
     /// 引数の名（URL に出す順）。
-    const NAMES: [&str; 12] = [
+    const NAMES: [&str; 11] = [
         "project",
         "key",
         "kind",
@@ -96,7 +96,6 @@ impl View {
         "on",
         "verdict",
         "session",
-        "sort",
         "open",
     ];
 
@@ -107,7 +106,6 @@ impl View {
             // 待ちの相手は、返事の状態と組の時だけ。
             "on" => replied && Party::read(Some(value)).param().is_some(),
             "verdict" => verdict(value).is_some(),
-            "sort" => value == OLDEST,
             "open" => Address::parse(value).is_some(),
             _ => true,
         }))
@@ -132,23 +130,16 @@ impl View {
         self.opening(None).0
     }
 
-    /// 絞りをみな外した物（並びと、開いたページは残す）。
+    /// 絞りをみな外した物（開いたページは残す）。
     fn cleared(&self) -> Self {
-        let kept = |name: &str, _: &str| matches!(name, "sort" | "open");
+        let kept = |name: &str, _: &str| name == "open";
         Self(query::pick(&self.0, &Self::NAMES, kept))
-    }
-
-    fn oldest(&self) -> bool {
-        self.get("sort").is_some()
     }
 
     fn href(&self) -> String {
         query::url(&PageScreen::Pages.path(), &self.0)
     }
 }
-
-/// `sort` の値（古い順）。
-const OLDEST: &str = "created_at";
 
 fn is_reply(value: &str) -> bool {
     matches!(value, "waiting" | "answered")
@@ -533,7 +524,7 @@ impl Screen {
         Some((&next.path, 1 + rows.count() as i64))
     }
 
-    /// 上の帯: 探す欄・並び・待ちの数・絞りを外す。
+    /// 上の帯: 探す欄・待ちの数・絞りを外す。
     fn toolbar(&mut self, ui: &mut Ui, follow: &mut Vec<Follow>) {
         ui.horizontal_wrapped(|ui| {
             // 収まらない link は、語の途中で折らずに、まるごと次の行へ送る。
@@ -542,11 +533,6 @@ impl Screen {
             if find(ui, "find", t("pages-find"), &mut self.typed) {
                 let q = Some(self.typed.trim()).filter(|q| !q.is_empty());
                 follow.push(Follow::Go(view.with(&[("q", q)]).href()));
-            }
-            for (oldest, label) in [(false, t("pages-newest")), (true, t("pages-oldest"))] {
-                let selected = view.oldest() == oldest;
-                let sort = view.with(&[("sort", oldest.then_some(OLDEST))]);
-                act(&ui.selectable_label(selected, label), &sort.href(), follow);
             }
             let counts = self.counts.iter().flat_map(replies);
             for (reply, n) in counts.filter(|(reply, n)| !reply.answered && *n > 0) {

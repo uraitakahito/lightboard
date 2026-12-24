@@ -32,9 +32,6 @@ const PAGE_SIZE: i32 = 200;
 /// 一覧ごと落とさない）。
 const ANSWER_MARGIN: Duration = Duration::from_millis(500);
 
-/// 画面の URL の `sort` の値（古い順）と、artifact-shelf の値。ほかの値は、そのまま渡して断らせる。
-const OLDEST: (&str, &str) = ("created_at", "createdAt");
-
 pub async fn pages(
     State(upstreams): State<Arc<Upstreams>>,
     uri: Uri,
@@ -50,14 +47,9 @@ pub async fn pages(
         "on",
         "verdict",
         "session",
-        "sort",
         "at",
     ];
     let params = Params::read(&uri, &[], &known)?;
-    let sort = params.text("sort").map(|sort| match sort {
-        sort if sort == OLDEST.0 => OLDEST.1.to_owned(),
-        sort => sort,
-    });
     let search = Search {
         project: params.text("project"),
         key: params.text("key"),
@@ -69,7 +61,8 @@ pub async fn pages(
         on: params.text("on"),
         verdict: params.text("verdict"),
         session: params.text("session"),
-        sort,
+        // いつも新しい順（artifact-shelf の既定）。
+        sort: None,
         at: params.text("at"),
         limit: PAGE_SIZE,
     };
