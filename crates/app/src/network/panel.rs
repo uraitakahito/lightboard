@@ -655,6 +655,8 @@ fn context(ui: &mut Ui, chart: &Chart<'_>) {
         };
         painter.galley(pos2(area.right() - name.size().x, top), name, colors.bad);
     }
+    // 境の名は、段の線に隠れないよう、線の後に地を敷いて描く。
+    let mut long_name = None;
     if let Some(line) = line {
         // 黄の破線（圧縮の窓の赤い実線とは、形と名でも分ける）。
         let at = y(line.tokens as f64);
@@ -672,7 +674,7 @@ fn context(ui: &mut Ui, chart: &Chart<'_>) {
         let name = painter.layout_no_wrap(name, font.clone(), colors.warn);
         let above = at - name.size().y - 1.0;
         let top = if above < rect.top() { at + 2.0 } else { above };
-        painter.galley(pos2(area.left() + 4.0, top), name, colors.warn);
+        long_name = Some((pos2(area.left() + 4.0, top), name));
     }
     // 記録の無い時では、線を切る。割増のリクエストの在った時は赤。
     for run in peaks.chunk_by(|a, b| a.at + HOUR == b.at) {
@@ -686,6 +688,11 @@ fn context(ui: &mut Ui, chart: &Chart<'_>) {
             let ends = [pos2(x(peak.at), y), pos2(x(peak.at + HOUR), y)];
             painter.line_segment(ends, Stroke::new(3.0, colors.bad));
         }
+    }
+    if let Some((at, name)) = long_name {
+        let ground = egui::Rect::from_min_size(at, name.size()).expand(1.0);
+        painter.rect_filled(ground, 2.0, ui.visuals().panel_fill);
+        painter.galley(at, name, colors.warn);
     }
     for event in &squeezed {
         let x = x(event.at);
