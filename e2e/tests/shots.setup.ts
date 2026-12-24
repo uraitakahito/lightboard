@@ -28,7 +28,6 @@ const T = {
       ['q2', 'EA-2', 'ask-pm', true, 45, '朝と夕の、どちらにするか'],
       ['b3', 'EA-3', 'brief', false, 90, '肥料を選ぶ依頼書'],
       ['t3', 'EA-3', 'ask-tpm', true, 8, '有機と化成の、どちらを先に試すか'],
-      ['n3', 'EA-3', 'notify', false, 3, '有機から試す', 't3'],
     ],
   },
   en: {
@@ -52,7 +51,6 @@ const T = {
       ['q2', 'EA-2', 'ask-pm', true, 45, 'Morning or evening?'],
       ['b3', 'EA-3', 'brief', false, 90, 'Brief: choose a fertilizer'],
       ['t3', 'EA-3', 'ask-tpm', true, 8, 'Organic or chemical first?'],
-      ['n3', 'EA-3', 'notify', false, 3, 'Start with organic', 't3'],
     ],
   },
 }[lang];
@@ -142,6 +140,7 @@ setup('写しの見本の記録を置く', async ({ request }) => {
   await putPage(request, 'EA-3', 'result', T.feedResult);
 
   // 返事には返事の先を付ける（無いと、課題の画面が「返事の先の無い古い記録」と知らせる）。
+  // EA-3 の相談（t3）には返事を置かない（現況に、TPM の返事待ちの線が残るように）。
   for (const [id, key, heading, up, minutes, text, replyTo] of T.messages as readonly (readonly [string, string, string, boolean, number, string, string?])[]) {
     await putMessage(request, id, key, heading, up, minutes, text, replyTo);
   }
