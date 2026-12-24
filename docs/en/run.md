@@ -80,3 +80,4 @@ The log goes to stdout only (`docker logs <name>`). It has the start and stop li
 | The screen stays blank | Whether the browser supports WebAssembly and WebGPU or WebGL2. The reason is in the browser console |
 | The screen is still the old version after an upgrade | A screen that was already open keeps running the old version until you reload it |
 | No waiting text and no "Working right now" | castlist is older than 6.2.0. Everything else works |
+| The long input surcharge is always approximated from bands | castlist is older than 6.4.0 (rows carry no sender counts). The numbers still show |
