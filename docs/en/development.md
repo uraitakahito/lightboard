@@ -26,6 +26,18 @@ ci/smoke-image.sh lightboard:local                    # connects to real upstrea
 
 Released images are never built locally ("[Releasing](release.md)").
 
+## Retaking the screenshots
+
+The screenshots in this book (WebP files in `docs/src/images/` and `docs/en/images/`) are taken by CI with made-up records. Retake them when the screens change.
+
+```sh
+ci/docs-shots.sh   # starts the docs-shots workflow on main and, when it finishes, puts the Japanese and English shots into docs/src/images/ and docs/en/images/
+```
+
+- It runs the same setup as the e2e tests (released upstreams with throwaway databases, and lightboard from the same commit, opened in Chromium). The records are in `e2e/tests/shots.setup.ts` and the screens to take are in `e2e/tests/docs.shots.ts`.
+- PRs that change these files also run the workflow and keep the shots in the artifact `docs-shots`. `ci/docs-shots.sh --run <run id>` puts the shots from such a run in place.
+- Before committing, open each image and check it: no local paths, real names, people's names or conversation text, and nothing broken.
+
 ## When a dependency advisory appears
 
 The CI job `advisories` (`cargo deny check advisories`) checks the dependencies against security advisories ([RustSec](https://rustsec.org/)) on every PR and once a week. Advisories appear regardless of commits, so the job can turn red without any change of ours. `pnpm audit` in the same job checks the dependencies of the browser tests (`e2e/`). If that fails, upgrade to a fixed version in `e2e/` (versions are pinned, so use `pnpm update --latest <name>`).
@@ -40,11 +52,12 @@ The CI job `advisories` (`cargo deny check advisories`) checks the dependencies 
 This book is built with [mdBook](https://rust-lang.github.io/mdBook/). The version is `MDBOOK_VERSION` in `.github/workflows/docs.yml` (install it locally with `cargo install mdbook --version <version> --locked`).
 
 ```sh
-ci/docs-build.sh   # builds Japanese into docs/book/ and English into docs/book/en/, and checks the four points below
+ci/docs-build.sh   # builds Japanese into docs/book/ and English into docs/book/en/, and checks the five points below
 ```
 
 - Japanese (`docs/src/`) and English (`docs/en/`) use the same file names and are changed in the same PR. A chapter that exists in only one of them fails the build.
 - Link from a chapter to files outside the book (the CHANGELOG, code and so on) with a URL of the form `https://github.com/uraitakahito/lightboard/blob/main/…` (relative links are not copied to the site). A relative link outside the book or to a missing file fails the build (anchors such as `#start` are not checked, so when you change a heading, fix the anchors that point to it).
+- Screenshots (`docs/src/images/`, `docs/en/images/`) larger than 150 KiB each or 1 MiB in total fail the build (the site is published again with every release).
 - A warning from mdbook fails the build. An unclosed HTML tag makes text disappear on the site, so wrap angle-bracket text such as `<name>` in `` ` ``.
 - Japanese left in the body or the table of contents (`docs/en/SUMMARY.md`) of the English book fails the build. In the body, wrap text kept in Japanese on purpose (such as CHANGELOG section names) in `<span lang="ja">…</span>` (this does not help in the table of contents).
 - Pushes to PRs and main only check that the book builds. The site is published when a release tag is pushed or when the workflow is started by hand ("[Releasing](release.md)").

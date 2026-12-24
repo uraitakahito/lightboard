@@ -71,6 +71,7 @@ jobs:
           retention-days: 1
           if-no-files-found: error
   e2e:
+    # 段は、説明書の写しを撮る docs-shots.yml と揃える（action の SHA・上流の取り方・Chromium の入れ方）。
     if: github.event_name != 'schedule'
     # 本物のブラウザ（Chromium）で、出した版の上流を相手に見る（e2e/ の Playwright の試験）。
     needs: web

@@ -1,0 +1,93 @@
+name: docs-shots
+
+# 説明書（docs/）の画面の写しを撮り、artifact `docs-shots`（ja/・en/ の WebP）に置く。試験の e2e と同じ物（出した版の上流 4 つを
+# 一時の DB で起こし、同じ commit の lightboard を Chromium で開く）を、見本の記録（e2e/tests/shots.setup.ts）で撮る。
+#   - 手動の起動: 撮る。取って docs/ に置くのは ci/docs-shots.sh（起こす・待つ・取る・置くを 1 度にする）。
+#   - 撮る手の file を触る PR: 撮れるかを見る（artifact も残るので、写しをレビューで見られる）。
+# 撮るだけで、repo には書かない（権限は contents: read だけ）。上流の binary が arm64 の Linux なので、e2e と同じ runner で動く。
+
+# 回の名に、起こした者が渡す印を入れる（ci/docs-shots.sh が、自分の起こした回を、この印で見分ける）。
+run-name: docs-shots ${{ inputs.mark }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      mark:
+        description: 回を見分ける印（ci/docs-shots.sh が付ける）
+        required: false
+        default: ""
+  # 撮る手の file と、job e2e と揃えている物（ci.yml・上流の版・e2e の依存）を触る PR で動く（揃え漏れに気づくため）。
+  pull_request:
+    paths:
+      - .github/workflows/docs-shots.yml
+      - .github/workflows/ci.yml
+      - ci/docs-shots.sh
+      - ci/upstream.env
+      - e2e/playwright.config.ts
+      - e2e/package.json
+      - e2e/pnpm-lock.yaml
+      - e2e/tests/shots.setup.ts
+      - e2e/tests/docs.shots.ts
+
+permissions:
+  contents: read
+
+# action は commit の SHA で固定する（tag は後から中身が替わりうる）。
+# 段は ci.yml の job web・e2e と揃える（action の SHA・上流の取り方・Chromium の入れ方）。片方を直したら、もう片方も。
+jobs:
+  shots:
+    runs-on: ubuntu-24.04-arm
+    # 画面の build・lightboard の build・image の取り直し（ci/pull-image.sh。8 分まで）が入っても切れない長さにする。
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # rust-toolchain.toml の版と、wasm32-unknown-unknown の target が入る。
+      - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/lightboard-wasm-bindgen
+          key: wasm-bindgen-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('ci/build-web.sh') }}
+      - name: 画面を WebAssembly にし、それを埋め込んだ lightboard を作る
+        run: |
+          ci/build-web.sh
+          cargo build --locked -p lightboard
+      - name: 上流の image を先に取る（registry との通信が切れたら、取りだけをやり直す）
+        run: ci/pull-image.sh ci/upstream.env
+      - run: ci/upstream-binaries.sh "$RUNNER_TEMP/upstream"
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: e2e/package.json
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: e2e/.node-version
+          cache: pnpm
+          cache-dependency-path: e2e/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+        working-directory: e2e
+      - name: Chromium の cache（版は lock の Playwright の版で決まる）
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('e2e/pnpm-lock.yaml') }}
+      - name: Chromium と、それが要る library を入れる
+        run: pnpm exec playwright install --with-deps --only-shell chromium
+        working-directory: e2e
+      - name: 写しを撮る（日本語と英語）
+        run: pnpm shots
+        working-directory: e2e
+        env:
+          LIGHTBOARD_E2E_UPSTREAM: ${{ runner.temp }}/upstream
+          LIGHTBOARD_E2E_SHOTS: ${{ runner.temp }}/shots
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: docs-shots
+          path: ${{ runner.temp }}/shots/
+          retention-days: 7
+          if-no-files-found: error
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: docs-shots-report
+          path: e2e/test-results/
+          retention-days: 7
+          if-no-files-found: ignore

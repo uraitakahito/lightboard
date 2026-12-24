@@ -8,7 +8,8 @@
     "node": ">=26"
   },
   "scripts": {
-    "test": "playwright test"
+    "test": "playwright test",
+    "shots": ": \"${LIGHTBOARD_E2E_SHOTS:?LIGHTBOARD_E2E_SHOTS に写しの置き場を書く}\" && LIGHTBOARD_E2E_SHOTS_LANG=ja LIGHTBOARD_E2E_SHOTS=\"$LIGHTBOARD_E2E_SHOTS/ja\" playwright test && LIGHTBOARD_E2E_SHOTS_LANG=en LIGHTBOARD_E2E_SHOTS=\"$LIGHTBOARD_E2E_SHOTS/en\" playwright test"
   },
   "devDependencies": {
     "@playwright/test": "1.65.1"

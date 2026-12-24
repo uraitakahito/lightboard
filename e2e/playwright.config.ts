@@ -4,6 +4,8 @@
 //                            folder（必ず書く。ci/upstream-binaries.sh が、出した版の image から取り出す）
 //   LIGHTBOARD_E2E_SERVER    起こす lightboard-server の binary（既定は ../target/debug/lightboard-server）。画面（wasm）を
 //                            埋め込んだ物でなければならない（ci/build-web.sh の後に build する）
+//   LIGHTBOARD_E2E_SHOTS     書くと、試験でなく、説明書の画面の写しを撮って、この folder に置く（pnpm shots。e2e/tests/docs.shots.ts）
+//   LIGHTBOARD_E2E_SHOTS_LANG 写しの言葉（ja か en。既定は ja）
 // 上流は一時の DB で起こし、記録は、試験が上流の API で置く。actions-stopwatch は、設定に無い時の姿を見るため、起こさない。
 import { defineConfig } from '@playwright/test';
 import { mkdtempSync } from 'node:fs';
@@ -37,7 +39,10 @@ function upstream(name: string) {
 const urls = [
   'LIGHTBOARD_CASTLIST_URL="http://127.0.0.1:$E2E_CASTLIST_PORT"',
   'LIGHTBOARD_ARTIFACT_SHELF_URL="http://127.0.0.1:$E2E_ARTIFACT_SHELF_PORT"',
-  'LIGHTBOARD_ARTIFACT_SHELF_LINK_URL="http://127.0.0.1:$E2E_ARTIFACT_SHELF_PORT"',
+  // 写しでは、ブラウザが開く link の頭を既定の値にする（毎回違う port が写らないように）。
+  process.env.LIGHTBOARD_E2E_SHOTS
+    ? 'LIGHTBOARD_ARTIFACT_SHELF_LINK_URL="http://127.0.0.1:8801"'
+    : 'LIGHTBOARD_ARTIFACT_SHELF_LINK_URL="http://127.0.0.1:$E2E_ARTIFACT_SHELF_PORT"',
   'LIGHTBOARD_PAGETRAY_URL="http://127.0.0.1:$E2E_PAGETRAY_PORT"',
   'LIGHTBOARD_FOUR_KEYS_URL="http://127.0.0.1:$E2E_FOUR_KEYS_PORT"',
 ].join(' ');
@@ -65,10 +70,17 @@ export default defineConfig({
     // 画面は WebGPU か WebGL2 で描く。GPU の無い runner でも描けるよう、WebGL をソフト（SwiftShader）で描かせる。
     launchOptions: { args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--ignore-gpu-blocklist'] },
   },
-  projects: [
-    { name: 'seed', testMatch: /seed\.setup\.ts/ },
-    { name: 'chromium', testMatch: /\.spec\.ts/, dependencies: ['seed'] },
-  ],
+  // 説明書の画面の写し（pnpm shots。LIGHTBOARD_E2E_SHOTS を書いた時だけ）は、試験と別の見本の記録で撮る。
+  // 上流は playwright test を打つたびに新しい DB で起きるので、試験の記録と混ざらない。
+  projects: process.env.LIGHTBOARD_E2E_SHOTS
+    ? [
+        { name: 'shots-seed', testMatch: /shots\.setup\.ts/ },
+        { name: 'shots', testMatch: /docs\.shots\.ts/, dependencies: ['shots-seed'] },
+      ]
+    : [
+        { name: 'seed', testMatch: /seed\.setup\.ts/ },
+        { name: 'chromium', testMatch: /\.spec\.ts/, dependencies: ['seed'] },
+      ],
   webServer: [
     ...['castlist', 'artifact-shelf', 'pagetray', 'four-keys'].map(upstream),
     {

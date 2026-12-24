@@ -26,6 +26,18 @@ ci/smoke-image.sh lightboard:local                    # 本物の上流につな
 
 出す image は手元では作らない（「[版を出す](release.md)」）。
 
+## 画面の写しを撮り直す
+
+この本の画面の写し（`docs/src/images/`・`docs/en/images/` の WebP）は、作り物の記録で CI が撮る。画面を替えたら撮り直す。
+
+```sh
+ci/docs-shots.sh   # workflow docs-shots を main で起こし、終わったら、日英の写しを docs/src/images/ と docs/en/images/ に置く
+```
+
+- 撮るのは試験の e2e と同じ物（出した版の上流を一時の DB で起こし、同じ commit の lightboard を Chromium で開く）。記録は `e2e/tests/shots.setup.ts`、撮る画面は `e2e/tests/docs.shots.ts`。
+- 撮る手の file を替えた PR でも workflow が動き、写しが artifact `docs-shots` に残る。`ci/docs-shots.sh --run <回の id>` で、その回の写しを置ける。
+- 置いたら、commit の前に 1 枚ずつ開いて見る: 手元の path・本物の名・人の名・会話の字が写っていないか、絵が崩れていないか。
+
 ## 依存の弱点の知らせが出た日
 
 CI の job `advisories`（`cargo deny check advisories`）は、PR ごとと週に 1 度、依存の弱点の知らせ（[RustSec](https://rustsec.org/)）を見る。知らせは commit と関わりなく出るので、変えていない所で赤くなることがある。同じ job の `pnpm audit` は、ブラウザの試験（`e2e/`）の依存を見る。こちらが落ちたら、`e2e/` で直した版に上げる（版は固定して書いてあるので `pnpm update --latest <名>`）。
@@ -40,11 +52,12 @@ CI の job `advisories`（`cargo deny check advisories`）は、PR ごとと週�
 この本は [mdBook](https://rust-lang.github.io/mdBook/) で作る。版は `.github/workflows/docs.yml` の `MDBOOK_VERSION`（手元には `cargo install mdbook --version <版> --locked`）。
 
 ```sh
-ci/docs-build.sh   # 日本語を docs/book/ に、英語を docs/book/en/ に作り、下の 4 つを見る
+ci/docs-build.sh   # 日本語を docs/book/ に、英語を docs/book/en/ に作り、下の 5 つを見る
 ```
 
 - 日本語（`docs/src/`）と英語（`docs/en/`）は、同じ file の名で、同じ PR で直す。片方にだけ在る章は、作る時に落ちる。
 - 章の中から、本の外の file（CHANGELOG・code など）へは、`https://github.com/uraitakahito/lightboard/blob/main/…` の形の URL で link する（相対の link は site に写らない）。相対の link が本の外か、無い file を指すと、作る時に落ちる（anchor の `#起こす` などは見ないので、見出しを替えたら、それを指す anchor も直す）。
+- 画面の写し（`docs/src/images/`・`docs/en/images/`）が 1 枚 150 KiB か、合わせて 1 MiB を超えると、作る時に落ちる（site は版ごとに出し直すので）。
 - mdbook が警告を出すと、作る時に落ちる。閉じていない HTML の tag は site で字が消えるので、`<名>` のような山かっこの字は `` ` `` で囲む。
 - 英語の本の本文と目次（`docs/en/SUMMARY.md`）に日本語が残ると、作る時に落ちる。本文でわざと残す字（CHANGELOG の節の名など）は `<span lang="ja">…</span>` で囲む（目次では囲んでも落ちる）。
 - PR と main への push では、文書の workflow が作れるかだけを見る。site に出るのは、release の tag の push か、手で起こした時（「[版を出す](release.md)」）。
