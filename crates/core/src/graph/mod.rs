@@ -141,6 +141,11 @@ fn mark_director(sessions: &mut [Session], rows: &[Row], org: &Org) {
         })
         .map(|row| row.id.as_str())
         .collect();
+    let named = rows.iter().filter(|row| row.role() == Some("director"));
+    let ids: Vec<&str> = ids
+        .into_iter()
+        .chain(named.map(|row| row.id.as_str()))
+        .collect();
     for session in sessions {
         session.director = ids.contains(&session.id.as_str());
     }

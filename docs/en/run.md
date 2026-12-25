@@ -44,7 +44,7 @@ Settings are environment variables, read once at startup. If one is malformed, t
 | `LIGHTBOARD_AUTHZDESK_LINK_URL` | Where the top bar opens authzdesk | `http://127.0.0.1:8805` |
 | `LIGHTBOARD_STOPWATCH_VIEW_LINK_URL` | Where the top bar opens stopwatch-view (the screen of CI waits and durations). Without it, the link is not shown | None (optional) |
 | `LIGHTBOARD_EXCHANGES_SINCE` | When the sender of messages started to record what each reply answers (RFC 3339). Earlier requests never count as waiting | none (every request counts) |
-| `LIGHTBOARD_DIRECTOR_PROJECT` | The project on top when the board draws the organization tier (its TPM seat is the Director). The last part of the folder (e.g. `hq`; split at `/`, not at `-`) or the whole folder path; letters, digits, `.`, `_`, `-` and `/` only. When it matches more than one project, no Director is placed | none (no organization tier) |
+| `LIGHTBOARD_DIRECTOR_PROJECT` | For older rows (a TPM with role `tpm` on top): the project on top (its TPM seat is the Director). Whoever has roster's role `director` is read as the Director without this setting (see the organization on the board in Screens). The last part of the folder (e.g. `hq`; split at `/`, not at `-`) or the whole folder path; letters, digits, `.`, `_`, `-` and `/` only. When it matches more than one project, no Director is placed | none (no organization tier) |
 
 - Every URL must have the form `http://<host>:<port>`.
 - **Upstream URLs and link URLs are different things.** lightboard itself connects to the upstream URLs; inside a container, `127.0.0.1` is the container, so use a container name on the same network or the name of the host. Link URLs are opened by a person's browser.

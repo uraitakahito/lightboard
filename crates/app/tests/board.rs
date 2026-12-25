@@ -40,6 +40,7 @@ fn member(id: &str, role: &str, task: Option<&str>, lead: Option<&str>) -> Membe
         project: Some("w-garden".to_owned()),
         task: task.map(str::to_owned),
         address: Some(address),
+        org: None,
         lead: lead.map(str::to_owned),
         tier: None,
         model: Some("claude-opus-5-6".to_owned()),
@@ -462,7 +463,7 @@ fn 手を動かしている者と_product_manager_の手待ちを分ける() {
         wait.wait.as_mut().unwrap().hand = true;
     }
     let harness = opened(&board);
-    assert!(has(&harness, "手を動かしている") && has(&harness, "PM の手待ち"));
+    assert!(has(&harness, "手を動かしている") && has(&harness, "CEO の手待ち"));
     let top = |text: &str| harness.get_by_label(text).rect().top();
     assert!(top("回答待ち(PM): 鍵を開ける") < top("作業中: 種まき"));
 }
@@ -705,7 +706,7 @@ fn 鳴らすのは_読み直しで新しく増えた_pm_の返事待ちだけ() 
     assert_eq!(bell.heard(&asked), Vec::<String>::new());
     assert_eq!(bell.heard(&board()), Vec::<String>::new());
     assert_eq!(bell.heard(&asked), Vec::<String>::new());
-    // 手の操作の頼み。字を替えて頼み直したら、別の待ち。ただの PM の答え待ちは数えない。
+    // 手の操作の頼み。字を替えて頼み直したら、別の待ち。ただの CEO の答え待ちは数えない。
     let mut plain = asked.clone();
     say(
         &mut plain,
@@ -1171,7 +1172,7 @@ fn 左の板の見出しは_答える番と_tpm_が待つ物と_控えに分け�
     );
     let harness = opened(&board);
     for name in [
-        "PM が答える番",
+        "CEO が答える番",
         "レビューする番",
         "TPM が答える番",
         "TPM が待つ",
@@ -1219,12 +1220,12 @@ fn ページの無い_pm_への問いも_pm_が答える番に数え_行を出�
     });
     // APP-40 のメンバーが居ないと、現況の答えに課題が載らない作りだが、画面は載った物をそのまま描く。
     let harness = opened(&board);
-    let head = harness.get_by_label("PM が答える番").rect();
+    let head = harness.get_by_label("CEO が答える番").rect();
     // 数はページ 1 と、ページの無い問い 1。
     let two = harness
         .query_all_by_label("2")
         .any(|n| (n.rect().center().y - head.center().y).abs() < 4.0);
-    assert!(two, "PM が答える番の数が 2 でない");
+    assert!(two, "CEO が答える番の数が 2 でない");
     assert!(has(&harness, "APP-40"));
 }
 
@@ -1436,4 +1437,49 @@ fn 古い道を選ぶと_道_1_つを取り寄せ_取り寄せられなければ
     );
     harness.run();
     assert!(has(&harness, "一覧で読めた所だけを描いています"));
+}
+
+#[test]
+fn director_が居れば_左の板に_director_が答える番を出し_居なければ出さない() {
+    let harness = opened(&company());
+    assert!(has(&harness, "Director が答える番"));
+    let harness = opened(&board());
+    assert!(!has(&harness, "Director が答える番"));
+    assert!(has(&harness, "TPM が答える番"));
+}
+
+#[test]
+fn roster_の役_director_の者は_輪の真ん中に置き_その輪を上げる() {
+    let mut members = company().members.ready().unwrap().clone();
+    // 前の版の印（役 tpm・段 Director）でなく、roster の役 director で来る。
+    let boss = members.iter_mut().find(|m| m.id == "boss").unwrap();
+    boss.role = Some("director".to_owned());
+    boss.address = Some("director".to_owned());
+    let at = members.iter().position(|m| m.id == "boss").unwrap();
+    let plan = plan(&members);
+    let hq = plan.hubs.iter().find(|hub| hub.project == "w-hq").unwrap();
+    assert!(hq.director);
+    assert_eq!(hq.leads, [at]);
+    assert_eq!(plan.spots[at], hq.at);
+}
+
+#[test]
+fn director_が居ない間も_director_の番が在れば_左の板に出す() {
+    let mut board = board();
+    let Section::Ready(flow) = &mut board.messages else {
+        unreachable!()
+    };
+    flow.tasks[0].turns.push(Turn {
+        id: "q-1".to_owned(),
+        heading: "ask-director".to_owned(),
+        answerer: Answerer::Director,
+        since: NOW - 4 * MINUTE,
+        from: "tpm/ai".to_owned(),
+        to: "director".to_owned(),
+        from_id: Some("tpm".to_owned()),
+        to_id: None,
+        to_project: None,
+    });
+    let harness = opened(&board);
+    assert!(has(&harness, "Director が答える番"));
 }

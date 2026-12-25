@@ -436,7 +436,7 @@ fn 行に出す本文は_頭の_link_と_その後の字に分ける() {
 }
 
 #[test]
-fn director_との頼みは_ほかの_project_の_tpm_への頼みと同じく_番は受けた側の_tpm() {
+fn director_への頼みは_director_の番_director_からの指示は受けた_tpm_の番() {
     let to = |message: Message, project: &str| Message {
         to_project: Some(project.to_owned()),
         ..message
@@ -458,8 +458,10 @@ fn director_との頼みは_ほかの_project_の_tpm_への頼みと同じく_�
     assert_eq!(
         got,
         [
-            ("u", Answerer::OtherTpm, Some("w-hq")),
-            ("i", Answerer::OtherTpm, Some("w-garden")),
+            // Director が答える（t-rjfm）。
+            ("u", Answerer::Director, Some("w-hq")),
+            // 受けた TPM が答える（t-rjfm）。
+            ("i", Answerer::Tpm, Some("w-garden")),
             ("o", Answerer::OtherTpm, Some("w-pond")),
         ]
     );

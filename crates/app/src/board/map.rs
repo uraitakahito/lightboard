@@ -336,11 +336,17 @@ impl Map {
         rects: &[Rect],
         tries: usize,
     ) -> (Camera, bool) {
+        // 輪の線の端（左右と手前・奥）も、板から離す（メンバーの点だけを見ると、輪の線が板の下を通る）。
+        let rings = self.plan.hubs.iter().flat_map(|hub| {
+            let ([x, y, z], r) = (hub.at, hub.radius);
+            [[x - r, y, z], [x + r, y, z], [x, y, z - r], [x, y, z + r]]
+        });
         let points: Vec<Point> = self
             .spots
             .values()
             .copied()
             .chain([self.plan.person])
+            .chain(rings)
             .collect();
         let under = |camera: &Camera| {
             let view = camera.view_in(rect, lens);
@@ -500,8 +506,8 @@ impl Map {
             let color = turns::color(turn.answerer);
             let bend = arch(from, to, 0.18);
             let ink = Ink::new(color, 0.55, 1.1);
-            // ほかの project の TPM メンバーへの問いは、破線。
-            let dash = if turn.answerer == Answerer::OtherTpm {
+            // ほかの project の TPM メンバーと Director への問いは、破線。
+            let dash = if turns::across(turn.answerer) {
                 12.0
             } else {
                 0.0
@@ -887,7 +893,7 @@ impl Map {
             }
             // TPM メンバー自身の待ち: ほかの project の TPM への開いた問い（いちばん古い物）か、自分で言う待ち。
             let asking = turns.iter().find(|turn| {
-                turn.answerer == Answerer::OtherTpm && turn.from_id.as_deref() == id && id.is_some()
+                turns::across(turn.answerer) && turn.from_id.as_deref() == id && id.is_some()
             });
             let more = match asking {
                 Some(turn) => {
@@ -1354,6 +1360,7 @@ mod tests {
             project: Some(project.to_owned()),
             task: task.map(str::to_owned),
             address: Some(address),
+            org: None,
             lead: (role != "tpm").then(|| format!("{project}-tpm")),
             tier: None,
             model: None,

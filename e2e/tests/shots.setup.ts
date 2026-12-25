@@ -1,6 +1,6 @@
 // 説明書（docs/）の画面の写しの、見本の記録を上流の API で置く（pnpm shots の時だけ。ふだんの試験は seed.setup.ts）。どれも作り物。
 // 画面が初めて見る人に何の道具かを伝えられるよう、seed.setup.ts より多めに置く: 課題 3 つ・メンバー 5 人・やりとり・返事待ち・使用量。
-// 組織の段も描けるよう、上に立つ project（e2e-hq。写しの時の設定 LIGHTBOARD_DIRECTOR_PROJECT）の TPM の席と共通の DevOps、Auditor も置く。
+// 組織の段も描けるよう、上に立つ project（e2e-hq。写しの時の設定 LIGHTBOARD_DIRECTOR_PROJECT）の Director（roster の役 director）と共通の DevOps、Auditor も置く。
 // 字は LIGHTBOARD_E2E_SHOTS_LANG（ja・en）で選ぶ（英語の説明書の写しに、日本語の記録が写らないように）。
 // 待ちの字は、現況の球の下で切れない長さにする（英語は 20 字ほどで「…」になる）。
 import { test as setup } from '@playwright/test';
@@ -11,7 +11,7 @@ const T = {
   ja: {
     plant: '作業中: 花壇に植える',
     review: 'レビュー中: 花壇の計画',
-    pm: '回答待ち(PM): 水やりの時刻',
+    pm: '回答待ち(CEO): 水やりの時刻',
     next: '回答待ち(TPM): 次の依頼',
     compare: '作業中: 肥料を比べる',
     director: '作業中: 課題の順を決める',
@@ -36,7 +36,7 @@ const T = {
   en: {
     plant: 'Working: planting',
     review: 'Reviewing: the plan',
-    pm: 'Waiting (PM): watering',
+    pm: 'Waiting (CEO): watering',
     next: 'Waiting (TPM): next',
     compare: 'Working: fertilizer',
     director: 'Working: priorities',
@@ -68,7 +68,7 @@ const MEMBERS = [
   { id: 'ea-1-swe', key: 'EA-1', role: 'software-engineer', model: 'claude-opus-5-5', effort: 'high', kind: 'work', text: T.plant, came: 300, requests: 24, cost: 1_900_000 },
   { id: 'ea-1-staff', key: 'EA-1', role: 'staff-engineer', model: 'claude-opus-5-5', effort: 'high', kind: 'work', text: T.review, came: 170, requests: 10, cost: 800_000 },
   { id: 'ea-3-swe', key: 'EA-3', role: 'software-engineer', model: 'claude-sonnet-5-6', effort: 'medium', kind: 'work', text: T.compare, came: 110, requests: 16, cost: 520_000 },
-  { id: 'hq-tpm', key: '', role: 'tpm', project: 'e2e-hq', model: 'claude-opus-5-5', effort: 'high', kind: 'work', text: T.director, came: 660, requests: 3, cost: 260_000 },
+  { id: 'hq-director', key: 'director', role: 'director', project: 'e2e-hq', model: 'claude-opus-5-5', effort: 'high', kind: 'work', text: T.director, came: 660, requests: 3, cost: 260_000 },
   { id: 'hq-devops', key: 'devops', role: 'devops-engineer', project: 'e2e-hq', model: 'claude-opus-5-5', effort: 'high', kind: 'tpm', text: T.next, came: 640, requests: 2, cost: 120_000 },
   { id: 'audit', key: 'audit', role: 'auditor', model: 'claude-opus-5-5', effort: 'high', kind: 'work', text: T.audit, came: 90, requests: 5, cost: 300_000 },
 ] as const;

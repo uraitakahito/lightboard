@@ -200,10 +200,25 @@ impl Change {
     }
 }
 
-/// 記録の Key（`t-9.staff`）の、課題の Key（点の前の `t-9`）。課題の Key の形でなければ無い。
+/// 記録の Key（`t-9.staff`）の、課題の Key（点の前の `t-9`）。課題の Key の形でなければ無い。組織の中の班の TPM メンバーの行の
+/// Key（`tpm/<班>`）は、Director の行（`director`）にまとめる: 班の TPM が自分の Key で送るのは Director との道の物
+/// （`ask-director`・`report-director`）で、Director の側（Key `director`）の `instruct`・`director-notify` と同じ組に入れて、
+/// 返事で頼みを閉じる（班のメンバーへの物は、メンバーの課題の Key で送る）。
 pub fn task_of(key: &str) -> Option<&str> {
     let task = key.split('.').next()?;
+    if is_team_tpm(task) {
+        return Some(DIRECTOR_ROW);
+    }
     is_task_key(task).then_some(task)
+}
+
+/// 組織の中の Director の名簿の Key で、Director との道の行の Key（[`task_of`]）。
+pub const DIRECTOR_ROW: &str = "director";
+
+/// 組織の中の班の TPM メンバーの名簿の Key（`tpm/<班>`。roster の t-wr54）か。
+pub fn is_team_tpm(name: &str) -> bool {
+    name.strip_prefix("tpm/")
+        .is_some_and(|team| !team.is_empty())
 }
 
 /// 本文をそのまま出す長さ（字の数と行の数）と、長い本文の頭として見せる字の数。

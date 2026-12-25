@@ -9,13 +9,20 @@ use super::plan::role;
 use crate::i18n::t;
 use crate::network::stage::Role;
 
-/// 答える者の色（図の地はいつも暗いので、役割の色）。ほかの project の TPM メンバーも TPM の色（線を破線にして見分ける）。
+/// 答える者の色（図の地はいつも暗いので、役割の色）。ほかの project の TPM メンバーも TPM の色、Director は Director の色（どちらも
+/// 線を破線にして見分ける）。
 pub fn color(answerer: Answerer) -> Color32 {
     match answerer {
         Answerer::Pm => Role::Human.color(),
         Answerer::Review => Role::StaffEngineer.color(),
         Answerer::Tpm | Answerer::OtherTpm => Role::Tpm.color(),
+        Answerer::Director => Role::Director.color(),
     }
+}
+
+/// ほかの project の TPM メンバーか Director への番（図の線を破線にし、TPM メンバー自身の待ちに出す）。
+pub fn across(answerer: Answerer) -> bool {
+    matches!(answerer, Answerer::OtherTpm | Answerer::Director)
 }
 
 /// 今の答える番の全部。

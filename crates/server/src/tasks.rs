@@ -11,7 +11,7 @@ use axum::extract::{Path, State};
 use axum::http::{StatusCode, Uri};
 use futures_util::future::try_join_all;
 use lightboard_core::clock;
-use lightboard_core::messages::{Message, OTHER_TPM_REPLIES, is_other_tpm_request};
+use lightboard_core::messages::{Message, OTHER_TPM_REPLIES, is_other_tpm_request, task_of};
 use lightboard_core::period::Window;
 use lightboard_core::screen::is_task_key;
 use lightboard_core::tasks::{DAY_MS, DAYS, DEFAULT_DAYS, Left, Tasks, Thread, summarize};
@@ -190,7 +190,8 @@ pub(crate) async fn left(
     }))
 }
 
-/// 課題の記録の Key（課題の Key と、`<課題の Key>.` で始まるメンバーの Key）と、漏れが在るかもしれないかの印。
+/// 課題の記録の Key（課題の Key と、`<課題の Key>.` で始まるメンバーの Key。Director の行（`director`）では、組織の中の班の TPM
+/// の `tpm/<班>` も）と、漏れが在るかもしれないかの印。
 ///
 /// 候補は新しい 100 個まで。名指した Key がその中に無い時だけ、message-records が後ろに 1 つ足す。その時は古い課題で、メンバーの Key が
 /// 候補から漏れているかもしれない（名の決まっている `.staff` は、いつも読む）。
@@ -206,9 +207,9 @@ async fn keys_of(message_records: &Upstream<Client>, task: &str) -> (Vec<String>
         return (keys, true);
     };
     let unsure = facets.keys.len() > CANDIDATES;
-    let prefix = format!("{task}.");
+    // 課題の Key が同じ Key（`<課題の Key>.` で始まる物と、Director の行に入る班の TPM の `tpm/<班>`。core の `task_of`）。
     let members = facets.keys.into_iter().map(|count| count.value);
-    for key in members.filter(|key| key.starts_with(&prefix)) {
+    for key in members.filter(|key| task_of(key) == Some(task)) {
         if !keys.contains(&key) {
             keys.push(key);
         }

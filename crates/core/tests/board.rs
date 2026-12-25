@@ -676,11 +676,370 @@ fn director_との見出しも宛先の_project_の_tpm_に結び_上へは_dire
         .map(|t| (t.answerer, t.from_id.as_deref(), t.to_id.as_deref()))
         .collect();
     assert!(
-        turns.contains(&(Answerer::OtherTpm, Some("lead"), Some("boss"))),
+        // Director への頼みは Director が答える番。Director からの指示は、受けた TPM が答える番（t-rjfm）。
+        turns.contains(&(Answerer::Director, Some("lead"), Some("boss"))),
         "{turns:?}"
     );
     assert!(
-        turns.contains(&(Answerer::OtherTpm, Some("boss"), Some("lead"))),
+        turns.contains(&(Answerer::Tpm, Some("boss"), Some("lead"))),
         "{turns:?}"
     );
+}
+
+/// 組織（roster の t-wr54 の形）の名。組織の中のメッセージの記録の project と、ラベル `tpm.org` の値。
+const ORG_NAME: &str = "org--w-engineering";
+
+/// 組織の中のセッション: 宛先は名簿の Key（`director`・`tpm/<班>`・課題の Key）、ラベル `tpm.org` が在る。`boss` は、ラベル
+/// `tpm.boss`（roster が名簿の行の boss から付ける。前の版のセッションには無い）。
+fn in_org(id: &str, role: &str, key: &str, folder: &str, boss: Option<&str>, received: i64) -> Row {
+    let mut row = placed(id, role, Some(key), folder, received);
+    row.labels.insert("tpm.org".to_owned(), ORG_NAME.to_owned());
+    if let Some(boss) = boss {
+        row.labels.insert("tpm.boss".to_owned(), boss.to_owned());
+    }
+    row
+}
+
+/// 組織のメンバー。`labelled` なら、みなにラベル `tpm.boss` を付ける（名簿の boss のまま。Staff は班の TPM、Auditor は ceo）。
+fn organization(labelled: bool) -> Vec<Row> {
+    let boss = |value: &'static str| labelled.then_some(value);
+    vec![
+        in_org(
+            "director",
+            "director",
+            "director",
+            "/w/engineering",
+            boss("ceo"),
+            1,
+        ),
+        in_org(
+            "devops",
+            "devops-engineer",
+            "devops",
+            "/w/engineering",
+            boss("director"),
+            2,
+        ),
+        in_org("tpm-ai", "tpm", "tpm/ai", "/w/ai", boss("director"), 3),
+        in_org(
+            "tpm-web",
+            "tpm",
+            "tpm/web-capture",
+            "/w/web-capture",
+            boss("director"),
+            4,
+        ),
+        in_org(
+            "swe",
+            "software-engineer",
+            "t-rjfm",
+            "/w/ai",
+            boss("tpm/ai"),
+            5,
+        ),
+        in_org(
+            "staff",
+            "staff-engineer",
+            "t-rjfm.staff",
+            "/w/ai",
+            boss("tpm/ai"),
+            6,
+        ),
+        in_org(
+            "audit",
+            "auditor",
+            "audit",
+            "/w/engineering",
+            boss("ceo"),
+            7,
+        ),
+    ]
+}
+
+fn ranks_of(rows: Vec<Row>) -> Vec<(String, Option<String>, Option<Tier>)> {
+    let board = board(rows, Vec::new(), Vec::new());
+    let members = members_of(&board);
+    members
+        .iter()
+        .map(|m| (m.id.clone(), m.lead.clone(), m.tier))
+        .collect()
+}
+
+/// 組織の正しい形（ラベルの有る無しに依らず同じ）。
+fn organized() -> Vec<(String, Option<String>, Option<Tier>)> {
+    vec![
+        // 役 director は、設定に依らず Director（CEO の直下）。
+        rank("director", None, Some(Tier::Director)),
+        // 共通の DevOps は、Director の project のメンバーなので Director の下。
+        rank("devops", Some("director"), None),
+        // 班の TPM は Director の下。
+        rank("tpm-ai", Some("director"), None),
+        rank("tpm-web", Some("director"), None),
+        // 課題のメンバーは班の TPM の下（宛先が tpm/ai でも結ぶ）。
+        rank("swe", Some("tpm-ai"), None),
+        // Staff は課題のメンバーの下（名簿の boss は班の TPM だが、画面の上は課題のメンバー）。
+        rank("staff", Some("swe"), None),
+        // Auditor は CEO の横（名簿の boss は ceo だが、直下にしない）。
+        rank("audit", None, Some(Tier::BesideCeo)),
+    ]
+}
+
+#[test]
+fn 組織は_ラベルの無いセッションでも_役と班から推して_正しい形に結ぶ() {
+    assert_eq!(ranks_of(organization(false)), organized());
+}
+
+#[test]
+fn 組織は_ラベル_tpm_boss_の在るセッションでも_同じ形になり_staff_と_auditor_は名簿の上に動かされない()
+ {
+    assert_eq!(ranks_of(organization(true)), organized());
+}
+
+#[test]
+fn ラベルの在る者と無い者が混ざっても_形は崩れない() {
+    let mut rows = organization(false);
+    // 起こし直した班の TPM と課題のメンバーだけにラベルが付いた。
+    rows[2]
+        .labels
+        .insert("tpm.boss".to_owned(), "director".to_owned());
+    rows[4]
+        .labels
+        .insert("tpm.boss".to_owned(), "tpm/ai".to_owned());
+    assert_eq!(ranks_of(rows), organized());
+}
+
+#[test]
+fn 課題のメンバーが居ない間の_staff_は班の_tpm_の下() {
+    for labelled in [false, true] {
+        let rows: Vec<Row> = organization(labelled)
+            .into_iter()
+            .filter(|row| row.id != "swe")
+            .collect();
+        let ranks = ranks_of(rows);
+        let staff = ranks.iter().find(|(id, ..)| id == "staff").unwrap();
+        assert_eq!(staff.1.as_deref(), Some("tpm-ai"), "labelled={labelled}");
+    }
+}
+
+#[test]
+fn ラベルの上が今居なければ_推しに戻る() {
+    let mut rows = organization(false);
+    // 上の行の Key が、今居ない者を指す（交代の途中など）。
+    rows[4]
+        .labels
+        .insert("tpm.boss".to_owned(), "tpm/gone".to_owned());
+    assert_eq!(ranks_of(rows), organized());
+}
+
+/// 組織の中のメッセージ（記録の project は組織の名、宛先は名簿の Key）。
+fn org_message(id: &str, heading: &str, [from, to]: [&str; 2], key: &str, sent_at: i64) -> Message {
+    Message {
+        project: ORG_NAME.to_owned(),
+        key: Some(key.to_owned()),
+        ..message(id, heading, from, to, sent_at)
+    }
+}
+
+#[test]
+fn 組織の中のメッセージは_名簿の_key_の宛先で受け手に結ぶ() {
+    let recent = vec![
+        org_message("r", "report-director", ["tpm/ai", "director"], "tpm/ai", 50),
+        org_message("d", "done", ["t-rjfm", "tpm/ai"], "t-rjfm", 40),
+        org_message("b", "brief", ["tpm/ai", "t-rjfm"], "t-rjfm", 30),
+        org_message(
+            "i",
+            "instruct",
+            ["director", "tpm/web-capture"],
+            "director",
+            20,
+        ),
+        org_message("a", "ask-review", ["t-rjfm", "t-rjfm.staff"], "t-rjfm", 10),
+    ];
+    let board = board(organization(false), recent, vec![]);
+    let ends: Vec<(&str, Option<&str>, Option<&str>)> = flow_of(&board)
+        .recent
+        .iter()
+        .map(|hop| {
+            (
+                hop.id.as_str(),
+                hop.from_id.as_deref(),
+                hop.to_id.as_deref(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        ends,
+        [
+            ("r", Some("tpm-ai"), Some("director")),
+            ("d", Some("swe"), Some("tpm-ai")),
+            ("b", Some("tpm-ai"), Some("swe")),
+            ("i", Some("director"), Some("tpm-web")),
+            ("a", Some("swe"), Some("staff")),
+        ]
+    );
+}
+
+#[test]
+fn 組織の中の答える番は_director_の番と_受けた_tpm_の番に分けて結び_課題を残す() {
+    let recent = vec![
+        // 班の TPM から Director への頼み（返事がまだ）。
+        org_message("u", "ask-director", ["tpm/ai", "director"], "tpm/ai", 30),
+        // Director から班の TPM への指示（返事がまだ）。
+        org_message(
+            "i",
+            "instruct",
+            ["director", "tpm/web-capture"],
+            "director",
+            20,
+        ),
+        // 課題のメンバーから班の TPM への問い（返事がまだ）。
+        org_message("q", "ask-tpm", ["t-rjfm", "tpm/ai"], "t-rjfm", 10),
+    ];
+    let board = board(organization(false), recent, vec![]);
+    let turns: Vec<(&str, Answerer, Option<&str>, Option<&str>)> = flow_of(&board)
+        .tasks
+        .iter()
+        .flat_map(|task| &task.turns)
+        .map(|t| {
+            (
+                t.id.as_str(),
+                t.answerer,
+                t.from_id.as_deref(),
+                t.to_id.as_deref(),
+            )
+        })
+        .collect();
+    assert!(
+        turns.contains(&("u", Answerer::Director, Some("tpm-ai"), Some("director"))),
+        "{turns:?}"
+    );
+    assert!(
+        turns.contains(&("i", Answerer::Tpm, Some("director"), Some("tpm-web"))),
+        "{turns:?}"
+    );
+    assert!(
+        turns.contains(&("q", Answerer::Tpm, Some("swe"), Some("tpm-ai"))),
+        "{turns:?}"
+    );
+    // instruct を Director の番に数えない。
+    let director = turns.iter().filter(|t| t.1 == Answerer::Director).count();
+    assert_eq!(director, 1, "{turns:?}");
+}
+
+fn answered(message: Message, to: &str) -> Message {
+    Message {
+        reply_to: Some(to.to_owned()),
+        ..message
+    }
+}
+
+#[test]
+fn 組織の_instruct_と_ask_director_は_返事で閉じ_director_の行に入る() {
+    let recent = vec![
+        answered(
+            org_message(
+                "n",
+                "director-notify",
+                ["director", "tpm/ai"],
+                "director",
+                40,
+            ),
+            "u",
+        ),
+        answered(
+            org_message(
+                "r",
+                "report-director",
+                ["tpm/web-capture", "director"],
+                "tpm/web-capture",
+                30,
+            ),
+            "i",
+        ),
+        org_message("u", "ask-director", ["tpm/ai", "director"], "tpm/ai", 20),
+        org_message(
+            "i",
+            "instruct",
+            ["director", "tpm/web-capture"],
+            "director",
+            10,
+        ),
+    ];
+    let board = board(organization(false), recent, vec![]);
+    let tasks = &flow_of(&board).tasks;
+    // 班の TPM の Key の記録も、Director の行（director）に入る。tpm の行は作らない。
+    let keys: Vec<&str> = tasks.iter().map(|task| task.key.as_str()).collect();
+    assert_eq!(keys, ["director"], "{keys:?}");
+    // 返事が来たので、答える番は残らない。
+    let turns: Vec<&str> = tasks
+        .iter()
+        .flat_map(|task| &task.turns)
+        .map(|turn| turn.id.as_str())
+        .collect();
+    assert!(turns.is_empty(), "{turns:?}");
+}
+
+#[test]
+fn 組織でない_project_では_ラベル_tpm_boss_が在っても_上は今までどおり() {
+    // roster #697 の後に起こした、組織でない project のメンバー（TPM と Auditor の boss は ceo）。
+    let labelled = |id: &str, role: &str, key: Option<&str>, boss: &str, received: i64| {
+        let mut row = placed(id, role, key, "/w/garden", received);
+        row.labels.insert("tpm.boss".to_owned(), boss.to_owned());
+        row
+    };
+    let rows = vec![
+        labelled("lead", "tpm", None, "ceo", 1),
+        labelled("maker", "software-engineer", Some("T-1"), "tpm", 2),
+        labelled("reader", "staff-engineer", Some("T-1.staff"), "tpm", 3),
+        labelled("audit", "auditor", Some("audit"), "ceo", 4),
+    ];
+    assert_eq!(
+        ranks_of(rows),
+        [
+            rank("lead", None, None),
+            rank("maker", Some("lead"), None),
+            rank("reader", Some("maker"), None),
+            // Auditor は、組織の無い所では今までどおり TPM の下（CEO の横にしない）。
+            rank("audit", Some("lead"), None),
+        ]
+    );
+}
+
+#[test]
+fn 前の版の行で_設定の_project_に_tpm_が_2_人居ても_どちらも_director() {
+    let mut rows = company();
+    rows.push(placed("boss2", "tpm", None, "/w/hq", 7));
+    // 前の版の行の TPM にも roster start が boss ceo を書く。ラベルが在っても Director の下から外れない。
+    for row in rows.iter_mut().filter(|row| row.id == "lead") {
+        row.labels.insert("tpm.boss".to_owned(), "ceo".to_owned());
+    }
+    let board = build(Source {
+        org: Org {
+            director: Some("/w/hq".to_owned()),
+        },
+        ..source(rows, Vec::new(), Vec::new())
+    });
+    let members = members_of(&board);
+    let of = |id: &str| members.iter().find(|m| m.id == id).unwrap();
+    for id in ["boss", "boss2"] {
+        assert_eq!(of(id).tier, Some(Tier::Director), "{id}");
+        assert_eq!(of(id).lead, None, "{id}");
+    }
+    assert!(of("lead").lead.is_some());
+}
+
+#[test]
+fn 前の記録の宛先_tpm_の頼みも_役_director_の者に結ぶ() {
+    let mut rows = organization(false);
+    // 前の記録: 班の TPM が、宛先 tpm・宛先の project が Director の project で頼んだ。
+    let old = Message {
+        project: "-w-ai".to_owned(),
+        to_project: Some("-w-engineering".to_owned()),
+        ..message("o", "ask-other-tpm", "tpm", "tpm", 10)
+    };
+    // 前の記録の project の名で引けるよう、班の TPM の宛先を tpm にする（前の版の行）。
+    rows[2].labels.remove("tpm.key");
+    let board = board(rows, vec![old], vec![]);
+    let hop = &flow_of(&board).recent[0];
+    assert_eq!(hop.to_id.as_deref(), Some("director"));
 }

@@ -107,6 +107,8 @@ impl Role {
         }
         match role {
             Some("tpm") => Self::Tpm,
+            // 組織の上の TPM 側の行（roster の役 `director`）。
+            Some("director") => Self::Director,
             Some("software-engineer") => Self::SoftwareEngineer,
             Some("staff-engineer") => Self::StaffEngineer,
             Some("tech-lead") => Self::TechLead,

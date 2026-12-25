@@ -11,6 +11,7 @@ use lightboard_core::exchanges::Holder;
 use lightboard_core::graph::ci::Attempt;
 use lightboard_core::links::Links;
 use lightboard_core::number::count;
+use lightboard_core::org::Tier;
 use lightboard_core::pages::{Address, Page, link_label};
 use lightboard_core::routes::Route;
 use lightboard_core::screen::Screen as PageScreen;
@@ -97,6 +98,20 @@ impl<'a> Lists<'a> {
         }
         let escalated = shelf.map(|shelf| shelf.escalated.as_slice());
         let partial = board.messages.ready().filter(|flow| flow.partial);
+        // Director が答える番（部下の TPM メンバーの頼み）。Director が居なくて番も無ければ出さない。
+        let director = turns_of(board, Answerer::Director);
+        // Director が居る時か、Director の番が在る時（Director が居ない間も、番を畳んだ札の数とそろえて見せる）。
+        if self.has_director() || !director.is_empty() {
+            head(
+                ui,
+                Some(Holder::Tpm),
+                t("board-director"),
+                self.director_count(),
+            );
+            for (task, turn) in &director {
+                self.turn(ui, task, turn, &task.key);
+            }
+        }
         head(ui, Some(Holder::Tpm), t("board-tpm"), self.tpm_count());
         if let Some(flow) = partial {
             let from = clock::short(flow.from);
@@ -145,6 +160,23 @@ impl<'a> Lists<'a> {
         }
     }
 
+    /// 今居るメンバーに Director が居るか。
+    fn has_director(&self) -> bool {
+        let members = self.board.members.ready().into_iter().flatten();
+        members
+            .into_iter()
+            .any(|member| member.tier == Some(Tier::Director))
+    }
+
+    /// Director の返事待ちの数（分からなければ `None`）。
+    fn director_count(&self) -> Option<usize> {
+        let board = self.board;
+        let known = board.members.ready().is_some() && board.messages.ready().is_some();
+        let n = known.then(|| turns_of(board, Answerer::Director).len());
+        let partial = board.messages.ready().is_some_and(|flow| flow.partial);
+        n.filter(|n| *n > 0 || !partial)
+    }
+
     /// TPM の返事待ちの数（分からなければ `None`）。
     fn tpm_count(&self) -> Option<usize> {
         let board = self.board;
@@ -168,7 +200,9 @@ impl<'a> Lists<'a> {
         [
             shelf.map(|shelf| shelf.waiting.len() + bare(&shelf.waiting, Answerer::Pm)),
             shelf.map(|shelf| shelf.reviews.len() + bare(&shelf.reviews, Answerer::Review)),
-            self.tpm_count(),
+            // TPM の数には、Director が答える番も足す（畳んだ板の見出しは 4 つの数だけ）。
+            self.tpm_count()
+                .map(|n| n + self.director_count().unwrap_or_default()),
             flow.map(|flow| flow.undelivered.len()),
         ]
     }
