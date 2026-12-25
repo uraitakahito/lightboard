@@ -93,6 +93,16 @@ pub struct Message {
 pub const ASK_OTHER_TPM: &str = "ask-other-tpm";
 pub const NOTIFY_OTHER_TPM: &str = "notify-other-tpm";
 
+/// Product Manager への問いの見出し（roster の `roster ask pm`）。roster は、利用者の呼び名を CEO に替えると、新しい問いを
+/// [`ASK_CEO`] で書く。前の記録には [`ASK_PM`] が残るので、どちらも同じ問いとして読む（[`is_ask_pm`]）。
+pub const ASK_PM: &str = "ask-pm";
+pub const ASK_CEO: &str = "ask-ceo";
+
+/// Product Manager（CEO）への問いの見出し（[`ASK_PM`]・[`ASK_CEO`]）か。
+pub fn is_ask_pm(heading: &str) -> bool {
+    heading == ASK_PM || heading == ASK_CEO
+}
+
 /// ほかの project の TPM メンバーへ送る見出し（[`ASK_OTHER_TPM`]・[`NOTIFY_OTHER_TPM`]）か。
 pub fn is_to_other_tpm(heading: &str) -> bool {
     heading == ASK_OTHER_TPM || heading == NOTIFY_OTHER_TPM

@@ -186,6 +186,13 @@ fn 知らない種類の待ちは_ほかの物にする() {
 }
 
 #[test]
+fn ceo_の待ちは_前の_pm_の待ちと同じに読む() {
+    assert_eq!(WaitKind::parse("ceo"), WaitKind::Pm);
+    assert_eq!(WaitKind::parse("pm"), WaitKind::Pm);
+    assert_eq!(WaitKind::parse("CEO"), WaitKind::Other);
+}
+
+#[test]
 fn 同じ名のセッションが_いくつも居れば_後から来た方に結ぶ() {
     let mut rows = crew();
     rows.push(row("next-lead", "tpm", None, 9));

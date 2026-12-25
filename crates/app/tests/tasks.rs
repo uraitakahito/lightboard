@@ -142,6 +142,26 @@ fn 絞りは_url_に書き_もう一方の件数を絞りの内の数にする()
 }
 
 #[test]
+fn url_の_status_は_ceo_も_pm_と同じ絞りに読み_書くのは_pm() {
+    let mut harness = open("?status=ceo", &tasks());
+    assert_eq!(keys(&harness), ["R-3", "B-1"]);
+    pushed(&mut harness);
+    harness.get_by_label("rose 1").click();
+    harness.run();
+    let url = "/messages/tasks?project=-home-ann-rose&status=pm";
+    assert_eq!(pushed(&mut harness), [url]);
+}
+
+#[test]
+fn ceo_への問いの見出しは_pm_への問いと同じ字で出す() {
+    let mut list = tasks();
+    list.tasks[2].heading = "ask-ceo".to_owned();
+    list.tasks[3].heading = "ask-pm".to_owned();
+    let harness = open("", &list);
+    assert_eq!(harness.query_all_by_label("PM に確認").count(), 2);
+}
+
+#[test]
 fn 期間を替えると_読み直す() {
     let mut harness = open("", &tasks());
     harness.state_mut().take_effects();

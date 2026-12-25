@@ -207,6 +207,7 @@ fn 球の持ち手は_頼みの受け手で決まる_ask_pm_は_product_manager(
         build(&[note("x", heading, "K", to, 0, None)], None, None).exchanges[0].holder
     };
     assert_eq!(holder("ask-pm", "tpm"), Holder::Pm);
+    assert_eq!(holder("ask-ceo", "tpm"), Holder::Pm);
     assert_eq!(holder("ask-tpm", "tpm"), Holder::Tpm);
     assert_eq!(holder("ask-devops", "tpm"), Holder::Tpm);
     assert_eq!(holder("ask-review", "K.staff"), Holder::Staff);
@@ -276,7 +277,7 @@ fn 相談に返事の先の無い返しが来て_頼んだ側が_1_時間より�
         assert_eq!(built.singles, [1, 2]);
     }
     // Product Manager への問いとレビューは、返事の先が必ず付くので、推さない。
-    for heading in ["ask-pm", "ask-review"] {
+    for heading in ["ask-pm", "ask-ceo", "ask-review"] {
         let notes = [ask("q", heading), back.clone(), later(10 + HOUR)];
         assert_eq!(close(&notes), Close::Waiting, "{heading}");
     }
@@ -340,4 +341,15 @@ fn 課題のメンバーが居なくなれば_その前の頼みは返事待ち�
         &build(&notes[..2], None, Some(20_000)).exchanges,
     );
     assert_eq!(spans.last().unwrap().to, Some(20_000));
+}
+
+#[test]
+fn 課題のメンバーが居なくなっても_ceo_への問いは_前の_ask_pm_と同じく残す() {
+    let notes = [
+        note("b", "brief", "tpm", "K", 0, None),
+        note("q", "ask-ceo", "K", "tpm", 10, None),
+    ];
+    let built = build(&notes, None, Some(20_000));
+    let closes: Vec<_> = built.exchanges.iter().map(|e| e.close).collect();
+    assert_eq!(closes, [Close::Left(20_000), Close::Waiting]);
 }

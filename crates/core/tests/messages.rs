@@ -1,5 +1,5 @@
 //! メッセージの記録 1 件から引く物。
-use lightboard_core::messages::{Change, Message, Messages, head_of, task_of};
+use lightboard_core::messages::{Change, Message, Messages, head_of, is_ask_pm, task_of};
 use lightboard_core::rows::{append, gap, refresh};
 
 fn message(key: Option<&str>, deliveries: Option<i32>) -> Message {
@@ -167,4 +167,13 @@ fn 知らせの中身で_その行の後から替わる欄だけを替える() {
     change("m-9", "1970-01-01T00:00:03Z").apply(&mut read);
     change("m-1", "いつか").apply(&mut read);
     assert_eq!(read, old);
+}
+
+#[test]
+fn ceo_への問いの見出しも_product_manager_への問いと読む() {
+    assert!(is_ask_pm("ask-pm"));
+    assert!(is_ask_pm("ask-ceo"));
+    for other in ["ask-tpm", "ask-review", "ask-other-tpm", "ask-ceo2", ""] {
+        assert!(!is_ask_pm(other), "{other}");
+    }
 }
