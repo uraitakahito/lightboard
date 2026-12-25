@@ -2,7 +2,9 @@
 
 版ごとに、画面と、上流（castlist・artifact-shelf・message-records・four-keys・actions-stopwatch）の要る版と、動かし方（設定・image）が変わったかを書く。release の workflow は、tag の版の節（`## <版>`）が無いと何も出さない（`ci/check-release-version.sh`）。出す前の変更は `## Unreleased` の節に書き、出す時にその節を版の節にする。
 
-## Unreleased
+## 1.15.0
+
+現況の図の下の見方の行を消す版（roster の t-w6aq。CEO の言葉）。上流の要る版と、動かし方（設定・image）は 1.14.0 と同じ。
 
 - 現況: 図の下の見方の行（飛ぶ光・答える番の線と矢・緑の輪・上の点・赤い字・灰の字・通った道の説明）を消した。印の意味は docs の「画面」の「現況の図の印」に移した。空いた所は図がそのまま使う（図の収める枠は前から見方の行を除いていなかった）。名札は見方の行を避けなくなった
 
