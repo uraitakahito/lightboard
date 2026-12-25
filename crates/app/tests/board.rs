@@ -978,6 +978,37 @@ fn 下の板は_たたんで開くと_元の大きさに戻る() {
 }
 
 #[test]
+fn 覚えたたたみ方から開いた下の板も_初めから開いた板と同じ大きさになる() {
+    // review-6 の提案 1: 読み直した画面（たたんだまま開く）から、札を押して開く道。
+    let below = |harness: &Harness<'_, App>| {
+        let middle = harness.ctx.content_rect().center().y;
+        let mut rects: Vec<Rect> = cards(harness)
+            .into_iter()
+            .filter(|rect| rect.top() > middle)
+            .collect();
+        rects.sort_by(|a, b| a.left().total_cmp(&b.left()));
+        rects
+    };
+    let open = below(&opened(&board()));
+    for (value, name) in [
+        ("members", "メンバー"),
+        ("checks", "CI（直近 3 時間）"),
+        ("done", "片付いた物（直近 24 時間）"),
+    ] {
+        let mut app = App::new(Lang::Ja, "/board", "");
+        app.calm(true);
+        app.restore(FOLDED, value);
+        answer_fetch(&mut app, BOARD, json(&board()));
+        let mut harness = common::sized(app, vec2(1280.0, 1400.0));
+        harness.get_by_label(&format!("{name}を開く")).click();
+        for _ in 0..4 {
+            harness.run();
+        }
+        assert_eq!(below(&harness), open, "{value}");
+    }
+}
+
+#[test]
 fn 覚えたたたみ方で開き_壊れた値は_読めた名のほかを開いた形で出す() {
     for (value, folded, open) in [
         (
