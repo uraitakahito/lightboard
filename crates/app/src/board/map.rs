@@ -201,14 +201,15 @@ impl Map {
         #[cfg(not(target_arch = "wasm32"))]
         drop(Arc::new(scene));
         let legend = words(&painter, lens, rects, board, members.is_empty());
-        if let Some(route) = shown.as_ref().and_then(|shown| shown.picked) {
-            self.steps(&painter, &view, route, rects);
-        }
         self.arrows(&painter, &view, board, rects);
         let tags = self.tags(members, flow, board, now);
         // 名札は、板と図の見方の行を避ける。
         let avoid: Vec<Rect> = rects.iter().copied().chain([legend]).collect();
         let on_tag = self.write(ui, &painter, &view, tags, &avoid, follow);
+        // 選んだ道の字は、名札の上に（名札に隠れないように、地を敷いて）。
+        if let Some(route) = shown.as_ref().and_then(|shown| shown.picked) {
+            self.steps(&painter, &view, route, rects);
+        }
         self.headings(&painter, &view, members, rects, time);
         let under = response.hover_pos().filter(|_| !response.dragged());
         let hit = under.and_then(|at| self.hit(&view, members, at));
@@ -649,45 +650,55 @@ impl Map {
             .map(|(_, id)| id.clone())
     }
 
-    /// 選んだ道の字: 段の弧の中ほどに番号、受け手の下に持った長さ（見立ては「≈」を付ける）。板に重なる所では書かない。
+    /// 選んだ道の字: 段の弧の中ほどに番号（同じ 2 人の間を行き来した段は、弧が重なるので 1 か所にまとめる）、受け手の上に
+    /// 持った長さ（見立ては「≈」を付ける。同じ受け手の上には段の順に積む）。名札の上に、地を敷いて書く。板に重なる所では
+    /// 書かない。
     fn steps(&self, painter: &Painter, view: &View, route: &Route, rects: &[Rect]) {
         let font = FontId::proportional(11.0);
-        let mut under: HashMap<String, f32> = HashMap::new();
+        let free = |at: Pos2| !rects.iter().any(|card| card.contains(at));
+        let label = |at: Pos2, align: Align2, text: String, color: Color32| {
+            let galley = painter.layout_no_wrap(text, font.clone(), color);
+            let rect = align.anchor_size(at, galley.size());
+            painter.rect_filled(
+                rect.expand2(vec2(4.0, 1.0)),
+                4.0,
+                GROUND.gamma_multiply(0.8),
+            );
+            painter.galley(rect.min, galley, color);
+        };
+        let mut mids: Vec<(Point, Point, Vec<String>)> = Vec::new();
+        let mut above: HashMap<String, f32> = HashMap::new();
         for (n, step) in route.steps.iter().enumerate() {
             let Some([from, to]) = self.step_ends(step) else {
                 continue;
             };
-            let bend = arch(from, to, 0.18);
-            let free = |at: Pos2| !rects.iter().any(|card| card.contains(at));
-            if let Some(mid) = view
-                .place(curve(from, bend, to, 0.5))
-                .filter(|at| free(*at))
+            match mids
+                .iter_mut()
+                .find(|(a, b, _)| (*a, *b) == (from, to) || (*a, *b) == (to, from))
             {
-                painter.text(
-                    mid,
-                    Align2::CENTER_BOTTOM,
-                    numbered(n + 1),
-                    font.clone(),
-                    INK,
-                );
+                Some((_, _, numbers)) => numbers.push(numbered(n + 1)),
+                None => mids.push((from, to, vec![numbered(n + 1)])),
             }
             let Some(held) = step.held else { continue };
             let Some(at) = view.place(to).filter(|at| free(*at)) else {
                 continue;
             };
-            // 同じ受け手の下には、段の順に積む。
-            let key = format!("{:?}", step.to);
-            let shift = under.entry(key).or_insert(0.0);
+            let shift = above.entry(format!("{:?}", step.to)).or_insert(0.0);
             let mark = if step.estimated { "≈" } else { "" };
             let text = format!("{} {mark}{}", numbered(n + 1), lasted(held));
-            painter.text(
-                at + vec2(0.0, 26.0 + *shift),
-                Align2::CENTER_TOP,
+            label(
+                at - vec2(0.0, 30.0 + *shift),
+                Align2::CENTER_BOTTOM,
                 text,
-                font.clone(),
                 MUTE,
             );
-            *shift += 13.0;
+            *shift += 16.0;
+        }
+        for (from, to, numbers) in mids {
+            let mid = view.place(curve(from, arch(from, to, 0.18), to, 0.5));
+            if let Some(mid) = mid.filter(|at| free(*at)) {
+                label(mid, Align2::CENTER_BOTTOM, numbers.join(" "), INK);
+            }
         }
     }
 
