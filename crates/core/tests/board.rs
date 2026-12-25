@@ -588,15 +588,41 @@ fn 名指した_project_に_tpm_が居なければ_ほかの_tpm_の上は無い
 }
 
 #[test]
-fn 設定の_project_の名は_folder_の名の全部か最後の段で合わせる() {
-    let project = "-home-ann-projects-web-capture";
-    assert!(same_project(project, "web-capture"));
-    assert!(same_project(project, "-home-ann-projects-web-capture"));
-    assert!(same_project(project, "/home/ann/projects/web-capture"));
-    assert!(same_project(project, "projects-web-capture"));
-    // 段の途中の字だけでは合わない。
-    assert!(!same_project(project, "eb-capture"));
-    assert!(!same_project(project, "web"));
-    assert!(!same_project(project, ""));
-    assert!(!same_project(project, "/"));
+fn 設定の_project_の名は_folder_の最後の段か全部で合わせ_段は_スラッシュで切る() {
+    let folder = "/home/ann/projects/web-capture";
+    assert!(same_project(folder, "web-capture"));
+    assert!(same_project(folder, "/home/ann/projects/web-capture"));
+    assert!(same_project(folder, "/home/ann/projects/web-capture/"));
+    // 記録の project の名の形（/ などを - にした物）でも書ける。
+    assert!(same_project(folder, "-home-ann-projects-web-capture"));
+    // 段の途中や、- で切れる所だけでは合わない。
+    assert!(!same_project(folder, "capture"));
+    assert!(!same_project(folder, "eb-capture"));
+    assert!(!same_project(folder, "projects/web-capture"));
+    assert!(!same_project(folder, ""));
+    assert!(!same_project(folder, "/"));
+}
+
+#[test]
+fn 名が_2_つの_project_に合えば_どちらも_director_にしない() {
+    let mut rows = company();
+    rows.push(placed("boss2", "tpm", None, "/v/hq", 7));
+    let board = build(Source {
+        org: Org {
+            director: Some("hq".to_owned()),
+        },
+        ..source(rows, Vec::new(), Vec::new())
+    });
+    let members = members_of(&board);
+    let director = members.iter().filter(|m| m.tier == Some(Tier::Director));
+    assert_eq!(director.count(), 0);
+    assert!(
+        members
+            .iter()
+            .filter(|m| m.role.as_deref() == Some("tpm"))
+            .all(|m| m.lead.is_none())
+    );
+    // 設定は在るので、Auditor は CEO の横のまま。
+    let audit = members.iter().find(|m| m.id == "audit").unwrap();
+    assert_eq!(audit.tier, Some(Tier::BesideCeo));
 }

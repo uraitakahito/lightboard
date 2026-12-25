@@ -367,6 +367,16 @@ fn task_of(row: &Row) -> Option<String> {
 }
 
 fn members(here: Vec<Present>, now: i64, org: &Org) -> Vec<Member> {
+    // 上に立つ project の folder（ラベルの path のまま比べる。記録の project の名では、段の切れ目が分からない）。
+    let folders: Vec<&str> = here
+        .iter()
+        .filter_map(|one| one.row.labels.get("tpm.project").map(String::as_str))
+        .filter(|folder| org.is_director(folder))
+        .collect();
+    let director = match folders.as_slice() {
+        [first, rest @ ..] if rest.iter().all(|folder| folder == first) => Some(folder_name(first)),
+        _ => None,
+    };
     let mut members: Vec<Member> = here
         .into_iter()
         .filter(|one| one.row.kind != "human")
@@ -400,21 +410,17 @@ fn members(here: Vec<Present>, now: i64, org: &Org) -> Vec<Member> {
         member.lead = lead;
     }
     if org.on() {
-        rank(&mut members, org);
+        rank(&mut members, director.as_deref());
     }
     members
 }
 
-/// 組織の段: 上に立つ project の TPM（来た順でいちばん後の者）を Director にし、ほかの project の TPM の上にする。Auditor は
-/// CEO の横に置く。Director の上は無い（自分の project の TPM を自分の下にしない）。
-fn rank(members: &mut [Member], org: &Org) {
+/// 組織の段: 上に立つ project（`project`。記録の project の名。合う project が 1 つに決まらなければ無い）の TPM（来た順で
+/// いちばん後の者）を Director にし、ほかの project の TPM の上にする。Auditor は CEO の横に置く。Director の上は無い（自分の
+/// project の TPM を自分の下にしない）。
+fn rank(members: &mut [Member], project: Option<&str>) {
     let is_tpm = |member: &Member| member.address.as_deref() == Some(TPM);
-    let in_director = |member: &Member| {
-        member
-            .project
-            .as_deref()
-            .is_some_and(|p| org.is_director(p))
-    };
+    let in_director = |member: &Member| project.is_some() && member.project.as_deref() == project;
     let director = members
         .iter()
         .rfind(|member| is_tpm(member) && in_director(member))

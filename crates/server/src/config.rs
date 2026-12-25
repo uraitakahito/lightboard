@@ -13,7 +13,7 @@
 //! | `LIGHTBOARD_AUTHZDESK_LINK_URL` | 上の帯から authzdesk を開く URL の頭 | `http://127.0.0.1:8805` |
 //! | `LIGHTBOARD_STOPWATCH_VIEW_LINK_URL` | 上の帯から stopwatch-view を開く URL の頭（無ければ link を出さない） | 無い（任意） |
 //! | `LIGHTBOARD_EXCHANGES_SINCE` | メッセージを送る側が、返事の先を付け始めた時刻（RFC 3339） | 無い |
-//! | `LIGHTBOARD_DIRECTOR_PROJECT` | 組織の段で上に立つ project（その TPM の席が Director。folder の名の全部か最後の段。無ければ組織の段を描かない） | 無い（任意） |
+//! | `LIGHTBOARD_DIRECTOR_PROJECT` | 組織の段で上に立つ project（その TPM の席が Director。folder の最後の段か path の全部。無ければ組織の段を描かない） | 無い（任意） |
 //!
 //! 聞く先と link の頭は別に持つ。lightboard は container の中から聞き（`http://castlist.box:8080` など）、link は人が host の
 //! ブラウザで開くので、届く所が違う。どちらも `http://<host>:<port>` の形だけを受ける。
