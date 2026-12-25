@@ -742,6 +742,9 @@ event-retracted = Retracted
 # Board
 board-working = Working for { $lasted }
 board-since = Here since { $since }
+# 現況の図で、組織の段が在る時に、段の板の右の縁に書く名。
+board-tier-director = Director tier
+board-tier-tpm = TPM tier
 board-members = Members
 board-hand = Needs the CEO to act
 board-busy = Working right now

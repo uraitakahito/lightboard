@@ -737,6 +737,9 @@ event-retracted = 取り消し
 # 現況
 board-working = { $lasted } 作業中
 board-since = { $since } から
+# 現況の図で、組織の段が在る時に、段の板の右の縁に書く名。
+board-tier-director = Director の段
+board-tier-tpm = TPM の段
 board-members = メンバー
 board-hand = CEO の手待ち
 board-busy = 手を動かしている

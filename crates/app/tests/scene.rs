@@ -8,7 +8,7 @@ use std::task::{Context, Poll, Waker};
 use egui::{Color32, Pos2, Rect, vec2};
 use lightboard_app::scene::gpu::Gpu;
 use lightboard_app::scene::{
-    Beam, Camera, Form, Frost, Ink, Mark, Scene, Sign, Solid, Spark, View,
+    Beam, Camera, Form, Frost, Ground, Ink, Mark, Patch, Scene, Sign, Solid, Spark, View,
 };
 
 const SIZE: [u32; 2] = [768, 512];
@@ -170,6 +170,7 @@ fn beam(from: [f32; 3], to: [f32; 3], power: f32) -> Beam {
 #[test]
 fn 物が_目の写しと同じ所に出て_明るい物は滲む() {
     let scene = Scene {
+        patches: Vec::new(),
         beams: vec![
             beam([-150.0, 80.0, 0.0], [150.0, 80.0, 0.0], 3.0),
             beam([-150.0, -80.0, 0.0], [150.0, -80.0, 0.0], 0.2),
@@ -302,5 +303,94 @@ fn 板の所は_後ろに明るい物が来ても_明るさの限りを越えな
                 "明るい物の無い所も限りまで明るい: {light}"
             );
         }
+    }
+}
+
+/// 見下ろす目（床に寝た板の試験）。
+const ABOVE: Camera = Camera {
+    pitch: 0.7,
+    ..CAMERA
+};
+
+fn floor(step: f32) -> Patch {
+    Patch::new(Ground::Grid(step), [0.0; 3], 400.0, ink(1.0))
+}
+
+fn shadow(at: [f32; 3], radius: f32) -> Patch {
+    Patch::new(
+        Ground::Shadow(true),
+        at,
+        radius,
+        Ink::new(Color32::BLACK, 1.0, 1.0),
+    )
+}
+
+fn plate(at: [f32; 3], radius: f32) -> Patch {
+    Patch::new(Ground::Plate, at, radius, ink(1.0))
+}
+
+#[test]
+fn 床の格子は線の所で明るく_影は後ろに描いた床と板を暗くする() {
+    let alone = Scene {
+        patches: vec![floor(75.0), plate([150.0, 0.0, 0.0], 60.0)],
+        ..Scene::default()
+    };
+    let lit = draw(&alone, &ABOVE, 0.0);
+    // 格子の線の上（升の角）は、升の真ん中より明るい。
+    let (line, cell) = (
+        lit.light([-75.0, 0.0, 0.0], [0.0; 2]),
+        lit.light([-37.5, 0.0, 37.5], [0.0; 2]),
+    );
+    assert!(line > cell + 30, "線: {line}・升の中: {cell}");
+    assert!(cell > 0, "床の地が無い（影が見えない）");
+    // 影は、先に描いた床と板の明るさを減らす。
+    let mut shaded = alone.clone();
+    shaded.patches.extend([
+        shadow([-75.0, 0.0, 0.0], 40.0),
+        shadow([150.0, 0.0, 0.0], 40.0),
+    ]);
+    let dark = draw(&shaded, &ABOVE, 0.0);
+    for at in [[-75.0, 0.0, 0.0], [150.0, 0.0, 0.0]] {
+        let (before, after) = (lit.light(at, [0.0; 2]), dark.light(at, [0.0; 2]));
+        assert!(after + 30 < before, "{at:?} の影: {before} → {after}");
+    }
+}
+
+#[test]
+fn 立体は_自分の下の板と影で暗くならない() {
+    let cube = Solid {
+        at: [0.0; 3],
+        radius: 20.0,
+        ink: ink(0.4),
+    };
+    let bare = Scene {
+        solids: vec![(Form::Cube, cube)],
+        ..Scene::default()
+    };
+    let grounded = Scene {
+        patches: vec![
+            Patch::new(
+                Ground::Plate,
+                [0.0; 3],
+                80.0,
+                Ink::new(Color32::from_rgb(40, 60, 90), 1.0, 0.3),
+            ),
+            shadow([0.0; 3], 40.0),
+        ],
+        ..bare.clone()
+    };
+    // 浅く見下ろす目では、立体の前の面の下の方が、板の面より下に在る（板が立体より手前になる所）。
+    let low = Camera {
+        pitch: 0.3,
+        ..CAMERA
+    };
+    let (bare, grounded) = (draw(&bare, &low, 0.0), draw(&grounded, &low, 0.0));
+    for by in [[0.0, 14.0], [-6.0, 17.0], [6.0, 17.0]] {
+        let (before, after) = (bare.light([0.0; 3], by), grounded.light([0.0; 3], by));
+        assert!(before > 60, "立体が無い: {before}");
+        assert!(
+            after + 6 >= before,
+            "{by:?}: 立体が暗くなった {before} → {after}"
+        );
     }
 }

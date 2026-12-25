@@ -989,3 +989,10 @@ fn subagent_に割増の境の在る_model_が在れば_その図と黄の破線
     assert!(has(&harness, heading));
     assert!(has(&harness, keys));
 }
+
+#[test]
+fn 相関図には_床と板を置かない() {
+    let stage = stage::build(&graph(), &Look::default(), None);
+    assert!(!stage.scene.beams.is_empty());
+    assert!(stage.scene.patches.is_empty());
+}
