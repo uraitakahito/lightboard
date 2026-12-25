@@ -1,15 +1,15 @@
 //! `GET /api/tasks`（課題の一覧）と `GET /api/tasks/{key}`（課題 1 つ）の答え。時刻は UNIX のミリ秒。
 //!
 //! 課題は、project と、記録の Key の点の前の字（[`Message::task`]）の組。同じ Key でも、project が違えば別の課題（返事の先の id は、
-//! project の中の物）。ただ 1 つ、ほかの project の TPM メンバーの返事（[`NOTIFY_OTHER_TPM`]）は、返した側の project の記録に載るので、
-//! 返事の先の頼み（[`ASK_OTHER_TPM`]）の課題にも足す。
+//! project の中の物）。ただ 1 つ、ほかの project の TPM メンバーの返事（[`is_other_tpm_reply`]）は、返した側の project の記録に載るので、
+//! 返事の先の頼み（[`is_other_tpm_request`]）の課題にも足す。
 use std::collections::HashMap;
 use std::ops::Range;
 
 use serde::{Deserialize, Serialize};
 
 use crate::exchanges::{Close, Exchange, Exchanges, Holder, Span, ball, build};
-use crate::messages::{ASK_OTHER_TPM, Message, NOTIFY_OTHER_TPM, is_short};
+use crate::messages::{Message, is_other_tpm_reply, is_other_tpm_request, is_short};
 use crate::rows::Row as _;
 
 /// 一覧の期間（日）の候補と、初めの物。
@@ -80,7 +80,7 @@ pub enum Answerer {
     Review,
     /// この project の TPM メンバー。
     Tpm,
-    /// ほかの project の TPM メンバー（[`ASK_OTHER_TPM`]）。
+    /// ほかの project の TPM メンバー（[`is_other_tpm_request`]。Director との頼みも）。
     OtherTpm,
 }
 
@@ -88,7 +88,7 @@ pub enum Answerer {
 fn turns(messages: &[Message], built: &Exchanges) -> Vec<Turn> {
     let turn = |exchange: &Exchange| {
         let request = &messages[exchange.request];
-        let answerer = if request.heading == ASK_OTHER_TPM {
+        let answerer = if is_other_tpm_request(&request.heading) {
             Answerer::OtherTpm
         } else {
             match exchange.holder {
@@ -242,19 +242,19 @@ pub fn summarize(
     tasks
 }
 
-/// 記録のうち、ほかの project の TPM メンバーの返事（返事の先の付いた [`NOTIFY_OTHER_TPM`]）。
+/// 記録のうち、ほかの project の TPM メンバーの返事（返事の先の付いた [`is_other_tpm_reply`] の物）。
 fn other_tpm_replies<'a>(messages: impl Iterator<Item = &'a Message>) -> Vec<Message> {
-    let reply = |m: &&Message| m.heading == NOTIFY_OTHER_TPM && m.reply_to.is_some();
+    let reply = |m: &&Message| is_other_tpm_reply(&m.heading) && m.reply_to.is_some();
     messages.filter(reply).cloned().collect()
 }
 
-/// 返事（[`other_tpm_replies`]）のうち、`messages` の中の、ほかの project の TPM メンバーへの頼み（[`ASK_OTHER_TPM`]）への物を、
+/// 返事（[`other_tpm_replies`]）のうち、`messages` の中の、ほかの project の TPM メンバーへの頼み（[`is_other_tpm_request`]）への物を、
 /// `messages` に足す。返事の先の id は、頼みの project の中の物なので、頼みと違う project の返事だけを見る（同じ project の返事は、
 /// 初めから同じ記録に在る）。
 fn add_other_tpm_replies(messages: &mut Vec<Message>, replies: &[Message]) {
     let asked = |reply: &&Message| {
         let to = reply.reply_to.as_deref();
-        let ask = |m: &Message| m.heading == ASK_OTHER_TPM && Some(m.id.as_str()) == to;
+        let ask = |m: &Message| is_other_tpm_request(&m.heading) && Some(m.id.as_str()) == to;
         messages
             .iter()
             .any(|m| ask(m) && m.project != reply.project)

@@ -35,11 +35,14 @@ fn brief(id: &str, key: &str, hours: i64) -> Value {
     message("p", id, more)
 }
 
+/// ほかの project の TPM メンバーの返事と知らせの見出し（Director との物も）。
+const REPLIES: [&str; 3] = ["notify-other-tpm", "director-notify", "report-director"];
+
 /// ほかの project の TPM メンバーの返事（見出しで読む）を聞かれたか。聞かれたら、偽の message-records は記録が無いと答える。
 fn replies(query: &HashMap<String, String>) -> bool {
     query
         .get("heading")
-        .is_some_and(|heading| heading == "notify-other-tpm")
+        .is_some_and(|heading| REPLIES.contains(&heading.as_str()))
 }
 
 fn no_messages() -> axum::response::Response {
@@ -86,10 +89,16 @@ async fn 期間の始めまで続きを読み_それより前は読まない() {
         .into_iter()
         .partition(|query| one(query, "heading").is_some());
     assert_eq!(asked.len(), 2, "期間より前の続きは聞かない");
-    // ほかの project の TPM メンバーの返事は、見出しで、どの project の物も読む。
-    assert_eq!(read_replies.len(), 1);
-    assert_eq!(one(&read_replies[0], "heading"), Some("notify-other-tpm"));
-    assert_eq!(one(&read_replies[0], "project"), None);
+    // ほかの project の TPM メンバーの返事は、見出しごとに（Director との物も）、どの project の物も読む。
+    let mut headings: Vec<_> = read_replies
+        .iter()
+        .filter_map(|q| one(q, "heading"))
+        .collect();
+    headings.sort_unstable();
+    let mut want = REPLIES.to_vec();
+    want.sort_unstable();
+    assert_eq!(headings, want);
+    assert!(read_replies.iter().all(|q| one(q, "project").is_none()));
     for query in &asked {
         assert_eq!(one(query, "project"), Some("p"));
         assert_eq!(one(query, "maxResults"), Some("1000"));
@@ -227,7 +236,13 @@ async fn ほかの_project_の_tpm_の返事を見出しで読み_頼みを閉�
             message("o", id, more)
         };
         let messages = if replies(&query) {
-            vec![reply("r", "tpm", "a", 2), reply("k", "O-3", "a2", 1)]
+            // 返事は notify-other-tpm の物だけ（Director との見出しの返事は無い）。
+            match query.get("heading").map(String::as_str) {
+                Some("notify-other-tpm") => {
+                    vec![reply("r", "tpm", "a", 2), reply("k", "O-3", "a2", 1)]
+                }
+                _ => Vec::new(),
+            }
         } else {
             match query.get("key").map(String::as_str) {
                 Some("A-1") => vec![
@@ -271,7 +286,7 @@ async fn ほかの_project_の_tpm_の返事を見出しで読み_頼みを閉�
         .into_iter()
         .filter(|q| one(q, "heading").is_some())
         .collect();
-    assert_eq!(read_replies.len(), 1);
+    assert_eq!(read_replies.len(), REPLIES.len());
 
     // 一覧も同じ。project で絞っても、返事はどの project の物も読む。課題の Key を付けずに送った頼み（tpm）は、その project の
     // TPM メンバーの行（tpm）に出て、返事が無ければ返事待ち。

@@ -11,7 +11,7 @@ use axum::extract::{Path, State};
 use axum::http::{StatusCode, Uri};
 use futures_util::future::try_join_all;
 use lightboard_core::clock;
-use lightboard_core::messages::{ASK_OTHER_TPM, Message, NOTIFY_OTHER_TPM};
+use lightboard_core::messages::{Message, OTHER_TPM_REPLIES, is_other_tpm_request};
 use lightboard_core::period::Window;
 use lightboard_core::screen::is_task_key;
 use lightboard_core::tasks::{DAY_MS, DAYS, DEFAULT_DAYS, Left, Tasks, Thread, summarize};
@@ -129,7 +129,7 @@ pub(crate) async fn find(
         .flat_map(|(messages, _)| messages)
         .collect();
     // ほかの project の TPM メンバーへの頼みが在る時だけ、いちばん古い頼みの後の返事を読む。
-    let asked = messages.iter().filter(|m| m.heading == ASK_OTHER_TPM);
+    let asked = messages.iter().filter(|m| is_other_tpm_request(&m.heading));
     let replies = match asked.map(|m| m.sent_at).min() {
         Some(oldest) => other_tpm_replies(message_records, oldest).await,
         None => Vec::new(),
@@ -143,12 +143,18 @@ pub(crate) async fn find(
     }))
 }
 
-/// ほかの project の TPM メンバーの返事と知らせ（見出しが [`NOTIFY_OTHER_TPM`] の記録。どの project・Key の物も）を、`from` まで
+/// ほかの project の TPM メンバーの返事と知らせ（見出しが [`OTHER_TPM_REPLIES`] の記録。どの project・Key の物も）を、`from` まで
 /// 読む。返事は、返した側の project の記録に載るので、頼みの課題の記録と別に読み、core が頼みの課題に足す。足すだけの物なので、
 /// 読めない時・読み切れない時も、課題の答えを誤りにも読み切れない物にもしない（読めた分だけを足し、頼みは返事待ちに残る）。
 async fn other_tpm_replies(message_records: &Upstream<Client>, from: i64) -> Vec<Message> {
+    let each = OTHER_TPM_REPLIES.map(|heading| replies_of(message_records, heading, from));
+    futures_util::future::join_all(each).await.concat()
+}
+
+/// 見出し 1 つの返事と知らせ（[`other_tpm_replies`]）。
+async fn replies_of(message_records: &Upstream<Client>, heading: &str, from: i64) -> Vec<Message> {
     let search = Search {
-        heading: Some(NOTIFY_OTHER_TPM.to_owned()),
+        heading: Some(heading.to_owned()),
         ..Search::default()
     };
     match read(message_records, search, Some(from)).await {

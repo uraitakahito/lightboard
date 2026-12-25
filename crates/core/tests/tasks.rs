@@ -434,3 +434,69 @@ fn 行に出す本文は_頭の_link_と_その後の字に分ける() {
     assert_eq!(split(&text), pair("repo#1,repo#2", "repo#3"));
     assert_eq!(split("水を\nやる"), pair("", "水を やる"));
 }
+
+#[test]
+fn director_との頼みは_ほかの_project_の_tpm_への頼みと同じく_番は受けた側の_tpm() {
+    let to = |message: Message, project: &str| Message {
+        to_project: Some(project.to_owned()),
+        ..message
+    };
+    let messages = vec![
+        // 上へ（下の project の TPM → Director）。
+        to(note("u", "ask-director", "tpm", "tpm", 10, None), "w-hq"),
+        // 下へ（Director → 下の project の TPM）。答えるのは受けた TPM。
+        to(note("i", "instruct", "tpm", "tpm", 20, None), "w-garden"),
+        // 前の見出しも、今までどおり。
+        to(note("o", "ask-other-tpm", "tpm", "tpm", 30, None), "w-pond"),
+    ];
+    let task = &summarize(messages, &[], None, &Left::default())[0];
+    let got: Vec<(&str, Answerer, Option<&str>)> = task
+        .turns
+        .iter()
+        .map(|t| (t.id.as_str(), t.answerer, t.to_project.as_deref()))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            ("u", Answerer::OtherTpm, Some("w-hq")),
+            ("i", Answerer::OtherTpm, Some("w-garden")),
+            ("o", Answerer::OtherTpm, Some("w-pond")),
+        ]
+    );
+}
+
+#[test]
+fn director_との答えも_返した側の記録から頼みの課題に足し_頼みを閉じる() {
+    let placed = |project: &str, message| Message {
+        project: project.to_owned(),
+        ..message
+    };
+    // 頼んだ側の記録: 下の project（p）から Director へ。Director（hq）から下の project へ。
+    let asked = vec![
+        placed("p", note("u", "ask-director", "tpm", "tpm", 10, None)),
+        placed("hq", note("i", "instruct", "tpm", "tpm", 11, None)),
+        placed("p", note("o", "ask-other-tpm", "tpm", "tpm", 12, None)),
+    ];
+    // 返した側の記録。
+    let replies = vec![
+        placed(
+            "hq",
+            note("r", "director-notify", "tpm", "tpm", 20, Some("u")),
+        ),
+        placed(
+            "p",
+            note("s", "report-director", "tpm", "tpm", 21, Some("i")),
+        ),
+        placed(
+            "q",
+            note("n", "notify-other-tpm", "tpm", "tpm", 22, Some("o")),
+        ),
+    ];
+    let tasks = summarize(asked, &replies, None, &Left::default());
+    let got: Vec<(&str, usize, bool)> = tasks
+        .iter()
+        .map(|t| (t.project.as_str(), t.count, t.turns.is_empty()))
+        .collect();
+    // どの頼みにも答えが足され、答える番が残らない。
+    assert_eq!(got, [("p", 4, true), ("hq", 2, true)]);
+}
