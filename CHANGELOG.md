@@ -4,6 +4,9 @@
 
 ## Unreleased
 
+- 現況: 組織の段を描けるようにした。設定 `LIGHTBOARD_DIRECTOR_PROJECT`（上に立つ project）が在れば、その project の輪をほかの輪と CEO の間の段に上げ、その TPM の席を「Director」と書き、ほかの project の TPM から Director・Director から CEO へ上下の線を引く。Auditor は CEO の横に置く。設定が無ければ今までどおり（名指した project に TPM が居ない時も、ほかの TPM の上を描かないだけ）
+- 現況: 図の上の人の札を「Product Manager」から「CEO」にした（ほかの画面の字はまだ替えない）
+- `GET /api/board` のメンバーに、CEO から見た段（`tier`。`director`・`besideCeo`。組織の段の設定が在る時だけ）を足した
 - Director とのやりとりの見出し 4 つ（`ask-director`・`director-notify`・`instruct`・`report-director`）を、ほかの project の TPM への頼みと返事と同じく読む（前の `ask-other-tpm`・`notify-other-tpm` も今までどおり）: 答える番（`instruct` は受けた TPM）・返事を返した側の記録から頼みの課題に足して閉じる・宛先の project の TPM に結ぶ線（上へ・下へ）・見出しの字と、Director の側を「Director」と書く送り手と受け手の字
 
 ## 1.12.0

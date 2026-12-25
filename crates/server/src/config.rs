@@ -13,12 +13,14 @@
 //! | `LIGHTBOARD_AUTHZDESK_LINK_URL` | 上の帯から authzdesk を開く URL の頭 | `http://127.0.0.1:8805` |
 //! | `LIGHTBOARD_STOPWATCH_VIEW_LINK_URL` | 上の帯から stopwatch-view を開く URL の頭（無ければ link を出さない） | 無い（任意） |
 //! | `LIGHTBOARD_EXCHANGES_SINCE` | メッセージを送る側が、返事の先を付け始めた時刻（RFC 3339） | 無い |
+//! | `LIGHTBOARD_DIRECTOR_PROJECT` | 組織の段で上に立つ project（その TPM の席が Director。folder の最後の段か path の全部。無ければ組織の段を描かない） | 無い（任意） |
 //!
 //! 聞く先と link の頭は別に持つ。lightboard は container の中から聞き（`http://castlist.box:8080` など）、link は人が host の
 //! ブラウザで開くので、届く所が違う。どちらも `http://<host>:<port>` の形だけを受ける。
 //!
 //! 名と中身は callboard の `CALLBOARD_…` と揃えてある（入れ替える時に、値をそのまま写せるように）。
 use lightboard_core::links::Links;
+use lightboard_core::org::Org;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
@@ -28,7 +30,7 @@ pub const NEEDED: [&str; 3] = [
     "LIGHTBOARD_MESSAGE_RECORDS_URL",
     "LIGHTBOARD_ARTIFACT_SHELF_URL",
 ];
-pub const OPTIONAL: [&str; 8] = [
+pub const OPTIONAL: [&str; 9] = [
     "LIGHTBOARD_LISTEN",
     "LIGHTBOARD_FOUR_KEYS_URL",
     "LIGHTBOARD_ACTIONS_STOPWATCH_URL",
@@ -36,6 +38,7 @@ pub const OPTIONAL: [&str; 8] = [
     "LIGHTBOARD_HEPTASCOPE_LINK_URL",
     "LIGHTBOARD_AUTHZDESK_LINK_URL",
     "LIGHTBOARD_STOPWATCH_VIEW_LINK_URL",
+    "LIGHTBOARD_DIRECTOR_PROJECT",
     "LIGHTBOARD_EXCHANGES_SINCE",
 ];
 
@@ -62,6 +65,8 @@ pub struct Settings {
     pub links: Links,
     /// 送る側が返事の先を付け始めた時刻（UNIX のミリ秒）。
     pub exchanges_since: Option<i64>,
+    /// 組織の段（上に立つ project）。
+    pub org: Org,
 }
 
 impl Settings {
@@ -115,8 +120,29 @@ impl Settings {
                         .ok_or_else(|| wrong("LIGHTBOARD_EXCHANGES_SINCE", "RFC 3339 の時刻", &at))
                 })
                 .transpose()?,
+            org: Org {
+                director: get("LIGHTBOARD_DIRECTOR_PROJECT")
+                    .map(|name| {
+                        project_name(&name).ok_or_else(|| {
+                            wrong(
+                                "LIGHTBOARD_DIRECTOR_PROJECT",
+                                "folder の名（英数字と . _ - /）",
+                                &name,
+                            )
+                        })
+                    })
+                    .transpose()?,
+            },
         })
     }
+}
+
+/// project の名（folder の名か、その最後の段）。英数字と `.`・`_`・`-`・`/` だけを受け、前後の空白は落とす。
+fn project_name(name: &str) -> Option<String> {
+    let name = name.trim();
+    let allowed = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '/');
+    (name.chars().any(|c| c.is_ascii_alphanumeric()) && name.chars().all(allowed))
+        .then(|| name.to_owned())
 }
 
 fn wrong(name: &str, rule: &str, value: &str) -> String {

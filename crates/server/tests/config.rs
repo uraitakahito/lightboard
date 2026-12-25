@@ -169,3 +169,20 @@ fn message_records_の聞く先は_新しい名だけを読み_前の名では�
         "http://message-records.box:8080"
     );
 }
+
+#[test]
+fn 組織の段の_project_は_書けば読み_形が違えば断る() {
+    let name = "LIGHTBOARD_DIRECTOR_PROJECT";
+    assert_eq!(read(&[]).unwrap().org.director, None);
+    let settings = read(&[(name, " engineering ")]).unwrap();
+    assert_eq!(settings.org.director.as_deref(), Some("engineering"));
+    let settings = read(&[(name, "/home/ann/projects/engineering")]).unwrap();
+    assert_eq!(
+        settings.org.director.as_deref(),
+        Some("/home/ann/projects/engineering")
+    );
+    for wrong in ["a b", "hq;rm", "---", "ほんしゃ"] {
+        let error = read(&[(name, wrong)]).unwrap_err();
+        assert!(error.starts_with(name), "{wrong}: {error}");
+    }
+}

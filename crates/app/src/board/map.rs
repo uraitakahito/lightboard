@@ -362,16 +362,14 @@ impl Map {
     fn fitted(&self, aspect: f32) -> Camera {
         let person = self.plan.person;
         let ends = self.plan.hubs.iter().flat_map(|hub| {
-            let ([x, _, z], r) = (hub.at, hub.radius + 70.0);
-            [
-                [x - r, 0.0, z],
-                [x + r, 0.0, z],
-                [x, 0.0, z - r],
-                [x, 0.0, z + r],
-            ]
+            let ([x, y, z], r) = (hub.at, hub.radius + 70.0);
+            [[x - r, y, z], [x + r, y, z], [x, y, z - r], [x, y, z + r]]
         });
         let top = [person[0], person[1] + 40.0, person[2]];
-        let ends: Vec<Point> = ends.chain([top]).collect();
+        // CEO の横に居る者と、その名札の分。
+        let beside = self.plan.beside.iter().map(|n| self.plan.spots[*n]);
+        let beside = beside.map(|[x, y, z]| [x + 70.0, y, z]);
+        let ends: Vec<Point> = ends.chain([top]).chain(beside).collect();
         let square = Rect::from_center_size(Pos2::ZERO, vec2(aspect, 1.0) * 1000.0);
         let mut camera = Camera {
             target: [person[0], 0.0, 0.0],
@@ -413,10 +411,23 @@ impl Map {
         let flow = board.messages.ready();
         for hub in &self.plan.hubs {
             ring(&mut scene, hub.at, hub.radius);
-            for lead in hub.leads.iter().filter_map(|n| self.spot(&members[*n].id)) {
+            // 上の居ない TPM（Director と、組織の段の無い時の TPM）は、CEO へ線を引く。Director の下の TPM の線は、メンバーの
+            // 上への線（[`Self::member`]）で引く。
+            let tops = hub.leads.iter().map(|n| &members[*n]);
+            let tops = tops.filter(|lead| lead.lead.is_none());
+            for lead in tops.filter_map(|lead| self.spot(&lead.id)) {
                 let ink = Ink::new(LINES, 0.45, 0.8);
                 scene.beams.push(beam(lead, self.plan.person, 0.7, ink));
             }
+        }
+        for at in self
+            .plan
+            .beside
+            .iter()
+            .filter_map(|n| self.spot(&members[*n].id))
+        {
+            let ink = Ink::new(LINES, 0.45, 0.8);
+            scene.beams.push(beam(self.plan.person, at, 0.7, ink));
         }
         for (n, member) in members.iter().enumerate() {
             self.member(&mut scene, n, member, members, flow);
@@ -846,7 +857,7 @@ impl Map {
         });
         let mut tags = vec![Tag {
             at: self.plan.person,
-            name: "Product Manager".to_owned(),
+            name: "CEO".to_owned(),
             under,
             more: None,
             href: Some(href(&PageScreen::Pages, "reply", "waiting")),
@@ -892,9 +903,10 @@ impl Map {
                 }
                 None => lead.and_then(|lead| waits::brief(lead, now, INK)),
             };
+            let title = if hub.director { "Director" } else { "TPM" };
             tags.push(Tag {
                 at: lead.and_then(|lead| self.spot(&lead.id)).unwrap_or(hub.at),
-                name: "TPM".to_owned(),
+                name: title.to_owned(),
                 under: (!under.is_empty()).then_some((under, ink)),
                 more,
                 href: lead.map(|lead| session_href(&lead.id)),
@@ -905,26 +917,9 @@ impl Map {
                     continue;
                 };
                 let status = flow.and_then(|flow| status(flow, island));
-                // 自分の頼みの答えを待っていれば、それを（いちばん古い物）。控えなら灰の字。ほかは、メンバーが自分で言う待ちか、
-                // メッセージから組んだ様子。
-                let asking = turns
-                    .iter()
-                    .find(|turn| turn.from_id.as_deref() == Some(&first.id));
-                let under = if let Some(turn) = asking {
-                    let text = t_with(
-                        "board-asking",
-                        [
-                            ("heading", kind(&turn.heading).into()),
-                            ("lasted", lasted(now - turn.since).into()),
-                        ],
-                    );
-                    Some((text, turns::color(turn.answerer)))
-                } else if turns::is_standby(board, first) {
-                    Some((t("board-standby-short"), MUTE))
-                } else {
-                    waits::brief(first, now, INK)
-                        .or_else(|| status.map(|status| spoken(status, now)))
-                };
+                // 名札の字（[`told`]）が無ければ、メッセージから組んだ様子。
+                let under = told(&turns, board, first, now)
+                    .or_else(|| status.map(|status| spoken(status, now)));
                 let task = island.task.as_ref();
                 let href = task.map(|key| task::href(key, &island.project, None));
                 tags.push(Tag {
@@ -935,6 +930,22 @@ impl Map {
                     href: href.or_else(|| Some(session_href(&first.id))),
                 });
             }
+        }
+        // CEO の横に居る者（Auditor）。名は宛先の名（無ければセッションの名）、下は島の名札と同じ字（[`told`]）。
+        for member in self.plan.beside.iter().map(|n| &members[*n]) {
+            let Some(at) = self.spot(&member.id) else {
+                continue;
+            };
+            tags.push(Tag {
+                at,
+                name: member
+                    .address
+                    .clone()
+                    .unwrap_or_else(|| member.name.clone()),
+                under: told(&turns, board, member, now),
+                more: None,
+                href: Some(session_href(&member.id)),
+            });
         }
         tags
     }
@@ -1248,6 +1259,27 @@ fn status<'a>(flow: &'a Flow, island: &Island) -> Option<&'a Status> {
 }
 
 /// 課題の様子の字と色。
+/// 名札の下の字: 自分の頼みの答えを待っていれば、それを（いちばん古い物）。控えなら灰の字。ほかは、メンバーが自分で言う待ち。
+fn told(turns: &[&Turn], board: &Board, member: &Member, now: i64) -> Option<(String, Color32)> {
+    let asking = turns
+        .iter()
+        .find(|turn| turn.from_id.as_deref() == Some(&member.id));
+    if let Some(turn) = asking {
+        let text = t_with(
+            "board-asking",
+            [
+                ("heading", kind(&turn.heading).into()),
+                ("lasted", lasted(now - turn.since).into()),
+            ],
+        );
+        Some((text, turns::color(turn.answerer)))
+    } else if turns::is_standby(board, member) {
+        Some((t("board-standby-short"), MUTE))
+    } else {
+        waits::brief(member, now, INK)
+    }
+}
+
 fn spoken(status: &Status, now: i64) -> (String, Color32) {
     match status {
         Status::Waiting(waiting) => {
@@ -1295,6 +1327,7 @@ fn about(member: &Member, flow: Option<&Flow>, now: i64) -> Vec<String> {
 mod tests {
     use egui::{pos2, vec2};
     use lightboard_core::board::{Task as BoardTask, Wait, WaitKind};
+    use lightboard_core::org::Tier;
     use lightboard_core::tasks::Status;
 
     use super::*;
@@ -1322,6 +1355,7 @@ mod tests {
             task: task.map(str::to_owned),
             address: Some(address),
             lead: (role != "tpm").then(|| format!("{project}-tpm")),
+            tier: None,
             model: None,
             effort: None,
             since: NOW - 60 * MINUTE,
@@ -1417,6 +1451,73 @@ mod tests {
         marks
             .filter(|mark| mark.at == at && mark.radius == 40.0)
             .count()
+    }
+
+    /// CEO の点に端を持つ線の数。
+    fn to_person(map: &Map, scene: &Scene) -> usize {
+        let person = map.plan.person;
+        let beams = scene.beams.iter();
+        beams.filter(|b| b.from == person || b.to == person).count()
+    }
+
+    #[test]
+    fn ceo_へ線を引くのは上の居ない者だけ_組織の段では_director_と_auditor() {
+        crate::i18n::set(crate::Lang::Ja);
+        // 組織の段が無い時: 輪の TPM がみな CEO へ。
+        let (members, board) = scene_board(Vec::new());
+        let (map, scene) = drawn(&members, &board);
+        assert_eq!(to_person(&map, &scene), 2);
+        // 組織の段が在る時: Director と Auditor だけが CEO と結ぶ。ほかの TPM は Director へ。
+        let mut members = members;
+        for tpm in members
+            .iter_mut()
+            .filter(|m| m.role.as_deref() == Some("tpm"))
+        {
+            tpm.lead = Some("w-hq-tpm".to_owned());
+        }
+        let mut boss = member("w-hq-tpm", "tpm", "w-hq", None, None);
+        boss.tier = Some(Tier::Director);
+        let mut audit = member("audit", "auditor", "w-garden", None, None);
+        audit.lead = None;
+        audit.tier = Some(Tier::BesideCeo);
+        members.extend([boss, audit]);
+        let board = Board {
+            members: Section::Ready(members.clone()),
+            ..board
+        };
+        let (map, scene) = drawn(&members, &board);
+        assert_eq!(to_person(&map, &scene), 2);
+        let boss = map.spot("w-hq-tpm").unwrap();
+        let garden = map.spot("w-garden-tpm").unwrap();
+        let ends = |a: Point, b: Point| {
+            scene
+                .beams
+                .iter()
+                .any(|beam| (beam.from, beam.to) == (a, b) || (beam.from, beam.to) == (b, a))
+        };
+        assert!(ends(boss, map.plan.person));
+        assert!(ends(boss, garden));
+        assert!(!ends(garden, map.plan.person));
+    }
+
+    #[test]
+    fn ceo_の横の_auditor_の名札も_島の名札と同じく答えを待つ物を出す() {
+        crate::i18n::set(crate::Lang::Ja);
+        let (mut members, board) = scene_board(vec![turn("q9", Answerer::Pm, "audit", None, None)]);
+        let mut audit = member("audit", "auditor", "w-garden", None, None);
+        audit.lead = None;
+        audit.tier = Some(Tier::BesideCeo);
+        members.push(audit);
+        let board = Board {
+            members: Section::Ready(members.clone()),
+            ..board
+        };
+        let (map, _) = drawn(&members, &board);
+        let tags = map.tags(&members, board.messages.ready(), &board, NOW);
+        let tag = tags.iter().find(|tag| tag.name == "audit").unwrap();
+        assert_eq!(map.spot("audit"), Some(tag.at));
+        let under = tag.under.clone().map(|u| u.0);
+        assert_eq!(under.as_deref(), Some("答えを待つ: TPM に相談・5 分"));
     }
 
     #[test]

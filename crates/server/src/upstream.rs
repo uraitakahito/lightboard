@@ -97,6 +97,8 @@ pub struct Upstreams {
     pub actions_stopwatch: Option<Upstream<actions_stopwatch_client::Client>>,
     /// メッセージを送る側が、返事の先を付け始めた時刻（設定）。
     pub exchanges_since: Option<i64>,
+    /// 組織の段（設定）。
+    pub org: lightboard_core::org::Org,
     raw: RawClient,
 }
 
@@ -163,6 +165,7 @@ impl Upstreams {
                 .as_deref()
                 .map(|api| connect!(actions_stopwatch_client, "actions-stopwatch", api)),
             exchanges_since: settings.exchanges_since,
+            org: settings.org.clone(),
             raw: raw_client(),
         }
     }

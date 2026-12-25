@@ -69,6 +69,7 @@ pub async fn board(
         pages,
         ci,
         work,
+        org: upstreams.org.clone(),
     })))
 }
 

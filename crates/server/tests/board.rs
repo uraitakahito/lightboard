@@ -12,6 +12,7 @@ use common::castlist::{asked, refusal};
 use common::message_records::{fixed, message};
 use common::{Fake, NOWHERE, NOWHERE_TOO, get, problem, read, send, settings_with};
 use lightboard_core::board::{Board, WaitKind};
+use lightboard_core::org::Tier;
 use lightboard_core::query::one;
 use lightboard_core::section::Section;
 use lightboard_core::tasks::Status;
@@ -277,4 +278,29 @@ async fn 引数は受けない() {
     let (status, headers, body) = send(&app, get("/api/board?project=p")).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     problem(&headers, &body, "ValidationException");
+}
+
+#[tokio::test]
+async fn 組織の段の設定は_現況のメンバーの段まで届く() {
+    let castlist = Fake::start(castlist(work_route(None))).await;
+    let message_records = Fake::start(message_records(Vec::new(), Vec::new())).await;
+    let shelf = Fake::start(shelf()).await;
+    let settings = |director: Option<&str>| {
+        let mut pairs = vec![
+            ("LIGHTBOARD_CASTLIST_URL", castlist.url()),
+            ("LIGHTBOARD_MESSAGE_RECORDS_URL", message_records.url()),
+            ("LIGHTBOARD_ARTIFACT_SHELF_URL", shelf.url()),
+        ];
+        pairs.extend(director.map(|name| ("LIGHTBOARD_DIRECTOR_PROJECT", name.to_owned())));
+        pairs
+    };
+    let tiers = async |director: Option<&str>| {
+        let pairs = settings(director);
+        let pairs: Vec<(&str, &str)> = pairs.iter().map(|(n, v)| (*n, v.as_str())).collect();
+        let board: Board = read(&lightboard::app(&settings_with(&pairs)), "/api/board").await;
+        let members = board.members.ready().unwrap().clone();
+        members.into_iter().map(|m| m.tier).collect::<Vec<_>>()
+    };
+    assert_eq!(tiers(Some("garden")).await, [Some(Tier::Director), None]);
+    assert_eq!(tiers(None).await, [None, None]);
 }
