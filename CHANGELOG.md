@@ -2,7 +2,9 @@
 
 版ごとに、画面と、上流（castlist・artifact-shelf・message-records・four-keys・actions-stopwatch）の要る版と、動かし方（設定・image）が変わったかを書く。release の workflow は、tag の版の節（`## <版>`）が無いと何も出さない（`ci/check-release-version.sh`）。出す前の変更は `## Unreleased` の節に書き、出す時にその節を版の節にする。
 
-## Unreleased
+## 1.12.0
+
+利用者の呼び名を CEO に替える roster の版の値を、前の値と同じに読む側を足した版（新しい値を書く roster はまだ無い。画面の字は替えない）。上流は message-records 5.1.0 で確かめた（5.0.x でも動く。答えた時刻は前の名から読む）。設定の前の名 `LIGHTBOARD_PAGETRAY_URL` は読まなくなったので、残っていれば `LIGHTBOARD_MESSAGE_RECORDS_URL` に書き替えてから入れ替える。
 
 - 利用者の呼び名を CEO に替える roster の版の値も読む（前の値も今までどおり読む。画面の字はまだ替えない）: castlist の待ちの種類 `ceo` を `pm` と同じに、見出し `ask-ceo` を `ask-pm` と同じに（返事待ちの持ち手・通った道の段・課題のメンバーが居なくなっても残す問い・見出しの字）、課題の一覧の URL の `?status=ceo` を `?status=pm` と同じに読む（書くのは今までどおり `pm`）
 - 設定: 前の名 `LIGHTBOARD_PAGETRAY_URL` を読むのをやめた。メッセージの記録に聞く先は `LIGHTBOARD_MESSAGE_RECORDS_URL` だけで、無ければ起きない（前の名だけ書いた設定では起きないので、新しい名に書き替える）
