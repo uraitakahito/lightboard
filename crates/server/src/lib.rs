@@ -15,6 +15,7 @@ mod network;
 mod pages;
 mod panels;
 mod params;
+mod routes;
 mod tasks;
 pub mod upstream;
 mod usage;
@@ -105,6 +106,7 @@ pub fn app_with(settings: &Settings, config: &Config) -> Router {
     let routes = Router::new()
         .route("/healthz", get(healthz))
         .route("/api/board", get(board::board))
+        .route("/api/board/routes/{id}", get(routes::route))
         .route("/api/four-keys", get(four_keys::four_keys))
         .route("/api/home", get(home))
         .route("/api/messages", get(messages::messages))

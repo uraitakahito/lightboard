@@ -793,6 +793,9 @@ impl App {
                     links: self.links.data(),
                 };
                 reload = self.board.show(ui, &around, &mut follow);
+                if let Some(url) = self.board.take_want() {
+                    self.fetch(&url, |app| &mut app.board.trails.old);
+                }
                 let folded = self.board.take_save();
                 let save = folded.map(|value| Effect::Save(board::cards::FOLDED, value));
                 self.effects.extend(save);

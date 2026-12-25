@@ -5,13 +5,14 @@ use egui::{
     Color32, CornerRadius, Label, Margin, Rect, Response, RichText, Sense, TextWrapMode, Ui,
     UiBuilder, vec2,
 };
-use lightboard_core::board::{Board, Hop, Member, Pace, Task, Turn, Work};
+use lightboard_core::board::{Board, Flow, Hop, Member, Pace, Task, Turn, Work};
 use lightboard_core::clock;
 use lightboard_core::exchanges::Holder;
 use lightboard_core::graph::ci::Attempt;
 use lightboard_core::links::Links;
 use lightboard_core::number::count;
 use lightboard_core::pages::{Address, Page, link_label};
+use lightboard_core::routes::Route;
 use lightboard_core::screen::Screen as PageScreen;
 use lightboard_core::section::Section;
 use lightboard_core::tasks::Answerer;
@@ -20,6 +21,7 @@ use lightboard_core::tasks::shared_head;
 use super::dest::{self, Destination};
 use super::href;
 use super::plan::role;
+use super::routes::{DRAWN, Note, Trails};
 use super::turns;
 use super::waits;
 use crate::i18n::{lasted, t, t_with, text};
@@ -47,6 +49,8 @@ pub struct Lists<'a> {
     pub follow: &'a mut Vec<Follow>,
     /// 新着の知らせが切れている事を、今の流れの見出しの下に出す（板に置いた時。狭い窓では右上の札が出す）。
     pub cut: bool,
+    /// 通った道の、選んだ道と辿る光。
+    pub trails: &'a mut Trails,
 }
 
 /// 流れの 1 行。
@@ -218,6 +222,7 @@ impl<'a> Lists<'a> {
         }
         let mut items = Vec::new();
         if let Some(flow) = unread(ui, t("nav-messages"), &board.messages) {
+            self.routes(ui, flow);
             items.extend(flow.recent.iter().map(|hop| (hop.sent_at, Item::Hop(hop))));
         }
         if let Some(shelf) = unread(ui, t("nav-pages"), &board.pages) {
@@ -231,6 +236,100 @@ impl<'a> Lists<'a> {
                 Item::Page(page) => self.placed(ui, page),
             }
         }
+    }
+
+    /// 通った道: 新しい順に [`DRAWN`] 本まで（ほかは数だけ）。押すと選び、もう 1 度押すと外す（Esc でも）。
+    fn routes(&mut self, ui: &mut Ui, flow: &Flow) {
+        if flow.routes.is_empty() {
+            return;
+        }
+        head(ui, None, t("board-routes"), Some(flow.routes.len()));
+        for route in flow.routes.iter().take(DRAWN) {
+            self.route(ui, route);
+        }
+        let shown = self.trails.shown(flow);
+        if shown.more > 0 {
+            let more = t_with("board-routes-more", [("count", (shown.more as i64).into())]);
+            note(ui, more);
+        }
+        let why = match &shown.note {
+            Some(Note::Unreadable) => Some(t("board-routes-unreadable")),
+            Some(Note::Failed(why)) => {
+                Some(t_with("board-routes-failed", [("why", text(why).into())]))
+            }
+            Some(Note::Partial) => Some(t("board-routes-partial")),
+            None => None,
+        };
+        if let Some(why) = why {
+            note(ui, why);
+        }
+        let picked = shown.picked.into_iter().flat_map(|route| &route.steps);
+        if picked.clone().any(|step| step.estimated) {
+            note(ui, t("board-routes-estimated"));
+        }
+        ui.add_space(4.0);
+        ui.separator();
+    }
+
+    /// 道 1 つ: 課題の Key・段の数・今の持ち手（閉じた道は「閉じた」）・最後に動いた時刻。選んだ道は地を塗る。
+    fn route(&mut self, ui: &mut Ui, route: &Route) {
+        let picked = self.trails.picked.as_deref() == Some(route.id.as_str());
+        let sense = UiBuilder::new()
+            .id_salt(("route", &route.id))
+            .sense(Sense::click());
+        let now = self.now;
+        let key = route.key.clone().unwrap_or_else(|| route.project.clone());
+        let steps = t_with(
+            "board-route-steps",
+            [("count", (route.steps.len() as i64).into())],
+        );
+        let holder = match &route.holder {
+            None => t("board-route-closed"),
+            Some(end) if end.pm => t("board-route-pm"),
+            Some(end) => end.name.clone(),
+        };
+        let row = ui.scope_builder(sense, |ui| {
+            let colors = colors(ui);
+            let near = ui.response().contains_pointer() || ui.response().has_focus();
+            let ground = if picked {
+                Some(colors.accent.gamma_multiply(0.3))
+            } else {
+                near.then_some(colors.card)
+            };
+            let under = ui.painter().add(egui::Shape::Noop);
+            let style = ui.style_mut();
+            style.interaction.selectable_labels = false;
+            style.wrap_mode = Some(TextWrapMode::Truncate);
+            let inside = egui::Frame::new()
+                .inner_margin(Margin::symmetric(6, 4))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.horizontal(|ui| {
+                        ui.label(&key);
+                        faint(ui, steps.clone());
+                        faint(ui, holder.clone());
+                        when(ui, now, route.last);
+                    });
+                });
+            if let Some(ground) = ground {
+                let shape =
+                    egui::Shape::rect_filled(inside.response.rect, CornerRadius::same(4), ground);
+                ui.painter().set(under, shape);
+            }
+        });
+        let label = format!("{key} {steps} {holder}");
+        row.response
+            .widget_info(|| egui::WidgetInfo::selected(egui::Role::ListItem, true, picked, &label));
+        let row = row.response.on_hover_cursor(egui::CursorIcon::PointingHand);
+        if row.clicked() {
+            self.trails.pick(route);
+        }
+    }
+
+    /// 道の数の字（たたんだ札。道が無ければ `None`）。
+    pub fn route_count(&self) -> Option<String> {
+        let n = self.board.messages.ready()?.routes.len();
+        (n > 0).then(|| t_with("board-routes-short", [("count", (n as i64).into())]))
     }
 
     /// メンバーと、その待ち・止まっている時間。Product Manager の手待ちと、長く止まっている者を先に、ほかは来た順。

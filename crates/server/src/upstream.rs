@@ -262,6 +262,26 @@ impl Upstreams {
     }
 }
 
+impl Upstreams {
+    /// message-records が道の id で絞れるか（版が 4.2.0 以上か）。版を読めない時は、絞れない物とする（4.1.0 以下は道の id を読み捨てて
+    /// 全部を返すので、読めない時に聞くと、みなを道と取り違えうる）。
+    pub async fn routes_readable(&self) -> bool {
+        let version = health!(&self.pagetray).await;
+        version.is_ok_and(|version| at_least(&version, [4, 2, 0]))
+    }
+}
+
+/// 版の字 `version`（`4.2.0`・`v4.2.0`・`4.2.0-rc.1` など）が `least` 以上か。読めない字は、以上でない。
+fn at_least(version: &str, least: [u64; 3]) -> bool {
+    let core = version.trim_start_matches('v');
+    let core = core.split(['-', '+']).next().unwrap_or_default();
+    let parts: Option<Vec<u64>> = core.split('.').map(|part| part.parse().ok()).collect();
+    match parts.as_deref() {
+        Some([major, minor, patch]) => [*major, *minor, *patch] >= least,
+        _ => false,
+    }
+}
+
 fn status(version: Result<String, Text>) -> Status {
     match version {
         Ok(version) => Status::Up { version },

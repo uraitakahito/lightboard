@@ -5,7 +5,7 @@ use common::{NOW, answer_fetch};
 use egui::accesskit::Role as Kind;
 use egui::{Order, Rect, Vec2, pos2, vec2};
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use lightboard_app::board::cards::FOLDED;
 use lightboard_app::board::plan::plan;
 use lightboard_app::sound::{Bell, REMEMBER, fresh};
@@ -17,6 +17,7 @@ use lightboard_core::exchanges::Holder;
 use lightboard_core::graph::ci::{Repo, Run, Source, State, build};
 use lightboard_core::pages::Page;
 use lightboard_core::period::Window;
+use lightboard_core::routes::{End, Read, Route, Step};
 use lightboard_core::section::Section;
 use lightboard_core::tasks::{Answerer, Status, Waiting};
 use lightboard_core::text::Text;
@@ -120,6 +121,7 @@ fn board() -> Board {
                     to_project: None,
                 }],
             }],
+            routes: Vec::new(),
         }),
         pages: Section::Ready(Shelf {
             waiting: vec![page("confirm-2", "APP-12", "花壇の案を選ぶ")],
@@ -1246,4 +1248,80 @@ fn stopwatch_view_の_link_は設定に在る時だけ出し_狭い帯でも歯�
             assert_eq!(left(&mut harness), ["http://127.0.0.1:9020/"]);
         }
     }
+}
+
+/// 道 `id`: swe → tpm の 1 段（`age` は分）。
+fn walked(id: &str, age: i64, old: bool) -> Route {
+    let end = |id: &str, name: &str| End {
+        name: name.to_owned(),
+        project: "w-garden".to_owned(),
+        pm: false,
+        id: Some(id.to_owned()),
+    };
+    Route {
+        id: id.to_owned(),
+        project: "w-garden".to_owned(),
+        key: Some(format!("APP-{id}")),
+        steps: vec![Step {
+            id: format!("{id}-0"),
+            heading: "ask-tpm".to_owned(),
+            from: end("swe", "APP-12"),
+            to: end("tpm", "tpm"),
+            at: NOW - age * MINUTE,
+            held: None,
+            estimated: false,
+            dotted: false,
+        }],
+        holder: Some(end("tpm", "tpm")),
+        last: NOW - age * MINUTE,
+        old,
+    }
+}
+
+fn with_routes(routes: Vec<Route>) -> Board {
+    let mut board = board();
+    if let Section::Ready(flow) = &mut board.messages {
+        flow.routes = routes;
+    }
+    board
+}
+
+fn picked(harness: &Harness<'_, App>, label: &str) -> bool {
+    let row = harness.get_by_label_contains(label);
+    // egui は、選んだ印を toggled で渡す。
+    row.accesskit_node().toggled() == Some(egui::accesskit::Toggled::True)
+}
+
+#[test]
+fn 通った道は_今の流れに新しい_10_本まで並び_ほかは数だけ_押すと選び_esc_で外す() {
+    let routes: Vec<Route> = (1..=12).map(|n| walked(&n.to_string(), n, false)).collect();
+    let mut harness = opened(&with_routes(routes));
+    assert!(has(&harness, "通った道"));
+    assert!(has(&harness, "APP-10 1 段"));
+    assert!(!has(&harness, "APP-11 1 段"));
+    assert!(has(&harness, "ほか 2 本"));
+    harness.get_by_label_contains("APP-3 1 段").click();
+    harness.run();
+    assert!(picked(&harness, "APP-3 1 段"));
+    assert!(!picked(&harness, "APP-4 1 段"));
+    harness.key_press(egui::Key::Escape);
+    harness.run();
+    assert!(!picked(&harness, "APP-3 1 段"));
+    // 選んでも、どこへも移らない。
+    assert!(left(&mut harness).is_empty());
+}
+
+#[test]
+fn 古い道を選ぶと_道_1_つを取り寄せ_取り寄せられなければ訳を出す() {
+    let mut harness = opened(&with_routes(vec![walked("1", 5, true)]));
+    harness.get_by_label_contains("APP-1 1 段").click();
+    harness.run();
+    let refused: Section<Read> = Section::Failed(Text::new("board-routes-unreadable"));
+    answer_fetch(
+        harness.state_mut(),
+        "/api/board/routes/1",
+        Ok(serde_json::to_vec(&refused).unwrap()),
+    );
+    harness.run();
+    assert!(has(&harness, "一覧で読めた所だけを描いています"));
 }

@@ -31,7 +31,7 @@ async fn 記録と_続きの印と_絞り込みの候補を返す() {
         "m-2",
         json!({
             "key": "t-9.staff", "state": "delivered", "deliveredAt": "2026-11-24T00:01:00.5Z", "via": "wake",
-            "deliveries": 3, "replyTo": "m-1", "toProject": "w-orchard", "updatedAt": "2026-11-24T00:01:01Z",
+            "deliveries": 3, "replyTo": "m-1", "toProject": "w-orchard", "routeId": "m-1", "causeBy": "reply", "relayedAt": "2026-11-24T00:00:30Z", "pmInputAt": "2026-11-24T00:00:40.5Z", "updatedAt": "2026-11-24T00:01:01Z",
             "sender": {
                 "issuer": "test", "ref": "x", "resolvedAt": "2026-11-24T00:00:00Z",
                 "session": { "id": "s-1", "name": "t-9-staff.1", "kind": "ai" },
@@ -56,6 +56,11 @@ async fn 記録と_続きの印と_絞り込みの候補を返す() {
         deliveries: None,
         reply_to: None,
         to_project: None,
+        route_id: None,
+        cause_id: None,
+        cause_by: None,
+        relayed_at: None,
+        pm_input_at: None,
         sender: None,
         updated_at: at("2026-11-24T00:00:01Z"),
     };
@@ -69,6 +74,11 @@ async fn 記録と_続きの印と_絞り込みの候補を返す() {
         deliveries: Some(3),
         reply_to: Some("m-1".to_owned()),
         to_project: Some("w-orchard".to_owned()),
+        route_id: Some("m-1".to_owned()),
+        cause_id: None,
+        cause_by: Some("reply".to_owned()),
+        relayed_at: Some(at("2026-11-24T00:00:30Z")),
+        pm_input_at: Some(at("2026-11-24T00:00:40.5Z")),
         sender: Some("s-1".to_owned()),
         updated_at: at("2026-11-24T00:01:01Z"),
         ..bare.clone()

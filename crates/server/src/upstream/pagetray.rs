@@ -20,6 +20,8 @@ pub struct Search {
     pub at: Option<String>,
     /// 1 度に引く数。
     pub limit: i32,
+    /// 道の id（pagetray 4.2.0 から。前の版は読み捨てて、絞らずに返すので、先に版を見る。[`super::Upstreams::routes_readable`]）。
+    pub route_id: Option<String>,
 }
 
 impl Upstream<Client> {
@@ -35,6 +37,7 @@ impl Upstream<Client> {
             .set_heading(search.heading)
             .set_q(search.q)
             .set_next_token(search.at)
+            .set_route_id(search.route_id)
             .max_results(search.limit)
             .customize()
             .mutate_request(ask())
