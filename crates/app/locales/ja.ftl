@@ -786,7 +786,6 @@ board-ci-numbers = 走っている { $live }・落ちた { $failed }・みなで
 board-done = 片付いた物（直近 24 時間）
 board-done-numbers = merge した PR { $merged }・成果 { $done }・判定 { $reviews }・インシデント { $incidents }
 board-unread = { $name }を読めません: { $why }
-board-keys = 飛ぶ光: メッセージ・色の付いた線と矢: 答える番（待つ者から答える者へ。破線はほかの project の TPM と Director へ）・色に光る者: 答える番が在る・緑の輪: この 2 分に手を動かした・上の点: まだ届いていない・赤い字: 作業中のまま 15 分より長く止まっている・灰の字: 控え・弧の上の淡い跡: 通った道（新しいほど明るく、2 時間で灰に。押すと選ぶ）
 board-nobody = 今居るメンバーはいません
 board-members-unread = メンバーを読めません（{ $why }）
 board-waiting = 人を待っている物

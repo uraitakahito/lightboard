@@ -1290,28 +1290,26 @@ fn github_の印は_github_へ飛ぶ行にだけ描き_keyboard_で選んだ行�
 }
 
 #[test]
-fn 狭い窓でも_名札は図の見方の行と重ならない() {
-    // 人数 20 は、見方の行を避けないと、名札がそこへ入る場面（直しの前の形で確かめた）。
-    for width in [700.0, 900.0] {
-        let harness = opened_in(&crowd(20), Lang::Ja, vec2(width, 2000.0));
-        let canvas = harness.get_by_role(Kind::Canvas).rect();
-        // 見方の行は図の下の端（試験の font では 11 点の字の 1 行で 14 点・下に 8 点の余白）。名札はそこへ入らない。
-        let legend = Rect::from_min_max(
-            egui::pos2(canvas.left(), canvas.bottom() - 22.0),
-            canvas.right_bottom(),
-        );
-        let tags = harness.query_all_by_role(Kind::Link);
-        let inside = tags.filter(|tag| canvas.contains(tag.rect().center()));
-        let mut seen = 0;
-        for tag in inside {
-            seen += 1;
-            assert!(
-                !tag.rect().intersects(legend),
-                "{width}: 名札 {:?} が見方の行 {legend:?} に重なる",
-                tag.rect()
-            );
-        }
-        assert!(seen > 5, "{width}: 名札が {seen}");
+fn 図の下に見方の行を描かない() {
+    // CEO の言葉で消した（roster の t-w6aq）。印の意味は docs の「画面」に書く。
+    for (lang, words) in [
+        (Lang::Ja, ["飛ぶ光", "緑の輪"]),
+        (Lang::En, ["Flying lights", "Green ring"]),
+    ] {
+        let harness = opened_in(&crowd(20), lang, vec2(1400.0, 900.0));
+        let shown = harness
+            .output()
+            .shapes
+            .iter()
+            .any(|clipped| match &clipped.shape {
+                egui::Shape::Text(shape) => {
+                    words.iter().any(|word| shape.galley.text().contains(word))
+                }
+                _ => false,
+            });
+        assert!(!shown, "{lang:?}: 見方の行が描かれている");
+        // 名札は描いている（図そのものは描けている）。
+        assert!(harness.query_all_by_role(Kind::Link).count() > 5);
     }
 }
 

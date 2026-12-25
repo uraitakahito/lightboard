@@ -200,12 +200,11 @@ impl Map {
         .paint(&painter);
         #[cfg(not(target_arch = "wasm32"))]
         drop(Arc::new(scene));
-        let legend = words(&painter, lens, rects, board, members.is_empty());
+        words(&painter, lens, board, members.is_empty());
         self.arrows(&painter, &view, board, rects);
         let tags = self.tags(members, flow, board, now);
-        // 名札は、板と図の見方の行を避ける。
-        let avoid: Vec<Rect> = rects.iter().copied().chain([legend]).collect();
-        let on_tag = self.write(ui, &painter, &view, tags, &avoid, follow);
+        // 名札は、板を避ける。
+        let on_tag = self.write(ui, &painter, &view, tags, rects, follow);
         // 選んだ道の字は、名札の上に（名札に隠れないように、地を敷いて）。
         if let Some(route) = shown.as_ref().and_then(|shown| shown.picked) {
             self.steps(&painter, &view, route, rects);
@@ -1045,37 +1044,13 @@ impl Map {
     }
 }
 
-/// 図の見方（収める枠 `rect` の下の端）と、メンバーが居ない・読めない時の訳（図が空なら真ん中、前の図が在れば上の端）。
-/// 見方の行は、板 `rects` に重なるなら、その右から書く。
-/// 見方の行を描いた枠を返す（名札が避ける）。
-fn words(painter: &Painter, rect: Rect, rects: &[Rect], board: &Board, empty: bool) -> Rect {
-    let font = FontId::proportional(11.0);
-    let left = |from: f32| {
-        let wide = rect.right() - from - 12.0;
-        let keys = painter.layout(t("board-keys"), font.clone(), MUTE, wide.max(80.0));
-        let at = Pos2::new(from + 12.0, rect.bottom() - keys.size().y - 8.0);
-        (keys, at)
-    };
-    let (mut keys, mut at) = left(rect.left());
-    let over = |keys: &egui::Galley, at: Pos2| {
-        let line = Rect::from_min_size(at, keys.size());
-        rects
-            .iter()
-            .filter(|card| card.intersects(line))
-            .map(|card| card.right())
-            .fold(None, |most: Option<f32>, x| {
-                Some(most.map_or(x, |m| m.max(x)))
-            })
-    };
-    if let Some(from) = over(&keys, at) {
-        (keys, at) = left(from);
-    }
-    let legend = Rect::from_min_size(at, keys.size());
-    painter.galley(at, keys, MUTE);
+/// メンバーが居ない・読めない時の訳（収める枠 `rect` の中。図が空なら真ん中、前の図が在れば上の端）。
+/// 図の見方の行は描かない（印の意味は docs の「画面」に書く。CEO の言葉で消した。roster の t-w6aq）。
+fn words(painter: &Painter, rect: Rect, board: &Board, empty: bool) {
     let wide = rect.width() - 24.0;
     let why = match &board.members {
         Section::Ready(members) if members.is_empty() => t("board-nobody"),
-        Section::Ready(_) => return legend,
+        Section::Ready(_) => return,
         Section::Failed(why) => t_with("board-members-unread", [("why", text(why).into())]),
     };
     let why = painter.layout(why, FontId::proportional(13.0), INK, wide);
@@ -1086,7 +1061,6 @@ fn words(painter: &Painter, rect: Rect, rects: &[Rect], board: &Board, empty: bo
         Pos2::new(middle.x, rect.top() + 12.0)
     };
     painter.galley(at, why, INK);
-    legend
 }
 
 /// 描く枠 `rect` の内の、収める枠の余り `at` を、行き先 `to` の余りへ `share`（0〜1）だけ寄せる。寄せた余りと、それを `rect` に
