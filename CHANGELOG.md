@@ -2,7 +2,9 @@
 
 版ごとに、画面と、上流（castlist・artifact-shelf・message-records・four-keys・actions-stopwatch）の要る版と、動かし方（設定・image）が変わったかを書く。release の workflow は、tag の版の節（`## <版>`）が無いと何も出さない（`ci/check-release-version.sh`）。出す前の変更は `## Unreleased` の節に書き、出す時にその節を版の節にする。
 
-## Unreleased
+## 1.13.0
+
+現況に組織の段（CEO・Director・TPM と上下の線）を描けるようにし、Director とのやりとりの見出しを読む版。新しい設定 `LIGHTBOARD_DIRECTOR_PROJECT`（任意。上に立つ project）が在る時だけ組織の段を描き、無ければ今までどおり（上の人の札だけ「CEO」になる）。上流の要る版と、ほかの設定は 1.12.0 と同じ。
 
 - 現況: 組織の段を描けるようにした。設定 `LIGHTBOARD_DIRECTOR_PROJECT`（上に立つ project）が在れば、その project の輪をほかの輪と CEO の間の段に上げ、その TPM の席を「Director」と書き、ほかの project の TPM から Director・Director から CEO へ上下の線を引く。Auditor は CEO の横に置く。設定が無ければ今までどおり（名指した project に TPM が居ない時も、ほかの TPM の上を描かないだけ）
 - 現況: 図の上の人の札を「Product Manager」から「CEO」にした（ほかの画面の字はまだ替えない）
