@@ -22,6 +22,14 @@ const SHOTS = [
   { name: 'board', url: '/board', state: 'board' },
   { name: 'task', url: `/messages/tasks/EA-1?project=${PROJECT}`, state: 'task' },
   { name: 'usage', url: `/usage/?from=${encodeURIComponent(jst(12 * 60))}&to=${encodeURIComponent(jst(0))}`, state: 'usage' },
+  { name: 'settings-sound', url: '/settings/sound', state: 'settings' },
+  // 覚えている物は、作り物の値を覚えさせてから撮る（何も無いと、みな「無し」になる）。
+  {
+    name: 'settings-saved',
+    url: '/settings/saved',
+    state: 'settings',
+    storage: { 'lightboard-density': 'dense', 'lightboard-hidden-projects': '["sample-project"]', 'board-folded': 'done' },
+  },
 ] as const;
 
 /**
@@ -49,6 +57,11 @@ async function webp(page: Page): Promise<Buffer> {
 for (const shot of SHOTS) {
   test(`写し: ${shot.name}`, async ({ page }) => {
     const problems = collectProblems(page);
+    if ('storage' in shot) {
+      await page.addInitScript((values) => {
+        for (const [name, value] of Object.entries(values)) localStorage.setItem(name, value);
+      }, shot.storage);
+    }
     await open(page, shot.url, shot.state);
     // 3D の図は、読めた後に置き場所を寄せていくので、落ち着くまで少し待つ（試験でないので、時間で待ってよい）。
     await page.waitForTimeout(3_000);

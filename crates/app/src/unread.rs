@@ -23,6 +23,16 @@ pub struct Unread {
 }
 
 impl Unread {
+    /// 覚えた物を消した（始まりは、次に一覧を開いた時になり、開いたページも忘れる）。
+    pub fn forget(&mut self) {
+        *self = Self::default();
+    }
+
+    /// 始まりの時刻と、覚えている開いたページの数。
+    pub fn kept(&self) -> (Option<i64>, usize) {
+        (self.since, self.seen.len())
+    }
+
     /// 覚えた物を戻す。開いたページは、今の物に足す（ほかのタブで開いた物も、ここに来る）。
     pub fn restore(&mut self, name: &str, value: &str) {
         match name {

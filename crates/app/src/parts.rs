@@ -205,13 +205,11 @@ pub fn find(ui: &mut Ui, id: &str, hint: String, text: &mut String) -> bool {
     edit.lost_focus() && ui.input(|input| input.key_pressed(Key::Enter))
 }
 
-/// 入り切りの部品の見え方: オン・オフと、オンだが今は効かない（黄）。
+/// 入り切りの部品の見え方。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Switch {
     On,
     Off,
-    /// オンだが、今は効かない（音なら、ブラウザがまだ鳴らさせない）。
-    Waiting,
 }
 
 /// 入り切りの部品（つまみと、状態の字）。押したら `clicked()`。読み上げは「名、オン」の形（`name` が名、`state` が状態の字）。
@@ -219,11 +217,9 @@ pub enum Switch {
 pub fn switch(ui: &mut Ui, look: Switch, name: &str, state: &str) -> Response {
     let colors = colors(ui);
     let font = egui::TextStyle::Body.resolve(ui.style());
-    let ink = match look {
-        Switch::Waiting => colors.warn,
-        Switch::On | Switch::Off => colors.fg,
-    };
-    let text = ui.painter().layout_no_wrap(state.to_owned(), font, ink);
+    let text = ui
+        .painter()
+        .layout_no_wrap(state.to_owned(), font, colors.fg);
     let track = egui::vec2(30.0, 16.0);
     let size = egui::vec2(track.x + 6.0 + text.size().x, track.y.max(text.size().y));
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
@@ -243,7 +239,6 @@ pub fn switch(ui: &mut Ui, look: Switch, name: &str, state: &str) -> Response {
         );
         let fill = match look {
             Switch::On => colors.accent,
-            Switch::Waiting => colors.warn,
             Switch::Off => colors.line,
         };
         painter.rect_filled(bar, track.y / 2.0, fill);
@@ -266,7 +261,7 @@ pub fn switch(ui: &mut Ui, look: Switch, name: &str, state: &str) -> Response {
             );
         }
         let at = egui::pos2(bar.right() + 6.0, rect.center().y - text.size().y / 2.0);
-        painter.galley(at, text, ink);
+        painter.galley(at, text, colors.fg);
     }
     response
 }

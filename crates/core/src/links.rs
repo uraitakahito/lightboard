@@ -9,4 +9,7 @@ pub struct Links {
     pub artifact_shelf: String,
     pub heptascope: String,
     pub authzdesk: String,
+    /// stopwatch-view（CI の待ちと長さの画面）。設定に無ければ無く、上の帯に link を出さない（前の版の server にも無い）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stopwatch_view: Option<String>,
 }

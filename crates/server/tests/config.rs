@@ -34,7 +34,21 @@ fn 聞く先の_3_つだけを書けば_ほかは既定() {
     assert_eq!(settings.links.artifact_shelf, "http://127.0.0.1:8801");
     assert_eq!(settings.links.heptascope, "http://127.0.0.1:8804");
     assert_eq!(settings.links.authzdesk, "http://127.0.0.1:8805");
+    // stopwatch-view の link は既定を持たない（無ければ上の帯に出さない）。
+    assert_eq!(settings.links.stopwatch_view, None);
     assert_eq!(settings.exchanges_since, None);
+}
+
+#[test]
+fn stopwatch_view_の_link_は_書けば読み_形が違えば断る() {
+    let name = "LIGHTBOARD_STOPWATCH_VIEW_LINK_URL";
+    let settings = read(&[(name, "http://127.0.0.1:9020/")]).unwrap();
+    assert_eq!(
+        settings.links.stopwatch_view.as_deref(),
+        Some("http://127.0.0.1:9020")
+    );
+    let error = read(&[(name, "https://127.0.0.1:9020")]).unwrap_err();
+    assert!(error.starts_with(name), "{error}");
 }
 
 #[test]

@@ -226,7 +226,7 @@ impl Row {
     }
 }
 
-/// メンバーの Key（`t-a1b2.staff`）を、課題の Key にする。
+/// メンバーの Key（`t-abcd.staff`）を、課題の Key にする。
 fn parent_key(key: &str) -> &str {
     let mark = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-';
     match key.rsplit_once('.') {

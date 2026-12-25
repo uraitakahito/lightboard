@@ -38,12 +38,25 @@ pub fn opened(path: &str, url: &str, answer: Result<Vec<u8>, Failure>) -> Harnes
 
 /// 頼まれた読みのうち、`url` の物に答える（外の画面の URL の読みにも、在れば答える）。
 pub fn answer_fetch(app: &mut App, url: &str, answer: Result<Vec<u8>, Failure>) {
+    answer_fetch_with(app, url, answer, LINKS);
+}
+
+/// 外の画面の URL の頭に stopwatch-view も在る時。
+pub const LINKS_WITH_STOPWATCH: &str = r#"{
+    "artifactShelf": "http://127.0.0.1:8801",
+    "heptascope": "http://127.0.0.1:8804",
+    "authzdesk": "http://127.0.0.1:8805",
+    "stopwatchView": "http://127.0.0.1:9020"
+}"#;
+
+/// [`answer_fetch`] の、外の画面の URL の頭（`/api/links` の答え）を選べる物。
+pub fn answer_fetch_with(app: &mut App, url: &str, answer: Result<Vec<u8>, Failure>, links: &str) {
     let effects = app.take_effects();
     for effect in &effects {
         if let Effect::Fetch(fetch) = effect
             && fetch.url == "/api/links"
         {
-            app.answered(fetch.id, Ok(LINKS.as_bytes().to_vec()));
+            app.answered(fetch.id, Ok(links.as_bytes().to_vec()));
         }
     }
     let id = effects

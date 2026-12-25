@@ -55,7 +55,7 @@ async fn 画面の_path_には_どれも同じ_html_を返し_csp_を付ける()
         "/four-keys/",
         "/messages",
         "/messages/tasks",
-        "/messages/tasks/AI-82",
+        "/messages/tasks/EA-1",
         "/pages/",
         "/settings/sound",
         "/settings/look",
@@ -79,8 +79,8 @@ async fn 画面の_path_には_どれも同じ_html_を返し_csp_を付ける()
     let (status, headers, _) = fetch("/settings", &[]).await;
     assert_eq!(status, StatusCode::PERMANENT_REDIRECT);
     assert_eq!(headers[header::LOCATION], "/settings/sound");
-    // 知らない path と、設定のまだ無い分類は 404。
-    for path in ["/usage/no-such", "/settings/saved"] {
+    // 知らない path と、設定の知らない分類は 404。
+    for path in ["/usage/no-such", "/settings/no-such"] {
         let (status, headers, _) = fetch(path, &[]).await;
         assert_eq!(status, StatusCode::NOT_FOUND, "{path}");
         assert_eq!(headers[header::CONTENT_TYPE], "application/json");
@@ -89,7 +89,7 @@ async fn 画面の_path_には_どれも同じ_html_を返し_csp_を付ける()
 
 #[tokio::test]
 async fn html_は_絶対の_path_だけを読む() {
-    // 深い path（`/messages/tasks/AI-82`）で開いても、同じ物を読めるように。`<base>` は CSP が断る。
+    // 深い path（`/messages/tasks/EA-1`）で開いても、同じ物を読めるように。`<base>` は CSP が断る。
     let (_, _, html) = fetch("/", &[]).await;
     let html = String::from_utf8(html.to_vec()).unwrap();
     let mut found = 0;

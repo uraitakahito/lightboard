@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use egui::{CentralPanel, ColorImage, Panel, RichText, ScrollArea, TextWrapMode, Ui};
+use lightboard_core::clock;
 use lightboard_core::four_keys::FourKeys;
 use lightboard_core::home::{Home, Service, Status};
 use lightboard_core::links::Links;
@@ -18,8 +19,10 @@ use crate::link::{self, Follow, link, tab};
 use crate::messages;
 use crate::network::{self, stage::Pick};
 use crate::pages;
-use crate::parts::{Switch, gear, heading, note, remote, switch};
+use crate::parts::{gear, heading, note, remote};
 use crate::remote::{Failure, Fetch, Remote};
+use crate::settings::saved::{self, Group};
+use crate::settings::screen::Forget;
 use crate::settings::{self, Settings, Volume};
 use crate::sound::{self, Sound};
 use crate::task;
@@ -46,6 +49,8 @@ pub enum Effect {
     Lang(Lang),
     /// 選んだ見せ方（名と値）を覚える。次に開いた時に [`App::restore`] に渡す。
     Save(&'static str, String),
+    /// 覚えた物を、覚える所から消す（ほかの tab には、消した知らせが届き、[`App::forget`] に渡す）。
+    Forget(&'static str),
     /// 手元の file を選ぶ窓を開く。値は、出す拡張子（`.png,.txt`）。選んだ物は [`App::chosen`] に渡す。
     Choose(String),
     /// 現況で、返事待ちが新しく増えた（値は、その待ちの名と、大きさ）。ほかの tab がもう鳴らした待ち（[`sound::fresh`]）で
@@ -154,8 +159,8 @@ pub struct App {
     audible: bool,
     /// 設定の画面の「元の画面へ」の行き先（設定の画面を開く前の画面。無ければ現況）。
     back: Option<String>,
-    /// 今の押しで鳴らせるようになったなら [`Sound::Locked`]（その押しが音の印の上でも、入り切りを替えない）。離したら無くす。
-    pressed: Option<Sound>,
+    /// 設定の「みな消す」の確かめの段にいる。
+    asking: bool,
 }
 
 impl App {
@@ -187,11 +192,107 @@ impl App {
             settings: Settings::default(),
             calm_system: false,
             audible: false,
-            pressed: None,
             back: None,
+            asking: false,
         };
         app.moved(path, search);
         app
+    }
+
+    /// 覚えた物が消えた（この tab か、ほかの tab で）。tab ごとに持つ見せ方でも、手元の値を既定にする（読み直しでなく、
+    /// 既定に戻す。そうしないと、次に覚え直す時に古い値を書き戻す）。
+    pub fn forget(&mut self, name: &str) {
+        match name {
+            messages::DENSITY => self.messages.forget(),
+            unread::SINCE | unread::SEEN => self.pages.unread.forget(),
+            tasks::HIDDEN => self.tasks.restore(""),
+            board::cards::FOLDED => self.board.restore(""),
+            sound::SOUND | settings::SETTINGS => {
+                self.settings.restore(name, "");
+                self.calm = self.settings.calm(self.calm_system);
+            }
+            // 言葉の写し（`lightboard-lang`）を消しても、言葉は cookie のまま替えない。
+            _ => {}
+        }
+    }
+
+    /// まとまり 1 つを、この tab で既定にし、覚える所から消す。
+    fn forget_group(&mut self, group: Group) {
+        for name in group.names() {
+            self.forget(name);
+            self.effects.push(Effect::Forget(name));
+        }
+    }
+
+    /// 設定の「覚えている物」に並べる行。
+    fn saved_lines(&self) -> Vec<saved::Line> {
+        let none = || t("saved-none");
+        Group::ALL
+            .into_iter()
+            .map(|group| {
+                let (content, kept) = match group {
+                    Group::Hidden => {
+                        let hidden = self.tasks.hidden();
+                        let names: Vec<&str> = hidden.iter().map(String::as_str).collect();
+                        (
+                            if names.is_empty() {
+                                none()
+                            } else {
+                                names.join(&t("saved-join"))
+                            },
+                            !names.is_empty(),
+                        )
+                    }
+                    Group::Unread => match self.pages.unread.kept() {
+                        (Some(since), seen) => (
+                            t_with(
+                                "saved-unread-content",
+                                [("since", clock::local(since).into()), ("seen", seen.into())],
+                            ),
+                            true,
+                        ),
+                        (None, _) => (none(), false),
+                    },
+                    Group::Density => {
+                        let dense = self.messages.dense();
+                        let name = if dense {
+                            t("saved-density-dense")
+                        } else {
+                            t("saved-density-wide")
+                        };
+                        (name, dense)
+                    }
+                    Group::Folded => {
+                        let cards = self.board.folded_cards();
+                        let names: Vec<String> = cards.iter().map(|card| card.title()).collect();
+                        (
+                            if names.is_empty() {
+                                none()
+                            } else {
+                                names.join(&t("saved-join"))
+                            },
+                            !names.is_empty(),
+                        )
+                    }
+                    Group::Settings => {
+                        let changed = self.settings != Settings::default();
+                        (
+                            if changed {
+                                t("saved-settings-changed")
+                            } else {
+                                t("saved-settings-default")
+                            },
+                            changed,
+                        )
+                    }
+                };
+                saved::Line {
+                    group,
+                    content,
+                    kept,
+                }
+            })
+            .collect()
     }
 
     /// 覚えた見せ方を戻す。知らない名と値は、何もしない。
@@ -231,15 +332,6 @@ impl App {
         }
     }
 
-    /// 押した事で、鳴らせるようになった（web の側が、押した時の扱いの中で鳴らせるようにした）。その押しが音の印の上でも、
-    /// 印が「入」に替わった後に離した事で切らない。
-    pub fn unlocked(&mut self) {
-        // 切ってある時の押しは、ふつうに入れる。
-        if self.settings.sound {
-            self.pressed = Some(Sound::Locked);
-        }
-    }
-
     /// 押すと音を鳴らせるようにする画面か（現況。鳴らせるようにするのは web の側で、押した時の扱いの中でする）。
     pub fn wants_sound(&self) -> bool {
         matches!(
@@ -251,18 +343,6 @@ impl App {
     /// 設定の画面の「元の画面へ」の行き先。
     fn back_href(&self) -> String {
         self.back.clone().unwrap_or_else(|| Screen::Board.path())
-    }
-
-    /// 上の帯の音の印を押した（`shown` は、押した時の印の姿。押した事で鳴らせるようになったなら [`Sound::Locked`]）。切ってあれば入れ、入っていれば切る（鳴らせない間は、押した事で
-    /// 鳴らせるようになるので、替えない）。
-    fn toggle_sound(&mut self, shown: Sound) {
-        let next = match shown {
-            Sound::On => "off",
-            Sound::Locked => return,
-            Sound::Off => "on",
-        };
-        self.settings.sound = next == "on";
-        self.save_settings();
     }
 
     /// 新着の知らせを聞く画面か（聞くのは、今の画面が使う時だけ。つなぎは、ブラウザの同じ相手への枠を 1 本使い続ける）。
@@ -479,7 +559,9 @@ impl App {
             self.fetch("/api/links", |app| &mut app.links);
         }
         match self.screen {
-            Some(Screen::Home) => self.fetch("/api/home", |app| &mut app.home),
+            Some(Screen::Home | Screen::Settings(Topic::About)) => {
+                self.fetch("/api/home", |app| &mut app.home);
+            }
             Some(Screen::Board) => self.fetch("/api/board", |app| &mut app.board.board),
             // 絞りの引数は、そのまま server に渡す（確かめるのは server）。
             Some(Screen::Usage) => {
@@ -572,6 +654,16 @@ impl App {
             ("tasks", self.tasks.tasks.state().to_owned()),
             ("task", self.task.thread.state().to_owned()),
             ("sound", format!("{:?}", self.sound()).to_lowercase()),
+            // 設定の画面は読む物が無い（「この画面について」は home で読む）ので、開いていれば描ける。
+            (
+                "settings",
+                if matches!(self.screen, Some(Screen::Settings(_))) {
+                    "ready"
+                } else {
+                    ""
+                }
+                .to_owned(),
+            ),
         ])
     }
 
@@ -584,12 +676,10 @@ impl App {
         }
         let mut follow = Vec::new();
         let mut chosen = self.lang;
-        let mut mark = None;
         let mut geared = false;
         let bar = Panel::top("bar").show(ui, |ui| {
             let row = ui.horizontal_wrapped(|ui| {
                 self.bar(ui, &mut follow);
-                mark = self.sound_mark(ui);
                 // 右の端に歯車。
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let on = matches!(self.screen, Some(Screen::Settings(_)));
@@ -610,19 +700,6 @@ impl App {
                 Screen::Settings(Topic::Sound).path()
             };
             follow.push(Follow::Go(to));
-        }
-        if mark.is_some_and(|mark| mark.clicked()) {
-            let shown = self.pressed.take().unwrap_or(self.sound());
-            self.toggle_sound(shown);
-        }
-        // 指か key を離したら、その押しは済んだ。
-        let released = |input: &egui::InputState| {
-            let key_up =
-                |event: &egui::Event| matches!(event, egui::Event::Key { pressed: false, .. });
-            input.pointer.any_released() || input.events.iter().any(key_up)
-        };
-        if ui.input(released) {
-            self.pressed = None;
         }
         // 帯の枠は、前に描いた時の高さで切られる。段の数が替わったら、その場で描き直す。
         if (bar.inner - self.bar).abs() > 0.5 {
@@ -670,10 +747,23 @@ impl App {
         let mut more_pages = None;
         let mut changed = None;
         let (sound_now, back) = (self.sound(), self.back_href());
+        let saved = self.saved_lines();
         CentralPanel::default().show(ui, |ui| match &self.screen {
             Some(Screen::Settings(topic)) => {
-                let now = (&self.settings, self.lang, sound_now);
-                changed = Some(settings::screen::body(ui, *topic, now, &back, &mut follow));
+                let now = settings::screen::Now {
+                    settings: &self.settings,
+                    lang: self.lang,
+                    sound: sound_now,
+                    saved: &saved,
+                    asking: self.asking,
+                };
+                let about = |ui: &mut Ui, follow: &mut Vec<Follow>| {
+                    reload = remote(ui, &self.home, |ui, home| {
+                        about_screen(ui, home, self.links.data(), follow);
+                    });
+                };
+                let body = settings::screen::body(ui, *topic, &now, &back, &mut follow, about);
+                changed = Some(body);
             }
             Some(Screen::Home) => {
                 reload = remote(ui, &self.home, |ui, home| {
@@ -753,6 +843,16 @@ impl App {
             if changes.chime {
                 self.effects.push(Effect::Chime(self.settings.volume));
             }
+            if let Some(asking) = changes.asking {
+                self.asking = asking;
+            }
+            match changes.forget {
+                Some(Forget::Group(group)) => self.forget_group(group),
+                Some(Forget::All) => Group::ALL
+                    .into_iter()
+                    .for_each(|group| self.forget_group(group)),
+                None => {}
+            }
         }
         if chosen != self.lang {
             self.lang = chosen;
@@ -790,30 +890,10 @@ impl App {
         }
         if let Some(links) = self.links.data() {
             ui.separator();
-            for (name, href) in [
-                ("heptascope", &links.heptascope),
-                ("authzdesk", &links.authzdesk),
-            ] {
+            for (name, href) in outside(links) {
                 link(ui, &format!("{name} ↗"), &format!("{href}/"), follow);
             }
         }
-    }
-
-    /// 上の帯の音の印（音を鳴らす現況だけ）。
-    fn sound_mark(&self, ui: &mut Ui) -> Option<egui::Response> {
-        if self.screen != Some(Screen::Board) {
-            return None;
-        }
-        ui.separator();
-        // 今の状態（つまみと字）と、押すと何が起きるか（重ねた時の字）を分けて言う。色だけに頼らない。
-        let (look, state, why) = match self.sound() {
-            Sound::On => (Switch::On, t("switch-on"), t("sound-on-why")),
-            Sound::Locked => (Switch::Waiting, t("sound-locked"), t("sound-locked-why")),
-            Sound::Off => (Switch::Off, t("switch-off"), t("sound-off-why")),
-        };
-        let name = t("sound-name");
-        ui.label(&name);
-        Some(switch(ui, look, &name, &state).on_hover_text(why))
     }
 
     fn follow(&mut self, follow: Follow) {
@@ -895,6 +975,55 @@ fn about() -> [String; 7] {
 }
 
 /// 入口の、上流 1 つ。
+/// 設定の「この画面について」: 画面と server の版・上流・外の link の先・説明書。見るだけ。
+fn about_screen(ui: &mut Ui, home: &Home, links: Option<&Links>, follow: &mut Vec<Follow>) {
+    let mine = env!("CARGO_PKG_VERSION");
+    ui.label(t_with("about-version", [("version", mine.into())]));
+    if !home.version.is_empty() && home.version != mine {
+        // 開いたままの画面は、読み直すまで前の版で動く。
+        let text = t_with(
+            "about-server-newer",
+            [("version", home.version.as_str().into())],
+        );
+        ui.label(RichText::new(text).color(colors(ui).warn));
+    }
+    heading(ui, t("home-services"));
+    home.services.iter().for_each(|s| service(ui, s));
+    if let Some(links) = links {
+        heading(ui, t("about-links"));
+        for (name, url) in outside(links) {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(name);
+                ui.label(url);
+            });
+        }
+        if links.stopwatch_view.is_none() {
+            ui.horizontal_wrapped(|ui| {
+                ui.label("stopwatch-view");
+                ui.label(t("about-link-unset"));
+            });
+        }
+    }
+    ui.add_space(6.0);
+    link::link(ui, &t("about-docs"), &t("about-docs-url"), follow);
+    link::link(ui, &t("home-licenses"), LICENSES, follow);
+}
+
+/// 上の帯に並べる外の画面（名と URL の頭）。設定に無い物は入れない。
+fn outside(links: &Links) -> Vec<(&'static str, &str)> {
+    let mut outside = vec![
+        ("heptascope", links.heptascope.as_str()),
+        ("authzdesk", links.authzdesk.as_str()),
+    ];
+    outside.extend(
+        links
+            .stopwatch_view
+            .as_deref()
+            .map(|url| ("stopwatch-view", url)),
+    );
+    outside
+}
+
 fn service(ui: &mut Ui, service: &Service) {
     let purpose = match service.id.as_str() {
         "castlist" => t("home-castlist"),

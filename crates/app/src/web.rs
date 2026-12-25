@@ -13,14 +13,13 @@ use crate::app::{AWAY, SAVED};
 use crate::chooser::{self, Chooser};
 use crate::frame::PageFrame;
 use crate::live::{Live, hidden};
+use crate::settings::LANG_COOKIE;
 use crate::unread::SEEN;
 use crate::{App, Effect, Failure, Fetch, Lang, picture, scene, theme};
 use crate::{settings, sound};
 
 /// 開いたページに、`window.opener` も referrer も渡さない。
 const OPEN_FEATURES: &str = "noopener,noreferrer";
-/// 言語を覚える cookie（callboard と同じ名。server が上流に頼む言語にも使う）。
-const LANG_COOKIE: &str = "callboard-lang";
 const YEAR_SECONDS: u32 = 365 * 24 * 60 * 60;
 
 /// JavaScript から起こす取っ手。
@@ -77,7 +76,8 @@ struct Shell {
     /// ブラウザの戻る・進むが起きた印。
     popped: Rc<Cell<bool>>,
     /// ほかのタブが覚えた物（名と値）。
-    saved: Receiver<(String, String)>,
+    /// ほかの tab が覚えた物（値）と、消した物（`None`）。
+    saved: Receiver<(String, Option<String>)>,
     /// 「動きを減らす」の設定（聞けなければ無い）。
     calm: Option<web_sys::MediaQueryList>,
     /// 3D の図の絵を持っている。
@@ -90,8 +90,6 @@ struct Shell {
     audio: Rc<RefCell<Option<web_sys::AudioContext>>>,
     /// 今の画面が、押すと音を鳴らせるようにする画面か（[`App::wants_sound`]）。
     wants_sound: Rc<Cell<bool>>,
-    /// 押した事で、鳴らせるようにした（次の描きで [`App::unlocked`] に伝える）。
-    unlocked: Rc<Cell<bool>>,
     /// `pointerdown` の聞き手（落とすと外れるので、持っておく）。
     _unlock: Closure<dyn FnMut()>,
     /// 鳴らした数（ブラウザの試験が、`data-rung` で読む）。
@@ -113,8 +111,7 @@ impl Shell {
         let saved_elsewhere = hear_saved(ctx);
         let audio = Rc::new(RefCell::new(None));
         let wants_sound = Rc::new(Cell::new(false));
-        let unlocked = Rc::new(Cell::new(false));
-        let unlock = hear_unlock(ctx, &audio, &wants_sound, &unlocked);
+        let unlock = hear_unlock(ctx, &audio, &wants_sound);
         if let Some(window) = web_sys::window() {
             let listener = popstate.as_ref().unchecked_ref();
             if let Err(error) = window.add_event_listener_with_callback("popstate", listener) {
@@ -148,7 +145,6 @@ impl Shell {
             written: RefCell::default(),
             audio,
             wants_sound,
-            unlocked,
             _unlock: unlock,
             rung: Cell::new(0),
         }
@@ -219,6 +215,11 @@ impl Shell {
             }),
             Effect::Save(name, value) => match window.local_storage() {
                 Ok(Some(storage)) => storage.set_item(name, &value),
+                Ok(None) => Ok(()),
+                Err(error) => Err(error),
+            },
+            Effect::Forget(name) => match window.local_storage() {
+                Ok(Some(storage)) => storage.remove_item(name),
                 Ok(None) => Ok(()),
                 Err(error) => Err(error),
             },
@@ -346,9 +347,6 @@ impl eframe::App for Shell {
         while let Ok(answer) = self.answers.1.try_recv() {
             answer(&mut self.app);
         }
-        if self.unlocked.take() {
-            self.app.unlocked();
-        }
         self.app.audible(self.audible());
         self.wants_sound.set(self.app.wants_sound());
         let hidden = hidden();
@@ -368,9 +366,16 @@ impl eframe::App for Shell {
             self.app.noticed(notice);
         }
         for (name, value) in self.saved.try_iter() {
-            // 見せ方は、選んだタブだけの物。開いたページと設定は、どのタブで替えても同じ物。
-            if [SEEN, sound::SOUND, settings::SETTINGS, settings::LANG].contains(&name.as_str()) {
-                self.app.restore(&name, &value);
+            match value {
+                // 見せ方は、選んだタブだけの物。開いたページと設定は、どのタブで替えても同じ物。
+                Some(value) => {
+                    let shared = [SEEN, sound::SOUND, settings::SETTINGS, settings::LANG];
+                    if shared.contains(&name.as_str()) {
+                        self.app.restore(&name, &value);
+                    }
+                }
+                // 消した物は、見せ方でも手元を既定にする（そうしないと、この tab が次に覚え直す時に、古い値を書き戻す）。
+                None => self.app.forget(&name),
             }
         }
         if self.popped.take() {
@@ -442,10 +447,8 @@ fn hear_unlock(
     ctx: &egui::Context,
     audio: &Rc<RefCell<Option<web_sys::AudioContext>>>,
     wants_sound: &Rc<Cell<bool>>,
-    unlocked: &Rc<Cell<bool>>,
 ) -> Closure<dyn FnMut()> {
     let (ctx, audio, wants_sound) = (ctx.clone(), audio.clone(), wants_sound.clone());
-    let unlocked = unlocked.clone();
     let listener = Closure::new(move || {
         if !wants_sound.get() {
             return;
@@ -456,8 +459,7 @@ fn hear_unlock(
         if audio.as_ref().is_some_and(running) {
             return;
         }
-        // 押した時の扱いの中で作ると、作った時にもう鳴らせる事が在る。どちらでも、この押しで鳴らせるようにした。
-        unlocked.set(true);
+        // 押した時の扱いの中で作ると、作った時にもう鳴らせる事が在る。
         let audio = match audio.as_ref() {
             Some(audio) => audio,
             None => match web_sys::AudioContext::new() {
@@ -495,13 +497,14 @@ fn hear_unlock(
 }
 
 /// ほかのタブが、覚える所（localStorage）に書いた物を聞く。
-fn hear_saved(ctx: &egui::Context) -> Receiver<(String, String)> {
+fn hear_saved(ctx: &egui::Context) -> Receiver<(String, Option<String>)> {
     let (tell, saved) = channel();
     let ctx = ctx.clone();
     let listener =
         Closure::<dyn FnMut(web_sys::StorageEvent)>::new(move |event: web_sys::StorageEvent| {
-            if let (Some(name), Some(value)) = (event.key(), event.new_value()) {
-                tell.send((name, value)).ok();
+            // 名の無い知らせは、覚える所をみな空にした時（`clear()`）。lightboard は使わない。
+            if let Some(name) = event.key() {
+                tell.send((name, event.new_value())).ok();
                 ctx.request_repaint();
             }
         });

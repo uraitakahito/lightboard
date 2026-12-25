@@ -143,7 +143,7 @@ pub struct Run {
     pub running: Vec<Open>,
 }
 
-/// branch の名（`<Key>/<段>`）の、課題の Key（`t-a1b2`・`app-12` の形）。
+/// branch の名（`<Key>/<段>`）の、課題の Key（`t-abcd`・`ea-1` の形）。
 pub fn key_of_branch(branch: &str) -> Option<&str> {
     let (key, stage) = branch.split_once('/')?;
     let (space, number) = key.split_once('-')?;

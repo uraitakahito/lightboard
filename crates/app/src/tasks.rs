@@ -252,6 +252,11 @@ impl Screen {
         query::url("/api/tasks", &pairs)
     }
 
+    /// 外した project の名。
+    pub fn hidden(&self) -> &BTreeSet<String> {
+        &self.hidden
+    }
+
     /// 外した project を戻す。読めない値は、無いのと同じ。
     pub fn restore(&mut self, names: &str) {
         self.hidden = serde_json::from_str(names).unwrap_or_default();
@@ -415,7 +420,7 @@ fn go(needle: &str, shown: &[&Task], follow: &mut Vec<Follow>) {
     let same = shown.iter().find(|task| task.key == needle);
     let href = match (same, shown) {
         (Some(task), _) | (None, [task]) => thread(task),
-        // ただの語で、無い課題を開きに行かない（`AI-82`・`t-x7k2` のように、Key には `-` が入る）。
+        // ただの語で、無い課題を開きに行かない（`EA-1`・`t-abcd` のように、Key には `-` が入る）。
         (None, []) if needle.contains('-') && is_task_key(needle) => {
             PageScreen::Task(needle.to_owned()).path()
         }

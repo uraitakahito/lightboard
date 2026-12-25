@@ -5,6 +5,7 @@
 //! - 新しい値（大きさ・鳴らす時・明暗・動き）は、1 つの名 [`SETTINGS`] に JSON でまとめる。読めない欄・知らない値の欄は、その欄だけ
 //!   既定にする（壊れた値で、ほかの欄を失わない）。
 //! - 言葉は、server も読む cookie のまま（web の側）。ほかの tab へ届けるために、替えた時に [`LANG`] にも写す。
+pub mod saved;
 pub mod screen;
 
 use egui::ThemePreference;
@@ -17,6 +18,8 @@ use crate::sound::SOUND;
 pub const SETTINGS: &str = "lightboard-settings";
 /// 選んだ言葉を、ほかの tab へ届けるために写す名（localStorage。読むのは cookie で、これは知らせだけに使う）。
 pub const LANG: &str = "lightboard-lang";
+/// 言語を覚える cookie（callboard と同じ名。server が上流に頼む言語にも使う。1 年）。
+pub const LANG_COOKIE: &str = "callboard-lang";
 
 /// 音の大きさ。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

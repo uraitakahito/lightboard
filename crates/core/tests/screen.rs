@@ -12,7 +12,7 @@ fn path_から画面を決め_同じ_path_に戻る() {
         ("/four-keys/", Screen::FourKeys),
         ("/messages", Screen::Messages),
         ("/messages/tasks", Screen::Tasks),
-        ("/messages/tasks/AI-82", Screen::Task("AI-82".to_owned())),
+        ("/messages/tasks/EA-1", Screen::Task("EA-1".to_owned())),
         (
             "/messages/tasks/roster_330",
             Screen::Task("roster_330".to_owned()),
@@ -20,6 +20,9 @@ fn path_から画面を決め_同じ_path_に戻る() {
         ("/pages/", Screen::Pages),
         ("/settings/sound", Screen::Settings(Topic::Sound)),
         ("/settings/look", Screen::Settings(Topic::Look)),
+        ("/settings/board", Screen::Settings(Topic::Board)),
+        ("/settings/saved", Screen::Settings(Topic::Saved)),
+        ("/settings/about", Screen::Settings(Topic::About)),
     ] {
         assert_eq!(Screen::parse(path), Some(screen.clone()), "{path}");
         assert_eq!(screen.path(), path);
@@ -45,11 +48,8 @@ fn 画面でない_path_は_決めない() {
         "/api/home",
         "/static/boot.js",
         "/no/such",
-        // 設定の 2 段目の分類は、まだ無い。
-        "/settings/saved",
-        "/settings/about",
-        "/settings/board",
         "/settings/",
+        "/settings/no-such",
     ] {
         assert_eq!(Screen::parse(path), None, "{path}");
     }

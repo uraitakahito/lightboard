@@ -109,6 +109,14 @@ impl Screen {
         self.folds = Folds::restore(value);
     }
 
+    /// たたんだ板（並べる順）。
+    pub fn folded_cards(&self) -> Vec<cards::Card> {
+        cards::Card::ALL
+            .into_iter()
+            .filter(|card| self.folds.folded(*card))
+            .collect()
+    }
+
     /// たたんだ板の名（ブラウザの試験が見る）。
     pub fn folded(&self) -> String {
         self.folds.saved()

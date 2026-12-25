@@ -23,6 +23,7 @@ fn home() -> Vec<u8> {
         version: version.to_owned(),
     };
     serde_json::to_vec(&Home {
+        version: "9.9.9".to_owned(),
         services: vec![
             service("castlist", up("6.0.0")),
             service("artifact-shelf", up("2.1.0")),
@@ -207,9 +208,9 @@ fn 右クリックの_menu_から_新しいタブで開き_url_を写せる() {
 #[test]
 fn 戻る_進むで_url_が替わったら_画面を合わせ_履歴には積まない() {
     let mut harness = opened("/", "/api/home", Ok(home()));
-    harness.state_mut().moved("/messages/tasks/AI-82", "");
+    harness.state_mut().moved("/messages/tasks/EA-1", "");
     harness.run();
-    assert_eq!(harness.state().status()["screen"], "/messages/tasks/AI-82");
+    assert_eq!(harness.state().status()["screen"], "/messages/tasks/EA-1");
     let effects = harness.state_mut().take_effects();
     assert!(
         !effects.iter().any(|e| matches!(e, Effect::Push(_))),

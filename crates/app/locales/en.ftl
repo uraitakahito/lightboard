@@ -32,11 +32,6 @@ switch-on = On
 switch-off = Off
 switch-label = { $name }: { $state }
 # The sound switch, shown on the Board only (the switch and words give the state; the hover text says what a click does).
-sound-name = Sound
-sound-on-why = Plays once after the board refreshes, when a confirmation page or a hands-on request newly waits for the PM. Click to turn off
-sound-locked = On, cannot play yet
-sound-locked-why = After the page is reopened, the browser does not allow sound until you click this screen once. A click anywhere allows it
-sound-off-why = Click to turn on (plays when something newly waits for the PM)
 
 # Settings
 settings-back = ← Back (Esc)
@@ -66,6 +61,44 @@ settings-motion = Motion
 settings-motion-system = Follow the OS
 settings-motion-calm = Reduced
 settings-motion-moving = Full
+settings-board = Board
+settings-board-folded = Folded cards
+settings-board-unfold = Open all
+settings-board-motion = Beads and glows on the lines follow "Motion" in "Language and look".
+settings-saved = Kept in this browser
+settings-saved-about = Values of lightboard kept in this browser. "Reset" deletes the value and goes back to the default (other open tabs get it right away).
+settings-saved-reset = Reset
+settings-saved-all = Delete all…
+settings-saved-ask = This deletes all of the following from this browser. It cannot be undone.
+settings-saved-ask-line = { $name }: { $after }
+settings-saved-kept = Not deleted: { $names } (the server also reads the language cookie; deleting the record of rung waits can ring the same wait again). Values of other sites and upstream records are not touched.
+settings-saved-forget = Delete (cannot be undone)
+settings-saved-cancel = Cancel
+saved-hidden = Projects left out of the task list
+saved-hidden-after = The projects show in the task list again
+saved-unread = Unread pages
+saved-unread-after = Unread starts from the next time you open the page list, and the current unread marks go away
+saved-unread-content = Since { $since }, { $seen } pages opened
+saved-density = Message row density
+saved-density-after = Back to "Wide"
+saved-density-dense = Dense
+saved-density-wide = Wide
+saved-folded = Folded cards on the board
+saved-folded-after = All cards on the board open
+saved-settings = Settings (sound, language and look)
+saved-settings-after = Sound turns on, and volume, when to ring, brightness and motion go back to the defaults (the language stays)
+saved-settings-changed = Changed from the defaults
+saved-settings-default = Defaults
+saved-none = None
+# 並べる時の区切り（前後の空白も字のうち）。
+saved-join = {", "}
+settings-about = About this screen
+about-version = Version of this screen: { $version }
+about-server-newer = The server is { $version }. Reload to get the new screen
+about-links = External link targets
+about-link-unset = Not set
+about-docs = Documentation
+about-docs-url = https://uraitakahito.github.io/lightboard/en/
 
 # The context menu of a link
 link-open = Open in a new tab
