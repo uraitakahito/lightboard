@@ -71,7 +71,7 @@ pub struct Shown<'a> {
 /// 古い道の取り寄せの訳。
 #[derive(Clone, Debug, PartialEq)]
 pub enum Note {
-    /// pagetray が道で絞れない（版が古いか読めない）。一覧で読めた所だけを描く。
+    /// message-records が道で絞れない（版が古いか読めない）。一覧で読めた所だけを描く。
     Unreadable,
     /// 読めなかった（網の誤りなど）。選び直すと取り寄せ直す。
     Failed(Text),

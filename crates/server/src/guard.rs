@@ -5,7 +5,7 @@
 //! 3. [`timeout`]: 答えの頭までに時間がかかりすぎれば 503。
 //! 4. [`limit`]: 本文を上限まで読む。超えれば 413。
 //!
-//! 上流（castlist・pagetray・artifact-shelf）と callboard の守りと同じ決まり。`Host`・`Origin` で断った要求は、記録に
+//! 上流（castlist・message-records・artifact-shelf）と callboard の守りと同じ決まり。`Host`・`Origin` で断った要求は、記録に
 //! 1 行残す（問い合わせごとの行は出さない）。
 use std::time::Duration;
 

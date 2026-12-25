@@ -11,9 +11,10 @@ use tokio::signal::unix::{SignalKind, signal};
 async fn main() -> ExitCode {
     if std::env::args().len() > 1 {
         eprintln!(
-            "使い方: lightboard-server（引数は無い。設定は環境変数で渡す）\n要る: {}\n任意: {}",
+            "使い方: lightboard-server（引数は無い。設定は環境変数で渡す）\n要る: {}\n任意: {}\n前の名: {}",
             config::NEEDED.join("・"),
             config::OPTIONAL.join("・"),
+            config::FORMER.join("・"),
         );
         return ExitCode::from(2);
     }
@@ -40,11 +41,11 @@ async fn serve() -> Result<(), Box<dyn std::error::Error>> {
     let listener = tokio::net::TcpListener::bind(&settings.listen).await?;
     // 待ち受けた所を出す（port を 0 にして空いた port を取らせた時も、取れた port が読める）。
     tracing::info!(
-        "lightboard {} listen={} castlist={} pagetray={} artifact-shelf={} four-keys={} actions-stopwatch={}",
+        "lightboard {} listen={} castlist={} message-records={} artifact-shelf={} four-keys={} actions-stopwatch={}",
         lightboard::VERSION,
         listener.local_addr()?,
         settings.castlist,
-        settings.pagetray,
+        settings.message_records,
         settings.artifact_shelf,
         settings.four_keys.as_deref().unwrap_or("-"),
         settings.actions_stopwatch.as_deref().unwrap_or("-"),

@@ -1,4 +1,4 @@
-//! 上流（castlist・pagetray・artifact-shelf・four-keys・actions-stopwatch）。どれも、その定義（Smithy）から作った client で
+//! 上流（castlist・message-records・artifact-shelf・four-keys・actions-stopwatch）。どれも、その定義（Smithy）から作った client で
 //! 呼ぶ（`crates/*-client`）。
 //!
 //! - HTTP の client は、TLS の無い HTTP/1.1。上流は同じ host の中の `http://` だけなので、TLS を話す crate は build しない
@@ -144,7 +144,11 @@ impl Upstreams {
     pub fn new(settings: &Settings) -> Self {
         Self {
             castlist: connect!(castlist_client, "castlist", &settings.castlist),
-            pagetray: connect!(pagetray_client, "pagetray", &settings.pagetray),
+            pagetray: connect!(
+                pagetray_client,
+                "message-records",
+                &settings.message_records
+            ),
             artifact_shelf: connect!(
                 artifact_shelf_client,
                 "artifact-shelf",
@@ -259,7 +263,7 @@ impl Upstreams {
 }
 
 impl Upstreams {
-    /// pagetray が道の id で絞れるか（版が 4.2.0 以上か）。版を読めない時は、絞れない物とする（4.1.0 以下は道の id を読み捨てて
+    /// message-records が道の id で絞れるか（版が 4.2.0 以上か）。版を読めない時は、絞れない物とする（4.1.0 以下は道の id を読み捨てて
     /// 全部を返すので、読めない時に聞くと、みなを道と取り違えうる）。
     pub async fn routes_readable(&self) -> bool {
         let version = health!(&self.pagetray).await;

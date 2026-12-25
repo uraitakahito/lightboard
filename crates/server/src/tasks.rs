@@ -1,6 +1,6 @@
 //! `GET /api/tasks?project=…&days=…`（課題の一覧）と `GET /api/tasks/{key}?project=…`（課題 1 つのやりとり）。
 //!
-//! pagetray の記録を読み、core の計算（[`lightboard_core::tasks`]）でまとめて返す。閉じた課題を見分けるのに、castlist のセッションの終わりも
+//! message-records の記録を読み、core の計算（[`lightboard_core::tasks`]）でまとめて返す。閉じた課題を見分けるのに、castlist のセッションの終わりも
 //! 読む（読めなければ、無しでまとめる）。
 use std::sync::Arc;
 use std::time::Duration;
@@ -27,7 +27,7 @@ use crate::upstream::castlist::Sessions;
 use crate::upstream::pagetray::Search;
 use crate::upstream::{CANDIDATE_TIMEOUT, Failure, Upstream, Upstreams};
 
-/// 1 度に引く数（pagetray の上限）。
+/// 1 度に引く数（message-records の上限）。
 const PAGE_SIZE: i32 = 1000;
 
 /// 続きを読む長さ（初めの頼みから）。過ぎたら、読めた所までで答える（守りの層の時間切れで、みな失うより良い）。
@@ -186,7 +186,7 @@ pub(crate) async fn left(
 
 /// 課題の記録の Key（課題の Key と、`<課題の Key>.` で始まるメンバーの Key）と、漏れが在るかもしれないかの印。
 ///
-/// 候補は新しい 100 個まで。名指した Key がその中に無い時だけ、pagetray が後ろに 1 つ足す。その時は古い課題で、メンバーの Key が
+/// 候補は新しい 100 個まで。名指した Key がその中に無い時だけ、message-records が後ろに 1 つ足す。その時は古い課題で、メンバーの Key が
 /// 候補から漏れているかもしれない（名の決まっている `.staff` は、いつも読む）。
 async fn keys_of(pagetray: &Upstream<Client>, task: &str) -> (Vec<String>, bool) {
     const CANDIDATES: usize = 100;

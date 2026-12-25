@@ -9,7 +9,7 @@ Released images are at `ghcr.io/uraitakahito/lightboard:v<version>` (arm64; each
 ```sh
 docker run --rm -p 127.0.0.1:18810:8080 \
   -e LIGHTBOARD_CASTLIST_URL=http://<host>:<port> \
-  -e LIGHTBOARD_PAGETRAY_URL=http://<host>:<port> \
+  -e LIGHTBOARD_MESSAGE_RECORDS_URL=http://<host>:<port> \
   -e LIGHTBOARD_ARTIFACT_SHELF_URL=http://<host>:<port> \
   ghcr.io/uraitakahito/lightboard:v<version>
 ```
@@ -22,7 +22,7 @@ To run from source you need Rust (the version is in `rust-toolchain.toml`), `cur
 ci/build-web.sh   # builds the screens to wasm in crates/server/web/, which the server embeds
 LIGHTBOARD_LISTEN=127.0.0.1:18810 \
 LIGHTBOARD_CASTLIST_URL=http://<host>:<port> \
-LIGHTBOARD_PAGETRAY_URL=http://<host>:<port> \
+LIGHTBOARD_MESSAGE_RECORDS_URL=http://<host>:<port> \
 LIGHTBOARD_ARTIFACT_SHELF_URL=http://<host>:<port> \
   cargo run --release -p lightboard
 ```
@@ -35,7 +35,8 @@ Settings are environment variables, read once at startup. If one is malformed, t
 |---|---|---|
 | `LIGHTBOARD_LISTEN` | Address to listen on | `0.0.0.0:8080` |
 | `LIGHTBOARD_CASTLIST_URL` | castlist (sessions and usage) | none (required) |
-| `LIGHTBOARD_PAGETRAY_URL` | pagetray (messages) | none (required) |
+| `LIGHTBOARD_MESSAGE_RECORDS_URL` | message-records (messages) | none (required) |
+| `LIGHTBOARD_PAGETRAY_URL` | Former name of `LIGHTBOARD_MESSAGE_RECORDS_URL` (message-records was formerly pagetray). Read only when the new name is not set | none (former name) |
 | `LIGHTBOARD_ARTIFACT_SHELF_URL` | artifact-shelf (pages and files) | none (required) |
 | `LIGHTBOARD_FOUR_KEYS_URL` | four-keys (the four DORA metrics) | none (Four Keys shows the name of this setting) |
 | `LIGHTBOARD_ACTIONS_STOPWATCH_URL` | actions-stopwatch (CI waiting and run times) | none (no CI on Network and Board) |
@@ -59,7 +60,7 @@ The commands to start it are in "[Start](#start)" above. `<port>` below is the p
 2. Open `http://127.0.0.1:<port>/`. Under "Upstreams", Home shows the version of each upstream it can reach and the reason for each one it cannot. Without a browser: `curl -s http://127.0.0.1:<port>/api/home`.
 3. Make sure it is not open to the LAN: `lsof -nP -iTCP:<port> -sTCP:LISTEN` must list `127.0.0.1:<port>` only. If you see `*:<port>`, `127.0.0.1:` is missing from `-p`.
 
-**Screen URLs return 200 even when an upstream is down or a parameter is wrong**, because the screen loads first and shows the reason itself. To monitor by status code, use `/healthz` for lightboard, `/api/usage` for castlist, `/api/messages` for pagetray and `/api/pages` for artifact-shelf (503 when the upstream cannot be reached). `/api/home`, `/api/board` and `/api/four-keys` return 200 even then, with the reason in the body.
+**Screen URLs return 200 even when an upstream is down or a parameter is wrong**, because the screen loads first and shows the reason itself. To monitor by status code, use `/healthz` for lightboard, `/api/usage` for castlist, `/api/messages` for message-records and `/api/pages` for artifact-shelf (503 when the upstream cannot be reached). `/api/home`, `/api/board` and `/api/four-keys` return 200 even then, with the reason in the body.
 
 ## Upgrade
 

@@ -213,7 +213,7 @@ async fn 読めない節にだけ_訳を入れる() {
     let board: Board = read(&app(&castlist.url(), NOWHERE, NOWHERE_TOO), "/api/board").await;
     assert_eq!(board.members.ready().unwrap().len(), 2);
     let pagetray = Text::new("upstream-failed")
-        .with("service", "pagetray")
+        .with("service", "message-records")
         .with("why", Text::new("upstream-unreachable"));
     assert!(matches!(&board.messages, Section::Failed(why) if *why == pagetray));
     assert!(board.pages.failed().is_some() && board.work.failed().is_some());

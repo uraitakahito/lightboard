@@ -3,7 +3,10 @@ use lightboard::config::Settings;
 
 const NEEDED: [(&str, &str); 3] = [
     ("LIGHTBOARD_CASTLIST_URL", "http://castlist.box:8080"),
-    ("LIGHTBOARD_PAGETRAY_URL", "http://pagetray.box:8080/"),
+    (
+        "LIGHTBOARD_MESSAGE_RECORDS_URL",
+        "http://message-records.box:8080/",
+    ),
     (
         "LIGHTBOARD_ARTIFACT_SHELF_URL",
         "http://artifact-shelf.box:8080",
@@ -27,7 +30,7 @@ fn 聞く先の_3_つだけを書けば_ほかは既定() {
     assert_eq!(settings.listen, "0.0.0.0:8080");
     assert_eq!(settings.castlist, "http://castlist.box:8080");
     // 後ろの / は落とす。
-    assert_eq!(settings.pagetray, "http://pagetray.box:8080");
+    assert_eq!(settings.message_records, "http://message-records.box:8080");
     assert_eq!(settings.artifact_shelf, "http://artifact-shelf.box:8080");
     assert_eq!(settings.four_keys, None);
     assert_eq!(settings.actions_stopwatch, None);
@@ -104,10 +107,11 @@ fn 聞く先は_http_と_host_と_port_の形だけを受ける() {
 }
 
 #[test]
-fn artifact_shelf_と_pagetray_に同じ所を書けば断る() {
+fn artifact_shelf_と_message_records_に同じ所を書けば断る() {
     // 2 つは別の server。取り違えて書くと、ページの一覧が読めないまま起きてしまう。
-    let error = read(&[("LIGHTBOARD_ARTIFACT_SHELF_URL", "http://PAGETRAY.box:8080")]).unwrap_err();
-    assert!(error.contains("LIGHTBOARD_PAGETRAY_URL"), "{error}");
+    let shelf = "LIGHTBOARD_ARTIFACT_SHELF_URL";
+    let error = read(&[(shelf, "http://MESSAGE-RECORDS.box:8080")]).unwrap_err();
+    assert!(error.contains("LIGHTBOARD_MESSAGE_RECORDS_URL"), "{error}");
 }
 
 #[test]
@@ -136,9 +140,49 @@ fn 使い方に出す名は_頭の表の名と合う() {
         rows.map(|row| row.0).collect()
     };
     assert_eq!(named(true), lightboard::config::NEEDED);
+    // 前の名の行（既定の欄に「（前の名）」）。
+    let former: Vec<_> = source
+        .lines()
+        .filter(|line| line.starts_with("//! | `") && line.contains("（前の名）"))
+        .filter_map(|line| line.strip_prefix("//! | `")?.split('`').next())
+        .collect();
+    assert_eq!(former, lightboard::config::FORMER);
     let mut optional = lightboard::config::OPTIONAL.to_vec();
-    let mut listed = named(false);
+    let mut listed: Vec<_> = named(false)
+        .into_iter()
+        .filter(|name| !former.contains(name))
+        .collect();
     optional.sort_unstable();
     listed.sort_unstable();
     assert_eq!(listed, optional);
+}
+
+#[test]
+fn message_records_の聞く先は_新しい名を先に読み_無ければ前の名_どちらも無ければ断る() {
+    let (new, old) = ("LIGHTBOARD_MESSAGE_RECORDS_URL", "LIGHTBOARD_PAGETRAY_URL");
+    let records = |settings: Settings| settings.message_records;
+    // 両方在る: 新しい名。
+    let both = read(&[
+        (new, "http://message-records.box:8080"),
+        (old, "http://pagetray.box:8080"),
+    ]);
+    assert_eq!(records(both.unwrap()), "http://message-records.box:8080");
+    // 新しい名だけ。
+    let only_new = read(&[(new, "http://message-records.box:8081")]);
+    assert_eq!(
+        records(only_new.unwrap()),
+        "http://message-records.box:8081"
+    );
+    // 前の名だけ（新しい名を空にすると、無いのと同じ）。
+    let only_old = read(&[(new, ""), (old, "http://pagetray.box:8080/")]);
+    assert_eq!(records(only_old.unwrap()), "http://pagetray.box:8080");
+    // どちらも無い: 新しい名を書いて断り、前の名も読むと言う。
+    let error = read(&[(new, ""), (old, "")]).unwrap_err();
+    assert!(error.starts_with(new) && error.contains(old), "{error}");
+    // 新しい名が在れば、前の名の形が違っても読まない。
+    let ignored = read(&[
+        (new, "http://message-records.box:8080"),
+        (old, "https://wrong"),
+    ]);
+    assert!(ignored.is_ok());
 }

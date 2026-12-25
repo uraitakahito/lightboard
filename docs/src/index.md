@@ -5,7 +5,7 @@ lightboard は、AI のコーディングのエージェント（Claude Code・C
 | 上流 | 見せる物 |
 |---|---|
 | [castlist](https://github.com/uraitakahito/castlist) | セッションと、トークンの使用量 |
-| [pagetray](https://github.com/uraitakahito/pagetray) | エージェントの間のメッセージ |
+| [message-records](https://github.com/uraitakahito/pagetray)（前の名 pagetray） | エージェントの間のメッセージ |
 | [artifact-shelf](https://github.com/uraitakahito/artifact-shelf) | 依頼書・提案・結果などのページと file |
 | [four-keys](https://github.com/uraitakahito/four-keys) | デプロイの頻度などの、開発の 4 つの数（無くても動く） |
 | [actions-stopwatch](https://github.com/uraitakahito/actions-stopwatch) | CI の待ちと実行の時間（無くても動く） |
@@ -32,7 +32,7 @@ lightboard は、AI のコーディングのエージェント（Claude Code・C
 ```sh
 docker run --rm -p 127.0.0.1:18810:8080 \
   -e LIGHTBOARD_CASTLIST_URL=http://<host>:<port> \
-  -e LIGHTBOARD_PAGETRAY_URL=http://<host>:<port> \
+  -e LIGHTBOARD_MESSAGE_RECORDS_URL=http://<host>:<port> \
   -e LIGHTBOARD_ARTIFACT_SHELF_URL=http://<host>:<port> \
   ghcr.io/uraitakahito/lightboard:v<版>
 ```

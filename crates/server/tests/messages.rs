@@ -137,7 +137,7 @@ async fn 候補だけが読めなければ_一覧は返し_そこに訳を入れ
     assert_eq!(answer.messages.len(), 1);
     let why = Text::new("upstream-returned").with("status", 500);
     let why = Text::new("upstream-failed")
-        .with("service", "pagetray")
+        .with("service", "message-records")
         .with("why", why);
     assert_eq!(answer.counts, Some(Section::Failed(why)));
 }
@@ -155,7 +155,7 @@ async fn 候補だけが遅ければ_一覧を待たせずに返す() {
     assert!(started.elapsed() < Duration::from_secs(2));
     assert_eq!(answer.messages.len(), 1);
     let why = Text::new("upstream-failed")
-        .with("service", "pagetray")
+        .with("service", "message-records")
         .with("why", Text::new("upstream-slow"));
     assert_eq!(answer.counts, Some(Section::Failed(why)));
 }
@@ -180,7 +180,7 @@ async fn 引数の誤りと_聞けない時は_訳を返す() {
     let (status, headers, body) = send(&app(NOWHERE), get("/api/messages")).await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
     let why = Text::new("upstream-failed")
-        .with("service", "pagetray")
+        .with("service", "message-records")
         .with("why", Text::new("upstream-unreachable"));
     assert_eq!(problem(&headers, &body, "Unavailable").why, why);
 
@@ -197,7 +197,7 @@ async fn 引数の誤りと_聞けない時は_訳を返す() {
     let (status, headers, body) = send(&app(&pagetray.url()), request).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     let why = Text::new("upstream-rejected")
-        .with("service", "pagetray")
+        .with("service", "message-records")
         .with("detail", "state が違う");
     assert_eq!(problem(&headers, &body, "ValidationException").why, why);
 }

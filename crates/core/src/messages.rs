@@ -1,4 +1,4 @@
-//! `GET /api/messages` の答え: メッセージの記録の一覧（pagetray が持つ物。新しい順）。時刻は UNIX のミリ秒。
+//! `GET /api/messages` の答え: メッセージの記録の一覧（message-records が持つ物。新しい順）。時刻は UNIX のミリ秒。
 use serde::{Deserialize, Serialize};
 
 use crate::clock;
@@ -57,7 +57,7 @@ pub struct Message {
     pub text: String,
     /// 送り手が書いた、送った時刻。
     pub sent_at: i64,
-    /// `waiting`・`delivered`・`undeliverable`・`expired`・`carried`（pagetray の決まり）。
+    /// `waiting`・`delivered`・`undeliverable`・`expired`・`carried`（message-records の決まり）。
     pub state: String,
     pub delivered_at: Option<i64>,
     /// どの時に渡したか（送り手の道具が書いた名）。
@@ -133,7 +133,7 @@ impl Batch for Messages {
     }
 }
 
-/// 記録が置かれた・書き足された知らせの中身（pagetray の記録そのもの）の、後から替わる欄。
+/// 記録が置かれた・書き足された知らせの中身（message-records の記録そのもの）の、後から替わる欄。
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Change {

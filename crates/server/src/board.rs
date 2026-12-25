@@ -1,4 +1,4 @@
-//! `GET /api/board`（引数は無い）: 現況の材料。castlist・pagetray・artifact-shelf・actions-stopwatch に同時に聞き、core の計算
+//! `GET /api/board`（引数は無い）: 現況の材料。castlist・message-records・artifact-shelf・actions-stopwatch に同時に聞き、core の計算
 //! （[`lightboard_core::board`]）でまとめて返す。
 //!
 //! どれかが読めなくても、読めた節は出す（答えはいつも 200）。画面は、知らせのたびと、時々に読み直す。

@@ -52,7 +52,7 @@ async fn 上流_5_つの版を_決まった順に返す() {
         [
             ("castlist".to_owned(), up("6.0.0")),
             ("artifact-shelf".to_owned(), up("2.1.0")),
-            ("pagetray".to_owned(), up("4.0.2")),
+            ("message-records".to_owned(), up("4.0.2")),
             ("four-keys".to_owned(), up("0.3.0")),
             ("actions-stopwatch".to_owned(), up("0.1.0")),
         ]

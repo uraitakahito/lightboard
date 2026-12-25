@@ -4,7 +4,8 @@
 //! |---|---|---|
 //! | `LIGHTBOARD_LISTEN` | 待ち受ける所 | `0.0.0.0:8080` |
 //! | `LIGHTBOARD_CASTLIST_URL` | castlist に聞く先（セッションと使用量） | 無い（要る） |
-//! | `LIGHTBOARD_PAGETRAY_URL` | pagetray に聞く先（メッセージの記録） | 無い（要る） |
+//! | `LIGHTBOARD_MESSAGE_RECORDS_URL` | message-records に聞く先（メッセージの記録） | 無い（要る） |
+//! | `LIGHTBOARD_PAGETRAY_URL` | `LIGHTBOARD_MESSAGE_RECORDS_URL` の前の名（message-records の前の名は pagetray）。新しい名が無い時だけ読む | 無い（前の名） |
 //! | `LIGHTBOARD_ARTIFACT_SHELF_URL` | artifact-shelf に聞く先（ページと file） | 無い（要る） |
 //! | `LIGHTBOARD_FOUR_KEYS_URL` | four-keys に聞く先（開発の 4 つの数） | 無い（任意） |
 //! | `LIGHTBOARD_ACTIONS_STOPWATCH_URL` | actions-stopwatch に聞く先（CI の待ちと実行の時間） | 無い（任意） |
@@ -22,12 +23,13 @@ use lightboard_core::links::Links;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
-/// 要る環境変数と、任意の環境変数の名（使い方に出す）。
+/// 要る環境変数と、任意の環境変数と、前の名の環境変数（新しい名が無い時だけ読む）の名（使い方に出す）。
 pub const NEEDED: [&str; 3] = [
     "LIGHTBOARD_CASTLIST_URL",
-    "LIGHTBOARD_PAGETRAY_URL",
+    "LIGHTBOARD_MESSAGE_RECORDS_URL",
     "LIGHTBOARD_ARTIFACT_SHELF_URL",
 ];
+pub const FORMER: [&str; 1] = ["LIGHTBOARD_PAGETRAY_URL"];
 pub const OPTIONAL: [&str; 8] = [
     "LIGHTBOARD_LISTEN",
     "LIGHTBOARD_FOUR_KEYS_URL",
@@ -51,7 +53,8 @@ const DEFAULT_AUTHZDESK_LINK: &str = "http://127.0.0.1:8805";
 pub struct Settings {
     pub listen: String,
     pub castlist: String,
-    pub pagetray: String,
+    /// message-records（前の名は pagetray）。
+    pub message_records: String,
     pub artifact_shelf: String,
     /// 任意の聞く先。
     pub four_keys: Option<String>,
@@ -84,18 +87,26 @@ impl Settings {
         let link = |name: &str, default: &str| -> Result<String, String> {
             Ok(optional(name)?.unwrap_or_else(|| default.to_owned()))
         };
-        let pagetray = needed("LIGHTBOARD_PAGETRAY_URL")?;
+        // 新しい名を先に読み、無ければ前の名を読む（前の名の読みは、ai が外してよいと知らせるまで残す）。
+        let message_records = match optional("LIGHTBOARD_MESSAGE_RECORDS_URL")? {
+            Some(url) => url,
+            None => optional("LIGHTBOARD_PAGETRAY_URL")?.ok_or_else(|| {
+                "LIGHTBOARD_MESSAGE_RECORDS_URL が無い（聞く先を http://<host>:<port> の形で書く。前の名 \
+                 LIGHTBOARD_PAGETRAY_URL も読む）"
+                    .to_owned()
+            })?,
+        };
         let artifact_shelf = needed("LIGHTBOARD_ARTIFACT_SHELF_URL")?;
         // 2 つは別の server。scheme と host は字の大小を見ない。
-        if artifact_shelf.eq_ignore_ascii_case(&pagetray) {
+        if artifact_shelf.eq_ignore_ascii_case(&message_records) {
             return Err(format!(
-                "LIGHTBOARD_ARTIFACT_SHELF_URL は LIGHTBOARD_PAGETRAY_URL と別の server を書く（どちらも {pagetray}）"
+                "LIGHTBOARD_ARTIFACT_SHELF_URL は LIGHTBOARD_MESSAGE_RECORDS_URL と別の server を書く（どちらも {message_records}）"
             ));
         }
         Ok(Self {
             listen: get("LIGHTBOARD_LISTEN").unwrap_or_else(|| DEFAULT_LISTEN.to_owned()),
             castlist: needed("LIGHTBOARD_CASTLIST_URL")?,
-            pagetray,
+            message_records,
             artifact_shelf,
             four_keys: optional("LIGHTBOARD_FOUR_KEYS_URL")?,
             actions_stopwatch: optional("LIGHTBOARD_ACTIONS_STOPWATCH_URL")?,
