@@ -362,16 +362,14 @@ impl Map {
     fn fitted(&self, aspect: f32) -> Camera {
         let person = self.plan.person;
         let ends = self.plan.hubs.iter().flat_map(|hub| {
-            let ([x, _, z], r) = (hub.at, hub.radius + 70.0);
-            [
-                [x - r, 0.0, z],
-                [x + r, 0.0, z],
-                [x, 0.0, z - r],
-                [x, 0.0, z + r],
-            ]
+            let ([x, y, z], r) = (hub.at, hub.radius + 70.0);
+            [[x - r, y, z], [x + r, y, z], [x, y, z - r], [x, y, z + r]]
         });
         let top = [person[0], person[1] + 40.0, person[2]];
-        let ends: Vec<Point> = ends.chain([top]).collect();
+        // CEO の横に居る者と、その名札の分。
+        let beside = self.plan.beside.iter().map(|n| self.plan.spots[*n]);
+        let beside = beside.map(|[x, y, z]| [x + 70.0, y, z]);
+        let ends: Vec<Point> = ends.chain([top]).chain(beside).collect();
         let square = Rect::from_center_size(Pos2::ZERO, vec2(aspect, 1.0) * 1000.0);
         let mut camera = Camera {
             target: [person[0], 0.0, 0.0],
@@ -413,10 +411,23 @@ impl Map {
         let flow = board.messages.ready();
         for hub in &self.plan.hubs {
             ring(&mut scene, hub.at, hub.radius);
-            for lead in hub.leads.iter().filter_map(|n| self.spot(&members[*n].id)) {
+            // 上の居ない TPM（Director と、組織の段の無い時の TPM）は、CEO へ線を引く。Director の下の TPM の線は、メンバーの
+            // 上への線（[`Self::member`]）で引く。
+            let tops = hub.leads.iter().map(|n| &members[*n]);
+            let tops = tops.filter(|lead| lead.lead.is_none());
+            for lead in tops.filter_map(|lead| self.spot(&lead.id)) {
                 let ink = Ink::new(LINES, 0.45, 0.8);
                 scene.beams.push(beam(lead, self.plan.person, 0.7, ink));
             }
+        }
+        for at in self
+            .plan
+            .beside
+            .iter()
+            .filter_map(|n| self.spot(&members[*n].id))
+        {
+            let ink = Ink::new(LINES, 0.45, 0.8);
+            scene.beams.push(beam(self.plan.person, at, 0.7, ink));
         }
         for (n, member) in members.iter().enumerate() {
             self.member(&mut scene, n, member, members, flow);
@@ -846,7 +857,7 @@ impl Map {
         });
         let mut tags = vec![Tag {
             at: self.plan.person,
-            name: "Product Manager".to_owned(),
+            name: "CEO".to_owned(),
             under,
             more: None,
             href: Some(href(&PageScreen::Pages, "reply", "waiting")),
@@ -892,9 +903,10 @@ impl Map {
                 }
                 None => lead.and_then(|lead| waits::brief(lead, now, INK)),
             };
+            let title = if hub.director { "Director" } else { "TPM" };
             tags.push(Tag {
                 at: lead.and_then(|lead| self.spot(&lead.id)).unwrap_or(hub.at),
-                name: "TPM".to_owned(),
+                name: title.to_owned(),
                 under: (!under.is_empty()).then_some((under, ink)),
                 more,
                 href: lead.map(|lead| session_href(&lead.id)),
@@ -935,6 +947,22 @@ impl Map {
                     href: href.or_else(|| Some(session_href(&first.id))),
                 });
             }
+        }
+        // CEO の横に居る者（Auditor）。名は宛先の名（無ければセッションの名）、下に自分で言う待ち。
+        for member in self.plan.beside.iter().map(|n| &members[*n]) {
+            let Some(at) = self.spot(&member.id) else {
+                continue;
+            };
+            tags.push(Tag {
+                at,
+                name: member
+                    .address
+                    .clone()
+                    .unwrap_or_else(|| member.name.clone()),
+                under: waits::brief(member, now, INK),
+                more: None,
+                href: Some(session_href(&member.id)),
+            });
         }
         tags
     }
@@ -1322,6 +1350,7 @@ mod tests {
             task: task.map(str::to_owned),
             address: Some(address),
             lead: (role != "tpm").then(|| format!("{project}-tpm")),
+            tier: None,
             model: None,
             effort: None,
             since: NOW - 60 * MINUTE,

@@ -6,7 +6,8 @@
 //!   いくつも居れば（交代の途中）、後から来た方。ただし送り手は、記録にセッションの id が在れば、それで結ぶ（交代の前に送った
 //!   物を、後のメンバーの物にしない）。
 //! - **親子**は、起こした線でなく、今の受け持ちで結ぶ（課題のメンバーは project の TPM に、課題の中のほかのメンバーは、課題の
-//!   メンバーに）。起こした側が交代して居なくなっても、つながりが切れない。
+//!   メンバーに）。起こした側が交代して居なくなっても、つながりが切れない。組織の段の設定が在れば、ほかの project の TPM を
+//!   Director に結び、Director と Auditor に CEO から見た段を付ける（[`crate::org`]）。
 //! - **待ち**は、メンバーが自分で言う、今していることか待っている物の字（castlist が、セッションごとに最後の 1 つを持つ）。**止まって
 //!   いる時間**は、最後に道具を呼んだ時刻と、待ちを替えた時刻の、新しい方から数える（[`still`]）。
 //! - **返事待ち**は、課題の一覧と同じ期間・同じ計算（[`crate::tasks::summarize`]）。メンバーの居る課題だけを返す。
@@ -17,6 +18,7 @@ use serde::{Deserialize, Serialize};
 use crate::graph::ci::Ci;
 use crate::graph::lanes::{Place, Row};
 use crate::messages::{Message, WAITING};
+use crate::org::{Org, Tier};
 use crate::pages::Page;
 use crate::routes::Route;
 use crate::section::Section;
@@ -28,6 +30,8 @@ const DONE: usize = 60;
 
 /// TPM の宛先の名と、役割の名。
 const TPM: &str = "tpm";
+/// Auditor の役割の名。
+const AUDITOR: &str = "auditor";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -58,6 +62,9 @@ pub struct Member {
     pub address: Option<String>,
     /// 今の受け持ちの上のメンバーの id。
     pub lead: Option<String>,
+    /// CEO から見た段（組織の段の設定が在る時の、Director と Auditor だけ）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tier: Option<Tier>,
     pub model: Option<String>,
     pub effort: Option<String>,
     /// 来た時刻。
@@ -305,6 +312,8 @@ pub struct Source {
     pub pages: Section<Shelf>,
     pub ci: Option<Section<Ci>>,
     pub work: Section<(Vec<Work>, bool)>,
+    /// 組織の段の設定。
+    pub org: Org,
 }
 
 /// 今居るセッション。
@@ -325,7 +334,9 @@ pub struct Messages {
 }
 
 pub fn build(source: Source) -> Board {
-    let members = source.sessions.map(|here| members(here, source.now));
+    let members = source
+        .sessions
+        .map(|here| members(here, source.now, &source.org));
     let present = members.ready().map(Vec::as_slice).unwrap_or_default();
     let messages = source
         .messages
@@ -355,7 +366,7 @@ fn task_of(row: &Row) -> Option<String> {
     }
 }
 
-fn members(here: Vec<Present>, now: i64) -> Vec<Member> {
+fn members(here: Vec<Present>, now: i64, org: &Org) -> Vec<Member> {
     let mut members: Vec<Member> = here
         .into_iter()
         .filter(|one| one.row.kind != "human")
@@ -368,6 +379,7 @@ fn members(here: Vec<Present>, now: i64) -> Vec<Member> {
                 task: task_of(&row),
                 address: address.or_else(|| role.clone().filter(|role| role == TPM)),
                 lead: None,
+                tier: None,
                 since: row.entered.unwrap_or(row.received),
                 still: still(now, wait.as_ref(), active),
                 pace: pace(now, wait.as_ref(), active),
@@ -387,7 +399,36 @@ fn members(here: Vec<Present>, now: i64) -> Vec<Member> {
     for (member, lead) in members.iter_mut().zip(leads) {
         member.lead = lead;
     }
+    if org.on() {
+        rank(&mut members, org);
+    }
     members
+}
+
+/// 組織の段: 上に立つ project の TPM（来た順でいちばん後の者）を Director にし、ほかの project の TPM の上にする。Auditor は
+/// CEO の横に置く。Director の上は無い（自分の project の TPM を自分の下にしない）。
+fn rank(members: &mut [Member], org: &Org) {
+    let is_tpm = |member: &Member| member.address.as_deref() == Some(TPM);
+    let in_director = |member: &Member| {
+        member
+            .project
+            .as_deref()
+            .is_some_and(|p| org.is_director(p))
+    };
+    let director = members
+        .iter()
+        .rfind(|member| is_tpm(member) && in_director(member))
+        .map(|member| member.id.clone());
+    for member in members.iter_mut() {
+        if is_tpm(member) && in_director(member) {
+            member.tier = Some(Tier::Director);
+        } else if is_tpm(member) {
+            member.lead.clone_from(&director);
+        } else if member.role.as_deref() == Some(AUDITOR) {
+            member.tier = Some(Tier::BesideCeo);
+            member.lead = None;
+        }
+    }
 }
 
 /// 宛先の名から、今居るメンバーを引く。

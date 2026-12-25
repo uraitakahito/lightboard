@@ -15,6 +15,7 @@ use lightboard_core::board::{
 };
 use lightboard_core::exchanges::Holder;
 use lightboard_core::graph::ci::{Repo, Run, Source, State, build};
+use lightboard_core::org::Tier;
 use lightboard_core::pages::Page;
 use lightboard_core::period::Window;
 use lightboard_core::routes::{End, Read, Route, Step};
@@ -40,6 +41,7 @@ fn member(id: &str, role: &str, task: Option<&str>, lead: Option<&str>) -> Membe
         task: task.map(str::to_owned),
         address: Some(address),
         lead: lead.map(str::to_owned),
+        tier: None,
         model: Some("claude-opus-5-6".to_owned()),
         effort: Some("high".to_owned()),
         since: NOW - 90 * MINUTE,
@@ -224,6 +226,90 @@ fn 置き方は_project_の輪の真ん中が_tpm_で_課題のメンバーは�
     // Product Manager は、2 つの輪の間の上。
     let [x, y, _] = plan.person;
     assert!(garden.at[0] < x && x < plan.hubs[1].at[0] && y > 100.0);
+}
+
+/// 組織の段の在る現況: w-garden（作り物の現況）と w-pond の TPM の上に、w-hq の Director。Auditor は CEO の横。
+fn company() -> Board {
+    let mut board = board();
+    let Section::Ready(members) = &mut board.members else {
+        unreachable!()
+    };
+    members[0].lead = Some("boss".to_owned());
+    let mut pond = member("tpm-2", "tpm", None, Some("boss"));
+    pond.project = Some("w-pond".to_owned());
+    let mut boss = member("boss", "tpm", None, None);
+    boss.project = Some("w-hq".to_owned());
+    boss.tier = Some(Tier::Director);
+    let mut shared = member("shared", "devops-engineer", None, Some("boss"));
+    shared.project = Some("w-hq".to_owned());
+    let mut audit = member("audit", "auditor", None, None);
+    audit.tier = Some(Tier::BesideCeo);
+    members.extend([pond, boss, shared, audit]);
+    board
+}
+
+#[test]
+fn 組織の段が在れば_director_の輪は_ほかの輪と_ceo_の間に上がり_auditor_は_ceo_の横() {
+    let members = company().members.ready().unwrap().clone();
+    let at = |id: &str| members.iter().position(|m| m.id == id).unwrap();
+    let plan = plan(&members);
+    let projects: Vec<(&str, bool)> = plan
+        .hubs
+        .iter()
+        .map(|hub| (&*hub.project, hub.director))
+        .collect();
+    assert_eq!(
+        projects,
+        [("w-garden", false), ("w-hq", true), ("w-pond", false)]
+    );
+    let (garden, hq, pond) = (&plan.hubs[0], &plan.hubs[1], &plan.hubs[2]);
+    // Director の輪は、ほかの輪より上で、CEO より下。横は CEO と同じ（ほかの輪の真ん中）。
+    assert!(garden.at[1] < hq.at[1] && hq.at[1] < plan.person[1]);
+    assert_eq!(garden.at[1], pond.at[1]);
+    assert_eq!(hq.at[0], plan.person[0]);
+    assert!(garden.at[0] < hq.at[0] && hq.at[0] < pond.at[0]);
+    // Director の project のメンバーは、Director の輪の高さ。
+    assert_eq!(plan.spots[at("shared")][1], hq.at[1]);
+    // Auditor は輪に入らず、CEO と同じ高さの横。
+    assert_eq!(plan.beside, [at("audit")]);
+    let islands = plan.hubs.iter().flat_map(|hub| &hub.islands);
+    assert!(
+        islands
+            .flat_map(|island| &island.members)
+            .all(|n| *n != at("audit"))
+    );
+    let [x, y, _] = plan.spots[at("audit")];
+    assert!(x > plan.person[0] && y == plan.person[1]);
+}
+
+#[test]
+fn 組織の段が無ければ_輪はみな同じ高さで_ceo_の横に誰も居ない() {
+    let mut members = board().members.ready().unwrap().clone();
+    let mut audit = member("audit", "auditor", None, Some("tpm"));
+    audit.address = Some("audit".to_owned());
+    members.push(audit);
+    let plan = plan(&members);
+    assert!(
+        plan.hubs
+            .iter()
+            .all(|hub| !hub.director && hub.at[1] == 0.0)
+    );
+    assert!(plan.beside.is_empty());
+}
+
+#[test]
+fn 組織の段の札は_上が_ceo_director_の輪が_director_で_auditor_も名札を持つ() {
+    let harness = opened_in(&company(), Lang::Ja, vec2(1440.0, 900.0));
+    let tags = |label: &str| {
+        harness
+            .query_all_by_role_and_label(Kind::Link, label)
+            .count()
+    };
+    assert_eq!(tags("CEO"), 1);
+    assert_eq!(tags("Director"), 1);
+    assert_eq!(tags("TPM"), 2);
+    assert_eq!(tags("audit"), 1);
+    assert_eq!(tags("Product Manager"), 0);
 }
 
 #[test]
@@ -982,7 +1068,7 @@ fn 板の外で引くと図が回り_板の上で引いても回らない() {
 fn 板をみなたたむと_図が大きくなる() {
     let mut harness = opened_in(&crowd(6), Lang::Ja, vec2(1440.0, 900.0));
     let spread = |harness: &Harness<'_, App>| {
-        let person = tag_at(harness, "Product Manager");
+        let person = tag_at(harness, "CEO");
         let links = harness.query_all_by_role_and_label(Kind::Link, "TPM");
         let far = links.map(|tpm| tpm.rect().center().distance(person));
         far.fold(0.0, f32::max)

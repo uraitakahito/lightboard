@@ -2,6 +2,12 @@
 
 版ごとに、画面と、上流（castlist・artifact-shelf・message-records・four-keys・actions-stopwatch）の要る版と、動かし方（設定・image）が変わったかを書く。release の workflow は、tag の版の節（`## <版>`）が無いと何も出さない（`ci/check-release-version.sh`）。出す前の変更は `## Unreleased` の節に書き、出す時にその節を版の節にする。
 
+## Unreleased
+
+- 現況: 組織の段を描けるようにした。設定 `LIGHTBOARD_DIRECTOR_PROJECT`（上に立つ project）が在れば、その project の輪をほかの輪と CEO の間の段に上げ、その TPM の席を「Director」と書き、ほかの project の TPM から Director・Director から CEO へ上下の線を引く。Auditor は CEO の横に置く。設定が無ければ今までどおり（名指した project に TPM が居ない時も、ほかの TPM の上を描かないだけ）
+- 現況: 図の上の人の札を「Product Manager」から「CEO」にした（ほかの画面の字はまだ替えない）
+- `GET /api/board` のメンバーに、CEO から見た段（`tier`。`director`・`besideCeo`。組織の段の設定が在る時だけ）を足した
+
 ## 1.12.0
 
 利用者の呼び名を CEO に替える roster の版の値を、前の値と同じに読む側を足した版（新しい値を書く roster はまだ無い。画面の字は替えない）。上流は message-records 5.1.0 で確かめた（5.0.x でも動く。答えた時刻は前の名から読む）。設定の前の名 `LIGHTBOARD_PAGETRAY_URL` は読まなくなったので、残っていれば `LIGHTBOARD_MESSAGE_RECORDS_URL` に書き替えてから入れ替える。

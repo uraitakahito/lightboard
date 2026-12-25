@@ -8,6 +8,7 @@ use lightboard_core::board::{
 use lightboard_core::exchanges::Holder;
 use lightboard_core::graph::lanes::Row;
 use lightboard_core::messages::{Message, WAITING};
+use lightboard_core::org::{Org, Tier, same_project};
 use lightboard_core::section::Section;
 use lightboard_core::tasks::{Answerer, Left, Status, Waiting};
 use lightboard_core::text::Text;
@@ -104,6 +105,7 @@ fn source(rows: Vec<Row>, recent: Vec<Message>, undelivered: Vec<Message>) -> So
         pages: Section::Ready(Shelf::default()),
         ci: None,
         work: Section::Ready((Vec::new(), false)),
+        org: Org::default(),
     }
 }
 
@@ -419,6 +421,7 @@ fn セッションを読めなくても_流れは出す() {
         pages: Section::Failed(why.clone()),
         ci: None,
         work: Section::Failed(why),
+        org: Org::default(),
     });
     assert!(board.members.failed().is_some());
     assert_eq!(flow_of(&board).recent.len(), 1);
@@ -447,6 +450,7 @@ fn 片付いた物は_種類ごとに数え_思わぬ出来事は並べない() 
         pages: Section::Failed(Text::new("upstream-slow")),
         ci: None,
         work: Section::Ready((all, false)),
+        org: Org::default(),
     });
     let done = board.work.ready().unwrap();
     assert_eq!((done.merged, done.done), (2, 0));
@@ -488,4 +492,111 @@ fn 道は_最後に動いたのが_2_時間の内の物だけを載せ_端を今
         ends,
         [(Some("maker"), Some("lead")), (Some("lead"), Some("maker"))]
     );
+}
+
+/// 組織の段の試験の、project を名指したセッション。
+fn placed(id: &str, role: &str, key: Option<&str>, project: &str, received: i64) -> Row {
+    let mut row = row(id, role, key, received);
+    row.labels
+        .insert("tpm.project".to_owned(), project.to_owned());
+    row
+}
+
+fn company() -> Vec<Row> {
+    vec![
+        placed("boss", "tpm", None, "/w/hq", 1),
+        placed("shared", "devops-engineer", Some("devops"), "/w/hq", 2),
+        placed("lead", "tpm", None, "/w/garden", 3),
+        placed("maker", "software-engineer", Some("T-1"), "/w/garden", 4),
+        placed("lead2", "tpm", None, "/w/orchard", 5),
+        placed("audit", "auditor", Some("audit"), "/w/garden", 6),
+    ]
+}
+
+/// メンバーごとの（id・上のメンバー・段）。
+fn ranks(org: Org) -> Vec<(String, Option<String>, Option<Tier>)> {
+    let board = build(Source {
+        org,
+        ..source(company(), Vec::new(), Vec::new())
+    });
+    let members = members_of(&board);
+    members
+        .iter()
+        .map(|m| (m.id.clone(), m.lead.clone(), m.tier))
+        .collect()
+}
+
+fn rank(
+    id: &str,
+    lead: Option<&str>,
+    tier: Option<Tier>,
+) -> (String, Option<String>, Option<Tier>) {
+    (id.to_owned(), lead.map(str::to_owned), tier)
+}
+
+#[test]
+fn 組織の段の設定が在れば_ほかの_project_の_tpm_を_director_に結び_auditor_を_ceo_の横にする() {
+    let org = Org {
+        director: Some("hq".to_owned()),
+    };
+    assert_eq!(
+        ranks(org),
+        [
+            // Director の上は無い（CEO の直下）。自分の project の TPM を自分の下にしない。
+            rank("boss", None, Some(Tier::Director)),
+            // 上に立つ project のほかのメンバーは、今までどおりその TPM（Director）の下。
+            rank("shared", Some("boss"), None),
+            rank("lead", Some("boss"), None),
+            rank("maker", Some("lead"), None),
+            rank("lead2", Some("boss"), None),
+            rank("audit", None, Some(Tier::BesideCeo)),
+        ]
+    );
+}
+
+#[test]
+fn 組織の段の設定が無ければ_今までどおり_上下は_project_の中だけ() {
+    assert_eq!(
+        ranks(Org::default()),
+        [
+            rank("boss", None, None),
+            rank("shared", Some("boss"), None),
+            rank("lead", None, None),
+            rank("maker", Some("lead"), None),
+            rank("lead2", None, None),
+            rank("audit", Some("lead"), None),
+        ]
+    );
+}
+
+#[test]
+fn 名指した_project_に_tpm_が居なければ_ほかの_tpm_の上は無いまま_壊れない() {
+    let org = Org {
+        director: Some("nowhere".to_owned()),
+    };
+    assert_eq!(
+        ranks(org),
+        [
+            rank("boss", None, None),
+            rank("shared", Some("boss"), None),
+            rank("lead", None, None),
+            rank("maker", Some("lead"), None),
+            rank("lead2", None, None),
+            rank("audit", None, Some(Tier::BesideCeo)),
+        ]
+    );
+}
+
+#[test]
+fn 設定の_project_の名は_folder_の名の全部か最後の段で合わせる() {
+    let project = "-home-ann-projects-web-capture";
+    assert!(same_project(project, "web-capture"));
+    assert!(same_project(project, "-home-ann-projects-web-capture"));
+    assert!(same_project(project, "/home/ann/projects/web-capture"));
+    assert!(same_project(project, "projects-web-capture"));
+    // 段の途中の字だけでは合わない。
+    assert!(!same_project(project, "eb-capture"));
+    assert!(!same_project(project, "web"));
+    assert!(!same_project(project, ""));
+    assert!(!same_project(project, "/"));
 }

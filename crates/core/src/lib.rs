@@ -13,6 +13,7 @@ pub mod home;
 pub mod links;
 pub mod messages;
 pub mod number;
+pub mod org;
 pub mod pages;
 pub mod period;
 pub mod problem;

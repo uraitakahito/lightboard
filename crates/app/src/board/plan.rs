@@ -1,12 +1,15 @@
 //! 現況の図の置き方: 今居るメンバーを、project ごとの輪に、課題ごとの島にして置く。
 //!
 //! - 輪の真ん中が、その project の TPM。輪の上に、課題の島と、課題を持たないメンバーの島が、来た順に並ぶ。
-//! - project の輪は横に並び、Product Manager は、みなの上に居る。
+//! - project の輪は横に並び、Product Manager（CEO）は、みなの上に居る。
+//! - 組織の段の設定が在れば（[`lightboard_core::org`]）、Director の project の輪を、ほかの輪と CEO の間の段に上げる。CEO の横に居る
+//!   者（Auditor）は、輪に入れず、CEO の横に並べる。設定が無ければ、今までどおり。
 //! - 島の中は、課題のメンバーが内、ほか（レビューのメンバーなど）が外。
 use std::collections::BTreeMap;
 use std::f32::consts::TAU;
 
 use lightboard_core::board::Member;
+use lightboard_core::org::Tier;
 
 use crate::network::stage::Role;
 use crate::scene::Point;
@@ -17,8 +20,10 @@ const LEAST: f32 = 150.0;
 const BETWEEN: f32 = 150.0;
 /// 島の中の、メンバーの間。
 const STEP: f32 = 46.0;
-/// Product Manager の高さ。
+/// Product Manager の高さ（組織の段が在れば、Director の輪の高さ。CEO はその倍）。
 const ABOVE: f32 = 175.0;
+/// CEO と、その横に居る者の間。
+const BESIDE: f32 = 150.0;
 
 /// 課題（か、課題を持たないメンバー）の島。
 #[derive(Clone, Debug, PartialEq)]
@@ -41,6 +46,8 @@ pub struct Hub {
     /// TPM の番号（交代の途中なら、いくつも在る。後から来た方が後）。
     pub leads: Vec<usize>,
     pub islands: Vec<Island>,
+    /// Director の project の輪（ほかの輪と CEO の間の段に在る）。
+    pub director: bool,
 }
 
 /// 置き終えた図。
@@ -50,6 +57,8 @@ pub struct Plan {
     /// メンバーごとの置き場（答えの並び）。
     pub spots: Vec<Point>,
     pub person: Point,
+    /// CEO の横に居るメンバーの番号（組織の段の設定が在る時の Auditor）。
+    pub beside: Vec<usize>,
 }
 
 pub fn role(member: &Member) -> Role {
@@ -57,58 +66,90 @@ pub fn role(member: &Member) -> Role {
 }
 
 pub fn plan(members: &[Member]) -> Plan {
+    let tier = |n: usize| members[n].tier;
+    let beside: Vec<usize> = (0..members.len())
+        .filter(|n| tier(*n) == Some(Tier::BesideCeo))
+        .collect();
     let mut projects = BTreeMap::<&str, Vec<usize>>::new();
     for (n, member) in members.iter().enumerate() {
+        if beside.contains(&n) {
+            continue;
+        }
         let project = member.project.as_deref().unwrap_or_default();
         projects.entry(project).or_default().push(n);
     }
-    let mut spots = vec![[0.0; 3]; members.len()];
-    let mut hubs = Vec::new();
-    let mut left = 0.0;
-    for (project, own) in projects {
-        let (leads, rest): (Vec<usize>, Vec<usize>) = own
-            .into_iter()
-            .partition(|n| role(&members[*n]) == Role::Tpm);
-        let islands = islands(members, project, &rest);
-        let around = APART * islands.len() as f32 / TAU;
-        let radius = around.max(LEAST);
-        let at = [left + radius, 0.0, 0.0];
-        left += 2.0 * radius + BETWEEN;
-        for (n, lead) in leads.iter().rev().enumerate() {
-            spots[*lead] = [at[0], 0.0, at[2] + STEP * n as f32];
-        }
-        for (n, island) in islands.iter().enumerate() {
-            // 1 つ目は手前の左から。真上（奥）には、Product Manager への線が通る。
-            let angle = TAU * (n as f32 + 0.5) / islands.len() as f32;
-            let (out, side) = ([-angle.sin(), angle.cos()], [angle.cos(), angle.sin()]);
-            for (k, member) in island.members.iter().enumerate() {
-                // 2 人目からは、外へ少し、左右に振り分ける。
-                let turn = if k % 2 == 1 { 1.0 } else { -1.0 };
-                let (far, across) = match k {
-                    0 => (0.0, 0.0),
-                    k => (STEP * 0.6, turn * STEP * k.div_ceil(2) as f32),
-                };
-                let r = radius + far;
-                spots[*member] = [
-                    at[0] + out[0] * r + side[0] * across,
-                    0.0,
-                    at[2] + out[1] * r + side[1] * across,
-                ];
+    let mut hubs: Vec<Hub> = projects
+        .into_iter()
+        .map(|(project, own)| {
+            let (leads, rest): (Vec<usize>, Vec<usize>) = own
+                .into_iter()
+                .partition(|n| role(&members[*n]) == Role::Tpm);
+            let islands = islands(members, project, &rest);
+            let around = APART * islands.len() as f32 / TAU;
+            Hub {
+                project: project.to_owned(),
+                at: [0.0; 3],
+                radius: around.max(LEAST),
+                director: leads.iter().any(|n| tier(*n) == Some(Tier::Director)),
+                leads,
+                islands,
             }
-        }
-        hubs.push(Hub {
-            project: project.to_owned(),
-            at,
-            radius,
-            leads,
-            islands,
-        });
+        })
+        .collect();
+    // 輪を横に並べる（Director の輪は、後で真ん中の上に置く）。
+    let mut left = 0.0;
+    for hub in hubs.iter_mut().filter(|hub| !hub.director) {
+        hub.at = [left + hub.radius, 0.0, 0.0];
+        left += 2.0 * hub.radius + BETWEEN;
     }
     let middle = (left - BETWEEN).max(0.0) / 2.0;
+    let directors = hubs.iter().filter(|hub| hub.director).count();
+    let mut across = middle - (directors.saturating_sub(1)) as f32 * (LEAST + BETWEEN / 2.0);
+    for hub in hubs.iter_mut().filter(|hub| hub.director) {
+        hub.at = [across, ABOVE, 0.0];
+        across += 2.0 * LEAST + BETWEEN;
+    }
+    let mut spots = vec![[0.0; 3]; members.len()];
+    for hub in &hubs {
+        place(hub, &mut spots);
+    }
+    let height = if directors > 0 { 2.0 * ABOVE } else { ABOVE };
+    let person = [middle, height, 0.0];
+    for (k, n) in beside.iter().enumerate() {
+        spots[*n] = [middle + BESIDE + k as f32 * STEP, height, 0.0];
+    }
     Plan {
         hubs,
         spots,
-        person: [middle, ABOVE, 0.0],
+        person,
+        beside,
+    }
+}
+
+/// 輪 1 つのメンバーを置く: 真ん中に TPM、まわりに島。
+fn place(hub: &Hub, spots: &mut [Point]) {
+    let [x, y, z] = hub.at;
+    for (n, lead) in hub.leads.iter().rev().enumerate() {
+        spots[*lead] = [x, y, z + STEP * n as f32];
+    }
+    for (n, island) in hub.islands.iter().enumerate() {
+        // 1 つ目は手前の左から。真上（奥）には、Product Manager への線が通る。
+        let angle = TAU * (n as f32 + 0.5) / hub.islands.len() as f32;
+        let (out, side) = ([-angle.sin(), angle.cos()], [angle.cos(), angle.sin()]);
+        for (k, member) in island.members.iter().enumerate() {
+            // 2 人目からは、外へ少し、左右に振り分ける。
+            let turn = if k % 2 == 1 { 1.0 } else { -1.0 };
+            let (far, across) = match k {
+                0 => (0.0, 0.0),
+                k => (STEP * 0.6, turn * STEP * k.div_ceil(2) as f32),
+            };
+            let r = hub.radius + far;
+            spots[*member] = [
+                x + out[0] * r + side[0] * across,
+                y,
+                z + out[1] * r + side[1] * across,
+            ];
+        }
     }
 }
 
