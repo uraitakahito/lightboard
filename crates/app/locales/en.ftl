@@ -480,9 +480,14 @@ kind-doc-fix = Doc fix
 kind-incident = Incident
 kind-ask-other-tpm = Ask another TPM
 kind-notify-other-tpm = Notice to another TPM
+kind-ask-director = Ask the Director
+kind-director-notify = Answer or notice from the Director
+kind-instruct = Instruction from the Director
+kind-report-director = Answer or notice to the Director
 # The sender and recipient of a message to another project's TPM (both are tpm in the record).
 way-tpm-of = { $project } TPM
 way-other-tpm = another project's TPM
+way-director = Director
 
 # One task
 task-find = Find in the text (/)

@@ -10,7 +10,10 @@ use egui::{
 use lightboard_core::axis::Axis;
 use lightboard_core::clock;
 use lightboard_core::exchanges::Holder;
-use lightboard_core::messages::{ASK_OTHER_TPM, NOTIFY_OTHER_TPM, is_to_other_tpm};
+use lightboard_core::messages::{
+    ASK_DIRECTOR, ASK_OTHER_TPM, DIRECTOR_NOTIFY, INSTRUCT, NOTIFY_OTHER_TPM, REPORT_DIRECTOR,
+    is_to_other_tpm,
+};
 use lightboard_core::number::count;
 use lightboard_core::query::{self, Pairs};
 use lightboard_core::screen::{Screen as PageScreen, is_task_key};
@@ -463,21 +466,28 @@ pub fn kind(heading: &str) -> String {
         "incident" => t("kind-incident"),
         ASK_OTHER_TPM => t("kind-ask-other-tpm"),
         NOTIFY_OTHER_TPM => t("kind-notify-other-tpm"),
+        ASK_DIRECTOR => t("kind-ask-director"),
+        DIRECTOR_NOTIFY => t("kind-director-notify"),
+        INSTRUCT => t("kind-instruct"),
+        REPORT_DIRECTOR => t("kind-report-director"),
         other => other.to_owned(),
     }
 }
 
 /// 送り手と受け手の名。ほかの project の TPM メンバーへ送った物は、記録ではどちらも `tpm` なので、記録の project の TPM から、ほかの
-/// project の TPM へと書く（宛先の project は、記録に無い）。`shared` は、project の名から省く頭。
+/// project の TPM へと書く（宛先の project は、記録に無い）。Director との見出しは、Director の側を「Director」と書く（上へ送る
+/// 物は受け手、下へ送る物は送り手）。`shared` は、project の名から省く頭。
 pub fn way(heading: &str, project: &str, from: &str, to: &str, shared: &str) -> [String; 2] {
     if !is_to_other_tpm(heading) {
         return [from.to_owned(), to.to_owned()];
     }
     let project = project.strip_prefix(shared).unwrap_or(project);
-    [
-        t_with("way-tpm-of", [("project", project.to_owned().into())]),
-        t("way-other-tpm"),
-    ]
+    let tpm = t_with("way-tpm-of", [("project", project.to_owned().into())]);
+    match heading {
+        ASK_DIRECTOR | REPORT_DIRECTOR => [tpm, t("way-director")],
+        INSTRUCT | DIRECTOR_NOTIFY => [t("way-director"), t("way-other-tpm")],
+        _ => [tpm, t("way-other-tpm")],
+    }
 }
 
 /// 組の見出し。
