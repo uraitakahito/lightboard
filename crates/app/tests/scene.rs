@@ -318,7 +318,7 @@ fn floor(step: f32) -> Patch {
 
 fn shadow(at: [f32; 3], radius: f32) -> Patch {
     Patch::new(
-        Ground::Shadow,
+        Ground::Shadow(true),
         at,
         radius,
         Ink::new(Color32::BLACK, 1.0, 1.0),

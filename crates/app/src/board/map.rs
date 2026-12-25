@@ -496,7 +496,7 @@ impl Map {
             });
             under.map(|hub| hub.at[1]).fold(floor, f32::max)
         };
-        let shadow = |at: Point, radius: f32, dark: f32| {
+        let shadow = |at: Point, radius: f32, dark: f32, grows: bool| {
             let y = surface(at);
             // 高い所の影ほど、広く、淡く。
             let lift = 1.0 + (at[1] - y) / 300.0;
@@ -504,7 +504,7 @@ impl Map {
             // 光は左の奥の上から: 影は、右の手前へ少しずれる（立体の縁から覗く）。
             let r = radius * lift;
             let at = [at[0] + r * SLANT, y, at[2] + r * SLANT];
-            (y, 1, Patch::new(Ground::Shadow, at, r, ink))
+            (y, 1, Patch::new(Ground::Shadow(grows), at, r, ink))
         };
         for hub in hubs {
             let ink = Ink::new(PLATE, if hub.director { 0.16 } else { 0.1 }, 1.0);
@@ -515,15 +515,20 @@ impl Map {
             ));
             if hub.at[1] > floor {
                 let [x, _, z] = hub.at;
-                patches.push(shadow([x, hub.at[1] - 1.0, z], hub.radius * 0.7, 0.45));
+                patches.push(shadow(
+                    [x, hub.at[1] - 1.0, z],
+                    hub.radius * 0.7,
+                    0.45,
+                    false,
+                ));
             }
         }
         for member in members {
             if let Some(at) = self.spot(&member.id) {
-                patches.push(shadow(at, size(role(member)) * 2.6, 0.85));
+                patches.push(shadow(at, size(role(member)) * 2.6, 0.85, true));
             }
         }
-        patches.push(shadow(self.plan.person, 17.0 * 2.6, 0.85));
+        patches.push(shadow(self.plan.person, 17.0 * 2.6, 0.85, true));
         patches.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
         scene
             .patches
@@ -1681,7 +1686,7 @@ mod tests {
         let order: Vec<(f32, bool)> = scene
             .patches
             .iter()
-            .map(|p| (p.at[1], p.ground() == Ground::Shadow))
+            .map(|p| (p.at[1], matches!(p.ground(), Ground::Shadow(_))))
             .collect();
         for pair in order.windows(2) {
             let ((y0, shade0), (y1, shade1)) = (pair[0], pair[1]);
@@ -1692,8 +1697,17 @@ mod tests {
         let shadows = scene
             .patches
             .iter()
-            .filter(|p| p.ground() == Ground::Shadow);
+            .filter(|p| matches!(p.ground(), Ground::Shadow(_)));
         assert_eq!(shadows.count(), members.len() + 2);
+        // 段の板の影は、立体の影と違って遠くでも大きくせず（grow しない）、板より大きくしない。
+        let boss = map.plan.hubs.iter().find(|hub| hub.director).unwrap();
+        let cast: Vec<&Patch> = scene
+            .patches
+            .iter()
+            .filter(|p| p.ground() == Ground::Shadow(false))
+            .collect();
+        assert_eq!(cast.len(), 1);
+        assert!(cast[0].radius <= boss.radius * 1.2, "{}", cast[0].radius);
         // 床は、いちばん低い段の高さ。
         let low = map
             .plan

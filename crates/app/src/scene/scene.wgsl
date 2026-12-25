@@ -45,8 +45,8 @@ struct Patch {
 @vertex
 fn patch_vs(@builtin(vertex_index) v: u32, @location(0) at: vec4<f32>, @location(1) kind: vec2<f32>,
             @location(2) color: vec4<f32>, @location(3) power: f32) -> Patch {
-    // 影は、落とす形と一緒に大きくなる（立体は遠いほど大きく描く。grow）。
-    let r = select(at.w, at.w * grow(at.xyz), kind.x > 1.5);
+    // 立体の影は、立体と一緒に大きくなる（立体は遠いほど大きく描く。grow）。段の板の影は大きくしない。
+    let r = select(at.w, at.w * grow(at.xyz), kind.x > 1.5 && kind.y > 0.5);
     let c = corner(v) * r;
     var out: Patch;
     out.pos = u.clip * vec4<f32>(at.x + c.x, at.y, at.z + c.y, 1.0);

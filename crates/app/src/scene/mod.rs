@@ -80,8 +80,9 @@ pub enum Ground {
     Grid(f32),
     /// 縁のぼけた円板（半径が `radius`）。下の物を、濃さの半分だけ隠す。
     Plate,
-    /// 影（半径が `radius`。立体と同じく、遠いほど大きく描く。[`grow`]）。色を足さず、先に描いた板の明るさを、濃さの分だけ減らす。
-    Shadow,
+    /// 影（半径が `radius`）。色を足さず、先に描いた板の明るさを、濃さの分だけ減らす。`true` なら、立体の影として、立体と
+    /// 同じく遠いほど大きく描く（[`grow`]）。段の板の影のように、大きくならない物の影は `false`。
+    Shadow(bool),
 }
 
 impl Patch {
@@ -89,7 +90,7 @@ impl Patch {
         let (kind, value) = match ground {
             Ground::Grid(step) => (0.0, step),
             Ground::Plate => (1.0, 0.0),
-            Ground::Shadow => (2.0, 0.0),
+            Ground::Shadow(grows) => (2.0, if grows { 1.0 } else { 0.0 }),
         };
         Self {
             at,
@@ -104,7 +105,7 @@ impl Patch {
         match self.kind as u8 {
             0 => Ground::Grid(self.value),
             1 => Ground::Plate,
-            _ => Ground::Shadow,
+            _ => Ground::Shadow(self.value > 0.5),
         }
     }
 }
