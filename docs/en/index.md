@@ -23,7 +23,7 @@ The screens are written in Rust with [egui](https://github.com/emilk/egui) and s
 - **Usage and Four Keys**: cost and tokens by model, role and task, and the four key metrics.
 - **Pages, Messages and tasks**: filter the records and read them in full.
 
-What each screen shows is in "[Screens](screens.md)". The screens can switch between Japanese and English.
+What each screen shows is in "[Screens](screens.md)".
 
 ## Try it
 
