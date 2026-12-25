@@ -474,9 +474,14 @@ kind-doc-fix = 文書の直し
 kind-incident = インシデント
 kind-ask-other-tpm = ほかの TPM に頼む
 kind-notify-other-tpm = ほかの TPM への知らせ
+kind-ask-director = Director に頼む
+kind-director-notify = Director からの答え・知らせ
+kind-instruct = Director の指示
+kind-report-director = Director への答え・知らせ
 # ほかの project の TPM メンバーへ送った物の、送り手と受け手（記録では、どちらも tpm）。
 way-tpm-of = { $project } の TPM
 way-other-tpm = ほかの project の TPM
+way-director = Director
 
 # 課題 1 つ
 task-find = 本文から探す（/）

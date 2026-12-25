@@ -175,6 +175,64 @@ fn ほかの_project_の_tpm_へ送った物は_記録の_project_の_tpm_から
 }
 
 #[test]
+fn director_との見出しは_director_の側を_director_と書き_前の見出しは今までどおり() {
+    let tpm = |id: &str, project: &str, heading: &str| Message {
+        project: project.to_owned(),
+        key: Some("tpm".to_owned()),
+        heading: heading.to_owned(),
+        from: "tpm".to_owned(),
+        to: "tpm".to_owned(),
+        ..message(id)
+    };
+    let messages = Messages {
+        messages: vec![
+            tpm("m-1", "-h-garden", "ask-director"),
+            tpm("m-2", "-h-hq", "director-notify"),
+            tpm("m-3", "-h-hq", "instruct"),
+            tpm("m-4", "-h-orchard", "report-director"),
+            tpm("m-5", "-h-garden", "ask-other-tpm"),
+        ],
+        next: None,
+        counts: Some(Section::Ready(Counts {
+            states: Vec::new(),
+            projects: ["-h-garden", "-h-hq", "-h-orchard"]
+                .map(|value| Count {
+                    value: value.to_owned(),
+                    count: 1,
+                })
+                .into(),
+        })),
+    };
+    let japanese = open("", API, &messages);
+    for (label, n) in [
+        ("Director に頼む", 1),
+        ("Director からの答え・知らせ", 1),
+        ("Director の指示", 1),
+        ("Director への答え・知らせ", 1),
+        ("ほかの TPM に頼む", 1),
+        // 上へ送る物（ask-director・report-director）は受け手、下へ送る物（instruct・director-notify）は送り手が Director。
+        ("Director", 4),
+        ("garden の TPM", 2),
+        ("orchard の TPM", 1),
+        ("ほかの project の TPM", 3),
+    ] {
+        assert_eq!(count(&japanese, label), n, "{label}");
+    }
+    let mut app = App::new(Lang::En, "/messages", "");
+    answer_fetch(&mut app, API, json(&messages));
+    let english = harness(app);
+    for (label, n) in [
+        ("Ask the Director", 1),
+        ("Answer or notice from the Director", 1),
+        ("Instruction from the Director", 1),
+        ("Answer or notice to the Director", 1),
+        ("Director", 4),
+    ] {
+        assert_eq!(count(&english, label), n, "{label}");
+    }
+}
+
+#[test]
 fn 長い本文は_頭だけを見せて_開くと全部() {
     let mut long = message("m-1");
     long.text = format!("始まり\n{}\n終わり", "x".repeat(300));

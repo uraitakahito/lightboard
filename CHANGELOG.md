@@ -2,6 +2,10 @@
 
 版ごとに、画面と、上流（castlist・artifact-shelf・message-records・four-keys・actions-stopwatch）の要る版と、動かし方（設定・image）が変わったかを書く。release の workflow は、tag の版の節（`## <版>`）が無いと何も出さない（`ci/check-release-version.sh`）。出す前の変更は `## Unreleased` の節に書き、出す時にその節を版の節にする。
 
+## Unreleased
+
+- Director とのやりとりの見出し 4 つ（`ask-director`・`director-notify`・`instruct`・`report-director`）を、ほかの project の TPM への頼みと返事と同じく読む（前の `ask-other-tpm`・`notify-other-tpm` も今までどおり）: 答える番（`instruct` は受けた TPM）・返事を返した側の記録から頼みの課題に足して閉じる・宛先の project の TPM に結ぶ線（上へ・下へ）・見出しの字と、Director の側を「Director」と書く送り手と受け手の字
+
 ## 1.12.0
 
 利用者の呼び名を CEO に替える roster の版の値を、前の値と同じに読む側を足した版（新しい値を書く roster はまだ無い。画面の字は替えない）。上流は message-records 5.1.0 で確かめた（5.0.x でも動く。答えた時刻は前の名から読む）。設定の前の名 `LIGHTBOARD_PAGETRAY_URL` は読まなくなったので、残っていれば `LIGHTBOARD_MESSAGE_RECORDS_URL` に書き替えてから入れ替える。

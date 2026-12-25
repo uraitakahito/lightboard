@@ -23,7 +23,7 @@ use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::messages::{Message, is_ask_pm};
+use crate::messages::{INSTRUCT, Message, is_ask_pm};
 
 /// 返事の先の無い返しの後、頼んだ側がこれより長く続けていれば、相談は済んだと見る（ミリ秒）。短いと、「回した」だけの返しや、
 /// 関わりの無い知らせで済んだと見て、まだ待っている問いを隠してしまう。
@@ -128,7 +128,7 @@ impl Exchanges {
 
 /// 頼みの見出しか。
 fn is_request(heading: &str) -> bool {
-    heading == "brief" || heading == "dismiss" || heading.starts_with("ask-")
+    heading == "brief" || heading == "dismiss" || heading.starts_with("ask-") || heading == INSTRUCT
 }
 
 /// 返事の見出しか（送る側が、返事の先を必ず付ける見出し）。

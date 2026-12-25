@@ -14,7 +14,7 @@ use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::messages::{Message, is_ask_pm};
+use crate::messages::{INSTRUCT, Message, is_ask_pm};
 
 /// 道の端（メンバー 1 人か、Product Manager）。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -100,7 +100,7 @@ pub struct Read {
 
 /// 頼みの見出しか（[`crate::exchanges`] と同じ決まり）。
 fn is_request(heading: &str) -> bool {
-    heading == "brief" || heading == "dismiss" || heading.starts_with("ask-")
+    heading == "brief" || heading == "dismiss" || heading.starts_with("ask-") || heading == INSTRUCT
 }
 
 /// 記録が道に入るか（道の id が在り、`outside` でない）。

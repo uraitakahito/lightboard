@@ -93,6 +93,31 @@ pub struct Message {
 pub const ASK_OTHER_TPM: &str = "ask-other-tpm";
 pub const NOTIFY_OTHER_TPM: &str = "notify-other-tpm";
 
+/// Director（上に立つ project の TPM の席）と、ほかの project の TPM メンバーの間の見出し（roster が other-tpm から分けた物）。
+/// どれも、ほかの project の TPM メンバーへ送った物と同じく読む（宛先は `to_project`）。上へ: [`ASK_DIRECTOR`]（頼み。答えは
+/// [`DIRECTOR_NOTIFY`]）・[`REPORT_DIRECTOR`]（[`INSTRUCT`] への答えか知らせ）。下へ: [`INSTRUCT`]（指示か問い。答えは
+/// [`REPORT_DIRECTOR`]）・[`DIRECTOR_NOTIFY`]（[`ASK_DIRECTOR`] への答えか知らせ）。
+pub const ASK_DIRECTOR: &str = "ask-director";
+pub const DIRECTOR_NOTIFY: &str = "director-notify";
+pub const INSTRUCT: &str = "instruct";
+pub const REPORT_DIRECTOR: &str = "report-director";
+
+/// ほかの project の TPM メンバーへの頼み（返事を待つ物: [`ASK_OTHER_TPM`]・[`ASK_DIRECTOR`]・[`INSTRUCT`]）か。
+pub fn is_other_tpm_request(heading: &str) -> bool {
+    matches!(heading, ASK_OTHER_TPM | ASK_DIRECTOR | INSTRUCT)
+}
+
+/// ほかの project の TPM メンバーの返事か知らせ（[`NOTIFY_OTHER_TPM`]・[`DIRECTOR_NOTIFY`]・[`REPORT_DIRECTOR`]）か。
+pub fn is_other_tpm_reply(heading: &str) -> bool {
+    matches!(
+        heading,
+        NOTIFY_OTHER_TPM | DIRECTOR_NOTIFY | REPORT_DIRECTOR
+    )
+}
+
+/// 返事か知らせの見出しのみな（返した側の project の記録に載るので、server が見出しごとに読む）。
+pub const OTHER_TPM_REPLIES: [&str; 3] = [NOTIFY_OTHER_TPM, DIRECTOR_NOTIFY, REPORT_DIRECTOR];
+
 /// Product Manager への問いの見出し（roster の `roster ask pm`）。roster は、利用者の呼び名を CEO に替えると、新しい問いを
 /// [`ASK_CEO`] で書く。前の記録には [`ASK_PM`] が残るので、どちらも同じ問いとして読む（[`is_ask_pm`]）。
 pub const ASK_PM: &str = "ask-pm";
@@ -103,9 +128,9 @@ pub fn is_ask_pm(heading: &str) -> bool {
     heading == ASK_PM || heading == ASK_CEO
 }
 
-/// ほかの project の TPM メンバーへ送る見出し（[`ASK_OTHER_TPM`]・[`NOTIFY_OTHER_TPM`]）か。
+/// ほかの project の TPM メンバーへ送る見出し（頼み [`is_other_tpm_request`] か、返事か知らせ [`is_other_tpm_reply`]）か。
 pub fn is_to_other_tpm(heading: &str) -> bool {
-    heading == ASK_OTHER_TPM || heading == NOTIFY_OTHER_TPM
+    is_other_tpm_request(heading) || is_other_tpm_reply(heading)
 }
 
 impl Message {

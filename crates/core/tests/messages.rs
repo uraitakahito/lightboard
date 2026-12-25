@@ -1,5 +1,8 @@
 //! メッセージの記録 1 件から引く物。
-use lightboard_core::messages::{Change, Message, Messages, head_of, is_ask_pm, task_of};
+use lightboard_core::messages::{
+    Change, Message, Messages, head_of, is_ask_pm, is_other_tpm_reply, is_other_tpm_request,
+    is_to_other_tpm, task_of,
+};
 use lightboard_core::rows::{append, gap, refresh};
 
 fn message(key: Option<&str>, deliveries: Option<i32>) -> Message {
@@ -175,5 +178,26 @@ fn ceo_への問いの見出しも_product_manager_への問いと読む() {
     assert!(is_ask_pm("ask-ceo"));
     for other in ["ask-tpm", "ask-review", "ask-other-tpm", "ask-ceo2", ""] {
         assert!(!is_ask_pm(other), "{other}");
+    }
+}
+
+#[test]
+fn director_との見出しも_ほかの_project_の_tpm_への頼みか返事に分ける() {
+    for heading in ["ask-other-tpm", "ask-director", "instruct"] {
+        assert!(
+            is_other_tpm_request(heading) && !is_other_tpm_reply(heading),
+            "{heading}"
+        );
+        assert!(is_to_other_tpm(heading), "{heading}");
+    }
+    for heading in ["notify-other-tpm", "director-notify", "report-director"] {
+        assert!(
+            is_other_tpm_reply(heading) && !is_other_tpm_request(heading),
+            "{heading}"
+        );
+        assert!(is_to_other_tpm(heading), "{heading}");
+    }
+    for heading in ["ask-tpm", "notify", "director", "instructs", ""] {
+        assert!(!is_to_other_tpm(heading), "{heading}");
     }
 }

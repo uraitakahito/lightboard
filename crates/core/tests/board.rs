@@ -489,3 +489,61 @@ fn 道は_最後に動いたのが_2_時間の内の物だけを載せ_端を今
         [(Some("maker"), Some("lead")), (Some("lead"), Some("maker"))]
     );
 }
+
+#[test]
+fn director_との見出しも宛先の_project_の_tpm_に結び_上へは_director_へ_下へは_director_から() {
+    let mut rows = crew();
+    let mut boss = row("boss", "tpm", None, 5);
+    boss.labels
+        .insert("tpm.project".to_owned(), "/w/hq".to_owned());
+    rows.push(boss);
+    let toward = |message: Message, project: &str| Message {
+        to_project: Some(project.to_owned()),
+        ..message
+    };
+    let from_hq = |message: Message| Message {
+        project: "-w-hq".to_owned(),
+        ..message
+    };
+    let recent = vec![
+        from_hq(toward(
+            message("i", "instruct", "tpm", "tpm", 20),
+            "-w-garden",
+        )),
+        toward(message("u", "ask-director", "tpm", "tpm", 10), "-w-hq"),
+    ];
+    let board = board(rows, recent, vec![]);
+    let flow = flow_of(&board);
+    let ends: Vec<(&str, Option<&str>, Option<&str>)> = flow
+        .recent
+        .iter()
+        .map(|hop| {
+            (
+                hop.id.as_str(),
+                hop.from_id.as_deref(),
+                hop.to_id.as_deref(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        ends,
+        [
+            ("i", Some("boss"), Some("lead")),
+            ("u", Some("lead"), Some("boss"))
+        ]
+    );
+    let turns: Vec<(Answerer, Option<&str>, Option<&str>)> = flow
+        .tasks
+        .iter()
+        .flat_map(|task| &task.turns)
+        .map(|t| (t.answerer, t.from_id.as_deref(), t.to_id.as_deref()))
+        .collect();
+    assert!(
+        turns.contains(&(Answerer::OtherTpm, Some("lead"), Some("boss"))),
+        "{turns:?}"
+    );
+    assert!(
+        turns.contains(&(Answerer::OtherTpm, Some("boss"), Some("lead"))),
+        "{turns:?}"
+    );
+}
