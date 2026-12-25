@@ -371,7 +371,16 @@ async fn 大小の違う_key_は_筋の字に合わせて_記録を読み直す(
     assert!(panel.lane.is_some());
     let asked = asked(&pagetray, "/api/messages");
     let keys: Vec<_> = asked.iter().filter_map(|q| one(q, "key")).collect();
-    assert_eq!(keys, ["app-12", "app-12.staff", "APP-12", "APP-12.staff"]);
+    // 1 組の Key（本体と .staff）は並べて聞くので、組の中の届く順は決まらない。守るのは、URL の字の組を読んだ後に、筋の字の
+    // 組を読み直す順だけ。
+    let group = |keys: &[&str]| -> Vec<String> {
+        let mut keys: Vec<String> = keys.iter().map(|key| (*key).to_owned()).collect();
+        keys.sort_unstable();
+        keys
+    };
+    assert_eq!(keys.len(), 4, "{keys:?}");
+    assert_eq!(group(&keys[..2]), ["app-12", "app-12.staff"], "{keys:?}");
+    assert_eq!(group(&keys[2..]), ["APP-12", "APP-12.staff"], "{keys:?}");
 }
 
 #[tokio::test]
