@@ -5,8 +5,8 @@ use axum::Router;
 use axum::http::StatusCode;
 use axum::routing::get as route;
 use common::castlist::{asked, page, refusal, row, usage_route};
+use common::message_records::{FACETS, facets, fixed, list, message};
 use common::network::{PM, STAFF, STRAY, SWE, TPM, drawn, link, ok, session, sessions_route};
-use common::pagetray::{FACETS, facets, fixed, list, message};
 use common::{Fake, NOWHERE, get, problem, read, send, settings_with};
 use lightboard_core::graph::panel::{Relative, SessionPanel, TaskPanel};
 use lightboard_core::period::parse;
@@ -17,10 +17,10 @@ use serde_json::{Value, json};
 
 const HOUR: i64 = 3_600_000;
 
-fn app(castlist: &str, pagetray: &str) -> Router {
+fn app(castlist: &str, message_records: &str) -> Router {
     lightboard::app(&settings_with(&[
         ("LIGHTBOARD_CASTLIST_URL", castlist),
-        ("LIGHTBOARD_MESSAGE_RECORDS_URL", pagetray),
+        ("LIGHTBOARD_MESSAGE_RECORDS_URL", message_records),
     ]))
 }
 
@@ -313,15 +313,15 @@ fn messages() -> Value {
     ]})
 }
 
-async fn pagetray() -> Fake {
+async fn message_records() -> Fake {
     Fake::start(list(messages()).merge(fixed(FACETS, StatusCode::OK, facets()))).await
 }
 
 #[tokio::test]
 async fn 課題の筋のセッションと_メッセージの数を返す() {
     let castlist = Fake::start(drawn()).await;
-    let pagetray = pagetray().await;
-    let app = app(&castlist.url(), &pagetray.url());
+    let message_records = message_records().await;
+    let app = app(&castlist.url(), &message_records.url());
     let path = format!("/api/network/tasks/APP-12?label=team:x&{DAY}");
     let panel: TaskPanel = read(&app, &path).await;
     assert_eq!((&*panel.key, panel.truncated), ("APP-12", false));
@@ -364,12 +364,12 @@ async fn 課題の筋のセッションと_メッセージの数を返す() {
 #[tokio::test]
 async fn 大小の違う_key_は_筋の字に合わせて_記録を読み直す() {
     let castlist = Fake::start(drawn()).await;
-    let pagetray = pagetray().await;
+    let message_records = message_records().await;
     let path = format!("/api/network/tasks/app-12?{DAY}");
-    let panel: TaskPanel = read(&app(&castlist.url(), &pagetray.url()), &path).await;
+    let panel: TaskPanel = read(&app(&castlist.url(), &message_records.url()), &path).await;
     assert_eq!(panel.key, "APP-12");
     assert!(panel.lane.is_some());
-    let asked = asked(&pagetray, "/api/messages");
+    let asked = asked(&message_records, "/api/messages");
     let keys: Vec<_> = asked.iter().filter_map(|q| one(q, "key")).collect();
     // 1 組の Key（本体と .staff）は並べて聞くので、組の中の届く順は決まらない。守るのは、URL の字の組を読んだ後に、筋の字の
     // 組を読み直す順だけ。
@@ -387,9 +387,9 @@ async fn 大小の違う_key_は_筋の字に合わせて_記録を読み直す(
 async fn 筋も記録も無い課題は_無いと返す() {
     let castlist = Fake::start(drawn()).await;
     let none = list(json!({"messages": []})).merge(fixed(FACETS, StatusCode::OK, facets()));
-    let pagetray = Fake::start(none).await;
+    let message_records = Fake::start(none).await;
     let path = format!("/api/network/tasks/APP-99?{DAY}");
-    let panel: TaskPanel = read(&app(&castlist.url(), &pagetray.url()), &path).await;
+    let panel: TaskPanel = read(&app(&castlist.url(), &message_records.url()), &path).await;
     assert_eq!((&*panel.key, panel.lane), ("APP-99", None));
     assert_eq!(panel.messages, Section::Ready(None));
 }
@@ -404,7 +404,7 @@ async fn 期間のセッションを読み切れなければ_印を付ける() {
 }
 
 #[tokio::test]
-async fn pagetray_に聞けなければ_メッセージの節にだけ訳を入れる() {
+async fn message_records_に聞けなければ_メッセージの節にだけ訳を入れる() {
     let castlist = Fake::start(drawn()).await;
     let silent = Router::new().fallback(std::future::pending::<StatusCode>);
     let silent = Fake::start(silent).await;
@@ -422,8 +422,8 @@ async fn pagetray_に聞けなければ_メッセージの節にだけ訳を入�
 
 #[tokio::test]
 async fn 課題の形でない_key_は_404_castlist_に聞けなければ_503_誤った引数は_400() {
-    let pagetray = pagetray().await;
-    let app = app(NOWHERE, &pagetray.url());
+    let message_records = message_records().await;
+    let app = app(NOWHERE, &message_records.url());
     for key in ["APP-12.staff", "APP-12%20x", "%E8%AA%B2%E9%A1%8C", "%FF"] {
         let (status, headers, body) = send(&app, get(&format!("/api/network/tasks/{key}"))).await;
         assert_eq!(status, StatusCode::NOT_FOUND, "{key}: {body}");
@@ -432,7 +432,7 @@ async fn 課題の形でない_key_は_404_castlist_に聞けなければ_503_�
             Some("tasks-none")
         );
     }
-    assert!(pagetray.seen().is_empty());
+    assert!(message_records.seen().is_empty());
     let (status, _, body) = send(&app, get("/api/network/tasks/APP-12")).await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{body}");
     for query in ["nope=1", "label=nocolon", "from=x"] {

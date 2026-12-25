@@ -228,7 +228,7 @@ mod tests {
             Ok(Bytes::from_static(b"a\n")),
             Ok(Bytes::from_static(b"\n")),
         ];
-        let out: Vec<_> = split(stream::iter(chunks).boxed(), "pagetray", 16)
+        let out: Vec<_> = split(stream::iter(chunks).boxed(), "message_records", 16)
             .collect()
             .await;
         assert_eq!(out.len(), 1);

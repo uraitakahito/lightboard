@@ -32,7 +32,7 @@ fn down(why: Text) -> Status {
 
 #[tokio::test]
 async fn 上流_5_つの版を_決まった順に返す() {
-    let (castlist, shelf, pagetray, four_keys, stopwatch) = (
+    let (castlist, shelf, message_records, four_keys, stopwatch) = (
         Fake::start(healthy("6.0.0")).await,
         Fake::start(healthy("2.1.0")).await,
         Fake::start(healthy("4.0.2")).await,
@@ -42,7 +42,7 @@ async fn 上流_5_つの版を_決まった順に返す() {
     let services = home(&[
         ("LIGHTBOARD_CASTLIST_URL", &castlist.url()),
         ("LIGHTBOARD_ARTIFACT_SHELF_URL", &shelf.url()),
-        ("LIGHTBOARD_MESSAGE_RECORDS_URL", &pagetray.url()),
+        ("LIGHTBOARD_MESSAGE_RECORDS_URL", &message_records.url()),
         ("LIGHTBOARD_FOUR_KEYS_URL", &four_keys.url()),
         ("LIGHTBOARD_ACTIONS_STOPWATCH_URL", &stopwatch.url()),
     ])
@@ -143,11 +143,11 @@ async fn 遅い上流は_1_秒で切り_ほかの上流は出す() {
         }),
     ))
     .await;
-    let pagetray = Fake::start(healthy("4.0.2")).await;
+    let message_records = Fake::start(healthy("4.0.2")).await;
     let started = std::time::Instant::now();
     let services = home(&[
         ("LIGHTBOARD_CASTLIST_URL", &slow.url()),
-        ("LIGHTBOARD_MESSAGE_RECORDS_URL", &pagetray.url()),
+        ("LIGHTBOARD_MESSAGE_RECORDS_URL", &message_records.url()),
     ])
     .await;
     assert_eq!(services[0].1, down(Text::new("upstream-slow")));

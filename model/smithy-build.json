@@ -1,6 +1,6 @@
 {
   "version": "1.0",
-  "sources": ["castlist", "artifact-shelf", "pagetray", "four-keys", "actions-stopwatch"],
+  "sources": ["castlist", "artifact-shelf", "message-records", "four-keys", "actions-stopwatch"],
   "maven": {
     "repositories": [
       { "id": "google-mirror", "url": "https://maven-central.storage-download.googleapis.com/maven2" },
@@ -31,11 +31,11 @@
       "moduleAuthors": ["lightboard"],
       "license": "MIT"
     },
-    "rust-client-codegen::pagetray-client": {
-      "service": "ai.pagetray#Pagetray",
-      "module": "pagetray_client",
+    "rust-client-codegen::message-records-client": {
+      "service": "ai.messagerecords#MessageRecords",
+      "module": "message_records_client",
       "moduleVersion": "0.0.0",
-      "moduleDescription": "pagetray の定義（model/pagetray/。pagetray の release の tag から取った物）から smithy-rs が作った呼ぶ側の crate。ci/gen.sh で作り直す。手で直さない。",
+      "moduleDescription": "message-records の定義（model/message-records/。message-records の release の tag から取った物）から smithy-rs が作った呼ぶ側の crate。ci/gen.sh で作り直す。手で直さない。",
       "moduleAuthors": ["lightboard"],
       "license": "MIT"
     },

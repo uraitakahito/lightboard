@@ -9,7 +9,7 @@ use axum::http::StatusCode;
 use axum::routing::get as on_get;
 use common::artifact_shelf::{PAGES, page};
 use common::castlist::{asked, refusal};
-use common::pagetray::{fixed, message};
+use common::message_records::{fixed, message};
 use common::{Fake, NOWHERE, NOWHERE_TOO, get, problem, read, send, settings_with};
 use lightboard_core::board::{Board, WaitKind};
 use lightboard_core::query::one;
@@ -103,8 +103,8 @@ fn record(id: &str, heading: &str, [from, to]: [&str; 2], minutes: i64, state: &
     message("-w-garden", id, more)
 }
 
-/// まだ届いていない物だけを聞かれたら `late` を、ほかは `all` を返す pagetray。
-fn pagetray(all: Vec<Value>, late: Vec<Value>) -> Router {
+/// まだ届いていない物だけを聞かれたら `late` を、ほかは `all` を返す message-records。
+fn message_records(all: Vec<Value>, late: Vec<Value>) -> Router {
     let route = on_get(
         move |Query(query): Query<HashMap<String, String>>| async move {
             let waiting = query.get("state").is_some_and(|state| state == "waiting");
@@ -130,10 +130,10 @@ fn shelf() -> Router {
     Router::new().route(PAGES, route)
 }
 
-fn app(castlist: &str, pagetray: &str, shelf: &str) -> Router {
+fn app(castlist: &str, message_records: &str, shelf: &str) -> Router {
     lightboard::app(&settings_with(&[
         ("LIGHTBOARD_CASTLIST_URL", castlist),
-        ("LIGHTBOARD_MESSAGE_RECORDS_URL", pagetray),
+        ("LIGHTBOARD_MESSAGE_RECORDS_URL", message_records),
         ("LIGHTBOARD_ARTIFACT_SHELF_URL", shelf),
     ]))
 }
@@ -144,9 +144,10 @@ async fn 今居るメンバーと_流れと_待つ物と_片付いた物を_1_�
     // 何日も待っている頼みも、返事待ちに数える。
     let brief = record("m-1", "ask-tpm", ["T-1", "tpm"], 3 * 24 * 60, "delivered");
     let castlist = Fake::start(castlist(work_route(None))).await;
-    let pagetray = Fake::start(pagetray(vec![asking.clone(), brief], vec![asking])).await;
+    let message_records =
+        Fake::start(message_records(vec![asking.clone(), brief], vec![asking])).await;
     let shelf = Fake::start(shelf()).await;
-    let app = app(&castlist.url(), &pagetray.url(), &shelf.url());
+    let app = app(&castlist.url(), &message_records.url(), &shelf.url());
     let board: Board = read(&app, "/api/board").await;
 
     let members = board.members.ready().unwrap();
@@ -212,10 +213,10 @@ async fn 読めない節にだけ_訳を入れる() {
     let castlist = Fake::start(partly).await;
     let board: Board = read(&app(&castlist.url(), NOWHERE, NOWHERE_TOO), "/api/board").await;
     assert_eq!(board.members.ready().unwrap().len(), 2);
-    let pagetray = Text::new("upstream-failed")
+    let message_records = Text::new("upstream-failed")
         .with("service", "message-records")
         .with("why", Text::new("upstream-unreachable"));
-    assert!(matches!(&board.messages, Section::Failed(why) if *why == pagetray));
+    assert!(matches!(&board.messages, Section::Failed(why) if *why == message_records));
     assert!(board.pages.failed().is_some() && board.work.failed().is_some());
 }
 
@@ -234,9 +235,9 @@ async fn メッセージの続きが読めなければ_読めた所からと_印
             common::json(StatusCode::OK, &page.to_string())
         },
     );
-    let pagetray = Fake::start(Router::new().route("/api/messages", route)).await;
+    let message_records = Fake::start(Router::new().route("/api/messages", route)).await;
     let castlist = Fake::start(castlist(work_route(None))).await;
-    let app = app(&castlist.url(), &pagetray.url(), NOWHERE_TOO);
+    let app = app(&castlist.url(), &message_records.url(), NOWHERE_TOO);
     let board: Board = read(&app, "/api/board").await;
     let flow = board.messages.ready().unwrap();
     assert_eq!((flow.partial, flow.from), (true, flow.recent[0].sent_at));

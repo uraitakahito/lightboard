@@ -279,7 +279,7 @@ pub async fn task(
             })
             .collect(),
     });
-    let found = found.map_err(|e| e.refusal(upstreams.pagetray.name).why);
+    let found = found.map_err(|e| e.refusal(upstreams.message_records.name).why);
     Ok(Json(TaskPanel {
         as_of: millis(active.as_of),
         window,

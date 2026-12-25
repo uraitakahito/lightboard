@@ -1,11 +1,11 @@
-//! `GET /api/board/routes/{id}`: 古い道を pagetray から読む。pagetray が道の id で絞れない版（4.2.0 より前）か、版を読めない
+//! `GET /api/board/routes/{id}`: 古い道を message-records から読む。message-records が道の id で絞れない版（4.2.0 より前）か、版を読めない
 //! 時は聞かない（4.1.0 以下は道の id を読み捨てて、絞らずに全部を返す）。記録は作り物。
 mod common;
 
 use axum::Router;
 use axum::http::StatusCode;
 use common::castlist::asked;
-use common::pagetray::{fixed, list, message};
+use common::message_records::{fixed, list, message};
 use common::{Fake, healthy, read, settings_with};
 use lightboard_core::routes::Read;
 use lightboard_core::section::Section;
@@ -32,9 +32,9 @@ fn rows() -> Value {
 }
 
 #[tokio::test]
-async fn pagetray_が_4_2_0_なら_道の_id_で聞き_道の記録だけで組む() {
-    let pagetray = Fake::start(healthy("4.2.0").merge(list(rows()))).await;
-    let answer: Section<Read> = read(&app(&pagetray.url()), "/api/board/routes/r-1").await;
+async fn message_records_が_4_2_0_なら_道の_id_で聞き_道の記録だけで組む() {
+    let message_records = Fake::start(healthy("4.2.0").merge(list(rows()))).await;
+    let answer: Section<Read> = read(&app(&message_records.url()), "/api/board/routes/r-1").await;
     let Section::Ready(Read {
         route: Some(route),
         partial: false,
@@ -46,7 +46,7 @@ async fn pagetray_が_4_2_0_なら_道の_id_で聞き_道の記録だけで組�
     assert!(!route.old);
     let heads: Vec<&str> = route.steps.iter().map(|s| s.heading.as_str()).collect();
     assert_eq!(heads, ["brief", "done"]);
-    let asked = asked(&pagetray, "/api/messages");
+    let asked = asked(&message_records, "/api/messages");
     assert_eq!(asked.len(), 1);
     assert!(asked[0].contains(&("routeId".to_owned(), "r-1".to_owned())));
     assert!(
@@ -56,25 +56,27 @@ async fn pagetray_が_4_2_0_なら_道の_id_で聞き_道の記録だけで組�
 }
 
 #[tokio::test]
-async fn pagetray_が_4_1_0_か_版を読めない時は_道の_id_で聞かない() {
+async fn message_records_が_4_1_0_か_版を読めない時は_道の_id_で聞かない() {
     let not_found = fixed("/healthz", StatusCode::NOT_FOUND, json!({}));
     for health in [healthy("4.1.0"), healthy("v4.1.9"), not_found] {
         // 4.1.0 は道の id を読み捨てて全部を返す（道に入っていない記録も）。
-        let pagetray = Fake::start(health.merge(list(rows()))).await;
-        let answer: Section<Read> = read(&app(&pagetray.url()), "/api/board/routes/r-1").await;
+        let message_records = Fake::start(health.merge(list(rows()))).await;
+        let answer: Section<Read> =
+            read(&app(&message_records.url()), "/api/board/routes/r-1").await;
         assert_eq!(
             answer,
             Section::Failed(Text::new("board-routes-unreadable"))
         );
-        assert!(asked(&pagetray, "/api/messages").is_empty());
+        assert!(asked(&message_records, "/api/messages").is_empty());
     }
 }
 
 #[tokio::test]
-async fn 版より新しい_pagetray_も聞く() {
+async fn 版より新しい_message_records_も聞く() {
     for version in ["4.10.0", "5.0.0", "4.2.1-rc.1"] {
-        let pagetray = Fake::start(healthy(version).merge(list(rows()))).await;
-        let answer: Section<Read> = read(&app(&pagetray.url()), "/api/board/routes/r-1").await;
+        let message_records = Fake::start(healthy(version).merge(list(rows()))).await;
+        let answer: Section<Read> =
+            read(&app(&message_records.url()), "/api/board/routes/r-1").await;
         assert!(
             matches!(answer, Section::Ready(Read { route: Some(_), .. })),
             "{version}"

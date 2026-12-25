@@ -26,7 +26,7 @@ use crate::pages::page;
 use crate::params::Params;
 use crate::tasks::{READING, left, read};
 use crate::upstream::castlist::{Sessions, WorkRows};
-use crate::upstream::{Failure, Upstream, Upstreams, by, deadline, millis, pagetray};
+use crate::upstream::{Failure, Upstream, Upstreams, by, deadline, message_records, millis};
 
 const HOUR_MS: i64 = 60 * 60 * 1000;
 
@@ -112,15 +112,19 @@ fn present(mut row: SessionRow) -> Present {
 }
 
 async fn messages(upstreams: &Upstreams, from: i64) -> Section<Messages> {
-    let pagetray = &upstreams.pagetray;
-    let undelivered = pagetray.messages(pagetray::Search {
+    let message_records = &upstreams.message_records;
+    let undelivered = message_records.messages(message_records::Search {
         state: Some(WAITING.to_owned()),
         limit: UNDELIVERED,
-        ..pagetray::Search::default()
+        ..message_records::Search::default()
     });
-    let recent = read(pagetray, pagetray::Search::default(), Some(from));
+    let recent = read(
+        message_records,
+        message_records::Search::default(),
+        Some(from),
+    );
     let answer = tokio::try_join!(recent, undelivered);
-    section(pagetray, answer).map(|((recent, partial), undelivered)| {
+    section(message_records, answer).map(|((recent, partial), undelivered)| {
         let oldest = recent.last().map(|m| m.sent_at);
         Messages {
             from: oldest.filter(|_| partial).unwrap_or(from),

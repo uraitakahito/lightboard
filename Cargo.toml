@@ -8,7 +8,7 @@ members = [
   "crates/app",
   "crates/castlist-client",
   "crates/artifact-shelf-client",
-  "crates/pagetray-client",
+  "crates/message-records-client",
   "crates/four-keys-client",
   "crates/actions-stopwatch-client",
 ]

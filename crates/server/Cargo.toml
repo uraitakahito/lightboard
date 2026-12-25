@@ -19,7 +19,7 @@ lightboard-core = { path = "../core" }
 # 上流を呼ぶ client（それぞれの定義から作った物。ci/gen.sh）と、それに渡す HTTP の client。TLS の無い HTTP/1.1 だけを使う。
 castlist_client = { path = "../castlist-client" }
 artifact_shelf_client = { path = "../artifact-shelf-client" }
-pagetray_client = { path = "../pagetray-client" }
+message_records_client = { path = "../message-records-client" }
 four_keys_client = { path = "../four-keys-client" }
 actions_stopwatch_client = { path = "../actions-stopwatch-client" }
 aws-smithy-http-client = { version = "1.5.3", default-features = false, features = ["default-client"] }
