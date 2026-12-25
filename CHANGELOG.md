@@ -2,6 +2,21 @@
 
 版ごとに、画面と、上流（castlist・artifact-shelf・message-records・four-keys・actions-stopwatch）の要る版と、動かし方（設定・image）が変わったかを書く。release の workflow は、tag の版の節（`## <版>`）が無いと何も出さない（`ci/check-release-version.sh`）。出す前の変更は `## Unreleased` の節に書き、出す時にその節を版の節にする。
 
+## Unreleased
+
+roster の組織（CEO → Director → 班の TPM → メンバー、共通の DevOps。roster の t-wr54）を、現況で正しく描く版。設定 `LIGHTBOARD_DIRECTOR_PROJECT` は無くても組織を描き、在れば前の版の行（役 `tpm` のまま上に立つ行）のために今までどおり読む。上流は 1.13.0 と同じ。roster がセッションにラベル `tpm.boss`（名簿の行の上）を付ける版（roster #697 の後）なら、それも使う（無くても推して描く）。
+
+- 現況: roster の役 `director` の者を Director と読む（TPM と同じ立方体の濃い黄・その輪を CEO と班の輪の間の段に上げ、真ん中に置く）。前は知らない役として灰の玉になり、輪の真ん中に体の無い「TPM」の字が残り、CEO から班の TPM へ直に線を引いていた
+- 現況: 上の者の決め方を、組織の名簿の Key（`director`・`tpm/<班>`）でも引けるようにした。TPM 側の行は役（`tpm`・`director`）で見分ける。課題の中のメンバー（Staff など）は課題のメンバーの下（居なければ班の TPM の下）、ほかはラベル `tpm.boss`（`ceo` なら CEO の直下）、無いか上が今居なければ、班の TPM 側の行の下（Director の project のメンバー、共通の DevOps なども Director の下）・班の TPM は Director の下。Auditor は名簿の上に依らず CEO の横
+- 現況: 組織の中のメッセージ（記録の project が組織の名、宛先が名簿の Key）を、セッションのラベル `tpm.org` と `tpm.key` で受け手に結ぶ。前は受け手に結べず、光が届かず、答える番も数えていなかった。`ask-director`・`instruct`・`report-director` などのほかの project の TPM への枝も、まず組織の中で引く（宛先 `tpm` の前の記録は今までどおり宛先の project で）
+- 現況: 答える者に Director を足し（`GET /api/board` の `answerer` の `director`）、左上の板に「Director が答える番」を足した。`ask-director` は Director の番、`instruct` は受けた TPM の番（前はどちらもほかの project の TPM の番）。畳んだ板の TPM の数には Director の番も入る
+- 現況: 組織の中の班の TPM の行の Key（`tpm/<班>`）を、TPM の行（`tpm`）にまとめ、宛先 `tpm/<班>`・`director` の頼みを TPM の持ち手として読む
+- 現況: 板に隠れるかを見る時に、輪の線の端も見る（左上の板が左の輪に重なっていた）
+- 画面の字の「PM」を「CEO」にした（「CEO が答える番」・「CEO の手待ち」・「CEO の答え待ち」・「CEO が持つ」・「CEO に確認」・課題の一覧の「CEOの返事待ち」・音の設定の説明。英語も）
+- 相関図: roster の役 `director` の者も、見本の「Director」の行で分ける
+- `GET /api/board` のメンバーに、組織の名（`org`。ラベル `tpm.org` が在る時だけ）を足した
+- docs: 画面の説明の組織の段と左の板、設定 `LIGHTBOARD_DIRECTOR_PROJECT` の説明を直した。説明書の写しの種の上に立つ席を役 `director` に、待ちの字を CEO に
+
 ## 1.13.0
 
 現況に組織の段（CEO・Director・TPM と上下の線）を描けるようにし、Director とのやりとりの見出しを読む版。新しい設定 `LIGHTBOARD_DIRECTOR_PROJECT`（任意。上に立つ project）が在る時だけ組織の段を描き、無ければ今までどおり（上の人の札だけ「CEO」になる）。上流の要る版と、ほかの設定は 1.12.0 と同じ。

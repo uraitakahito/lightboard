@@ -23,7 +23,7 @@ use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::messages::{INSTRUCT, Message, is_ask_pm};
+use crate::messages::{INSTRUCT, Message, is_ask_pm, is_team_tpm};
 
 /// 返事の先の無い返しの後、頼んだ側がこれより長く続けていれば、相談は済んだと見る（ミリ秒）。短いと、「回した」だけの返しや、
 /// 関わりの無い知らせで済んだと見て、まだ待っている問いを隠してしまう。
@@ -37,7 +37,7 @@ pub enum Holder {
     Pm,
     /// Staff Engineer メンバー（受け手の名が `.staff` で終わる）。
     Staff,
-    /// TPM メンバー（受け手の名が `tpm`）。
+    /// TPM メンバー（受け手の名が `tpm`。組織の中では、班の TPM の `tpm/<班>` と Director の `director` も）。
     Tpm,
     /// 課題のメンバー（そのほか）。
     Member,
@@ -49,7 +49,7 @@ impl Holder {
     fn of(request: &Message) -> Self {
         if is_ask_pm(&request.heading) {
             Self::Pm
-        } else if request.to == "tpm" {
+        } else if request.to == "tpm" || request.to == "director" || is_team_tpm(&request.to) {
             Self::Tpm
         } else if request.to.ends_with(".staff") {
             Self::Staff

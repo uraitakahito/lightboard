@@ -9,7 +9,9 @@ use std::ops::Range;
 use serde::{Deserialize, Serialize};
 
 use crate::exchanges::{Close, Exchange, Exchanges, Holder, Span, ball, build};
-use crate::messages::{Message, is_other_tpm_reply, is_other_tpm_request, is_short};
+use crate::messages::{
+    ASK_DIRECTOR, INSTRUCT, Message, is_other_tpm_reply, is_other_tpm_request, is_short,
+};
 use crate::rows::Row as _;
 
 /// 一覧の期間（日）の候補と、初めの物。
@@ -80,15 +82,22 @@ pub enum Answerer {
     Review,
     /// この project の TPM メンバー。
     Tpm,
-    /// ほかの project の TPM メンバー（[`is_other_tpm_request`]。Director との頼みも）。
+    /// ほかの project の TPM メンバー（[`is_other_tpm_request`] のうち、Director への頼みと Director からの指示を除いた物）。
     OtherTpm,
+    /// Director（部下の TPM メンバーからの頼み `ask-director`）。Director からの指示（`instruct`）は、受けた TPM メンバーが答える
+    /// ので [`Answerer::Tpm`]。
+    Director,
 }
 
 /// 往復のうち、まだ返事の無い頼みの、答える番（[`Turn`]）。
 fn turns(messages: &[Message], built: &Exchanges) -> Vec<Turn> {
     let turn = |exchange: &Exchange| {
         let request = &messages[exchange.request];
-        let answerer = if is_other_tpm_request(&request.heading) {
+        let answerer = if request.heading == ASK_DIRECTOR {
+            Answerer::Director
+        } else if request.heading == INSTRUCT {
+            Answerer::Tpm
+        } else if is_other_tpm_request(&request.heading) {
             Answerer::OtherTpm
         } else {
             match exchange.holder {

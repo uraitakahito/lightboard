@@ -1,6 +1,7 @@
 //! 現況の図の置き方: 今居るメンバーを、project ごとの輪に、課題ごとの島にして置く。
 //!
-//! - 輪の真ん中が、その project の TPM。輪の上に、課題の島と、課題を持たないメンバーの島が、来た順に並ぶ。
+//! - 輪の真ん中が、その project の TPM（Director の project なら Director）。輪の上に、課題の島と、課題を持たないメンバーの島が、
+//!   来た順に並ぶ。
 //! - project の輪は横に並び、Product Manager（CEO）は、みなの上に居る。
 //! - 組織の段の設定が在れば（[`lightboard_core::org`]）、Director の project の輪を、ほかの輪と CEO の間の段に上げる。CEO の横に居る
 //!   者（Auditor）は、輪に入れず、CEO の横に並べる。設定が無ければ、今までどおり。
@@ -83,7 +84,7 @@ pub fn plan(members: &[Member]) -> Plan {
         .map(|(project, own)| {
             let (leads, rest): (Vec<usize>, Vec<usize>) = own
                 .into_iter()
-                .partition(|n| role(&members[*n]) == Role::Tpm);
+                .partition(|n| matches!(role(&members[*n]), Role::Tpm | Role::Director));
             let islands = islands(members, project, &rest);
             let around = APART * islands.len() as f32 / TAU;
             Hub {

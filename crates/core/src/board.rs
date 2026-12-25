@@ -6,8 +6,11 @@
 //!   いくつも居れば（交代の途中）、後から来た方。ただし送り手は、記録にセッションの id が在れば、それで結ぶ（交代の前に送った
 //!   物を、後のメンバーの物にしない）。
 //! - **親子**は、起こした線でなく、今の受け持ちで結ぶ（課題のメンバーは project の TPM に、課題の中のほかのメンバーは、課題の
-//!   メンバーに）。起こした側が交代して居なくなっても、つながりが切れない。組織の段の設定が在れば、ほかの project の TPM を
-//!   Director に結び、Director と Auditor に CEO から見た段を付ける（[`crate::org`]）。
+//!   メンバーに）。起こした側が交代して居なくなっても、つながりが切れない。組織（役 `director` の者か、組織の段の設定）が在れば、
+//!   ほかの project の TPM を Director に結び、Director と Auditor に CEO から見た段を付ける（[`crate::org`]・[`rank`]）。
+//! - **組織の中の名**: 組織の中のメッセージは、記録の project が組織の名（ラベル `tpm.org`）で、宛先が名簿の Key（`director`・
+//!   `tpm/<班>`・課題の Key）。メンバーは、project の名と組織の名の、どちらでも引ける。上の者は、課題の中のメンバーなら課題の
+//!   メンバー、ほかはラベル `tpm.boss`（名簿の行の上。roster が付ける）、無ければ同じ班の TPM 側の行（[`People::lead`]）。
 //! - **待ち**は、メンバーが自分で言う、今していることか待っている物の字（castlist が、セッションごとに最後の 1 つを持つ）。**止まって
 //!   いる時間**は、最後に道具を呼んだ時刻と、待ちを替えた時刻の、新しい方から数える（[`still`]）。
 //! - **返事待ち**は、課題の一覧と同じ期間・同じ計算（[`crate::tasks::summarize`]）。メンバーの居る課題だけを返す。
@@ -17,7 +20,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::graph::ci::Ci;
 use crate::graph::lanes::{Place, Row};
-use crate::messages::{Message, WAITING};
+use crate::messages::{INSTRUCT, Message, WAITING};
 use crate::org::{Org, Tier};
 use crate::pages::Page;
 use crate::routes::Route;
@@ -30,8 +33,16 @@ const DONE: usize = 60;
 
 /// TPM の宛先の名と、役割の名。
 const TPM: &str = "tpm";
+/// Director（組織の上の TPM 側の行）の役割の名。
+const DIRECTOR: &str = "director";
 /// Auditor の役割の名。
 const AUDITOR: &str = "auditor";
+/// 名簿の行の上の者のラベル（roster が付ける。じかの上の行の Key か [`CEO_BOSS`]）。
+const BOSS: &str = "tpm.boss";
+/// CEO の直下の行の、[`BOSS`] の値。
+const CEO_BOSS: &str = "ceo";
+/// 組織の名のラベル（roster の状態の folder の名。組織の中のメッセージの記録の project と同じ）。
+const ORG: &str = "tpm.org";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -56,13 +67,16 @@ pub struct Member {
     pub role: Option<String>,
     /// メッセージの記録の project の名。
     pub project: Option<String>,
+    /// 組織の名（ラベル `tpm.org`。組織の中のメッセージの記録の project の名）。前の版のセッションには無い。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub org: Option<String>,
     /// 課題の Key。課題をまたぐ役割には無い。
     pub task: Option<String>,
     /// メッセージの宛先の名。
     pub address: Option<String>,
     /// 今の受け持ちの上のメンバーの id。
     pub lead: Option<String>,
-    /// CEO から見た段（組織の段の設定が在る時の、Director と Auditor だけ）。
+    /// CEO から見た段（組織が在る時の、Director と Auditor だけ）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tier: Option<Tier>,
     pub model: Option<String>,
@@ -372,6 +386,7 @@ fn members(here: Vec<Present>, now: i64, org: &Org) -> Vec<Member> {
         .iter()
         .filter_map(|one| one.row.labels.get("tpm.project").map(String::as_str));
     let director = org.director_folder(folders).map(folder_name);
+    let mut bosses: HashMap<String, String> = HashMap::new();
     let mut members: Vec<Member> = here
         .into_iter()
         .filter(|one| one.row.kind != "human")
@@ -379,8 +394,12 @@ fn members(here: Vec<Present>, now: i64, org: &Org) -> Vec<Member> {
             let label = |name: &str| row.labels.get(name).filter(|value| !value.is_empty());
             let role = row.role().map(str::to_owned);
             let address = label("tpm.key").cloned();
+            if let Some(boss) = label(BOSS) {
+                bosses.insert(row.id.clone(), boss.clone());
+            }
             Member {
                 project: label("tpm.project").map(|folder| folder_name(folder)),
+                org: label(ORG).cloned(),
                 task: task_of(&row),
                 address: address.or_else(|| role.clone().filter(|role| role == TPM)),
                 lead: None,
@@ -399,32 +418,53 @@ fn members(here: Vec<Present>, now: i64, org: &Org) -> Vec<Member> {
         })
         .collect();
     members.sort_by(|a, b| (a.since, &a.id).cmp(&(b.since, &b.id)));
-    let people = People::new(&members);
-    let leads: Vec<Option<String>> = members.iter().map(|member| people.lead(member)).collect();
+    let directors = directors(&members, director.as_deref());
+    let people = People::new(&members, &directors);
+    let leads: Vec<Option<String>> = members
+        .iter()
+        .map(|member| people.lead(member, bosses.get(&member.id).map(String::as_str)))
+        .collect();
     for (member, lead) in members.iter_mut().zip(leads) {
         member.lead = lead;
     }
-    if org.on() {
-        rank(&mut members, director.as_deref());
+    if org.on() || !directors.is_empty() {
+        rank(&mut members, &directors);
     }
     members
 }
 
-/// 組織の段: 上に立つ project（`project`。記録の project の名。合う project が 1 つに決まらなければ無い）の TPM（来た順で
-/// いちばん後の者）を Director にし、ほかの project の TPM の上にする。Auditor は CEO の横に置く。Director の上は無い（自分の
-/// project の TPM を自分の下にしない）。
-fn rank(members: &mut [Member], project: Option<&str>) {
-    let is_tpm = |member: &Member| member.address.as_deref() == Some(TPM);
-    let in_director = |member: &Member| project.is_some() && member.project.as_deref() == project;
-    let director = members
+/// TPM 側の行か: 役が `tpm` か `director`（組織の TPM の宛先は `tpm/<班>` なので、宛先では見分けない）。役の分からない前の版の
+/// 行は、宛先が `tpm` の物。
+fn is_tpm(member: &Member) -> bool {
+    matches!(member.role.as_deref(), Some(TPM | DIRECTOR)) || member.address.as_deref() == Some(TPM)
+}
+
+/// Director の id（来た順）: 役 `director` の者と、組織の段の設定の project（`project`。記録の project の名。合う project が
+/// 1 つに決まらなければ無い）に居る TPM 側の行のうち、来た順でいちばん後の者（前の版の、役 `tpm` のまま上に立つ行）。
+fn directors(members: &[Member], project: Option<&str>) -> Vec<String> {
+    let named = members
         .iter()
-        .rfind(|member| is_tpm(member) && in_director(member))
-        .map(|member| member.id.clone());
+        .filter(|member| member.role.as_deref() == Some(DIRECTOR));
+    let mut ids: Vec<String> = named.map(|member| member.id.clone()).collect();
+    let in_director = |member: &&Member| project.is_some() && member.project.as_deref() == project;
+    let legacy = members
+        .iter()
+        .filter(|member| is_tpm(member))
+        .filter(in_director)
+        .last();
+    if let Some(member) = legacy.filter(|member| !ids.contains(&member.id)) {
+        ids.push(member.id.clone());
+    }
+    ids
+}
+
+/// 組織の段: Director（[`directors`]）に段を付け、上を外す（Director の上は CEO だけ）。Auditor は CEO の横に置く（名簿の上が
+/// `ceo` でも、直下にしない）。ほかの TPM の上は [`People::lead`] が決める。
+fn rank(members: &mut [Member], directors: &[String]) {
     for member in members.iter_mut() {
-        if is_tpm(member) && in_director(member) {
+        if directors.contains(&member.id) {
             member.tier = Some(Tier::Director);
-        } else if is_tpm(member) {
-            member.lead.clone_from(&director);
+            member.lead = None;
         } else if member.role.as_deref() == Some(AUDITOR) {
             member.tier = Some(Tier::BesideCeo);
             member.lead = None;
@@ -433,39 +473,90 @@ fn rank(members: &mut [Member], project: Option<&str>) {
 }
 
 /// 宛先の名から、今居るメンバーを引く。
-struct People(HashMap<(String, String), String>);
+struct People {
+    /// （project の名か組織の名、宛先の名）から id。
+    named: HashMap<(String, String), String>,
+    /// 班（project の名）ごとの、TPM 側の行（来た順でいちばん後の者）。
+    heads: HashMap<String, String>,
+    /// Director（[`directors`]）のうち、来た順でいちばん後の者。
+    director: Option<String>,
+}
 
 impl People {
     /// `members` は、来た順（同じ名なら、後の物が残る）。
-    fn new(members: &[Member]) -> Self {
-        let named = members.iter().filter_map(|member| {
-            let name = (member.project.clone()?, member.address.clone()?);
-            Some((name, member.id.clone()))
-        });
-        Self(named.collect())
+    fn new(members: &[Member], directors: &[String]) -> Self {
+        let mut named = HashMap::new();
+        let mut heads = HashMap::new();
+        for member in members {
+            let Some(address) = member.address.as_ref() else {
+                continue;
+            };
+            for scope in [&member.project, &member.org].into_iter().flatten() {
+                named.insert((scope.clone(), address.clone()), member.id.clone());
+            }
+        }
+        for member in members.iter().filter(|member| is_tpm(member)) {
+            if let Some(project) = &member.project {
+                heads.insert(project.clone(), member.id.clone());
+            }
+        }
+        let director = members
+            .iter()
+            .rfind(|member| directors.contains(&member.id))
+            .map(|member| member.id.clone());
+        Self {
+            named,
+            heads,
+            director,
+        }
     }
 
     fn find(&self, project: &str, address: &str) -> Option<String> {
         let name = (project.to_owned(), address.to_owned());
-        self.0.get(&name).cloned()
+        self.named.get(&name).cloned()
     }
 
-    /// 上のメンバー。交代の途中で同じ名のメンバーが 2 人居ても、片方をもう片方の下に置かない。
-    fn lead(&self, member: &Member) -> Option<String> {
-        let project = member.project.as_deref()?;
+    /// 組織の名か project の名の中で、宛先の名のメンバー。
+    fn find_in(&self, member: &Member, address: &str) -> Option<String> {
+        let scopes = [&member.org, &member.project].into_iter().flatten();
+        scopes
+            .into_iter()
+            .find_map(|scope| self.find(scope, address))
+    }
+
+    /// 上のメンバー（`boss` は、ラベル `tpm.boss` の値）。交代の途中で同じ名のメンバーが 2 人居ても、片方をもう片方の下に
+    /// 置かない。決める順: (1) 課題の中のメンバー（Staff など。宛先が課題の Key でない者）は、課題のメンバーが居ればその下
+    /// （名簿の上は送りの上で、画面の上と違う）。(2) ラベルの上が `ceo` なら CEO の直下（無い）。ほかの値は、その名のメンバーが
+    /// 居ればその下。(3) 推し: Director は無い・ほかの TPM 側の行は Director の下・ほかは同じ班の TPM 側の行の下（前の版の、
+    /// 宛先 `tpm` の TPM も、ここで引く）。
+    fn lead(&self, member: &Member, boss: Option<&str>) -> Option<String> {
         let address = member.address.as_deref();
-        if address == Some(TPM) {
-            return None;
-        }
         let task = member.task.as_deref().filter(|task| address != Some(task));
-        let own = task.and_then(|task| self.find(project, task));
-        own.or_else(|| self.find(project, TPM))
+        if let Some(own) = task.and_then(|task| self.find_in(member, task)) {
+            return Some(own);
+        }
+        match boss {
+            Some(CEO_BOSS) => return None,
+            Some(boss) => {
+                if let Some(found) = self.find_in(member, boss).filter(|id| *id != member.id) {
+                    return Some(found);
+                }
+            }
+            None => {}
+        }
+        if is_tpm(member) {
+            return self.director.clone().filter(|id| *id != member.id);
+        }
+        let project = member.project.as_deref()?;
+        let head = self.heads.get(project).cloned();
+        head.or_else(|| self.find(project, TPM))
+            .filter(|id| *id != member.id)
     }
 }
 
 /// 道の端を、今居るメンバー `present` の id に結ぶ（Product Manager と、居ない者は結ばない）。
 pub fn tie_routes(routes: &mut [Route], present: &[Member]) {
-    let people = People::new(present);
+    let people = People::new(present, &[]);
     for route in routes {
         let steps = route.steps.iter_mut();
         let ends = steps.flat_map(|step| [&mut step.from, &mut step.to]);
@@ -478,7 +569,7 @@ pub fn tie_routes(routes: &mut [Route], present: &[Member]) {
 }
 
 fn flow(messages: Messages, since: Option<i64>, left: &Left, present: &[Member], now: i64) -> Flow {
-    let people = People::new(present);
+    let people = People::new(present, &[]);
     let from = |message: &Message| match &message.sender {
         Some(id) => present.iter().any(|m| m.id == *id).then(|| id.clone()),
         None => people.find(&message.project, &message.from),
@@ -489,12 +580,16 @@ fn flow(messages: Messages, since: Option<i64>, left: &Left, present: &[Member],
         task: message.task().map(str::to_owned),
         heading: message.heading.clone(),
         from_id: from(message),
-        // ほかの project の TPM メンバーへ送った物は、宛先の project が記録に在る時だけ、その project の TPM メンバーに結ぶ。
+        // ほかの project の TPM メンバーへ送った物は、宛先が名簿の Key（組織の中の `director`・`tpm/<班>`）なら、記録の project
+        // （組織の名）の中で引く。宛先が `tpm`（送った側の TPM と同じ名）なら、宛先の project が記録に在る時だけ、その project の
+        // TPM メンバーに結ぶ。
         to_id: if message.to_other_tpm() {
-            message
-                .to_project
-                .as_deref()
-                .and_then(|p| people.find(p, TPM))
+            other_tpm(
+                &people,
+                &message.project,
+                &message.to,
+                message.to_project.as_deref(),
+            )
         } else {
             people.find(&message.project, &message.to)
         },
@@ -516,11 +611,14 @@ fn flow(messages: Messages, since: Option<i64>, left: &Left, present: &[Member],
     let here = |project: &str, key: &str| {
         let own = |m: &Member| {
             let held = if key == TPM {
-                m.address.as_deref() == Some(TPM)
+                // 組織の中の班の TPM（宛先 `tpm/<班>`）と Director も、TPM メンバーの行の持ち手。
+                is_tpm(m)
             } else {
-                m.task.as_deref() == Some(key)
+                // 組織の中の TPM 側の行の頼み（Key が名簿の Key の `director`・`tpm/<班>`）も、その者が居れば残す。
+                m.task.as_deref() == Some(key) || m.address.as_deref() == Some(key)
             };
-            m.project.as_deref() == Some(project) && held
+            let scope = m.project.as_deref() == Some(project) || m.org.as_deref() == Some(project);
+            scope && held
         };
         present.iter().any(own)
     };
@@ -553,8 +651,18 @@ fn tie(turn: crate::tasks::Turn, project: &str, people: &People) -> Turn {
     let to_id = match turn.answerer {
         Answerer::Pm => None,
         Answerer::Review => people.find(project, &turn.to),
-        Answerer::Tpm => people.find(project, TPM),
-        Answerer::OtherTpm => turn.to_project.as_deref().and_then(|p| people.find(p, TPM)),
+        // Director との頼み（`ask-director`・`instruct`）は、ほかの project の TPM メンバーへの頼みと同じに引く（前の記録は宛先が
+        // `tpm` で、宛先の project が在る）。
+        Answerer::Director | Answerer::OtherTpm => {
+            other_tpm(people, project, &turn.to, turn.to_project.as_deref())
+        }
+        Answerer::Tpm if turn.heading == INSTRUCT => {
+            other_tpm(people, project, &turn.to, turn.to_project.as_deref())
+        }
+        // 組織の中では、宛先が名簿の Key（`tpm/<班>`）。前の記録の宛先は `tpm`。
+        Answerer::Tpm => people
+            .find(project, &turn.to)
+            .or_else(|| people.find(project, TPM)),
     };
     Turn {
         from_id: people.find(project, &turn.from),
@@ -567,6 +675,17 @@ fn tie(turn: crate::tasks::Turn, project: &str, people: &People) -> Turn {
         to: turn.to,
         to_project: turn.to_project,
     }
+}
+
+/// ほかの project の TPM メンバー（Director も）への頼みと返事の受け手。宛先が名簿の Key なら、記録の project（組織の名）の中で
+/// 引く。宛先が `tpm` なら、送った側の TPM と同じ名なので記録の project では引かず、宛先の project が在る時だけ、その TPM。
+fn other_tpm(people: &People, project: &str, to: &str, to_project: Option<&str>) -> Option<String> {
+    if to != TPM {
+        if let Some(found) = people.find(project, to) {
+            return Some(found);
+        }
+    }
+    to_project.and_then(|p| people.find(p, TPM))
 }
 
 fn done(mut work: Vec<Work>, cut: bool) -> Done {
