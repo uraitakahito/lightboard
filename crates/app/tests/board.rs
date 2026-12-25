@@ -852,7 +852,9 @@ fn 音を鳴らせる現況は_隠れたタブでも_時々読み直す() {
 fn cards(harness: &Harness<'_, App>) -> Vec<Rect> {
     harness.ctx.memory(|memory| {
         let layers = memory.layer_ids();
-        let middle = layers.filter(|layer| layer.order == Order::Middle);
+        // 描いた板と札だけ（板と札は別の Area なので、たたんだ板・開いた札の Area も memory に残る）。
+        let shown = layers.filter(|layer| memory.areas().visible_last_frame(layer));
+        let middle = shown.filter(|layer| layer.order == Order::Middle);
         middle
             .filter_map(|layer| memory.area_rect(layer.id))
             .collect()
@@ -936,6 +938,43 @@ fn 板は初め開いていて_たたむと札になり_たたみ方を覚えさ
     harness.run();
     assert_eq!(saved(&mut harness), [(FOLDED, "flow".to_owned())]);
     assert!(has(&harness, "メンバーをたたむ"));
+}
+
+#[test]
+fn 下の板は_たたんで開くと_元の大きさに戻る() {
+    // roster の t-w6aq（brief-7）: たたんで開いた板が、札の高さのまま低く置かれ、中身が切れていた。
+    for name in [
+        "メンバー",
+        "CI（直近 3 時間）",
+        "片付いた物（直近 24 時間）",
+    ] {
+        let mut harness = opened(&board());
+        let below = |harness: &Harness<'_, App>| {
+            let mut rects: Vec<Rect> = cards(harness)
+                .into_iter()
+                .filter(|rect| rect.top() > harness.ctx.content_rect().center().y)
+                .collect();
+            rects.sort_by(|a, b| a.left().total_cmp(&b.left()));
+            rects
+        };
+        let open = below(&harness);
+        assert_eq!(open.len(), 3, "{name}: {open:?}");
+        harness.get_by_label(&format!("{name}をたたむ")).click();
+        harness.run();
+        harness.get_by_label(&format!("{name}を開く")).click();
+        for _ in 0..4 {
+            harness.run();
+        }
+        let again = below(&harness);
+        assert_eq!(again.len(), 3, "{name}: {again:?}");
+        for (before, after) in open.iter().zip(&again) {
+            assert!(
+                (before.top() - after.top()).abs() < 1.0
+                    && (before.height() - after.height()).abs() < 1.0,
+                "{name}: {before:?} → {after:?}"
+            );
+        }
+    }
 }
 
 #[test]

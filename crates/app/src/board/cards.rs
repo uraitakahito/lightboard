@@ -165,9 +165,11 @@ pub fn show(ui: &mut Ui, area: Rect, folds: Folds, lists: &mut Lists<'_>) -> Pla
                 )
             }
         };
+        // 板と札は、別の Area にする。同じ Area だと、たたんで開いた板が、覚えていた札の大きさで置かれ、
+        // 低い所から始まって中身が切れたまま戻らなかった（roster の t-w6aq）。
         let id = ui.scope_id().with(("board-card", card.name()));
         let rect = if folded {
-            chip(ui, id, at, pivot, card, lists, &mut after)
+            chip(ui, id.with("chip"), at, pivot, card, lists, &mut after)
         } else {
             board(ui, id, at, pivot, size, card, lists, &mut after)
         };
