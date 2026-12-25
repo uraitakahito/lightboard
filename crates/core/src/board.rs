@@ -102,7 +102,8 @@ impl WaitKind {
     pub fn parse(kind: &str) -> Self {
         match kind {
             "work" => Self::Work,
-            "pm" => Self::Pm,
+            // roster は、利用者の呼び名を CEO に替えると `ceo` を送る。前の待ちの `pm` と同じ物。
+            "pm" | "ceo" => Self::Pm,
             "tpm" => Self::Tpm,
             "review" => Self::Review,
             "lead" => Self::Lead,

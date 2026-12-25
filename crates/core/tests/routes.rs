@@ -223,3 +223,34 @@ fn 道は_最後に動いた時刻の新しい順() {
     let ids: Vec<String> = build(&messages).into_iter().map(|r| r.id).collect();
     assert_eq!(ids, ["a", "b"]);
 }
+
+#[test]
+fn ceo_への問いも_product_manager_の段を足し_段の見出しは記録のまま() {
+    let ask = Message {
+        relayed_at: Some(20_000),
+        ..on(note("q", "ask-ceo", "K", "tpm", 10, None), "q", "opened")
+    };
+    let answer = Message {
+        pm_input_at: Some(80_000),
+        ..on(
+            note("a", "answer", "tpm", "K", 100, Some("q")),
+            "q",
+            "reply",
+        )
+    };
+    let route = &build(&[ask.clone(), answer])[0];
+    let s = |a: &str, b: &str, at, held| (a.to_owned(), b.to_owned(), at, held);
+    assert_eq!(
+        steps(route),
+        [
+            s("K", "tpm", 10, Some(10)),
+            s("tpm", "PM", 20, Some(60)),
+            s("tpm", "K", 100, None),
+        ]
+    );
+    assert_eq!(route.steps[1].heading, "ask-ceo");
+    assert!(!route.steps[1].estimated);
+    // まだ答えていなければ、持ち手は Product Manager。
+    let route = &build(&[ask])[0];
+    assert!(route.holder.as_ref().unwrap().pm);
+}

@@ -101,6 +101,8 @@ impl Only {
         if text == "waiting" {
             return Some(Self::Waiting);
         }
+        // roster が利用者の呼び名を CEO に替えた後に書かれた URL も受ける（書くのは、まだ前の `pm`）。
+        let text = if text == "ceo" { "pm" } else { text };
         let group = Group::ALL.into_iter().find(|group| group.id() == text)?;
         Some(Self::Group(group))
     }
@@ -446,7 +448,7 @@ pub fn kind(heading: &str) -> String {
     match heading {
         "brief" => t("kind-brief"),
         "dismiss" => t("kind-dismiss"),
-        "ask-pm" => t("kind-ask-pm"),
+        "ask-pm" | "ask-ceo" => t("kind-ask-pm"),
         "ask-review" => t("kind-ask-review"),
         "ask-tpm" => t("kind-ask-tpm"),
         "ask-devops" => t("kind-ask-devops"),
