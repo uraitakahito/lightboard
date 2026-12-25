@@ -2,6 +2,10 @@
 
 版ごとに、画面と、上流（castlist・artifact-shelf・message-records・four-keys・actions-stopwatch）の要る版と、動かし方（設定・image）が変わったかを書く。release の workflow は、tag の版の節（`## <版>`）が無いと何も出さない（`ci/check-release-version.sh`）。出す前の変更は `## Unreleased` の節に書き、出す時にその節を版の節にする。
 
+## Unreleased
+
+- 現況: 止まった画面でも段の上下と前後が読めるように、床と影を描く（roster の t-w8ts）。いちばん低い段の高さに奥ほど薄れる格子の床・project の輪の中に薄い円板（Director の段は少し明るく）・メンバーと CEO と上の段の板の真下に影・CEO と床より上の段の真ん中から床への点線の垂線と着地の輪（真下に誰かが居れば引かない）・組織の段が在る時は段の名（「Director の段」「TPM の段」）。輪の線を明るくした。3D の部品に床に寝た平らな板（`Patch`）を足し、立体より先に描く（立体・線・光は、いつもその上）。相関図は変えない
+
 ## 1.15.0
 
 現況の図の下の見方の行を消す版（roster の t-w6aq。CEO の言葉）。上流の要る版と、動かし方（設定・image）は 1.14.0 と同じ。

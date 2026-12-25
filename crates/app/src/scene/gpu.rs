@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use bytemuck::{Pod, Zeroable};
 use wgpu::util::DeviceExt as _;
 
-use super::{Beam, Form, Frost, Mark, Scene, Solid, Spark, View};
+use super::{Beam, Form, Frost, Mark, Patch, Scene, Solid, Spark, View};
 
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 /// [`FORMAT`] に描けない GPU で使う形（明るさは 1 で切れ、滲みは弱くなる）。
@@ -121,6 +121,7 @@ impl Rows {
 
 #[derive(Default)]
 struct Placed {
+    patches: Option<Rows>,
     beams: Option<Rows>,
     solids: Vec<(Form, Rows)>,
     marks: Option<Rows>,
@@ -147,6 +148,7 @@ struct Pictures {
 }
 
 struct Pipelines {
+    patch: wgpu::RenderPipeline,
     beam: wgpu::RenderPipeline,
     solid: wgpu::RenderPipeline,
     mark: wgpu::RenderPipeline,
@@ -319,6 +321,7 @@ impl Gpu {
             Some((form, Rows::new(device, &rows)?))
         };
         self.placed = Placed {
+            patches: Rows::new(device, &scene.patches),
             beams: Rows::new(device, &scene.beams),
             solids: Form::ALL.into_iter().filter_map(of).collect(),
             marks: Rows::new(device, &scene.marks),
@@ -376,6 +379,12 @@ impl Gpu {
             ..Default::default()
         });
         pass.set_bind_group(0, &self.bind, &[]);
+        // 板は地の層: 立体より先に描き、深さを書かない（立体が、自分の影や板で暗くならない）。
+        if let Some(rows) = &self.placed.patches {
+            pass.set_pipeline(&self.pipelines.patch);
+            pass.set_vertex_buffer(0, rows.buffer.slice(..));
+            pass.draw(0..4, 0..rows.count);
+        }
         pass.set_pipeline(&self.pipelines.solid);
         for (form, rows) in &self.placed.solids {
             if let Some(mesh) = self.meshes.get(form) {
@@ -668,7 +677,14 @@ impl Pipelines {
         let solid = wgpu::vertex_attr_array![2 => Float32x4, 3 => Unorm8x4, 4 => Float32];
         let mark = wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x2, 2 => Float32x2, 3 => Unorm8x4, 4 => Float32];
         let spark = wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4, 2 => Float32x4, 3 => Unorm8x4, 4 => Float32];
+        let patch =
+            wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x2, 2 => Unorm8x4, 3 => Float32];
         Self {
+            patch: thing(
+                "patch",
+                &[Some(layout(size_of::<Patch>(), each, &patch))],
+                false,
+            ),
             beam: thing(
                 "beam",
                 &[Some(layout(size_of::<Beam>(), each, &beam))],
