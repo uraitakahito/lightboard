@@ -67,6 +67,9 @@ pub struct Session {
     pub kind: String,
     /// 役割の名（`software-engineer` など）。
     pub role: Option<String>,
+    /// 組織の段で上に立つ project の TPM の席（Director）か（設定が在る時だけ。[`crate::org`]）。
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub director: bool,
     /// 乗る筋の Key（[`Lane::key`]）。軸のセッションには無い。
     pub lane: Option<String>,
     pub model: Option<String>,
@@ -357,6 +360,7 @@ pub fn build(
             name: row.name.clone(),
             kind: row.kind.clone(),
             role: row.role().map(str::to_owned),
+            director: false,
             lane: None,
             model: row.model.clone(),
             effort: row.effort.clone(),

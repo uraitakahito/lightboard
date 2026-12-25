@@ -57,7 +57,7 @@ The upstream versions each release needs are in the <span lang="ja">「上流」
 The commands to start it are in "[Start](#start)" above. `<port>` below is the port you published.
 
 1. `curl -s http://127.0.0.1:<port>/healthz` returns `{"status":"ok","version":"<version>",…}`. This only says that lightboard is alive; it does not ask the upstreams.
-2. Open `http://127.0.0.1:<port>/`. Under "Upstreams", Home shows the version of each upstream it can reach and the reason for each one it cannot. Without a browser: `curl -s http://127.0.0.1:<port>/api/home`.
+2. Open `http://127.0.0.1:<port>/`. Under "Upstreams", Home shows the version of each upstream it can reach and the reason for each one it cannot. Without a browser: `curl -s http://127.0.0.1:<port>/api/home`. Right after an upstream (castlist, artifact-shelf, message-records and so on) is restarted, until its name is in DNS with the new IP (it can take over a minute), Home shows that upstream as unreachable (`upstream-unreachable`, `Name does not resolve`) and its API (`/api/pages` and so on) returns 503. Check again after the name lookup in the upstream's own "Check" steps passes.
 3. Make sure it is not open to the LAN: `lsof -nP -iTCP:<port> -sTCP:LISTEN` must list `127.0.0.1:<port>` only. If you see `*:<port>`, `127.0.0.1:` is missing from `-p`.
 
 **Screen URLs return 200 even when an upstream is down or a parameter is wrong**, because the screen loads first and shows the reason itself. To monitor by status code, use `/healthz` for lightboard, `/api/usage` for castlist, `/api/messages` for message-records and `/api/pages` for artifact-shelf (503 when the upstream cannot be reached). `/api/home`, `/api/board` and `/api/four-keys` return 200 even then, with the reason in the body.

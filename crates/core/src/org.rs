@@ -30,6 +30,21 @@ impl Org {
             .as_deref()
             .is_some_and(|name| same_project(folder, name))
     }
+
+    /// 居るセッションの folder（ラベル `tpm.project` の path）のうち、上に立つ project の物。合う folder が無いか、2 つ以上に
+    /// 分かれれば無い（どちらが上か決められない）。
+    pub fn director_folder<'a>(
+        &self,
+        folders: impl IntoIterator<Item = &'a str>,
+    ) -> Option<&'a str> {
+        let mut found = folders
+            .into_iter()
+            .filter(|folder| self.is_director(folder));
+        let first = found.next()?;
+        // 末の `/` は、合わせる時と同じく見ない。
+        let same = |folder: &str| folder.trim_end_matches('/') == first.trim_end_matches('/');
+        found.all(same).then_some(first)
+    }
 }
 
 /// CEO から見た段（組織の段を描く時だけ付く）。

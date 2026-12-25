@@ -4,6 +4,7 @@ use lightboard_core::graph::lanes::{
 };
 use lightboard_core::graph::presence::Presence::{In, Lost, Out};
 use lightboard_core::graph::{self, Cost, Source, window_of};
+use lightboard_core::org::Org;
 use lightboard_core::period::Window;
 use lightboard_core::section::Section;
 use lightboard_core::text::Text;
@@ -319,6 +320,7 @@ fn 空の答え() {
         truncated: true,
         costs: free(),
         ci: None,
+        org: Default::default(),
     });
     assert!(answer.lanes.is_empty() && answer.sessions.is_empty() && answer.edges.is_empty());
     assert_eq!((answer.unplaced, answer.truncated), (0, true));
@@ -552,4 +554,81 @@ fn セッションから決める期間は_稼働した間を_1_日から_7_日�
     assert_eq!(of(97, Some(100)), (76, 100));
     // 先の時刻の退場は、今で止める。
     assert_eq!(of(8 * 24, Some(20 * 24)), (8 * 24, 10 * 24));
+}
+
+/// 組織の段の設定 `director` で組んだ相関図の、Director の印の付いたセッションの id。
+fn directors(rows: Vec<Row>, director: Option<&str>) -> Vec<String> {
+    let now = T0 + DAY;
+    let answer = graph::build(Source {
+        window: window(T0, now),
+        now,
+        as_of: now - 1,
+        rows,
+        edges: Vec::new(),
+        truncated: false,
+        costs: free(),
+        ci: None,
+        org: Org {
+            director: director.map(str::to_owned),
+        },
+    });
+    let marked = answer.sessions.iter().filter(|s| s.director);
+    marked.map(|s| s.id.clone()).collect()
+}
+
+#[test]
+fn 組織の段の設定が在れば_上に立つ_project_の_tpm_の席にだけ_director_の印を付ける() {
+    let rows = || {
+        vec![
+            row(
+                "boss",
+                "hq-tpm.1",
+                &[("tpm.role", "tpm"), ("tpm.project", "/w/hq")],
+            ),
+            row(
+                "shared",
+                "devops.1",
+                &[("tpm.role", "devops-engineer"), ("tpm.project", "/w/hq")],
+            ),
+            row(
+                "lead",
+                "garden-tpm.1",
+                &[("tpm.role", "tpm"), ("tpm.project", "/w/garden")],
+            ),
+        ]
+    };
+    assert_eq!(directors(rows(), Some("hq")), ["boss"]);
+    assert!(directors(rows(), None).is_empty());
+    assert!(directors(rows(), Some("nowhere")).is_empty());
+    // 名が 2 つの project に合えば、どちらにも付けない。
+    let mut two = rows();
+    two.push(row(
+        "boss2",
+        "hq-tpm.1",
+        &[("tpm.role", "tpm"), ("tpm.project", "/v/hq")],
+    ));
+    assert!(directors(two, Some("hq")).is_empty());
+}
+
+#[test]
+fn 相関図の_director_は今居るセッションの_folder_から決め_末の_スラッシュは見ない() {
+    let tpm = |id: &str, folder: &str| {
+        row(
+            id,
+            &format!("{id}.1"),
+            &[("tpm.role", "tpm"), ("tpm.project", folder)],
+        )
+    };
+    // 前に居た別の folder の TPM（名の最後の段が同じ）が期間に居ても、今居る方で決める。
+    let rows = vec![running(tpm("boss", "/w/hq")), tpm("old", "/v/hq")];
+    assert_eq!(directors(rows, Some("hq")), ["boss"]);
+    // 誰も今居なければ、期間の中のみなから決める（2 つに合えば付けない）。
+    let rows = vec![tpm("boss", "/w/hq"), tpm("old", "/v/hq")];
+    assert!(directors(rows, Some("hq")).is_empty());
+    // 同じ folder の末の / の有る無しは、同じ物。
+    let rows = vec![
+        running(tpm("boss", "/w/hq")),
+        running(tpm("next", "/w/hq/")),
+    ];
+    assert_eq!(directors(rows, Some("hq")), ["boss", "next"]);
 }

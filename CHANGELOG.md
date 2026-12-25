@@ -8,6 +8,9 @@
 - 現況: 図の上の人の札を「Product Manager」から「CEO」にした（ほかの画面の字はまだ替えない）
 - `GET /api/board` のメンバーに、CEO から見た段（`tier`。`director`・`besideCeo`。組織の段の設定が在る時だけ）を足した
 - Director とのやりとりの見出し 4 つ（`ask-director`・`director-notify`・`instruct`・`report-director`）を、ほかの project の TPM への頼みと返事と同じく読む（前の `ask-other-tpm`・`notify-other-tpm` も今までどおり）: 答える番（`instruct` は受けた TPM）・返事を返した側の記録から頼みの課題に足して閉じる・宛先の project の TPM に結ぶ線（上へ・下へ）・見出しの字と、Director の側を「Director」と書く送り手と受け手の字
+- 相関図: 組織の段の設定が在れば、上に立つ project の TPM の席を見本の「Director」の行で分ける（TPM と同じ立方体の濃い黄。軸の上では人と TPM の間の高さ）。`GET /api/graph` のセッションに `director` の印を足した
+- 現況: 組織の段の設定が在れば、Director 宛ての問いを「TPM が待つ」の行と TPM の名札で「Director」と書く
+- docs: 上流を起こし直した直後に、名が新しい IP で引けるまで上流が届かない訳が出る事を「確かめる」に書いた
 
 ## 1.12.0
 

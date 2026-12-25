@@ -119,7 +119,7 @@ impl<'a> Lists<'a> {
             let n = Some(asked.len()).filter(|n| *n > 0 || !partial);
             head(ui, Some(Holder::Tpm), t("board-tpm-waits"), n);
             for (task, turn) in asked {
-                let to = turns::other_name(turn, self.shared());
+                let to = turns::other_name(turn, self.shared(), board);
                 self.turn(ui, task, turn, &format!("→ {to}"));
             }
             // 番を残らず読めない時は、控えかどうか分からないので、数も行も出さない。

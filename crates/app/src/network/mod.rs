@@ -550,7 +550,9 @@ fn icon(role: Role, rect: Rect, color: Color32) -> Shape {
         Shape::convex_polygon(points, color, Stroke::NONE)
     };
     match role {
-        Role::Tpm => polygon(&[(0.05, 0.05), (0.95, 0.05), (0.95, 0.95), (0.05, 0.95)]),
+        Role::Tpm | Role::Director => {
+            polygon(&[(0.05, 0.05), (0.95, 0.05), (0.95, 0.95), (0.05, 0.95)])
+        }
         Role::SoftwareEngineer | Role::Unknown => {
             Shape::circle_filled(rect.center(), rect.width() / 2.0, color)
         }

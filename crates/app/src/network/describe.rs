@@ -13,6 +13,7 @@ use crate::i18n::{t, t_with};
 pub fn role(role: Role) -> String {
     match role {
         Role::Tpm => "TPM".to_owned(),
+        Role::Director => "Director".to_owned(),
         Role::SoftwareEngineer => "Software Engineer".to_owned(),
         Role::StaffEngineer => "Staff Engineer".to_owned(),
         Role::TechLead => "Tech Lead".to_owned(),

@@ -313,6 +313,32 @@ fn 組織の段の札は_上が_ceo_director_の輪が_director_で_auditor_も�
 }
 
 #[test]
+fn director_への問いは_tpm_が待つ物の行で_director_と書く() {
+    let mut board = company();
+    let Section::Ready(flow) = &mut board.messages else {
+        unreachable!()
+    };
+    let ask = |id: &str, to_id: &str, to_project: &str| Turn {
+        id: id.to_owned(),
+        heading: "ask-director".to_owned(),
+        answerer: Answerer::OtherTpm,
+        since: NOW - 4 * MINUTE,
+        from: "tpm".to_owned(),
+        to: "tpm".to_owned(),
+        from_id: Some("tpm".to_owned()),
+        to_id: Some(to_id.to_owned()),
+        to_project: Some(to_project.to_owned()),
+    };
+    flow.tasks[0]
+        .turns
+        .extend([ask("q-1", "boss", "w-hq"), ask("q-2", "tpm-2", "w-pond")]);
+    let harness = opened_in(&board, Lang::Ja, vec2(1440.0, 900.0));
+    assert!(has(&harness, "→ Director"));
+    // Director でない宛先は、今までどおり TPM と project の名。
+    assert!(has(&harness, "→ TPM w-pond"));
+}
+
+#[test]
 fn 待っている物と_流れと_片付いた物を出す() {
     let harness = opened(&board());
     for text in [

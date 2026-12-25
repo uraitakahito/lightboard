@@ -2,10 +2,10 @@
 mod common;
 
 use common::{NOW, answer_fetch};
-use egui::accesskit::Role as Kind;
+use egui::accesskit::{Role as Kind, Toggled};
 use egui::{Key, Pos2, Rect, pos2, vec2};
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT as _, Queryable};
 use lightboard_app::network::stage::{self, Label, Look, Pick, Role, What};
 use lightboard_app::scene::{Camera, View};
 use lightboard_app::{App, Effect, Lang, Notice};
@@ -54,6 +54,7 @@ fn session(
         name: name.to_owned(),
         kind: if role.is_some() { "ai" } else { "human" }.to_owned(),
         role: role.map(str::to_owned),
+        director: false,
         lane: lane.map(str::to_owned),
         model: role.map(|_| "claude-opus-5-6".to_owned()),
         effort: role.map(|_| "high".to_owned()),
@@ -488,6 +489,27 @@ fn 役割の行を押すと隠し_もう一度押すと戻す() {
 }
 
 #[test]
+fn director_の印の付いた_tpm_は_見本に_director_の行を出し_tpm_と分けて隠せる() {
+    let mut graph = graph();
+    let mut boss = session("hq-tpm.1", Some("tpm"), None, at(2), None);
+    boss.director = true;
+    graph.sessions.push(boss);
+    let mut harness = opened("", LANES, &graph);
+    harness.get_by_role_and_label(Kind::CheckBox, "Director");
+    // 印の無い TPM は、今までどおり TPM の行。
+    let tpm = harness
+        .query_all_by_role_and_label(Kind::CheckBox, "TPM")
+        .count();
+    assert_eq!(tpm, 1);
+    harness
+        .get_by_role_and_label(Kind::CheckBox, "Director")
+        .click();
+    harness.run();
+    let off = harness.get_by_role_and_label(Kind::CheckBox, "Director");
+    assert_eq!(off.accesskit_node().toggled(), Some(Toggled::False));
+}
+
+#[test]
 fn 字を打つと_課題と名で絞り_みな出すで戻す() {
     let mut harness = opened("", LANES, &graph());
     harness.key_press(Key::Slash);
@@ -672,7 +694,12 @@ fn session_panel() -> SessionPanel {
 
 /// セッションのパネルを開いた画面。
 fn of_session(panel: &SessionPanel) -> Harness<'static, App> {
-    let search = format!("?from={SINCE}&session=id-app-12-swe.1");
+    of_session_in(&graph(), panel)
+}
+
+/// 図 `graph` の、`panel` のセッションのパネルを開いた画面。
+fn of_session_in(graph: &Graph, panel: &SessionPanel) -> Harness<'static, App> {
+    let search = format!("?from={SINCE}&session={}", panel.id);
     let mut app = App::new(Lang::Ja, "/graph/network", &search);
     app.calm(true);
     let effects = app.take_effects();
@@ -681,12 +708,36 @@ fn of_session(panel: &SessionPanel) -> Harness<'static, App> {
             continue;
         };
         if fetch.url.starts_with(LANES) {
-            app.answered(fetch.id, json(&graph()));
+            app.answered(fetch.id, json(graph));
         } else if fetch.url.starts_with("/api/network/sessions/") {
             app.answered(fetch.id, json(panel));
         }
     }
     common::harness(app)
+}
+
+#[test]
+fn director_の印の付いたセッションのパネルは_図と同じく_director_と出す() {
+    let mut graph = graph();
+    let tpm = graph
+        .sessions
+        .iter_mut()
+        .find(|s| s.role.as_deref() == Some("tpm"))
+        .unwrap();
+    tpm.director = true;
+    let panel = SessionPanel {
+        id: tpm.id.clone(),
+        name: tpm.name.clone(),
+        labels: [("tpm.role".to_owned(), "tpm".to_owned())].into(),
+        task: None,
+        key: None,
+        on_axis: true,
+        ..session_panel()
+    };
+    let harness = of_session_in(&graph, &panel);
+    // 見本の行と、パネルの役の字。
+    assert_eq!(harness.query_all_by_label("Director").count(), 2);
+    assert_eq!(harness.query_all_by_label("TPM").count(), 0);
 }
 
 #[test]
