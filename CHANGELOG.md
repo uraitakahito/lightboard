@@ -2,6 +2,10 @@
 
 版ごとに、画面と、上流（castlist・artifact-shelf・message-records・four-keys・actions-stopwatch）の要る版と、動かし方（設定・image）が変わったかを書く。release の workflow は、tag の版の節（`## <版>`）が無いと何も出さない（`ci/check-release-version.sh`）。出す前の変更は `## Unreleased` の節に書き、出す時にその節を版の節にする。
 
+## Unreleased
+
+- 現況: 図の下の見方の行（飛ぶ光・答える番の線と矢・緑の輪・上の点・赤い字・灰の字・通った道の説明）を消した。印の意味は docs の「画面」の「現況の図の印」に移した。空いた所は図がそのまま使う（図の収める枠は前から見方の行を除いていなかった）。名札は見方の行を避けなくなった
+
 ## 1.14.0
 
 roster の組織（CEO → Director → 班の TPM → メンバー、共通の DevOps。roster の t-wr54）を、現況で正しく描く版。設定 `LIGHTBOARD_DIRECTOR_PROJECT` は無くても組織を描き、在れば前の版の行（役 `tpm` のまま上に立つ行）のために今までどおり読む。上流は 1.13.0 と同じ。roster がセッションにラベル `tpm.boss`（名簿の行の上）を付ける版（roster #697 の後）なら、それも使う（無くても推して描く）。

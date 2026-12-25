@@ -791,7 +791,6 @@ board-ci-numbers = { $live } running, { $failed } failed, { $all } in all
 board-done = Finished (last 24 hours)
 board-done-numbers = { $merged } PRs merged, { $done } reports, { $reviews } reviews, { $incidents } incidents
 board-unread = Could not read { $name }: { $why }
-board-keys = Flying lights: messages. Colored lines with arrows: whose turn it is to answer (from who waits to who answers; dashed to another project's TPM or the Director). Glowing: has a turn to answer. Green ring: worked in the last 2 minutes. Dots above: undelivered. Red text: says it is working, but still for over 15 minutes. Gray text: standing by. Faint trails on the arcs: routes a question took (brighter when newer, gray after 2 hours; click to pick)
 board-nobody = No members are here now
 board-members-unread = Could not read the members ({ $why })
 board-waiting = Waiting on people
