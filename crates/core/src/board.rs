@@ -449,9 +449,7 @@ fn directors(members: &[Member], project: Option<&str>) -> Vec<String> {
     let in_director = |member: &&Member| project.is_some() && member.project.as_deref() == project;
     let legacy = members
         .iter()
-        .filter(|member| is_tpm(member))
-        .filter(in_director)
-        .last();
+        .rfind(|member| is_tpm(member) && in_director(member));
     if let Some(member) = legacy.filter(|member| !ids.contains(&member.id)) {
         ids.push(member.id.clone());
     }
@@ -680,10 +678,10 @@ fn tie(turn: crate::tasks::Turn, project: &str, people: &People) -> Turn {
 /// ほかの project の TPM メンバー（Director も）への頼みと返事の受け手。宛先が名簿の Key なら、記録の project（組織の名）の中で
 /// 引く。宛先が `tpm` なら、送った側の TPM と同じ名なので記録の project では引かず、宛先の project が在る時だけ、その TPM。
 fn other_tpm(people: &People, project: &str, to: &str, to_project: Option<&str>) -> Option<String> {
-    if to != TPM {
-        if let Some(found) = people.find(project, to) {
-            return Some(found);
-        }
+    if to != TPM
+        && let Some(found) = people.find(project, to)
+    {
+        return Some(found);
     }
     to_project.and_then(|p| people.find(p, TPM))
 }
