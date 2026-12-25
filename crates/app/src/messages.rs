@@ -363,7 +363,7 @@ impl Screen {
     }
 }
 
-/// 読んだ記録の、その場の絞り。見る所は、pagetray の探し方と同じ、本文と送り手と受け手。
+/// 読んだ記録の、その場の絞り。見る所は、message-records の探し方と同じ、本文と送り手と受け手。
 fn fits(needle: &str) -> impl Fn(&Message) -> bool + '_ {
     move |row| {
         let mut texts = [&row.text, &row.from, &row.to].into_iter();

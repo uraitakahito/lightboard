@@ -1,6 +1,6 @@
-//! `GET /api/messages?project=…&key=…&to=…&from=…&state=…&q=…&at=…`: メッセージの一覧。pagetray の記録を、そのまま渡す。
+//! `GET /api/messages?project=…&key=…&to=…&from=…&state=…&q=…&at=…`: メッセージの一覧。message-records の記録を、そのまま渡す。
 //!
-//! 値の形は pagetray が確かめる（断られたら、その訳を添えて 400）。続きは、答えの `next` を `at` に入れて聞く。
+//! 値の形は message-records が確かめる（断られたら、その訳を添えて 400）。続きは、答えの `next` を `at` に入れて聞く。
 use std::sync::Arc;
 
 use axum::Json;

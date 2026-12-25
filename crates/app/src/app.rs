@@ -88,7 +88,7 @@ pub enum Notice {
     Event(String, String),
 }
 
-/// pagetray が、メッセージの記録を書いた・替えた時の知らせの名。
+/// message-records が、メッセージの記録を書いた・替えた時の知らせの名。
 const RECORDED: &str = "message-record";
 /// 聞く知らせの名。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]

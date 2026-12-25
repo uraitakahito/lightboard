@@ -1,4 +1,4 @@
-//! pagetray（メッセージの記録）を呼ぶ所（決まりは [`super`]）。
+//! message-records（メッセージの記録）を呼ぶ所（決まりは [`super`]）。
 use pagetray_client::Client;
 use pagetray_client::operation::get_message_facets::GetMessageFacetsOutput;
 use pagetray_client::operation::list_messages::ListMessagesOutput;

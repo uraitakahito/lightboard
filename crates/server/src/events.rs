@@ -1,4 +1,4 @@
-//! `GET /api/events`: 新着の知らせ（SSE）。pagetray（メッセージの記録）と artifact-shelf（ページと file）の `GET /api/events` に
+//! `GET /api/events`: 新着の知らせ（SSE）。message-records（メッセージの記録）と artifact-shelf（ページと file）の `GET /api/events` に
 //! 同時につなぎ、1 本に混ぜて、そのままブラウザに流す（callboard の中継を写した物）。
 //!
 //! - 知らせ 1 つ（空の行まで）ずつに切って、届いた順に混ぜる（途中で、ほかの知らせが割り込まない）。

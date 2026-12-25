@@ -1,4 +1,4 @@
-//! 上流（castlist・pagetray・artifact-shelf・four-keys・actions-stopwatch）。どれも、その定義（Smithy）から作った client で
+//! 上流（castlist・message-records・artifact-shelf・four-keys・actions-stopwatch）。どれも、その定義（Smithy）から作った client で
 //! 呼ぶ（`crates/*-client`）。
 //!
 //! - HTTP の client は、TLS の無い HTTP/1.1。上流は同じ host の中の `http://` だけなので、TLS を話す crate は build しない
