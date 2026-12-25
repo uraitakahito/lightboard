@@ -16,7 +16,7 @@ use lightboard_core::period::Window;
 use lightboard_core::screen::is_task_key;
 use lightboard_core::tasks::{DAY_MS, DAYS, DEFAULT_DAYS, Left, Tasks, Thread, summarize};
 use lightboard_core::text::Text;
-use pagetray_client::Client;
+use message_records_client::Client;
 use time::OffsetDateTime;
 use tokio::time::{Instant, timeout, timeout_at};
 
@@ -24,7 +24,7 @@ use crate::errors::Refusal;
 use crate::messages::message;
 use crate::params::{Params, invalid};
 use crate::upstream::castlist::Sessions;
-use crate::upstream::pagetray::Search;
+use crate::upstream::message_records::Search;
 use crate::upstream::{CANDIDATE_TIMEOUT, Failure, Upstream, Upstreams};
 
 /// 1 度に引く数（message-records の上限）。
@@ -59,14 +59,14 @@ pub async fn tasks(
         project: params.text("project"),
         ..Search::default()
     };
-    let pagetray = &upstreams.pagetray;
+    let message_records = &upstreams.message_records;
     let active = Sessions::Active(Window { from, to: now });
     let (found, replies, left) = tokio::join!(
-        read(pagetray, search, Some(from)),
-        other_tpm_replies(pagetray, from),
+        read(message_records, search, Some(from)),
+        other_tpm_replies(message_records, from),
         left(&upstreams.castlist, active)
     );
-    let (messages, partial) = found.map_err(|e| e.refusal(pagetray.name))?;
+    let (messages, partial) = found.map_err(|e| e.refusal(message_records.name))?;
     let oldest = messages.last().map(|m| m.sent_at);
     Ok(Json(Tasks {
         from: oldest.filter(|_| partial).unwrap_or(from),
@@ -100,7 +100,7 @@ pub async fn thread(
         return Err(none(&key));
     }
     let found = find(&upstreams, &key, project.as_deref()).await;
-    let found = found.map_err(|e| e.refusal(upstreams.pagetray.name))?;
+    let found = found.map_err(|e| e.refusal(upstreams.message_records.name))?;
     Ok(Json(found.ok_or_else(|| none(&key))?))
 }
 
@@ -110,15 +110,15 @@ pub(crate) async fn find(
     key: &str,
     project: Option<&str>,
 ) -> Result<Option<Thread>, Failure> {
-    let pagetray = &upstreams.pagetray;
-    let (keys, unsure) = keys_of(pagetray, key).await;
+    let message_records = &upstreams.message_records;
+    let (keys, unsure) = keys_of(message_records, key).await;
     let reads = keys.into_iter().map(|key| {
         // project では絞らない（同じ Key の在るほかの project も、答えに挙げる）。
         let search = Search {
             key: Some(key),
             ..Search::default()
         };
-        read(pagetray, search, None)
+        read(message_records, search, None)
     });
     let members = Sessions::Key(key);
     let (found, left) = tokio::join!(try_join_all(reads), left(&upstreams.castlist, members));
@@ -131,7 +131,7 @@ pub(crate) async fn find(
     // ほかの project の TPM メンバーへの頼みが在る時だけ、いちばん古い頼みの後の返事を読む。
     let asked = messages.iter().filter(|m| m.heading == ASK_OTHER_TPM);
     let replies = match asked.map(|m| m.sent_at).min() {
-        Some(oldest) => other_tpm_replies(pagetray, oldest).await,
+        Some(oldest) => other_tpm_replies(message_records, oldest).await,
         None => Vec::new(),
     };
     let since = upstreams.exchanges_since;
@@ -146,12 +146,12 @@ pub(crate) async fn find(
 /// ほかの project の TPM メンバーの返事と知らせ（見出しが [`NOTIFY_OTHER_TPM`] の記録。どの project・Key の物も）を、`from` まで
 /// 読む。返事は、返した側の project の記録に載るので、頼みの課題の記録と別に読み、core が頼みの課題に足す。足すだけの物なので、
 /// 読めない時・読み切れない時も、課題の答えを誤りにも読み切れない物にもしない（読めた分だけを足し、頼みは返事待ちに残る）。
-async fn other_tpm_replies(pagetray: &Upstream<Client>, from: i64) -> Vec<Message> {
+async fn other_tpm_replies(message_records: &Upstream<Client>, from: i64) -> Vec<Message> {
     let search = Search {
         heading: Some(NOTIFY_OTHER_TPM.to_owned()),
         ..Search::default()
     };
-    match read(pagetray, search, Some(from)).await {
+    match read(message_records, search, Some(from)).await {
         Ok((replies, false)) => replies,
         Ok((replies, true)) => {
             tracing::warn!(
@@ -188,10 +188,13 @@ pub(crate) async fn left(
 ///
 /// 候補は新しい 100 個まで。名指した Key がその中に無い時だけ、message-records が後ろに 1 つ足す。その時は古い課題で、メンバーの Key が
 /// 候補から漏れているかもしれない（名の決まっている `.staff` は、いつも読む）。
-async fn keys_of(pagetray: &Upstream<Client>, task: &str) -> (Vec<String>, bool) {
+async fn keys_of(message_records: &Upstream<Client>, task: &str) -> (Vec<String>, bool) {
     const CANDIDATES: usize = 100;
     let mut keys = vec![task.to_owned(), format!("{task}.staff")];
-    let asked = timeout(CANDIDATE_TIMEOUT, pagetray.message_facets(Some(task)));
+    let asked = timeout(
+        CANDIDATE_TIMEOUT,
+        message_records.message_facets(Some(task)),
+    );
     let Ok(Ok(facets)) = asked.await else {
         tracing::warn!("課題 {task} のメンバーの Key の候補を引けない");
         return (keys, true);
@@ -210,7 +213,7 @@ async fn keys_of(pagetray: &Upstream<Client>, task: &str) -> (Vec<String>, bool)
 /// 記録を、新しい順に、`from`（無ければ終わり）まで読む。返すのは、記録と、読み切れなかったかの印。続きが時間の内に読めない・誤る
 /// 時は、読めた所まで。
 pub(crate) async fn read(
-    pagetray: &Upstream<Client>,
+    message_records: &Upstream<Client>,
     search: Search,
     from: Option<i64>,
 ) -> Result<(Vec<Message>, bool), Failure> {
@@ -223,7 +226,7 @@ pub(crate) async fn read(
             limit: PAGE_SIZE,
             ..search.clone()
         };
-        let page = pagetray.messages(search);
+        let page = message_records.messages(search);
         let page = if out.is_empty() {
             page.await?
         } else {

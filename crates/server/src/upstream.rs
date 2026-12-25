@@ -13,7 +13,7 @@ pub mod actions_stopwatch;
 pub mod artifact_shelf;
 pub mod castlist;
 pub mod four_keys;
-pub mod pagetray;
+pub mod message_records;
 
 use std::time::Duration;
 
@@ -91,7 +91,7 @@ pub struct Upstream<C> {
 #[derive(Clone, Debug)]
 pub struct Upstreams {
     pub castlist: Upstream<castlist_client::Client>,
-    pub pagetray: Upstream<pagetray_client::Client>,
+    pub message_records: Upstream<message_records_client::Client>,
     pub artifact_shelf: Upstream<artifact_shelf_client::Client>,
     pub four_keys: Option<Upstream<four_keys_client::Client>>,
     pub actions_stopwatch: Option<Upstream<actions_stopwatch_client::Client>>,
@@ -144,8 +144,8 @@ impl Upstreams {
     pub fn new(settings: &Settings) -> Self {
         Self {
             castlist: connect!(castlist_client, "castlist", &settings.castlist),
-            pagetray: connect!(
-                pagetray_client,
+            message_records: connect!(
+                message_records_client,
                 "message-records",
                 &settings.message_records
             ),
@@ -245,17 +245,17 @@ impl Upstreams {
                 None => Status::Unset,
             }
         };
-        let (castlist, artifact_shelf, pagetray, four_keys, actions_stopwatch) = tokio::join!(
+        let (castlist, artifact_shelf, message_records, four_keys, actions_stopwatch) = tokio::join!(
             health!(&self.castlist),
             health!(&self.artifact_shelf),
-            health!(&self.pagetray),
+            health!(&self.message_records),
             four_keys,
             actions_stopwatch,
         );
         [
             (self.castlist.name, status(castlist)),
             (self.artifact_shelf.name, status(artifact_shelf)),
-            (self.pagetray.name, status(pagetray)),
+            (self.message_records.name, status(message_records)),
             ("four-keys", four_keys),
             ("actions-stopwatch", actions_stopwatch),
         ]
@@ -266,7 +266,7 @@ impl Upstreams {
     /// message-records が道の id で絞れるか（版が 4.2.0 以上か）。版を読めない時は、絞れない物とする（4.1.0 以下は道の id を読み捨てて
     /// 全部を返すので、読めない時に聞くと、みなを道と取り違えうる）。
     pub async fn routes_readable(&self) -> bool {
-        let version = health!(&self.pagetray).await;
+        let version = health!(&self.message_records).await;
         version.is_ok_and(|version| at_least(&version, [4, 2, 0]))
     }
 }

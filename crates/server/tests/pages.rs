@@ -11,7 +11,7 @@ use common::artifact_shelf::{
     FACETS, FILES, PAGES, REVIEWS, RULES, SESSION, facets, file, page, rules, sender, shelf,
 };
 use common::castlist::{asked, refusal};
-use common::pagetray::fixed;
+use common::message_records::fixed;
 use common::{Fake, NOWHERE_TOO, get, problem, read, send, settings_with};
 use lightboard_core::pages::{
     Choice, File, FileType, Files, Page, Pages, Party, Reply, Review, Sender, Session,

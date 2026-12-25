@@ -8,7 +8,7 @@ use axum::extract::Query;
 use axum::http::StatusCode;
 use axum::routing::get as on_get;
 use common::castlist::{active, asked, sessions_route};
-use common::pagetray::{FACETS, facets, fixed, list, message};
+use common::message_records::{FACETS, facets, fixed, list, message};
 use common::{Fake, NOWHERE, get, problem, read, send, settings_with};
 use lightboard_core::exchanges::{Close, Holder};
 use lightboard_core::query::one;
@@ -35,7 +35,7 @@ fn brief(id: &str, key: &str, hours: i64) -> Value {
     message("p", id, more)
 }
 
-/// ほかの project の TPM メンバーの返事（見出しで読む）を聞かれたか。聞かれたら、偽の pagetray は記録が無いと答える。
+/// ほかの project の TPM メンバーの返事（見出しで読む）を聞かれたか。聞かれたら、偽の message-records は記録が無いと答える。
 fn replies(query: &HashMap<String, String>) -> bool {
     query
         .get("heading")
@@ -46,7 +46,7 @@ fn no_messages() -> axum::response::Response {
     common::json(StatusCode::OK, &json!({"messages": []}).to_string())
 }
 
-/// 続きの印（`nextToken`）の、番の答えを返す pagetray。
+/// 続きの印（`nextToken`）の、番の答えを返す message-records。
 fn pages(pages: Vec<Vec<Value>>) -> Router {
     let route = on_get(
         move |Query(query): Query<HashMap<String, String>>| async move {
@@ -70,19 +70,19 @@ fn keys(tasks: &Tasks) -> Vec<&str> {
 
 #[tokio::test]
 async fn 期間の始めまで続きを読み_それより前は読まない() {
-    let pagetray = Fake::start(pages(vec![
+    let message_records = Fake::start(pages(vec![
         vec![brief("m-4", "A-1", 1), brief("m-3", "B-2", 30)],
         vec![brief("m-2", "C-3", 60), brief("m-1", "D-4", 24 * 5)],
         vec![brief("m-0", "E-5", 24 * 40)],
     ]))
     .await;
-    let app = app(&pagetray.url());
+    let app = app(&message_records.url());
     let answer: Tasks = read(&app, "/api/tasks?days=3&project=p").await;
     assert_eq!(keys(&answer), ["A-1", "B-2", "C-3"]);
     assert_eq!((answer.read, answer.partial), (3, false));
     let now = lightboard_core::clock::millis(OffsetDateTime::now_utc());
     assert!((now - 3 * DAY_MS - answer.from).abs() < 60_000);
-    let (read_replies, asked): (Vec<_>, Vec<_>) = asked(&pagetray, "/api/messages")
+    let (read_replies, asked): (Vec<_>, Vec<_>) = asked(&message_records, "/api/messages")
         .into_iter()
         .partition(|query| one(query, "heading").is_some());
     assert_eq!(asked.len(), 2, "期間より前の続きは聞かない");
@@ -126,8 +126,9 @@ async fn 続きが止まるか誤れば_読めた所までを返す() {
             },
         );
         let routes = Router::new().route("/api/messages", route);
-        let pagetray = Fake::start(routes.merge(fixed(FACETS, StatusCode::OK, facets()))).await;
-        let app = app(&pagetray.url());
+        let message_records =
+            Fake::start(routes.merge(fixed(FACETS, StatusCode::OK, facets()))).await;
+        let app = app(&message_records.url());
         let (tasks, thread) = tokio::join!(
             read::<Tasks>(&app, "/api/tasks"),
             read::<Thread>(&app, "/api/tasks/A-1")
@@ -147,8 +148,8 @@ async fn 名指した_project_のやりとりを返し_同じ_key_の在るほ�
     };
     let messages = json!({"messages": [of("q", "m-2", 1), of("p", "m-1", 5)]});
     let routes = list(messages).merge(fixed(FACETS, StatusCode::OK, facets()));
-    let pagetray = Fake::start(routes).await;
-    let app = app(&pagetray.url());
+    let message_records = Fake::start(routes).await;
+    let app = app(&message_records.url());
     for (path, project) in [("A-1", "q"), ("A-1?project=p", "p"), ("A-1?project=q", "q")] {
         let thread: Thread = read(&app, &format!("/api/tasks/{path}")).await;
         assert_eq!(thread.project, project);
@@ -162,10 +163,10 @@ async fn 名指した_project_のやりとりを返し_同じ_key_の在るほ�
 #[tokio::test]
 async fn 返事の先を付け始める前の頼みは_返事待ちにしない() {
     let messages = json!({"messages": [brief("m-2", "A-1", 1), brief("m-1", "B-2", 10)]});
-    let pagetray = Fake::start(list(messages)).await;
+    let message_records = Fake::start(list(messages)).await;
     let since = ago(5);
     let settings = settings_with(&[
-        ("LIGHTBOARD_MESSAGE_RECORDS_URL", &pagetray.url()),
+        ("LIGHTBOARD_MESSAGE_RECORDS_URL", &message_records.url()),
         ("LIGHTBOARD_EXCHANGES_SINCE", &since),
     ]);
     let answer: Tasks = read(&lightboard::app(&settings), "/api/tasks").await;
@@ -201,15 +202,15 @@ async fn 課題_1_つは_メンバーの_key_の記録も読む() {
         {"value": "A-1.staff", "count": 1}, {"value": "A-12", "count": 9},
     ]);
     let routes = Router::new().route("/api/messages", route);
-    let pagetray = Fake::start(routes.merge(fixed(FACETS, StatusCode::OK, counts))).await;
-    let thread: Thread = read(&app(&pagetray.url()), "/api/tasks/A-1").await;
+    let message_records = Fake::start(routes.merge(fixed(FACETS, StatusCode::OK, counts))).await;
+    let thread: Thread = read(&app(&message_records.url()), "/api/tasks/A-1").await;
     let ids: Vec<_> = thread.messages.iter().map(|m| m.id.as_str()).collect();
     assert_eq!(ids, ["b", "c", "q", "v"]);
     let closes: Vec<_> = thread.built.exchanges.iter().map(|e| e.close).collect();
     assert_eq!(closes, [Close::Waiting, Close::Waiting, Close::Replied(3)]);
     assert!(matches!(thread.status, Status::Waiting(w) if w.count == 2));
     assert!(!thread.partial && !thread.unsure);
-    assert_eq!(one(&asked(&pagetray, FACETS)[0], "key"), Some("A-1"));
+    assert_eq!(one(&asked(&message_records, FACETS)[0], "key"), Some("A-1"));
 }
 
 #[tokio::test]
@@ -246,8 +247,8 @@ async fn ほかの_project_の_tpm_の返事を見出しで読み_頼みを閉�
         common::json(StatusCode::OK, &json!({ "messages": messages }).to_string())
     });
     let routes = Router::new().route("/api/messages", route);
-    let pagetray = Fake::start(routes.merge(fixed(FACETS, StatusCode::OK, facets()))).await;
-    let app = app(&pagetray.url());
+    let message_records = Fake::start(routes.merge(fixed(FACETS, StatusCode::OK, facets()))).await;
+    let app = app(&message_records.url());
 
     let thread: Thread = read(&app, "/api/tasks/A-1").await;
     let ids: Vec<_> = thread
@@ -266,7 +267,7 @@ async fn ほかの_project_の_tpm_の返事を見出しで読み_頼みを閉�
         [Close::Waiting, Close::Replied(3), Close::Replied(4)]
     );
     // 返事は、いちばん古い頼みの時刻から後を読む。
-    let read_replies: Vec<_> = asked(&pagetray, "/api/messages")
+    let read_replies: Vec<_> = asked(&message_records, "/api/messages")
         .into_iter()
         .filter(|q| one(q, "heading").is_some())
         .collect();
@@ -295,8 +296,8 @@ async fn ほかの_project_の_tpm_の返事が読めなくても_課題は返�
         common::json(StatusCode::OK, &json!({ "messages": messages }).to_string())
     });
     let routes = Router::new().route("/api/messages", route);
-    let pagetray = Fake::start(routes.merge(fixed(FACETS, StatusCode::OK, facets()))).await;
-    let app = app(&pagetray.url());
+    let message_records = Fake::start(routes.merge(fixed(FACETS, StatusCode::OK, facets()))).await;
+    let app = app(&message_records.url());
     let thread: Thread = read(&app, "/api/tasks/A-1").await;
     assert_eq!((thread.messages.len(), thread.partial), (1, false));
     assert_eq!(thread.status.holder(), Some(Holder::Tpm));
@@ -312,9 +313,9 @@ async fn 候補が引けない時と_候補に入りきらない古い課題は_
     let count = |n| json!({"value": format!("K-{n}"), "count": 1});
     many["keys"] = (0..101).map(count).collect();
     for facets in [refused, fixed(FACETS, StatusCode::OK, many)] {
-        let pagetray = Fake::start(messages().merge(facets)).await;
-        let thread: Thread = read(&app(&pagetray.url()), "/api/tasks/A-1?project=p").await;
-        // どの Key を聞いても同じ記録を返す偽の pagetray。同じ記録は 1 つにする。
+        let message_records = Fake::start(messages().merge(facets)).await;
+        let thread: Thread = read(&app(&message_records.url()), "/api/tasks/A-1?project=p").await;
+        // どの Key を聞いても同じ記録を返す偽の message-records。同じ記録は 1 つにする。
         assert_eq!(thread.messages.len(), 1);
         assert!(thread.unsure && !thread.partial);
     }
@@ -323,8 +324,8 @@ async fn 候補が引けない時と_候補に入りきらない古い課題は_
 #[tokio::test]
 async fn 記録の無い課題と_課題の_key_でない名は_404() {
     let empty = list(json!({"messages": []}));
-    let pagetray = Fake::start(empty.merge(fixed(FACETS, StatusCode::OK, facets()))).await;
-    let app = app(&pagetray.url());
+    let message_records = Fake::start(empty.merge(fixed(FACETS, StatusCode::OK, facets()))).await;
+    let app = app(&message_records.url());
     for (path, key) in [
         ("/api/tasks/A-9", "A-9"),
         ("/api/tasks/A.staff", "A.staff"),
@@ -337,7 +338,7 @@ async fn 記録の無い課題と_課題の_key_でない名は_404() {
             Text::new("tasks-none").with("key", key)
         );
     }
-    let asked = asked(&pagetray, "/api/messages");
+    let asked = asked(&message_records, "/api/messages");
     assert!(
         asked
             .iter()
@@ -364,7 +365,7 @@ async fn 知らない引数と_期間の候補に無い日数は_400() {
 }
 
 #[tokio::test]
-async fn pagetray_が止まっていれば_訳を添えて返す() {
+async fn message_records_が止まっていれば_訳を添えて返す() {
     let app = app(NOWHERE);
     for path in ["/api/tasks", "/api/tasks/A-1"] {
         let (status, headers, body) = send(&app, get(path)).await;
@@ -387,7 +388,7 @@ fn member(exited: Option<String>) -> Value {
 #[tokio::test]
 async fn メンバーのセッションが終わった課題は_返事待ちにしない_castlist_が読めなければ待ちのまま() {
     let routes = list(json!({"messages": [brief("b", "A-1", 5)]}));
-    let pagetray = Fake::start(routes.merge(fixed(FACETS, StatusCode::OK, facets()))).await;
+    let message_records = Fake::start(routes.merge(fixed(FACETS, StatusCode::OK, facets()))).await;
     let page = |sessions: Vec<Value>| json!({"asOf": "2026-11-22T06:00:00Z", "sessions": sessions});
     let refused = Router::new();
     let route = |page| sessions_route(page, std::time::Duration::ZERO);
@@ -399,7 +400,7 @@ async fn メンバーのセッションが終わった課題は_返事待ちに�
     ] {
         let castlist = Fake::start(castlist).await;
         let app = lightboard::app(&settings_with(&[
-            ("LIGHTBOARD_MESSAGE_RECORDS_URL", &pagetray.url()),
+            ("LIGHTBOARD_MESSAGE_RECORDS_URL", &message_records.url()),
             ("LIGHTBOARD_CASTLIST_URL", &castlist.url()),
         ]));
         let tasks: Tasks = read(&app, "/api/tasks").await;

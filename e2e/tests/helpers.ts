@@ -7,7 +7,7 @@ import { expect, type APIRequestContext, type Page } from '@playwright/test';
 const port = (name: string) => `http://127.0.0.1:${process.env[`E2E_${name}_PORT`]}`;
 /** 試験の上流（playwright.config.ts が起こす）。記録を置く時に、直に送る。 */
 export const CASTLIST = port('CASTLIST');
-export const PAGETRAY = port('PAGETRAY');
+export const MESSAGE_RECORDS = port('MESSAGE_RECORDS');
 export const FOUR_KEYS = port('FOUR_KEYS');
 export const ARTIFACT_SHELF = port('ARTIFACT_SHELF');
 
@@ -25,7 +25,7 @@ export const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).
 
 /** メッセージの記録を 1 件置く。`key` は課題のメンバーの Key で、TPM メンバーとのやりとり（`up` なら、メンバーが送った物）。 */
 export async function putMessage(request: APIRequestContext, id: string, key: string, heading: string, up: boolean, minutes: number, text: string, replyTo?: string): Promise<void> {
-  await send(request, 'put', `${PAGETRAY}/api/projects/${PROJECT}/messages/${id}`, {
+  await send(request, 'put', `${MESSAGE_RECORDS}/api/projects/${PROJECT}/messages/${id}`, {
     key,
     heading,
     from: up ? key : 'tpm',

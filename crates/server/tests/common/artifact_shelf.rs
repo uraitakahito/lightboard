@@ -3,7 +3,7 @@ use axum::Router;
 use axum::http::StatusCode;
 use serde_json::{Value, json};
 
-use super::pagetray::fixed;
+use super::message_records::fixed;
 
 pub const SESSION: &str = "019a0000-0000-7000-8000-00000000000a";
 

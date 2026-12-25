@@ -40,9 +40,9 @@ async fn feed() -> (Fake, UnboundedSender<&'static str>) {
     (Fake::start(routes).await, sender)
 }
 
-fn app(pagetray: &str, shelf: &str, change: impl FnOnce(&mut Config)) -> Router {
+fn app(message_records: &str, shelf: &str, change: impl FnOnce(&mut Config)) -> Router {
     let settings = settings_with(&[
-        ("LIGHTBOARD_MESSAGE_RECORDS_URL", pagetray),
+        ("LIGHTBOARD_MESSAGE_RECORDS_URL", message_records),
         ("LIGHTBOARD_ARTIFACT_SHELF_URL", shelf),
     ]);
     let mut config = Config::new(&settings);
@@ -75,9 +75,9 @@ async fn chunk(body: &mut Body) -> Option<String> {
 
 #[tokio::test]
 async fn 両方の知らせを_1_本に混ぜて_そのまま流す() {
-    let (pagetray, messages) = feed().await;
+    let (message_records, messages) = feed().await;
     let (shelf, pages) = feed().await;
-    let app = app(&pagetray.url(), &shelf.url(), |config| {
+    let app = app(&message_records.url(), &shelf.url(), |config| {
         config.timeout = Duration::from_millis(100);
     });
     let (status, headers, mut body) = listen(&app).await;
@@ -111,7 +111,7 @@ async fn 両方の知らせを_1_本に混ぜて_そのまま流す() {
     pages.send(": still\n\n").unwrap();
     assert_eq!(chunk(&mut body).await.as_deref(), Some(": still\n\n"));
 
-    for fake in [&pagetray, &shelf] {
+    for fake in [&message_records, &shelf] {
         let seen = fake.seen();
         assert_eq!(seen.len(), 1, "{seen:?}");
         assert_eq!(
@@ -132,10 +132,10 @@ async fn 両方の知らせを_1_本に混ぜて_そのまま流す() {
 
 #[tokio::test]
 async fn 止める合図で_流れを閉じる() {
-    let (pagetray, messages) = feed().await;
+    let (message_records, messages) = feed().await;
     let (shelf, _pages) = feed().await;
     let closing = lightboard::Closing::new();
-    let app = app(&pagetray.url(), &shelf.url(), |config| {
+    let app = app(&message_records.url(), &shelf.url(), |config| {
         config.closing = closing.clone();
     });
     let (_, _, mut body) = listen(&app).await;
@@ -163,9 +163,9 @@ async fn 上流が途中で壊れたら_読めた所まで流して_誤りで終
             (kind, Body::from_stream(stream))
         }),
     );
-    let pagetray = Fake::start(broken).await;
+    let message_records = Fake::start(broken).await;
     let (shelf, _pages) = feed().await;
-    let app = app(&pagetray.url(), &shelf.url(), |_| {});
+    let app = app(&message_records.url(), &shelf.url(), |_| {});
     let (status, _, mut body) = listen(&app).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(chunk(&mut body).await.as_deref(), Some(": hello\n\n"));
@@ -177,13 +177,13 @@ async fn 上流が途中で壊れたら_読めた所まで流して_誤りで終
 #[tokio::test]
 async fn 片方にでもつなげなければ_503_で_どこにつなげないかを返す() {
     let refused = async |routes: Option<Router>, why: Text| {
-        let (pagetray, _messages) = feed().await;
+        let (message_records, _messages) = feed().await;
         let shelf = match routes {
             Some(routes) => Some(Fake::start(routes).await),
             None => None,
         };
         let url = shelf.as_ref().map_or_else(|| NOWHERE.to_owned(), Fake::url);
-        let app = app(&pagetray.url(), &url, |config| {
+        let app = app(&message_records.url(), &url, |config| {
             config.events_wait = Duration::from_millis(200);
         });
         let started = Instant::now();

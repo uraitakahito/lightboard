@@ -18,7 +18,7 @@ use crate::errors::Refusal;
 use crate::params::Params;
 use crate::tasks;
 use crate::upstream::Upstreams;
-use crate::upstream::pagetray::Search;
+use crate::upstream::message_records::Search;
 
 pub async fn route(
     State(upstreams): State<Arc<Upstreams>>,
@@ -36,13 +36,13 @@ pub async fn route(
     if !upstreams.routes_readable().await {
         return Ok(Json(Section::Failed(Text::new("board-routes-unreadable"))));
     }
-    let pagetray = &upstreams.pagetray;
+    let message_records = &upstreams.message_records;
     let search = Search {
         route_id: Some(id.clone()),
         ..Search::default()
     };
-    let read = tasks::read(pagetray, search, None).await;
-    let read = read.map_err(|e| e.refusal(pagetray.name))?;
+    let read = tasks::read(message_records, search, None).await;
+    let read = read.map_err(|e| e.refusal(message_records.name))?;
     let (mut rows, partial) = read;
     rows.retain(|row| row.route_id.as_deref() == Some(id.as_str()));
     let route = build(&rows).into_iter().find(|route| route.id == id);

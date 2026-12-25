@@ -8,11 +8,11 @@ use axum::extract::State;
 use axum::http::Uri;
 use lightboard_core::messages::{Count, Counts, Message, Messages};
 use lightboard_core::section::Section;
-use pagetray_client::types::{FacetCount, Message as Record};
+use message_records_client::types::{FacetCount, Message as Record};
 
 use crate::errors::Refusal;
 use crate::params::Params;
-use crate::upstream::pagetray::Search;
+use crate::upstream::message_records::Search;
 use crate::upstream::{CANDIDATE_TIMEOUT, Failure, Upstreams, millis, slow};
 
 /// 1 度に返す数。
@@ -36,12 +36,13 @@ pub async fn messages(
         limit: PAGE_SIZE,
         route_id: None,
     };
-    let pagetray = &upstreams.pagetray;
+    let message_records = &upstreams.message_records;
     let facets = async {
         match search.at {
             Some(_) => None,
             None => {
-                let asked = tokio::time::timeout(CANDIDATE_TIMEOUT, pagetray.message_facets(None));
+                let asked =
+                    tokio::time::timeout(CANDIDATE_TIMEOUT, message_records.message_facets(None));
                 Some(asked.await.unwrap_or_else(|_| {
                     tracing::warn!("メッセージの絞り込みの候補を、時間内に引けない");
                     Err(Failure::Unavailable(slow()))
@@ -49,10 +50,10 @@ pub async fn messages(
             }
         }
     };
-    let (found, facets) = tokio::join!(pagetray.messages(search.clone()), facets);
-    let found = found.map_err(|e| e.refusal(pagetray.name))?;
+    let (found, facets) = tokio::join!(message_records.messages(search.clone()), facets);
+    let found = found.map_err(|e| e.refusal(message_records.name))?;
     let counts = facets.map(|facets| {
-        let facets = Section::from(facets.map_err(|e| e.refusal(pagetray.name).why));
+        let facets = Section::from(facets.map_err(|e| e.refusal(message_records.name).why));
         facets.map(|facets| Counts {
             states: counts(facets.states),
             projects: counts(facets.projects),
@@ -93,7 +94,9 @@ pub fn message(record: Record) -> Message {
         cause_id: record.cause_id,
         cause_by: record.cause_by,
         relayed_at: record.relayed_at.map(millis),
-        pm_input_at: record.pm_input_at.map(millis),
+        // 答えた時刻は、message-records 5.1.0 から `ceoInputAt`（前の名 `pmInputAt` にも同じ値を載せる）。5.0.x は前の名だけを
+        // 載せるので、新しい名を先に読み、無ければ前の名を読む。
+        pm_input_at: record.ceo_input_at.or(record.pm_input_at).map(millis),
         sender: record.sender.and_then(|by| Some(by.session?.id)),
         updated_at: millis(record.updated_at),
     }

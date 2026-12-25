@@ -26,14 +26,14 @@ castlist=$CASTLIST_IMAGE
 castlist_version=$CASTLIST_VERSION
 shelf=$ARTIFACT_SHELF_IMAGE
 shelf_version=$ARTIFACT_SHELF_VERSION
-pagetray=$PAGETRAY_IMAGE
-pagetray_version=$PAGETRAY_VERSION
+records=$MESSAGE_RECORDS_IMAGE
+records_version=$MESSAGE_RECORDS_VERSION
 four_keys=$FOUR_KEYS_IMAGE
 four_keys_version=$FOUR_KEYS_VERSION
 stopwatch=$ACTIONS_STOPWATCH_IMAGE
 stopwatch_version=$ACTIONS_STOPWATCH_VERSION
 # 定義を取った版と、ここで起こす image の版がずれていないか（片方だけ上げると、古い image を相手に通ってしまう）。
-for pair in "CASTLIST_TAG:$castlist_version" "ARTIFACT_SHELF_TAG:$shelf_version" "PAGETRAY_TAG:$pagetray_version" "FOURKEYS_TAG:$four_keys_version" \
+for pair in "CASTLIST_TAG:$castlist_version" "ARTIFACT_SHELF_TAG:$shelf_version" "MESSAGE_RECORDS_TAG:$records_version" "FOURKEYS_TAG:$four_keys_version" \
   "ACTIONS_STOPWATCH_TAG:$stopwatch_version"; do
   tag=$(sed -n "s/^${pair%%:*}=v\(.*\)\$/\1/p" "$here/gen.sh")
   if [ "$tag" != "${pair#*:}" ]; then
@@ -51,7 +51,7 @@ up() {
 }
 # 後片付け: container と network を消す（落ちた時は、消す前に log を出す）。
 cleanup() {
-  for c in "$name" "$name-castlist" "$name-shelf" "$name-pagetray" "$name-four-keys" "$name-stopwatch"; do
+  for c in "$name" "$name-castlist" "$name-shelf" "$name-records" "$name-four-keys" "$name-stopwatch"; do
     if docker inspect "$c" >/dev/null 2>&1; then docker logs "$c" || true; fi
     docker rm -f -v "$c" >/dev/null 2>&1 || true
   done
@@ -63,14 +63,14 @@ trap cleanup EXIT
 docker network create "$name-net" >/dev/null
 docker run -d --name "$name-castlist" --network "$name-net" "$castlist"
 docker run -d --name "$name-shelf" --network "$name-net" "$shelf"
-docker run -d --name "$name-pagetray" --network "$name-net" "$pagetray"
+docker run -d --name "$name-records" --network "$name-net" "$records"
 docker run -d --name "$name-four-keys" --network "$name-net" "$four_keys"
 # token は使われない字（測る repo を登録しないので、収集は GitHub に聞かない）。
 docker run -d --name "$name-stopwatch" --network "$name-net" -e ACTIONS_STOPWATCH_TOKEN=smoke "$stopwatch"
 docker run -d --name "$name" --network "$name-net" -p "127.0.0.1:$port:8080" \
   -e "LIGHTBOARD_CASTLIST_URL=http://$name-castlist:8080" \
   -e "LIGHTBOARD_ARTIFACT_SHELF_URL=http://$name-shelf:8080" \
-  -e "LIGHTBOARD_MESSAGE_RECORDS_URL=http://$name-pagetray:8080" \
+  -e "LIGHTBOARD_MESSAGE_RECORDS_URL=http://$name-records:8080" \
   -e "LIGHTBOARD_FOUR_KEYS_URL=http://$name-four-keys:8080" \
   -e "LIGHTBOARD_ACTIONS_STOPWATCH_URL=http://$name-stopwatch:8809" \
   "$image"
@@ -142,7 +142,7 @@ for _ in $(seq 1 40); do
   if jq -e '[.services[].status.state] | all(. == "up")' "$tmp/home.json" >/dev/null; then break; fi
   sleep 0.5
 done
-want=$(printf '%s\n' "castlist $castlist_version" "artifact-shelf $shelf_version" "message-records $pagetray_version" "four-keys $four_keys_version" "actions-stopwatch $stopwatch_version")
+want=$(printf '%s\n' "castlist $castlist_version" "artifact-shelf $shelf_version" "message-records $records_version" "four-keys $four_keys_version" "actions-stopwatch $stopwatch_version")
 got=$(jq -r '.services[] | "\(.id) \(.status.version // .status.state)"' "$tmp/home.json")
 if [ "$got" != "$want" ]; then
   echo "NG: 上流に届かないか、版が違う:" >&2
@@ -177,7 +177,7 @@ curl -fsS -o "$tmp/back.png" "$url/api/artifact-shelf/files/smoke/K-1/dot-1.png"
 cmp "$tmp/dot.png" "$tmp/back.png"
 test "$(code "$url/api/tasks/K-1")" = 404
 test "$(code "$url/api/tasks?nope=1")" = 400
-# 新着の知らせの中継: 本物の artifact-shelf と pagetray の流れ（SSE）につながる。流れは終わらないので、頭を見たら切る
+# 新着の知らせの中継: 本物の artifact-shelf と message-records の流れ（SSE）につながる。流れは終わらないので、頭を見たら切る
 # （curl は時間切れの 28 で終わる）。
 curl -s -N -D "$tmp/head.txt" -o /dev/null --max-time 2 "$url/api/events" || test $? = 28
 has "$tmp/head.txt" 'HTTP/1.1 200 OK'
@@ -197,11 +197,11 @@ docker start "$name"
 up
 # 起きた時の行に、版と聞く先が出る。
 docker logs "$name" >"$tmp/logs.txt" 2>&1
-grep "lightboard .* listen=0.0.0.0:8080 castlist=http://$name-castlist:8080 message-records=http://$name-pagetray:8080 artifact-shelf=http://$name-shelf:8080 four-keys=http://$name-four-keys:8080 actions-stopwatch=http://$name-stopwatch:8809" "$tmp/logs.txt" >/dev/null
+grep "lightboard .* listen=0.0.0.0:8080 castlist=http://$name-castlist:8080 message-records=http://$name-records:8080 artifact-shelf=http://$name-shelf:8080 four-keys=http://$name-four-keys:8080 actions-stopwatch=http://$name-stopwatch:8809" "$tmp/logs.txt" >/dev/null
 grep 'signal SIGTERM' "$tmp/logs.txt" >/dev/null
 
 # 上流を止めても、lightboard は生きていると答え、入口の材料は、止めた物だけを届かないと言う。
-docker stop "$name-shelf" "$name-pagetray" >/dev/null
+docker stop "$name-shelf" "$name-records" >/dev/null
 curl -fsS "$url/healthz" >/dev/null
 api /api/home '[.services[] | select(.status.state != "up") | .id] == ["artifact-shelf", "message-records"]'
 api /api/usage 'type == "object"'
