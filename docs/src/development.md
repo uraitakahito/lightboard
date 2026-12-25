@@ -5,7 +5,7 @@
 | 所 | 中身 |
 |---|---|
 | `crates/core` | 画面と server の間の答えの型と、記録から数を組む計算 |
-| `crates/server` | 上流に聞いて JSON で返し、画面を配る server（axum）。画面に見せる字は組まず、鍵と値を返す |
+| `crates/server` | 上流から取得して JSON で返し、画面を配る server（axum）。画面に見せる字は組まず、鍵と値を返す |
 | `crates/app` | 画面（egui）。ブラウザには wasm で配り、試験はブラウザ無しで流す。字は `crates/app/locales/` の日本語と英語 |
 | `crates/*-client` | 上流の定義（Smithy の model）から作った client。`ci/gen.sh` が作り、手では直さない |
 | `e2e` | ブラウザの試験（Playwright）。出した版の上流を一時の DB で起こして、本物のブラウザで見る。流し方は `e2e/playwright.config.ts` の頭 |
