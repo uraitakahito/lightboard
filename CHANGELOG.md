@@ -2,7 +2,7 @@
 
 版ごとに、画面と、上流（castlist・artifact-shelf・message-records・four-keys・actions-stopwatch）の要る版と、動かし方（設定・image）が変わったかを書く。release の workflow は、tag の版の節（`## <版>`）が無いと何も出さない（`ci/check-release-version.sh`）。出す前の変更は `## Unreleased` の節に書き、出す時にその節を版の節にする。
 
-## Unreleased
+## 1.11.0
 
 メッセージの記録の server の改名（pagetray → message-records）に合わせた版。設定の名が替わった（前の名も、しばらく読む）。上流の要る版は 1.10.0 と同じ（HTTP の path・欄は替わらない）。
 
