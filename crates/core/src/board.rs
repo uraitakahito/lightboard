@@ -18,6 +18,7 @@ use crate::graph::ci::Ci;
 use crate::graph::lanes::{Place, Row};
 use crate::messages::{Message, WAITING};
 use crate::pages::Page;
+use crate::routes::Route;
 use crate::section::Section;
 use crate::tasks::{Answerer, Left, Status, folder_name, line, summarize};
 
@@ -182,7 +183,13 @@ pub struct Flow {
     pub cut: bool,
     /// メンバーの居る課題（最新の記録の新しい順）。メンバーを読めなければ空なので、画面は `members` の訳を見る。
     pub tasks: Vec<Task>,
+    /// 通った道のうち、最後に動いたのが [`ROUTES`] の内の物（新しい順）。端は、今居るメンバーの id に結ぶ。
+    #[serde(default)]
+    pub routes: Vec<Route>,
 }
+
+/// 現況に出す道の古さの限り（ミリ秒）。跡は、これで灰まで薄れる。
+pub const ROUTES: i64 = 2 * 60 * 60 * 1000;
 
 /// メッセージ 1 通。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -321,7 +328,7 @@ pub fn build(source: Source) -> Board {
     let present = members.ready().map(Vec::as_slice).unwrap_or_default();
     let messages = source
         .messages
-        .map(|messages| flow(messages, source.since, &source.left, present));
+        .map(|messages| flow(messages, source.since, &source.left, present, source.now));
     Board {
         now: source.now,
         messages,
@@ -413,7 +420,21 @@ impl People {
     }
 }
 
-fn flow(messages: Messages, since: Option<i64>, left: &Left, present: &[Member]) -> Flow {
+/// 道の端を、今居るメンバー `present` の id に結ぶ（Product Manager と、居ない者は結ばない）。
+pub fn tie_routes(routes: &mut [Route], present: &[Member]) {
+    let people = People::new(present);
+    for route in routes {
+        let steps = route.steps.iter_mut();
+        let ends = steps.flat_map(|step| [&mut step.from, &mut step.to]);
+        for end in ends.chain(route.holder.as_mut()) {
+            end.id = (!end.pm)
+                .then(|| people.find(&end.project, &end.name))
+                .flatten();
+        }
+    }
+}
+
+fn flow(messages: Messages, since: Option<i64>, left: &Left, present: &[Member], now: i64) -> Flow {
     let people = People::new(present);
     let from = |message: &Message| match &message.sender {
         Some(id) => present.iter().any(|m| m.id == *id).then(|| id.clone()),
@@ -443,6 +464,9 @@ fn flow(messages: Messages, since: Option<i64>, left: &Left, present: &[Member])
     let recent = messages.recent.iter().take(FLOW).map(hop).collect();
     let mut undelivered: Vec<Hop> = messages.undelivered.iter().map(hop).collect();
     undelivered.sort_by(|a, b| (a.sent_at, &a.id).cmp(&(b.sent_at, &b.id)));
+    let mut routes = crate::routes::build(&messages.recent);
+    routes.retain(|route| now - route.last < ROUTES);
+    tie_routes(&mut routes, present);
     let tasks = summarize(messages.recent, &[], since, left);
     // メンバーの居る課題だけ。TPM メンバーの行（Key `tpm`。課題の Key を付けずに送った頼み）は、その project の TPM メンバーが
     // 居れば残す（TPM メンバー自身の待ちを出すため）。
@@ -477,6 +501,7 @@ fn flow(messages: Messages, since: Option<i64>, left: &Left, present: &[Member])
                 status: task.status,
             })
             .collect(),
+        routes,
     }
 }
 

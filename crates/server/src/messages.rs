@@ -34,6 +34,7 @@ pub async fn messages(
         q: params.text("q"),
         at: params.text("at"),
         limit: PAGE_SIZE,
+        route_id: None,
     };
     let pagetray = &upstreams.pagetray;
     let facets = async {
@@ -88,6 +89,11 @@ pub fn message(record: Record) -> Message {
         deliveries: record.deliveries,
         reply_to: record.reply_to,
         to_project: record.to_project,
+        route_id: record.route_id,
+        cause_id: record.cause_id,
+        cause_by: record.cause_by,
+        relayed_at: record.relayed_at.map(millis),
+        pm_input_at: record.pm_input_at.map(millis),
         sender: record.sender.and_then(|by| Some(by.session?.id)),
         updated_at: millis(record.updated_at),
     }

@@ -313,6 +313,9 @@ fn summary(ui: &mut Ui, card: Card, lists: &Lists<'_>) {
             }
         }
         Card::Flow => {
+            if let Some(routes) = lists.route_count() {
+                faint(ui, routes);
+            }
             if let Some(latest) = lists.latest() {
                 faint(ui, latest);
             }

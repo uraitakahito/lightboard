@@ -25,6 +25,11 @@ pub fn note(
         deliveries: None,
         reply_to: reply_to.map(str::to_owned),
         to_project: None,
+        route_id: None,
+        cause_id: None,
+        cause_by: None,
+        relayed_at: None,
+        pm_input_at: None,
         sender: None,
         updated_at: at * 1000,
     }

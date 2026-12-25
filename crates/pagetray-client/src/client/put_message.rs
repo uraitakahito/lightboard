@@ -21,6 +21,11 @@ impl super::Client {
     ///   - [`session_issuer(impl Into<String>)`](crate::operation::put_message::builders::PutMessageFluentBuilder::session_issuer) / [`set_session_issuer(Option<String>)`](crate::operation::put_message::builders::PutMessageFluentBuilder::set_session_issuer):<br>required: **false**<br>付随する id を出した物（`sessionRef` と組。片方だけは 400）。<br>
     ///   - [`session_ref(impl Into<String>)`](crate::operation::put_message::builders::PutMessageFluentBuilder::session_ref) / [`set_session_ref(Option<String>)`](crate::operation::put_message::builders::PutMessageFluentBuilder::set_session_ref):<br>required: **false**<br>付随する id（`種類:値`。`sessionIssuer` と組。片方だけは 400）。<br>
     ///   - [`to_project(impl Into<String>)`](crate::operation::put_message::builders::PutMessageFluentBuilder::to_project) / [`set_to_project(Option<String>)`](crate::operation::put_message::builders::PutMessageFluentBuilder::set_to_project):<br>required: **false**<br>宛先の project の名（ほかの project の受け手へ送った物だけ）。`key` と同じ形（`.`・`..` は置けない。server が 400）。<br>
+    ///   - [`route_id(impl Into<String>)`](crate::operation::put_message::builders::PutMessageFluentBuilder::route_id) / [`set_route_id(Option<String>)`](crate::operation::put_message::builders::PutMessageFluentBuilder::set_route_id):<br>required: **false**<br>道の id（道を開いた頼みの id。4.2.0 から）。記録がまだ空なら入れ、もう入っていれば替えない。<br>
+    ///   - [`cause_id(impl Into<String>)`](crate::operation::put_message::builders::PutMessageFluentBuilder::cause_id) / [`set_cause_id(Option<String>)`](crate::operation::put_message::builders::PutMessageFluentBuilder::set_cause_id):<br>required: **false**<br>元の頼みの id（この送りを出す元になった頼み。道を開いた頼みと、返事の先で道に入った物には無い）。記録がまだ空なら入れる。<br>
+    ///   - [`cause_by(impl Into<String>)`](crate::operation::put_message::builders::PutMessageFluentBuilder::cause_by) / [`set_cause_by(Option<String>)`](crate::operation::put_message::builders::PutMessageFluentBuilder::set_cause_by):<br>required: **false**<br>道への入り方。記録がまだ空なら入れる。`outside` の記録は `routeId`・`causeId` を持てない（合わせた記録で見る。server が 400）。<br>
+    ///   - [`relayed_at(DateTime)`](crate::operation::put_message::builders::PutMessageFluentBuilder::relayed_at) / [`set_relayed_at(Option<DateTime>)`](crate::operation::put_message::builders::PutMessageFluentBuilder::set_relayed_at):<br>required: **false**<br>`ask-pm` の行だけ: TPM が Product Manager に伝えた時刻（UTC・ミリ秒まで）。記録がまだ空なら入れる（後から書き足す）。<br>
+    ///   - [`pm_input_at(DateTime)`](crate::operation::put_message::builders::PutMessageFluentBuilder::pm_input_at) / [`set_pm_input_at(Option<DateTime>)`](crate::operation::put_message::builders::PutMessageFluentBuilder::set_pm_input_at):<br>required: **false**<br>`answer` の行だけ: answer の前の、TPM の居場所への最後の人の入力の時刻（UTC・ミリ秒まで）。記録がまだ空なら入れる。<br>
     /// - On success, responds with [`PutMessageOutput`](crate::operation::put_message::PutMessageOutput) with field(s):
     ///   - [`project(String)`](crate::operation::put_message::PutMessageOutput::project): URL の 1 段になる字（project・key・メッセージの Key）: 英数字と `.`・`_`・`-` で 255 字まで。
     ///   - [`id(String)`](crate::operation::put_message::PutMessageOutput::id): メッセージの id: 英数字と `.`・`_`・`-` で 128 字まで。
@@ -40,6 +45,11 @@ impl super::Client {
     ///   - [`sender(Option<Sender>)`](crate::operation::put_message::PutMessageOutput::sender): 送り手（castlist で確かめた物）。「送った側」の書き込み（`waiting`・`carried`）に、付随する id を書いた時だけ。
     ///   - [`status(i32)`](crate::operation::put_message::PutMessageOutput::status): 新しく作れば 201、もうある id に書き足せば 200。
     ///   - [`to_project(Option<String>)`](crate::operation::put_message::PutMessageOutput::to_project): 宛先の project の名（ほかの project の受け手へ送った物）。書いて置いた時だけ。
+    ///   - [`route_id(Option<String>)`](crate::operation::put_message::PutMessageOutput::route_id): 道の id（道を開いた頼みの id。4.2.0 から）。書いて置いた時だけ。
+    ///   - [`cause_id(Option<String>)`](crate::operation::put_message::PutMessageOutput::cause_id): 元の頼みの id（この送りを出す元になった頼み。道を開いた頼みと、返事の先で道に入った物には無い）。書いて置いた時だけ。
+    ///   - [`cause_by(Option<String>)`](crate::operation::put_message::PutMessageOutput::cause_by): 道への入り方。書いて置いた時だけ。
+    ///   - [`relayed_at(Option<DateTime>)`](crate::operation::put_message::PutMessageOutput::relayed_at): `ask-pm` の行だけ: TPM が Product Manager に伝えた時刻（UTC・ミリ秒まで）。書いて置いた時だけ。
+    ///   - [`pm_input_at(Option<DateTime>)`](crate::operation::put_message::PutMessageOutput::pm_input_at): `answer` の行だけ: answer の前の、TPM の居場所への最後の人の入力の時刻（UTC・ミリ秒まで）。書いて置いた時だけ。
     /// - On failure, responds with [`SdkError<PutMessageError>`](crate::operation::put_message::PutMessageError)
     pub fn put_message(&self) -> crate::operation::put_message::builders::PutMessageFluentBuilder {
         crate::operation::put_message::builders::PutMessageFluentBuilder::new(self.handle.clone())

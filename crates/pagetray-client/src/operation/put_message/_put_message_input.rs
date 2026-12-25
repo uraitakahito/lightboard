@@ -41,6 +41,16 @@ pub struct PutMessageInput {
     pub session_ref: ::std::option::Option<::std::string::String>,
     /// 宛先の project の名（ほかの project の受け手へ送った物だけ）。`key` と同じ形（`.`・`..` は置けない。server が 400）。
     pub to_project: ::std::option::Option<::std::string::String>,
+    /// 道の id（道を開いた頼みの id。4.2.0 から）。記録がまだ空なら入れ、もう入っていれば替えない。
+    pub route_id: ::std::option::Option<::std::string::String>,
+    /// 元の頼みの id（この送りを出す元になった頼み。道を開いた頼みと、返事の先で道に入った物には無い）。記録がまだ空なら入れる。
+    pub cause_id: ::std::option::Option<::std::string::String>,
+    /// 道への入り方。記録がまだ空なら入れる。`outside` の記録は `routeId`・`causeId` を持てない（合わせた記録で見る。server が 400）。
+    pub cause_by: ::std::option::Option<::std::string::String>,
+    /// `ask-pm` の行だけ: TPM が Product Manager に伝えた時刻（UTC・ミリ秒まで）。記録がまだ空なら入れる（後から書き足す）。
+    pub relayed_at: ::std::option::Option<::aws_smithy_types::DateTime>,
+    /// `answer` の行だけ: answer の前の、TPM の居場所への最後の人の入力の時刻（UTC・ミリ秒まで）。記録がまだ空なら入れる。
+    pub pm_input_at: ::std::option::Option<::aws_smithy_types::DateTime>,
 }
 impl PutMessageInput {
     /// project の名。`api`・`.`・`..` は置けない（server が 400）。
@@ -117,6 +127,26 @@ impl PutMessageInput {
     pub fn to_project(&self) -> ::std::option::Option<&str> {
         self.to_project.as_deref()
     }
+    /// 道の id（道を開いた頼みの id。4.2.0 から）。記録がまだ空なら入れ、もう入っていれば替えない。
+    pub fn route_id(&self) -> ::std::option::Option<&str> {
+        self.route_id.as_deref()
+    }
+    /// 元の頼みの id（この送りを出す元になった頼み。道を開いた頼みと、返事の先で道に入った物には無い）。記録がまだ空なら入れる。
+    pub fn cause_id(&self) -> ::std::option::Option<&str> {
+        self.cause_id.as_deref()
+    }
+    /// 道への入り方。記録がまだ空なら入れる。`outside` の記録は `routeId`・`causeId` を持てない（合わせた記録で見る。server が 400）。
+    pub fn cause_by(&self) -> ::std::option::Option<&str> {
+        self.cause_by.as_deref()
+    }
+    /// `ask-pm` の行だけ: TPM が Product Manager に伝えた時刻（UTC・ミリ秒まで）。記録がまだ空なら入れる（後から書き足す）。
+    pub fn relayed_at(&self) -> ::std::option::Option<&::aws_smithy_types::DateTime> {
+        self.relayed_at.as_ref()
+    }
+    /// `answer` の行だけ: answer の前の、TPM の居場所への最後の人の入力の時刻（UTC・ミリ秒まで）。記録がまだ空なら入れる。
+    pub fn pm_input_at(&self) -> ::std::option::Option<&::aws_smithy_types::DateTime> {
+        self.pm_input_at.as_ref()
+    }
 }
 impl PutMessageInput {
     /// Creates a new builder-style object to manufacture [`PutMessageInput`](crate::operation::put_message::PutMessageInput).
@@ -149,6 +179,11 @@ pub struct PutMessageInputBuilder {
     pub(crate) session_issuer: ::std::option::Option<::std::string::String>,
     pub(crate) session_ref: ::std::option::Option<::std::string::String>,
     pub(crate) to_project: ::std::option::Option<::std::string::String>,
+    pub(crate) route_id: ::std::option::Option<::std::string::String>,
+    pub(crate) cause_id: ::std::option::Option<::std::string::String>,
+    pub(crate) cause_by: ::std::option::Option<::std::string::String>,
+    pub(crate) relayed_at: ::std::option::Option<::aws_smithy_types::DateTime>,
+    pub(crate) pm_input_at: ::std::option::Option<::aws_smithy_types::DateTime>,
 }
 impl PutMessageInputBuilder {
     /// project の名。`api`・`.`・`..` は置けない（server が 400）。
@@ -429,6 +464,82 @@ impl PutMessageInputBuilder {
     pub fn get_to_project(&self) -> &::std::option::Option<::std::string::String> {
         &self.to_project
     }
+    /// 道の id（道を開いた頼みの id。4.2.0 から）。記録がまだ空なら入れ、もう入っていれば替えない。
+    pub fn route_id(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
+        self.route_id = ::std::option::Option::Some(input.into());
+        self
+    }
+    /// 道の id（道を開いた頼みの id。4.2.0 から）。記録がまだ空なら入れ、もう入っていれば替えない。
+    pub fn set_route_id(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
+        self.route_id = input;
+        self
+    }
+    /// 道の id（道を開いた頼みの id。4.2.0 から）。記録がまだ空なら入れ、もう入っていれば替えない。
+    pub fn get_route_id(&self) -> &::std::option::Option<::std::string::String> {
+        &self.route_id
+    }
+    /// 元の頼みの id（この送りを出す元になった頼み。道を開いた頼みと、返事の先で道に入った物には無い）。記録がまだ空なら入れる。
+    pub fn cause_id(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
+        self.cause_id = ::std::option::Option::Some(input.into());
+        self
+    }
+    /// 元の頼みの id（この送りを出す元になった頼み。道を開いた頼みと、返事の先で道に入った物には無い）。記録がまだ空なら入れる。
+    pub fn set_cause_id(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
+        self.cause_id = input;
+        self
+    }
+    /// 元の頼みの id（この送りを出す元になった頼み。道を開いた頼みと、返事の先で道に入った物には無い）。記録がまだ空なら入れる。
+    pub fn get_cause_id(&self) -> &::std::option::Option<::std::string::String> {
+        &self.cause_id
+    }
+    /// 道への入り方。記録がまだ空なら入れる。`outside` の記録は `routeId`・`causeId` を持てない（合わせた記録で見る。server が 400）。
+    pub fn cause_by(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
+        self.cause_by = ::std::option::Option::Some(input.into());
+        self
+    }
+    /// 道への入り方。記録がまだ空なら入れる。`outside` の記録は `routeId`・`causeId` を持てない（合わせた記録で見る。server が 400）。
+    pub fn set_cause_by(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
+        self.cause_by = input;
+        self
+    }
+    /// 道への入り方。記録がまだ空なら入れる。`outside` の記録は `routeId`・`causeId` を持てない（合わせた記録で見る。server が 400）。
+    pub fn get_cause_by(&self) -> &::std::option::Option<::std::string::String> {
+        &self.cause_by
+    }
+    /// `ask-pm` の行だけ: TPM が Product Manager に伝えた時刻（UTC・ミリ秒まで）。記録がまだ空なら入れる（後から書き足す）。
+    pub fn relayed_at(mut self, input: ::aws_smithy_types::DateTime) -> Self {
+        self.relayed_at = ::std::option::Option::Some(input);
+        self
+    }
+    /// `ask-pm` の行だけ: TPM が Product Manager に伝えた時刻（UTC・ミリ秒まで）。記録がまだ空なら入れる（後から書き足す）。
+    pub fn set_relayed_at(
+        mut self,
+        input: ::std::option::Option<::aws_smithy_types::DateTime>,
+    ) -> Self {
+        self.relayed_at = input;
+        self
+    }
+    /// `ask-pm` の行だけ: TPM が Product Manager に伝えた時刻（UTC・ミリ秒まで）。記録がまだ空なら入れる（後から書き足す）。
+    pub fn get_relayed_at(&self) -> &::std::option::Option<::aws_smithy_types::DateTime> {
+        &self.relayed_at
+    }
+    /// `answer` の行だけ: answer の前の、TPM の居場所への最後の人の入力の時刻（UTC・ミリ秒まで）。記録がまだ空なら入れる。
+    pub fn pm_input_at(mut self, input: ::aws_smithy_types::DateTime) -> Self {
+        self.pm_input_at = ::std::option::Option::Some(input);
+        self
+    }
+    /// `answer` の行だけ: answer の前の、TPM の居場所への最後の人の入力の時刻（UTC・ミリ秒まで）。記録がまだ空なら入れる。
+    pub fn set_pm_input_at(
+        mut self,
+        input: ::std::option::Option<::aws_smithy_types::DateTime>,
+    ) -> Self {
+        self.pm_input_at = input;
+        self
+    }
+    /// `answer` の行だけ: answer の前の、TPM の居場所への最後の人の入力の時刻（UTC・ミリ秒まで）。記録がまだ空なら入れる。
+    pub fn get_pm_input_at(&self) -> &::std::option::Option<::aws_smithy_types::DateTime> {
+        &self.pm_input_at
+    }
     /// Consumes the builder and constructs a [`PutMessageInput`](crate::operation::put_message::PutMessageInput).
     pub fn build(
         self,
@@ -455,6 +566,11 @@ impl PutMessageInputBuilder {
             session_issuer: self.session_issuer,
             session_ref: self.session_ref,
             to_project: self.to_project,
+            route_id: self.route_id,
+            cause_id: self.cause_id,
+            cause_by: self.cause_by,
+            relayed_at: self.relayed_at,
+            pm_input_at: self.pm_input_at,
         })
     }
 }
