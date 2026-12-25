@@ -1,6 +1,6 @@
 //! 3D の図の部品: 目（[`Camera`]）と、図に置く物（[`Scene`]）と、それを描く GPU の側（[`gpu::Gpu`]）。
 //!
-//! 何を置くかは画面が決める。ここは、棒・形・札・流れる粒の 4 つを、暗い地に光らせて描くだけ。
+//! 何を置くかは画面が決める。ここは、床に寝た板・棒・形・札・流れる粒の 5 つを、暗い地に光らせて描くだけ。
 mod camera;
 pub mod gpu;
 mod mesh;
@@ -18,6 +18,8 @@ pub type Point = [f32; 3];
 /// 図に置く物。
 #[derive(Clone, Debug, Default)]
 pub struct Scene {
+    /// 床に寝た板。地の層で、ほかの物より先に、並びの順に重ねて描く（後の板が上）。
+    pub patches: Vec<Patch>,
     pub beams: Vec<Beam>,
     pub solids: Vec<(Form, Solid)>,
     pub marks: Vec<Mark>,
@@ -54,6 +56,55 @@ impl Ink {
         Self {
             color: [r, g, b, a],
             power,
+        }
+    }
+}
+
+/// 床に寝た平らな板（水平な面の、`at` を真ん中に一辺 `2 × radius` の四角）。深さを読まず書かないので、立体と棒・札・粒は
+/// いつも板の上に描かれ、板どうしは並びの順に重なる。
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Pod, Zeroable)]
+pub struct Patch {
+    pub at: Point,
+    pub radius: f32,
+    kind: f32,
+    /// 板ごとの値（[`Ground`]）。
+    value: f32,
+    pub ink: Ink,
+}
+
+/// 板の絵。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Ground {
+    /// 格子の床。値は格子の間（図の長さ）。縁へ向かって薄れ、うっすら明るい地も付ける（影を見せるため）。
+    Grid(f32),
+    /// 縁のぼけた円板（半径が `radius`）。下の物を、濃さの半分だけ隠す。
+    Plate,
+    /// 影（半径が `radius`）。色を足さず、先に描いた板の明るさを、濃さの分だけ減らす。
+    Shadow,
+}
+
+impl Patch {
+    pub fn new(ground: Ground, at: Point, radius: f32, ink: Ink) -> Self {
+        let (kind, value) = match ground {
+            Ground::Grid(step) => (0.0, step),
+            Ground::Plate => (1.0, 0.0),
+            Ground::Shadow => (2.0, 0.0),
+        };
+        Self {
+            at,
+            radius,
+            kind,
+            value,
+            ink,
+        }
+    }
+
+    pub fn ground(&self) -> Ground {
+        match self.kind as u8 {
+            0 => Ground::Grid(self.value),
+            1 => Ground::Plate,
+            _ => Ground::Shadow,
         }
     }
 }

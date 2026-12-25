@@ -1,4 +1,4 @@
-// 図の物（棒・立体・札・粒）を、光の強さのまま自前の絵に描く。明るさのまとめと滲みは finish.wgsl。
+// 図の物（床に寝た板・棒・立体・札・粒）を、光の強さのまま自前の絵に描く。明るさのまとめと滲みは finish.wgsl。
 
 struct U {
     clip: mat4x4<f32>,
@@ -29,6 +29,60 @@ fn grow(at: vec3<f32>) -> f32 {
 
 fn corner(v: u32) -> vec2<f32> {
     return vec2<f32>(f32(v & 1u), f32(v >> 1u)) * 2.0 - 1.0;
+}
+
+// ---- 床に寝た板 ----
+
+struct Patch {
+    @builtin(position) pos: vec4<f32>,
+    // 板の中の位置（図の長さ。真ん中が 0）。
+    @location(0) at: vec2<f32>,
+    @location(1) ink: vec4<f32>,
+    // 絵の番号・値・半分の広さ。
+    @location(2) kind: vec3<f32>,
+};
+
+@vertex
+fn patch_vs(@builtin(vertex_index) v: u32, @location(0) at: vec4<f32>, @location(1) kind: vec2<f32>,
+            @location(2) color: vec4<f32>, @location(3) power: f32) -> Patch {
+    let c = corner(v) * at.w;
+    var out: Patch;
+    out.pos = u.clip * vec4<f32>(at.x + c.x, at.y, at.z + c.y, 1.0);
+    out.at = c;
+    out.ink = vec4<f32>(linear(color.rgb) * power, color.a);
+    out.kind = vec3<f32>(kind, at.w);
+    return out;
+}
+
+@fragment
+fn patch_fs(i: Patch) -> @location(0) vec4<f32> {
+    // 真ん中からの離れ（縁が 1）。
+    let d = length(i.at) / max(i.kind.z, 1e-4);
+    // 格子の升の座標と、1 画素あたりの升の数。微分は、揃った流れの中でしか呼べないので、絵で分ける前に求める。
+    let cell = i.at / max(i.kind.y, 1.0);
+    let px = max(fwidth(cell), vec2<f32>(1e-4));
+    var out = vec4<f32>(0.0);
+    switch (i32(i.kind.x + 0.5)) {
+        case 0: {
+            // 線からの離れ（画素）。線は 1 画素ほどの太さ。
+            let off = abs(fract(cell - 0.5) - 0.5) / px;
+            let line = 1.0 - min(min(off.x, off.y), 1.0);
+            // 升が画面で小さい遠くは、線を薄くしてちらつきを抑える。
+            let fine = 1.0 - smoothstep(0.12, 0.35, max(px.x, px.y));
+            let edge = 1.0 - smoothstep(0.45, 1.0, d);
+            let a = (0.22 + 0.78 * line * fine) * edge * i.ink.a;
+            // 光を足すだけ（下を隠さない）。
+            out = vec4<f32>(i.ink.rgb * a, 0.0);
+        }
+        case 1: {
+            let a = (1.0 - smoothstep(0.86, 1.0, d)) * i.ink.a;
+            out = vec4<f32>(i.ink.rgb * a, a * 0.5);
+        }
+        default: {
+            out = vec4<f32>(0.0, 0.0, 0.0, pow(clamp(1.0 - d, 0.0, 1.0), 1.5) * i.ink.a);
+        }
+    }
+    return out;
 }
 
 // ---- 棒 ----

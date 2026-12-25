@@ -25,7 +25,9 @@ use crate::link::{self, Follow};
 use crate::network::describe;
 use crate::network::stage::{LIVE, Role};
 use crate::network::view::{GROUND, tooltip};
-use crate::scene::{Beam, Camera, Ink, Mark, Point, Scene, Sign, Solid, Spark, View, curve, grow};
+use crate::scene::{
+    Beam, Camera, Ground, Ink, Mark, Patch, Point, Scene, Sign, Solid, Spark, View, curve, grow,
+};
 use crate::task;
 use crate::tasks::{kind, status_name};
 
@@ -46,7 +48,17 @@ const BEAD: f32 = 60.0;
 /// 答える番の光がふくらむ周期（秒）。
 const PULSE: f64 = 2.4;
 
-const RINGS: Color32 = Color32::from_rgb(27, 53, 80);
+const RINGS: Color32 = Color32::from_rgb(70, 118, 172);
+/// 床の格子・段の板・着地の輪の色。
+const FLOOR: Color32 = Color32::from_rgb(52, 96, 150);
+const PLATE: Color32 = Color32::from_rgb(90, 150, 220);
+const FOOT: Color32 = Color32::from_rgb(120, 170, 230);
+/// 床の格子の間と、輪のまわりに足す床の余り。
+const GRID: f32 = 75.0;
+const MARGIN: f32 = 300.0;
+/// 垂線の破線の 1 節（ほかの破線と見分ける）と、真下に物が在るとみなす水平の離れ。
+pub(crate) const DROP: f32 = 9.0;
+const BENEATH: f32 = 30.0;
 const LINES: Color32 = Color32::from_rgb(48, 82, 118);
 const INK: Color32 = Color32::from_rgb(196, 212, 232);
 const MUTE: Color32 = Color32::from_rgb(125, 145, 170);
@@ -203,8 +215,9 @@ impl Map {
         words(&painter, lens, board, members.is_empty());
         self.arrows(&painter, &view, board, rects);
         let tags = self.tags(members, flow, board, now);
-        // 名札は、板を避ける。
-        let on_tag = self.write(ui, &painter, &view, tags, rects, follow);
+        // 名札は、板を避ける。段の名は、名札と板を避ける。
+        let (on_tag, placed) = self.write(ui, &painter, &view, tags, rects, follow);
+        self.tiers(&painter, &view, &placed);
         // 選んだ道の字は、名札の上に（名札に隠れないように、地を敷いて）。
         if let Some(route) = shown.as_ref().and_then(|shown| shown.picked) {
             self.steps(&painter, &view, route, rects);
@@ -414,8 +427,15 @@ impl Map {
     fn scene(&self, members: &[Member], board: &Board, time: f64) -> Scene {
         let mut scene = Scene::default();
         let flow = board.messages.ready();
+        self.ground(&mut scene, members);
         for hub in &self.plan.hubs {
-            ring(&mut scene, hub.at, hub.radius);
+            ring(
+                &mut scene,
+                hub.at,
+                hub.radius,
+                72,
+                Ink::new(RINGS, 1.0, 1.0),
+            );
             // 上の居ない TPM（Director と、組織の段の無い時の TPM）は、CEO へ線を引く。Director の下の TPM の線は、メンバーの
             // 上への線（[`Self::member`]）で引く。
             let tops = hub.leads.iter().map(|n| &members[*n]);
@@ -443,6 +463,95 @@ impl Map {
             self.comet(&mut scene, flight, members, time);
         }
         scene
+    }
+
+    /// 床・段の板・影・垂線（止まった画面でも、段の上下と前後が読めるように）。床は、いちばん低い段の高さに、輪がみな入る広さで
+    /// 敷く。板は低い高さから、同じ高さでは床と板を先に、影を後に並べる（影は、先に描いた板の明るさを減らすので）。垂線は、CEO と
+    /// 床より上の段の真ん中から床へ引くが、真下に物が居れば引かない（その物への線が、もう縦に通る）。
+    fn ground(&self, scene: &mut Scene, members: &[Member]) {
+        let hubs = &self.plan.hubs;
+        let Some(floor) = hubs.iter().map(|hub| hub.at[1]).reduce(f32::min) else {
+            return;
+        };
+        let (mut low, mut high) = ([f32::MAX; 2], [f32::MIN; 2]);
+        for hub in hubs {
+            let [x, _, z] = hub.at;
+            low = [low[0].min(x - hub.radius), low[1].min(z - hub.radius)];
+            high = [high[0].max(x + hub.radius), high[1].max(z + hub.radius)];
+        }
+        let middle = [(low[0] + high[0]) / 2.0, floor, (low[1] + high[1]) / 2.0];
+        let half = (high[0] - low[0]).max(high[1] - low[1]) / 2.0 + MARGIN;
+        // （高さ・床と板なら 0、影なら 1・板）
+        let mut patches = vec![(
+            floor,
+            0,
+            Patch::new(Ground::Grid(GRID), middle, half, Ink::new(FLOOR, 0.5, 1.0)),
+        )];
+        // `at` の真下の、いちばん高い面（段の板か床）の高さ。
+        let surface = |at: Point| {
+            let under = hubs.iter().filter(|hub| {
+                hub.at[1] <= at[1] + 0.5 && across(hub.at, at) <= hub.radius + 2.0 * BENEATH
+            });
+            under.map(|hub| hub.at[1]).fold(floor, f32::max)
+        };
+        let shadow = |at: Point, radius: f32, dark: f32| {
+            let y = surface(at);
+            // 高い所の影ほど、広く、淡く。
+            let lift = 1.0 + (at[1] - y) / 300.0;
+            let ink = Ink::new(Color32::BLACK, dark / lift, 1.0);
+            (
+                y,
+                1,
+                Patch::new(Ground::Shadow, [at[0], y, at[2]], radius * lift, ink),
+            )
+        };
+        for hub in hubs {
+            let ink = Ink::new(PLATE, if hub.director { 0.16 } else { 0.1 }, 1.0);
+            patches.push((
+                hub.at[1],
+                0,
+                Patch::new(Ground::Plate, hub.at, hub.radius, ink),
+            ));
+            if hub.at[1] > floor {
+                let [x, _, z] = hub.at;
+                patches.push(shadow([x, hub.at[1] - 1.0, z], hub.radius * 0.7, 0.45));
+            }
+        }
+        for member in members {
+            if let Some(at) = self.spot(&member.id) {
+                patches.push(shadow(at, size(role(member)) * 1.6, 0.6));
+            }
+        }
+        patches.push(shadow(self.plan.person, 17.0 * 1.8, 0.6));
+        patches.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+        scene
+            .patches
+            .extend(patches.into_iter().map(|(_, _, patch)| patch));
+
+        let spots: Vec<Point> = members.iter().filter_map(|m| self.spot(&m.id)).collect();
+        let tops = hubs.iter().filter(|hub| hub.at[1] > floor);
+        let tops = tops
+            .map(|hub| (hub.at, 17.0))
+            .chain([(self.plan.person, 17.0)]);
+        for (top, radius) in tops {
+            let below = spots.iter().chain([&self.plan.person]);
+            let beneath = below
+                .filter(|at| at[1] < top[1] - 1.0)
+                .any(|at| across(*at, top) < BENEATH);
+            if beneath {
+                continue;
+            }
+            let [x, y, z] = top;
+            let ink = Ink::new(FOOT, 0.55, 0.9);
+            scene.beams.push(Beam {
+                from: [x, y - radius * 1.2, z],
+                radius: 0.7,
+                to: [x, floor, z],
+                dash: DROP,
+                ink,
+            });
+            ring(scene, [x, floor, z], 22.0, 24, Ink::new(FOOT, 0.7, 1.0));
+        }
     }
 
     fn member(
@@ -964,7 +1073,7 @@ impl Map {
         tags: Vec<Tag>,
         rects: &[Rect],
         follow: &mut Vec<Follow>,
-    ) -> bool {
+    ) -> (bool, Vec<Rect>) {
         let mut placed = rects.to_vec();
         let mut on = false;
         for tag in tags {
@@ -1028,7 +1137,36 @@ impl Map {
                 painter.galley(at, text, INK);
             }
         }
-        on
+        (on, placed)
+    }
+
+    /// 段の名（組織の段が在る時だけ）: 段ごとに、いちばん右の輪の右の縁に。`placed` の字と板に重なる時は描かない。
+    fn tiers(&self, painter: &Painter, view: &View, placed: &[Rect]) {
+        if !self.plan.hubs.iter().any(|hub| hub.director) {
+            return;
+        }
+        let names = [
+            (true, t("board-tier-director")),
+            (false, t("board-tier-tpm")),
+        ];
+        for (director, name) in names {
+            let right = self.plan.hubs.iter().filter(|hub| hub.director == director);
+            let Some(hub) = right.max_by(|a, b| a.at[0].total_cmp(&b.at[0])) else {
+                continue;
+            };
+            let [x, y, z] = hub.at;
+            let Some(at) = view.place([x + hub.radius + 12.0, y, z]) else {
+                continue;
+            };
+            let text = painter.layout_no_wrap(name, FontId::proportional(11.0), MUTE);
+            let rect = Align2::LEFT_CENTER.anchor_size(at, text.size());
+            let clear = !placed
+                .iter()
+                .any(|other| other.intersects(rect.expand(4.0)));
+            if clear && view.rect.contains_rect(rect) {
+                painter.galley(rect.min, text, MUTE);
+            }
+        }
     }
 
     /// 指の下のメンバー（いちばん近い者）。
@@ -1107,16 +1245,19 @@ fn beam(from: Point, to: Point, radius: f32, ink: Ink) -> Beam {
     }
 }
 
-/// project の輪。
-fn ring(scene: &mut Scene, [x, y, z]: Point, radius: f32) {
-    const SIDES: usize = 72;
+/// 水平な輪（project の輪と、着地の輪）。`sides` 本の棒で描く。
+fn ring(scene: &mut Scene, [x, y, z]: Point, radius: f32, sides: usize, ink: Ink) {
     let point = |n: usize| {
-        let (sin, cos) = (n as f32 / SIDES as f32 * std::f32::consts::TAU).sin_cos();
+        let (sin, cos) = (n as f32 / sides as f32 * std::f32::consts::TAU).sin_cos();
         [x + radius * cos, y, z + radius * sin]
     };
-    let ink = Ink::new(RINGS, 1.0, 1.0);
-    let sides = (0..SIDES).map(|n| beam(point(n), point(n + 1), 0.8, ink));
-    scene.beams.extend(sides);
+    let pieces = (0..sides).map(|n| beam(point(n), point(n + 1), 0.8, ink));
+    scene.beams.extend(pieces);
+}
+
+/// 水平の離れ（上下を見ない）。
+fn across([ax, _, az]: Point, [bx, _, bz]: Point) -> f32 {
+    (ax - bx).hypot(az - bz)
 }
 
 /// 答える番の粒と光を止めるか: 動きを減らす時と、道を出している（選んだ）間。
@@ -1481,6 +1622,109 @@ mod tests {
         assert!(!ends(garden, map.plan.person));
     }
 
+    /// 組織の段の在る絵（Director の輪が真ん中の上に在る）。
+    fn org_board() -> (Vec<Member>, Board) {
+        let (mut members, board) = scene_board(Vec::new());
+        for tpm in members
+            .iter_mut()
+            .filter(|m| m.role.as_deref() == Some("tpm"))
+        {
+            tpm.lead = Some("w-hq-tpm".to_owned());
+        }
+        let mut boss = member("w-hq-tpm", "tpm", "w-hq", None, None);
+        boss.tier = Some(Tier::Director);
+        members.push(boss);
+        let board = Board {
+            members: Section::Ready(members.clone()),
+            ..board
+        };
+        (members, board)
+    }
+
+    /// 床への垂線の、上と下の端。
+    fn drops(scene: &Scene) -> Vec<(Point, Point)> {
+        let drops = scene.beams.iter().filter(|beam| beam.dash == DROP);
+        drops.map(|beam| (beam.from, beam.to)).collect()
+    }
+
+    #[test]
+    fn 床は_1_枚で_板と影は低い高さから並び_同じ高さでは影が後() {
+        crate::i18n::set(crate::Lang::Ja);
+        let (members, board) = org_board();
+        let (map, scene) = drawn(&members, &board);
+        let grids = scene
+            .patches
+            .iter()
+            .filter(|p| matches!(p.ground(), Ground::Grid(_)));
+        assert_eq!(grids.count(), 1);
+        assert!(matches!(scene.patches[0].ground(), Ground::Grid(_)));
+        let plates = scene.patches.iter().filter(|p| p.ground() == Ground::Plate);
+        assert_eq!(plates.count(), map.plan.hubs.len());
+        let order: Vec<(f32, bool)> = scene
+            .patches
+            .iter()
+            .map(|p| (p.at[1], p.ground() == Ground::Shadow))
+            .collect();
+        for pair in order.windows(2) {
+            let ((y0, shade0), (y1, shade1)) = (pair[0], pair[1]);
+            assert!(y0 <= y1, "高い板の後に低い板: {order:?}");
+            assert!(y0 < y1 || shade1 || !shade0, "影の後に板: {order:?}");
+        }
+        // 上の段の板の影と、CEO の影も在る（Director の段の上と、床の上）。
+        let shadows = scene
+            .patches
+            .iter()
+            .filter(|p| p.ground() == Ground::Shadow);
+        assert_eq!(shadows.count(), members.len() + 2);
+        // 床は、いちばん低い段の高さ。
+        let low = map
+            .plan
+            .hubs
+            .iter()
+            .map(|hub| hub.at[1])
+            .fold(f32::MAX, f32::min);
+        assert_eq!(scene.patches[0].at[1], low);
+    }
+
+    #[test]
+    fn 垂線は_真下に物の無い上の物から床へ引き_真下に物が在れば引かない() {
+        crate::i18n::set(crate::Lang::Ja);
+        // 組織の段が無く輪が 2 つ: CEO の真下（輪と輪の間）には誰も居ないので、CEO から床へ。
+        let (members, board) = scene_board(Vec::new());
+        let (map, scene) = drawn(&members, &board);
+        let [x, _, z] = map.plan.person;
+        assert_eq!(drops(&scene).len(), 1);
+        let (from, to) = drops(&scene)[0];
+        assert_eq!((to[0], to[1], to[2]), (x, 0.0, z));
+        assert!(
+            from[1] < map.plan.person[1],
+            "CEO の点から引くと、CEO へ結ぶ線に数えられる"
+        );
+        // 組織の段: CEO の真下は Director（線がもう縦に通る）なので、垂線は Director の段の真ん中からだけ。
+        let (members, board) = org_board();
+        let (map, scene) = drawn(&members, &board);
+        let boss = map.spot("w-hq-tpm").unwrap();
+        let found = drops(&scene);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!((found[0].1[0], found[0].1[2]), (boss[0], boss[2]));
+        // 輪が 1 つ: CEO の真下は TPM なので、垂線を引かない。
+        let alone: Vec<Member> = members
+            .iter()
+            .filter(|m| m.project.as_deref() == Some("w-garden"))
+            .cloned()
+            .map(|mut m| {
+                m.lead = None;
+                m
+            })
+            .collect();
+        let board = Board {
+            members: Section::Ready(alone.clone()),
+            ..board
+        };
+        let (_, scene) = drawn(&alone, &board);
+        assert!(drops(&scene).is_empty());
+    }
+
     #[test]
     fn ceo_の横の_auditor_の名札も_島の名札と同じく答えを待つ物を出す() {
         crate::i18n::set(crate::Lang::Ja);
@@ -1537,7 +1781,12 @@ mod tests {
             None,
         )]);
         let (_, scene) = drawn(&members, &unknown);
-        assert_eq!(scene.beams.iter().filter(|beam| beam.dash > 0.0).count(), 0);
+        // 床への垂線（破線の 1 節が DROP）は数えない。
+        let dashed = scene
+            .beams
+            .iter()
+            .filter(|beam| beam.dash > 0.0 && beam.dash != DROP);
+        assert_eq!(dashed.count(), 0);
     }
 
     #[test]
