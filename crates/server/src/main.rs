@@ -11,10 +11,9 @@ use tokio::signal::unix::{SignalKind, signal};
 async fn main() -> ExitCode {
     if std::env::args().len() > 1 {
         eprintln!(
-            "使い方: lightboard-server（引数は無い。設定は環境変数で渡す）\n要る: {}\n任意: {}\n前の名: {}",
+            "使い方: lightboard-server（引数は無い。設定は環境変数で渡す）\n要る: {}\n任意: {}",
             config::NEEDED.join("・"),
             config::OPTIONAL.join("・"),
-            config::FORMER.join("・"),
         );
         return ExitCode::from(2);
     }

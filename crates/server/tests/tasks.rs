@@ -19,7 +19,7 @@ use time::format_description::well_known::Rfc3339;
 use time::{Duration, OffsetDateTime};
 
 fn app(url: &str) -> Router {
-    lightboard::app(&settings_with(&[("LIGHTBOARD_PAGETRAY_URL", url)]))
+    lightboard::app(&settings_with(&[("LIGHTBOARD_MESSAGE_RECORDS_URL", url)]))
 }
 
 /// 今から `hours` 時間前。
@@ -165,7 +165,7 @@ async fn 返事の先を付け始める前の頼みは_返事待ちにしない(
     let pagetray = Fake::start(list(messages)).await;
     let since = ago(5);
     let settings = settings_with(&[
-        ("LIGHTBOARD_PAGETRAY_URL", &pagetray.url()),
+        ("LIGHTBOARD_MESSAGE_RECORDS_URL", &pagetray.url()),
         ("LIGHTBOARD_EXCHANGES_SINCE", &since),
     ]);
     let answer: Tasks = read(&lightboard::app(&settings), "/api/tasks").await;
@@ -399,7 +399,7 @@ async fn メンバーのセッションが終わった課題は_返事待ちに�
     ] {
         let castlist = Fake::start(castlist).await;
         let app = lightboard::app(&settings_with(&[
-            ("LIGHTBOARD_PAGETRAY_URL", &pagetray.url()),
+            ("LIGHTBOARD_MESSAGE_RECORDS_URL", &pagetray.url()),
             ("LIGHTBOARD_CASTLIST_URL", &castlist.url()),
         ]));
         let tasks: Tasks = read(&app, "/api/tasks").await;

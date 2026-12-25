@@ -13,7 +13,7 @@ use lightboard_core::text::Text;
 use serde_json::{Value, json};
 
 fn app(url: &str) -> Router {
-    lightboard::app(&settings_with(&[("LIGHTBOARD_PAGETRAY_URL", url)]))
+    lightboard::app(&settings_with(&[("LIGHTBOARD_MESSAGE_RECORDS_URL", url)]))
 }
 
 /// 道の記録 2 件と、道に入っていない記録 1 件（絞らない上流は、これも返す）。

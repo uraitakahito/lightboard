@@ -2,6 +2,11 @@
 
 版ごとに、画面と、上流（castlist・artifact-shelf・message-records・four-keys・actions-stopwatch）の要る版と、動かし方（設定・image）が変わったかを書く。release の workflow は、tag の版の節（`## <版>`）が無いと何も出さない（`ci/check-release-version.sh`）。出す前の変更は `## Unreleased` の節に書き、出す時にその節を版の節にする。
 
+## Unreleased
+
+- 設定: 前の名 `LIGHTBOARD_PAGETRAY_URL` を読むのをやめた。メッセージの記録に聞く先は `LIGHTBOARD_MESSAGE_RECORDS_URL` だけで、無ければ起きない（前の名だけ書いた設定では起きないので、新しい名に書き替える）
+- 画面の字・docs の、今の server を前の名 pagetray で呼ぶ所を message-records に（道を絞れない時の断り・docs の上流の表の link）
+
 ## 1.11.0
 
 現況で 1 つの問いがだれを通ったかを光の跡で見せ（通った道）、メッセージの記録の server の改名（pagetray → message-records）に合わせた版。設定の名が替わった（前の名も、しばらく読む）。上流は pagetray 4.2.0 で確かめた（4.2.0 より前の pagetray でも動き、道が出ないだけ。HTTP の path・欄は改名で替わらない）。

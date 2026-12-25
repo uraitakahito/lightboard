@@ -17,7 +17,7 @@ use lightboard_core::text::Text;
 use serde_json::json;
 
 fn app(url: &str) -> Router {
-    lightboard::app(&settings_with(&[("LIGHTBOARD_PAGETRAY_URL", url)]))
+    lightboard::app(&settings_with(&[("LIGHTBOARD_MESSAGE_RECORDS_URL", url)]))
 }
 
 fn at(text: &str) -> i64 {

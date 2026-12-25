@@ -484,7 +484,7 @@ fn 打つと_読んだ記録をその場で絞り_enter_で全部から探す() 
     find(&mut harness, "bulb");
     harness.get_by_label("本文 m-3");
     assert_eq!(count(&harness, "本文 m-1"), 0);
-    // 大文字と小文字は、pagetray と同じく分ける（Enter の後で、見つけた行が消えない）。
+    // 大文字と小文字は、message-records と同じく分ける（Enter の後で、見つけた行が消えない）。
     assert_eq!(count(&harness, "Bulb の植え方"), 0);
     harness.get_by_label("読んだ 3 件のうち 1 件。Enter で、すべての記録から探します。");
     // 絞っている間は、足が見えても、続きを読まない。

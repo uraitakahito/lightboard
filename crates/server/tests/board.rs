@@ -133,7 +133,7 @@ fn shelf() -> Router {
 fn app(castlist: &str, pagetray: &str, shelf: &str) -> Router {
     lightboard::app(&settings_with(&[
         ("LIGHTBOARD_CASTLIST_URL", castlist),
-        ("LIGHTBOARD_PAGETRAY_URL", pagetray),
+        ("LIGHTBOARD_MESSAGE_RECORDS_URL", pagetray),
         ("LIGHTBOARD_ARTIFACT_SHELF_URL", shelf),
     ]))
 }

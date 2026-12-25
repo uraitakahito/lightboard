@@ -78,7 +78,7 @@ pub fn problem(headers: &HeaderMap, body: &str, kind: &str) -> Problem {
 pub fn settings_with(extra: &[(&str, &str)]) -> Settings {
     let stopped = [
         ("LIGHTBOARD_CASTLIST_URL", NOWHERE),
-        ("LIGHTBOARD_PAGETRAY_URL", NOWHERE),
+        ("LIGHTBOARD_MESSAGE_RECORDS_URL", NOWHERE),
         ("LIGHTBOARD_ARTIFACT_SHELF_URL", NOWHERE_TOO),
     ];
     Settings::read(|name| {
