@@ -16,7 +16,7 @@ use lightboard_core::tasks::{Answerer, Status};
 
 use super::href;
 use super::lists::Lists;
-use super::plan::{Island, Plan, plan, role};
+use super::plan::{Hub, Island, Plan, plan, role};
 use super::routes::{Run, Shown};
 use super::turns;
 use super::waits;
@@ -59,6 +59,8 @@ const MARGIN: f32 = 300.0;
 /// 垂線の破線の 1 節（ほかの破線と見分ける）と、真下に物が在るとみなす水平の離れ。
 pub(crate) const DROP: f32 = 9.0;
 const BENEATH: f32 = 30.0;
+/// 影のずれ（影の半径あたり）。
+const SLANT: f32 = 0.25;
 const LINES: Color32 = Color32::from_rgb(48, 82, 118);
 const INK: Color32 = Color32::from_rgb(196, 212, 232);
 const MUTE: Color32 = Color32::from_rgb(125, 145, 170);
@@ -499,11 +501,10 @@ impl Map {
             // 高い所の影ほど、広く、淡く。
             let lift = 1.0 + (at[1] - y) / 300.0;
             let ink = Ink::new(Color32::BLACK, dark / lift, 1.0);
-            (
-                y,
-                1,
-                Patch::new(Ground::Shadow, [at[0], y, at[2]], radius * lift, ink),
-            )
+            // 光は左の奥の上から: 影は、右の手前へ少しずれる（立体の縁から覗く）。
+            let r = radius * lift;
+            let at = [at[0] + r * SLANT, y, at[2] + r * SLANT];
+            (y, 1, Patch::new(Ground::Shadow, at, r, ink))
         };
         for hub in hubs {
             let ink = Ink::new(PLATE, if hub.director { 0.16 } else { 0.1 }, 1.0);
@@ -519,10 +520,10 @@ impl Map {
         }
         for member in members {
             if let Some(at) = self.spot(&member.id) {
-                patches.push(shadow(at, size(role(member)) * 1.6, 0.6));
+                patches.push(shadow(at, size(role(member)) * 2.6, 0.85));
             }
         }
-        patches.push(shadow(self.plan.person, 17.0 * 1.8, 0.6));
+        patches.push(shadow(self.plan.person, 17.0 * 2.6, 0.85));
         patches.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
         scene
             .patches
@@ -1140,30 +1141,47 @@ impl Map {
         (on, placed)
     }
 
-    /// 段の名（組織の段が在る時だけ）: 段ごとに、いちばん右の輪の右の縁に。`placed` の字と板に重なる時は描かない。
+    /// 段の名（組織の段が在る時だけ）: 段ごとに、いちばん右の輪の右の縁に。そこが `placed` の字と板か、メンバーの形に
+    /// 重なるなら、いちばん左の輪の左の縁、輪の手前の縁の順に試し、どこも重なれば描かない。
     fn tiers(&self, painter: &Painter, view: &View, placed: &[Rect]) {
+        const GAP: f32 = 12.0;
         if !self.plan.hubs.iter().any(|hub| hub.director) {
             return;
         }
+        let shapes: Vec<Pos2> = self
+            .spots
+            .values()
+            .chain([&self.plan.person])
+            .filter_map(|at| view.place(*at))
+            .collect();
         let names = [
             (true, t("board-tier-director")),
             (false, t("board-tier-tpm")),
         ];
         for (director, name) in names {
-            let right = self.plan.hubs.iter().filter(|hub| hub.director == director);
-            let Some(hub) = right.max_by(|a, b| a.at[0].total_cmp(&b.at[0])) else {
-                continue;
-            };
-            let [x, y, z] = hub.at;
-            let Some(at) = view.place([x + hub.radius + 12.0, y, z]) else {
+            let tier = || self.plan.hubs.iter().filter(|hub| hub.director == director);
+            let by_x = |a: &&Hub, b: &&Hub| a.at[0].total_cmp(&b.at[0]);
+            let (Some(right), Some(left)) = (tier().max_by(by_x), tier().min_by(by_x)) else {
                 continue;
             };
             let text = painter.layout_no_wrap(name, FontId::proportional(11.0), MUTE);
-            let rect = Align2::LEFT_CENTER.anchor_size(at, text.size());
-            let clear = !placed
-                .iter()
-                .any(|other| other.intersects(rect.expand(4.0)));
-            if clear && view.rect.contains_rect(rect) {
+            let edge = |hub: &Hub, [dx, dz]: [f32; 2], align: Align2| {
+                let [x, y, z] = hub.at;
+                let at = view.place([x + dx, y, z + dz])?;
+                Some(align.anchor_size(at, text.size()))
+            };
+            let spots = [
+                edge(right, [right.radius + GAP, 0.0], Align2::LEFT_CENTER),
+                edge(left, [-left.radius - GAP, 0.0], Align2::RIGHT_CENTER),
+                edge(right, [0.0, right.radius + GAP], Align2::CENTER_TOP),
+            ];
+            let free = |rect: &Rect| {
+                let wide = rect.expand(4.0);
+                view.rect.contains_rect(*rect)
+                    && !placed.iter().any(|other| other.intersects(wide))
+                    && !shapes.iter().any(|at| wide.expand(14.0).contains(*at))
+            };
+            if let Some(rect) = spots.into_iter().flatten().find(free) {
                 painter.galley(rect.min, text, MUTE);
             }
         }

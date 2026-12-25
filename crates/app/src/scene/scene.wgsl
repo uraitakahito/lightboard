@@ -45,12 +45,14 @@ struct Patch {
 @vertex
 fn patch_vs(@builtin(vertex_index) v: u32, @location(0) at: vec4<f32>, @location(1) kind: vec2<f32>,
             @location(2) color: vec4<f32>, @location(3) power: f32) -> Patch {
-    let c = corner(v) * at.w;
+    // 影は、落とす形と一緒に大きくなる（立体は遠いほど大きく描く。grow）。
+    let r = select(at.w, at.w * grow(at.xyz), kind.x > 1.5);
+    let c = corner(v) * r;
     var out: Patch;
     out.pos = u.clip * vec4<f32>(at.x + c.x, at.y, at.z + c.y, 1.0);
     out.at = c;
     out.ink = vec4<f32>(linear(color.rgb) * power, color.a);
-    out.kind = vec3<f32>(kind, at.w);
+    out.kind = vec3<f32>(kind, r);
     return out;
 }
 
@@ -70,7 +72,7 @@ fn patch_fs(i: Patch) -> @location(0) vec4<f32> {
             // 升が画面で小さい遠くは、線を薄くしてちらつきを抑える。
             let fine = 1.0 - smoothstep(0.12, 0.35, max(px.x, px.y));
             let edge = 1.0 - smoothstep(0.45, 1.0, d);
-            let a = (0.22 + 0.78 * line * fine) * edge * i.ink.a;
+            let a = (0.35 + 0.65 * line * fine) * edge * i.ink.a;
             // 光を足すだけ（下を隠さない）。
             out = vec4<f32>(i.ink.rgb * a, 0.0);
         }
@@ -79,7 +81,7 @@ fn patch_fs(i: Patch) -> @location(0) vec4<f32> {
             out = vec4<f32>(i.ink.rgb * a, a * 0.5);
         }
         default: {
-            out = vec4<f32>(0.0, 0.0, 0.0, pow(clamp(1.0 - d, 0.0, 1.0), 1.5) * i.ink.a);
+            out = vec4<f32>(0.0, 0.0, 0.0, (1.0 - smoothstep(0.25, 1.0, d)) * i.ink.a);
         }
     }
     return out;
