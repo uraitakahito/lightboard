@@ -694,7 +694,12 @@ fn session_panel() -> SessionPanel {
 
 /// セッションのパネルを開いた画面。
 fn of_session(panel: &SessionPanel) -> Harness<'static, App> {
-    let search = format!("?from={SINCE}&session=id-app-12-swe.1");
+    of_session_in(&graph(), panel)
+}
+
+/// 図 `graph` の、`panel` のセッションのパネルを開いた画面。
+fn of_session_in(graph: &Graph, panel: &SessionPanel) -> Harness<'static, App> {
+    let search = format!("?from={SINCE}&session={}", panel.id);
     let mut app = App::new(Lang::Ja, "/graph/network", &search);
     app.calm(true);
     let effects = app.take_effects();
@@ -703,12 +708,36 @@ fn of_session(panel: &SessionPanel) -> Harness<'static, App> {
             continue;
         };
         if fetch.url.starts_with(LANES) {
-            app.answered(fetch.id, json(&graph()));
+            app.answered(fetch.id, json(graph));
         } else if fetch.url.starts_with("/api/network/sessions/") {
             app.answered(fetch.id, json(panel));
         }
     }
     common::harness(app)
+}
+
+#[test]
+fn director_の印の付いたセッションのパネルは_図と同じく_director_と出す() {
+    let mut graph = graph();
+    let tpm = graph
+        .sessions
+        .iter_mut()
+        .find(|s| s.role.as_deref() == Some("tpm"))
+        .unwrap();
+    tpm.director = true;
+    let panel = SessionPanel {
+        id: tpm.id.clone(),
+        name: tpm.name.clone(),
+        labels: [("tpm.role".to_owned(), "tpm".to_owned())].into(),
+        task: None,
+        key: None,
+        on_axis: true,
+        ..session_panel()
+    };
+    let harness = of_session_in(&graph, &panel);
+    // 見本の行と、パネルの役の字。
+    assert_eq!(harness.query_all_by_label("Director").count(), 2);
+    assert_eq!(harness.query_all_by_label("TPM").count(), 0);
 }
 
 #[test]

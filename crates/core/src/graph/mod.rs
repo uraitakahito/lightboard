@@ -123,12 +123,22 @@ fn mark_director(sessions: &mut [Session], rows: &[Row], org: &Org) {
     fn folder(row: &Row) -> Option<&str> {
         row.labels.get("tpm.project").map(String::as_str)
     }
-    let Some(director) = org.director_folder(rows.iter().filter_map(folder)) else {
+    // 今居るセッションから決め（現況と同じ）、今居なければ期間の中のみなから決める（前の期間を見る時）。
+    let present = rows.iter().filter(|row| row.present).filter_map(folder);
+    let all = rows.iter().filter_map(folder);
+    let Some(director) = org
+        .director_folder(present)
+        .or_else(|| org.director_folder(all))
+    else {
         return;
     };
+    let director = director.trim_end_matches('/');
     let ids: Vec<&str> = rows
         .iter()
-        .filter(|row| row.role() == Some("tpm") && folder(row) == Some(director))
+        .filter(|row| {
+            let here = folder(row).map(|f| f.trim_end_matches('/'));
+            row.role() == Some("tpm") && here == Some(director)
+        })
         .map(|row| row.id.as_str())
         .collect();
     for session in sessions {

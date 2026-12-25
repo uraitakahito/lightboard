@@ -105,9 +105,21 @@ fn mark(ui: &mut Ui, role: Role, size: f32) {
     response.on_hover_text(describe::role(role));
 }
 
+/// セッションの役割: 図のセッションが在れば、図と同じ見分け（Director の印も見る）。無ければラベルの役割の名から。
+fn role_of(around: &Around<'_>, id: &str, kind: &str, role: Option<&str>) -> Role {
+    let graph = around.graph;
+    let seen = graph.and_then(|graph| graph.sessions.iter().find(|s| s.id == id));
+    seen.map_or_else(|| Role::named(kind, role), Role::of)
+}
+
 fn session(ui: &mut Ui, panel: &SessionPanel, around: &mut Around<'_>) {
     let labels = &panel.labels;
-    let role = Role::named(&panel.kind, labels.get("tpm.role").map(String::as_str));
+    let role = role_of(
+        around,
+        &panel.id,
+        &panel.kind,
+        labels.get("tpm.role").map(String::as_str),
+    );
     title(ui, Some(role), &panel.name);
     ui.horizontal_wrapped(|ui| {
         note(ui, describe::role(role));
@@ -259,7 +271,11 @@ fn task(ui: &mut Ui, panel: &TaskPanel, around: &mut Around<'_>) {
         );
         for member in &lane.sessions {
             ui.horizontal(|ui| {
-                mark(ui, Role::named("ai", member.role.as_deref()), 14.0);
+                mark(
+                    ui,
+                    role_of(around, &member.id, "ai", member.role.as_deref()),
+                    14.0,
+                );
                 let href = (around.href)(Some(&Pick::Session(member.id.clone())));
                 link(ui, &member.name, &href, around.follow);
                 state(ui, member.present, member.inferred);

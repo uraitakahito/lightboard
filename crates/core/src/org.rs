@@ -41,7 +41,9 @@ impl Org {
             .into_iter()
             .filter(|folder| self.is_director(folder));
         let first = found.next()?;
-        found.all(|folder| folder == first).then_some(first)
+        // 末の `/` は、合わせる時と同じく見ない。
+        let same = |folder: &str| folder.trim_end_matches('/') == first.trim_end_matches('/');
+        found.all(same).then_some(first)
     }
 }
 

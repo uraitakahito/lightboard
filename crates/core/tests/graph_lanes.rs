@@ -609,3 +609,26 @@ fn 組織の段の設定が在れば_上に立つ_project_の_tpm_の席にだ�
     ));
     assert!(directors(two, Some("hq")).is_empty());
 }
+
+#[test]
+fn 相関図の_director_は今居るセッションの_folder_から決め_末の_スラッシュは見ない() {
+    let tpm = |id: &str, folder: &str| {
+        row(
+            id,
+            &format!("{id}.1"),
+            &[("tpm.role", "tpm"), ("tpm.project", folder)],
+        )
+    };
+    // 前に居た別の folder の TPM（名の最後の段が同じ）が期間に居ても、今居る方で決める。
+    let rows = vec![running(tpm("boss", "/w/hq")), tpm("old", "/v/hq")];
+    assert_eq!(directors(rows, Some("hq")), ["boss"]);
+    // 誰も今居なければ、期間の中のみなから決める（2 つに合えば付けない）。
+    let rows = vec![tpm("boss", "/w/hq"), tpm("old", "/v/hq")];
+    assert!(directors(rows, Some("hq")).is_empty());
+    // 同じ folder の末の / の有る無しは、同じ物。
+    let rows = vec![
+        running(tpm("boss", "/w/hq")),
+        running(tpm("next", "/w/hq/")),
+    ];
+    assert_eq!(directors(rows, Some("hq")), ["boss", "next"]);
+}
