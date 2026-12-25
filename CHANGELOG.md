@@ -2,6 +2,14 @@
 
 版ごとに、画面と、上流（castlist・artifact-shelf・pagetray・four-keys・actions-stopwatch）の要る版と、動かし方（設定・image）が変わったかを書く。release の workflow は、tag の版の節（`## <版>`）が無いと何も出さない（`ci/check-release-version.sh`）。出す前の変更は `## Unreleased` の節に書き、出す時にその節を版の節にする。
 
+## Unreleased
+
+メッセージの記録の server の改名（pagetray → message-records）に合わせた版。設定の名が替わった（前の名も、しばらく読む）。上流の要る版は 1.10.0 と同じ（HTTP の path・欄は替わらない）。
+
+- 設定: メッセージの記録に聞く先を `LIGHTBOARD_MESSAGE_RECORDS_URL` にした。在ればこれを、無ければ前の名 `LIGHTBOARD_PAGETRAY_URL` を読む（どちらも無ければ、今までどおり起きない）。前の名の読みは、後の版で外す
+- `GET /api/home` の上流の id を `pagetray` から `message-records` にした（画面の名も）。上流に聞けない時の誤りと log の上流の名も `message-records`
+- docs（日英）の、今の事を書く所の pagetray を message-records に
+
 ## 1.10.0
 
 設定の画面の 2 段目（現況・覚えている物・この画面について）と、上の帯の stopwatch-view への link を足し、上の帯の音の印を消し、レビューの判定の字を英語にそろえた版。設定が 1 つ増えた（任意の `LIGHTBOARD_STOPWATCH_VIEW_LINK_URL`。無ければ前の版と同じに動く）。上流の要る版は 1.9.0 と同じ。

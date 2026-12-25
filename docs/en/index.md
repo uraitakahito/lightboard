@@ -5,7 +5,7 @@ lightboard is a server that shows, in the browser, the records of work that AI c
 | Upstream | What it shows |
 |---|---|
 | [castlist](https://github.com/uraitakahito/castlist) | Sessions and token usage |
-| [pagetray](https://github.com/uraitakahito/pagetray) | Messages between the agents |
+| [message-records](https://github.com/uraitakahito/pagetray) (formerly pagetray) | Messages between the agents |
 | [artifact-shelf](https://github.com/uraitakahito/artifact-shelf) | Pages such as briefs, proposals and results, and their files |
 | [four-keys](https://github.com/uraitakahito/four-keys) | The four key metrics of delivery, such as deployment frequency (optional) |
 | [actions-stopwatch](https://github.com/uraitakahito/actions-stopwatch) | CI queue and run times (optional) |
@@ -32,7 +32,7 @@ Start a released image with the upstream URLs (`<version>` is one from the [rele
 ```sh
 docker run --rm -p 127.0.0.1:18810:8080 \
   -e LIGHTBOARD_CASTLIST_URL=http://<host>:<port> \
-  -e LIGHTBOARD_PAGETRAY_URL=http://<host>:<port> \
+  -e LIGHTBOARD_MESSAGE_RECORDS_URL=http://<host>:<port> \
   -e LIGHTBOARD_ARTIFACT_SHELF_URL=http://<host>:<port> \
   ghcr.io/uraitakahito/lightboard:v<version>
 ```

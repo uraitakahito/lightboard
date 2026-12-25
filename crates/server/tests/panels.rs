@@ -406,7 +406,7 @@ async fn pagetray_に聞けなければ_メッセージの節にだけ訳を入�
     ] {
         let panel: TaskPanel = read(&app(&castlist.url(), &url), &path).await;
         assert!(panel.lane.is_some());
-        let expected = why("pagetray", Text::new(reason));
+        let expected = why("message-records", Text::new(reason));
         assert_eq!(panel.messages, Section::Failed(expected), "{reason}");
     }
 }

@@ -28,7 +28,7 @@ fn home() -> Vec<u8> {
             service("castlist", up("6.0.0")),
             service("artifact-shelf", up("2.1.0")),
             service(
-                "pagetray",
+                "message-records",
                 Status::Down {
                     why: Text::new("upstream-returned").with("status", 502),
                 },

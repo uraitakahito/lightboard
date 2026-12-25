@@ -1028,7 +1028,8 @@ fn service(ui: &mut Ui, service: &Service) {
     let purpose = match service.id.as_str() {
         "castlist" => t("home-castlist"),
         "artifact-shelf" => t("home-artifact-shelf"),
-        "pagetray" => t("home-pagetray"),
+        // 前の名（pagetray）の server の答えも受ける。
+        "message-records" | "pagetray" => t("home-message-records"),
         "four-keys" => t("home-four-keys"),
         "actions-stopwatch" => t("home-actions-stopwatch"),
         _ => String::new(),

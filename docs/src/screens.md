@@ -70,4 +70,4 @@
 | セッション | エージェントの CLI（Claude Code・Codex CLI）の session 1 つ |
 | 課題の Key | 課題 1 つを指す短い名。メンバーの名は `<Key>` か `<Key>.<役割>` |
 | 球 | 返事を待たせている事。球を持っている者が、次に動く |
-| 上流 | lightboard が聞く server（castlist・artifact-shelf・pagetray・four-keys・actions-stopwatch） |
+| 上流 | lightboard が聞く server（castlist・artifact-shelf・message-records・four-keys・actions-stopwatch） |

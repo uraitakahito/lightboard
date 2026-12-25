@@ -9,7 +9,7 @@ lightboard は記録を持たない。上流の server に聞いて、画面に�
 ```sh
 docker run --rm -p 127.0.0.1:18810:8080 \
   -e LIGHTBOARD_CASTLIST_URL=http://<host>:<port> \
-  -e LIGHTBOARD_PAGETRAY_URL=http://<host>:<port> \
+  -e LIGHTBOARD_MESSAGE_RECORDS_URL=http://<host>:<port> \
   -e LIGHTBOARD_ARTIFACT_SHELF_URL=http://<host>:<port> \
   ghcr.io/uraitakahito/lightboard:v<版>
 ```
@@ -22,7 +22,7 @@ source から起こすなら、Rust（版は `rust-toolchain.toml`）と、`curl
 ci/build-web.sh   # 画面を wasm にして、crates/server/web/ に置く（server の build が埋め込む）
 LIGHTBOARD_LISTEN=127.0.0.1:18810 \
 LIGHTBOARD_CASTLIST_URL=http://<host>:<port> \
-LIGHTBOARD_PAGETRAY_URL=http://<host>:<port> \
+LIGHTBOARD_MESSAGE_RECORDS_URL=http://<host>:<port> \
 LIGHTBOARD_ARTIFACT_SHELF_URL=http://<host>:<port> \
   cargo run --release -p lightboard
 ```
@@ -35,7 +35,8 @@ LIGHTBOARD_ARTIFACT_SHELF_URL=http://<host>:<port> \
 |---|---|---|
 | `LIGHTBOARD_LISTEN` | 待ち受ける所 | `0.0.0.0:8080` |
 | `LIGHTBOARD_CASTLIST_URL` | castlist に聞く先（セッションと使用量） | 無い（要る） |
-| `LIGHTBOARD_PAGETRAY_URL` | pagetray に聞く先（メッセージの記録） | 無い（要る） |
+| `LIGHTBOARD_MESSAGE_RECORDS_URL` | message-records に聞く先（メッセージの記録） | 無い（要る） |
+| `LIGHTBOARD_PAGETRAY_URL` | `LIGHTBOARD_MESSAGE_RECORDS_URL` の前の名（message-records の前の名は pagetray）。新しい名が無い時だけ読む | 無い（前の名） |
 | `LIGHTBOARD_ARTIFACT_SHELF_URL` | artifact-shelf に聞く先（ページと file） | 無い（要る） |
 | `LIGHTBOARD_FOUR_KEYS_URL` | four-keys に聞く先（開発の 4 つの数） | 無い（Four Keys の画面に、設定の名を出す） |
 | `LIGHTBOARD_ACTIONS_STOPWATCH_URL` | actions-stopwatch に聞く先（CI の待ちと実行の時間） | 無い（相関図と現況に CI が出ない） |
@@ -59,7 +60,7 @@ LIGHTBOARD_ARTIFACT_SHELF_URL=http://<host>:<port> \
 2. ブラウザで `http://127.0.0.1:<port>/` を開く。入口の「上流」に、つながっている物は版が、つながらない物は訳が出る。画面を開かずに見るなら `curl -s http://127.0.0.1:<port>/api/home`。
 3. LAN に開いていないかを見る: `lsof -nP -iTCP:<port> -sTCP:LISTEN` が `127.0.0.1:<port>` だけを出す。`*:<port>` なら、`-p` に `127.0.0.1:` を書き忘れている。
 
-**画面の URL は、上流が止まっていても、引数が誤っていても 200 を返す**（画面が起きてから読み、訳を中に出す）。状態の数で見張るなら、lightboard は `/healthz`、castlist は `/api/usage`、pagetray は `/api/messages`、artifact-shelf は `/api/pages` を見る（上流に聞けなければ 503）。`/api/home`・`/api/board`・`/api/four-keys` は、上流が止まっていても 200 を返し、訳を本文に書く。
+**画面の URL は、上流が止まっていても、引数が誤っていても 200 を返す**（画面が起きてから読み、訳を中に出す）。状態の数で見張るなら、lightboard は `/healthz`、castlist は `/api/usage`、message-records は `/api/messages`、artifact-shelf は `/api/pages` を見る（上流に聞けなければ 503）。`/api/home`・`/api/board`・`/api/four-keys` は、上流が止まっていても 200 を返し、訳を本文に書く。
 
 ## 版を上げる
 

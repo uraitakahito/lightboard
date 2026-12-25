@@ -47,7 +47,7 @@ impl Feeds {
     pub fn new(settings: &Settings, wait: Duration, closing: Closing) -> Self {
         Self {
             sources: [
-                ("pagetray", settings.pagetray.clone()),
+                ("message-records", settings.message_records.clone()),
                 ("artifact-shelf", settings.artifact_shelf.clone()),
             ],
             client: raw_client(),

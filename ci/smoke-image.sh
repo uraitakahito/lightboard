@@ -70,7 +70,7 @@ docker run -d --name "$name-stopwatch" --network "$name-net" -e ACTIONS_STOPWATC
 docker run -d --name "$name" --network "$name-net" -p "127.0.0.1:$port:8080" \
   -e "LIGHTBOARD_CASTLIST_URL=http://$name-castlist:8080" \
   -e "LIGHTBOARD_ARTIFACT_SHELF_URL=http://$name-shelf:8080" \
-  -e "LIGHTBOARD_PAGETRAY_URL=http://$name-pagetray:8080" \
+  -e "LIGHTBOARD_MESSAGE_RECORDS_URL=http://$name-pagetray:8080" \
   -e "LIGHTBOARD_FOUR_KEYS_URL=http://$name-four-keys:8080" \
   -e "LIGHTBOARD_ACTIONS_STOPWATCH_URL=http://$name-stopwatch:8809" \
   "$image"
@@ -142,7 +142,7 @@ for _ in $(seq 1 40); do
   if jq -e '[.services[].status.state] | all(. == "up")' "$tmp/home.json" >/dev/null; then break; fi
   sleep 0.5
 done
-want=$(printf '%s\n' "castlist $castlist_version" "artifact-shelf $shelf_version" "pagetray $pagetray_version" "four-keys $four_keys_version" "actions-stopwatch $stopwatch_version")
+want=$(printf '%s\n' "castlist $castlist_version" "artifact-shelf $shelf_version" "message-records $pagetray_version" "four-keys $four_keys_version" "actions-stopwatch $stopwatch_version")
 got=$(jq -r '.services[] | "\(.id) \(.status.version // .status.state)"' "$tmp/home.json")
 if [ "$got" != "$want" ]; then
   echo "NG: 上流に届かないか、版が違う:" >&2
@@ -197,13 +197,13 @@ docker start "$name"
 up
 # 起きた時の行に、版と聞く先が出る。
 docker logs "$name" >"$tmp/logs.txt" 2>&1
-grep "lightboard .* listen=0.0.0.0:8080 castlist=http://$name-castlist:8080 pagetray=http://$name-pagetray:8080 artifact-shelf=http://$name-shelf:8080 four-keys=http://$name-four-keys:8080 actions-stopwatch=http://$name-stopwatch:8809" "$tmp/logs.txt" >/dev/null
+grep "lightboard .* listen=0.0.0.0:8080 castlist=http://$name-castlist:8080 message-records=http://$name-pagetray:8080 artifact-shelf=http://$name-shelf:8080 four-keys=http://$name-four-keys:8080 actions-stopwatch=http://$name-stopwatch:8809" "$tmp/logs.txt" >/dev/null
 grep 'signal SIGTERM' "$tmp/logs.txt" >/dev/null
 
 # 上流を止めても、lightboard は生きていると答え、入口の材料は、止めた物だけを届かないと言う。
 docker stop "$name-shelf" "$name-pagetray" >/dev/null
 curl -fsS "$url/healthz" >/dev/null
-api /api/home '[.services[] | select(.status.state != "up") | .id] == ["artifact-shelf", "pagetray"]'
+api /api/home '[.services[] | select(.status.state != "up") | .id] == ["artifact-shelf", "message-records"]'
 api /api/usage 'type == "object"'
 for path in /api/messages /api/tasks /api/events; do
   test "$(curl -s -D "$tmp/head.txt" -o /dev/null -w '%{http_code}' --max-time 10 "$url$path")" = 503

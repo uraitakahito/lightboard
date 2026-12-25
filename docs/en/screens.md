@@ -70,4 +70,4 @@ The Board screenshot is in "[Overview](index.md)".
 | Session | One session of an agent's CLI (Claude Code or Codex CLI) |
 | Task key | The short name of a task. Members are named `<Key>` or `<Key>.<role>` |
 | Ball | Whoever holds the ball owes a reply and moves next |
-| Upstream | A server lightboard asks: castlist, artifact-shelf, pagetray, four-keys, actions-stopwatch |
+| Upstream | A server lightboard asks: castlist, artifact-shelf, message-records, four-keys, actions-stopwatch |

@@ -11,7 +11,7 @@ const SCREENS: { path: string; state: string; title: string; api: string; saw: (
     title: '入口',
     api: '/api/home',
     saw: ({ services }) => Object.fromEntries(services.map((service: any) => [service.id, service.status.state])),
-    want: { castlist: 'up', 'artifact-shelf': 'up', pagetray: 'up', 'four-keys': 'up', 'actions-stopwatch': 'unset' },
+    want: { castlist: 'up', 'artifact-shelf': 'up', 'message-records': 'up', 'four-keys': 'up', 'actions-stopwatch': 'unset' },
   },
   {
     path: '/board',

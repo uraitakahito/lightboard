@@ -144,7 +144,11 @@ impl Upstreams {
     pub fn new(settings: &Settings) -> Self {
         Self {
             castlist: connect!(castlist_client, "castlist", &settings.castlist),
-            pagetray: connect!(pagetray_client, "pagetray", &settings.pagetray),
+            pagetray: connect!(
+                pagetray_client,
+                "message-records",
+                &settings.message_records
+            ),
             artifact_shelf: connect!(
                 artifact_shelf_client,
                 "artifact-shelf",
