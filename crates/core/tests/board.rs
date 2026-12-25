@@ -65,6 +65,11 @@ fn message(id: &str, heading: &str, from: &str, to: &str, sent_at: i64) -> Messa
         deliveries: Some(1),
         reply_to: None,
         to_project: None,
+        route_id: None,
+        cause_id: None,
+        cause_by: None,
+        relayed_at: None,
+        pm_input_at: None,
         sender: None,
         updated_at: sent_at,
     }
@@ -441,4 +446,39 @@ fn 片付いた物は_種類ごとに数え_思わぬ出来事は並べない() 
     assert_eq!((done.reviews, done.incidents), (1, 1));
     let ids: Vec<&str> = done.recent.iter().map(|w| w.id.as_str()).collect();
     assert_eq!(ids, ["d", "c", "a"]);
+}
+
+#[test]
+fn 道は_最後に動いたのが_2_時間の内の物だけを載せ_端を今居るメンバーに結ぶ() {
+    let on = |message: Message, route: &str, by: &str| Message {
+        route_id: Some(route.to_owned()),
+        cause_by: Some(by.to_owned()),
+        ..message
+    };
+    let hour = 60 * 60 * 1000;
+    let recent = vec![
+        on(message("q", "ask-tpm", "T-1", "tpm", 900), "q", "opened"),
+        Message {
+            reply_to: Some("q".to_owned()),
+            ..on(message("a", "answer", "tpm", "T-1", 950), "q", "reply")
+        },
+        // 3 時間前に最後に動いた道は載せない。
+        on(
+            message("old", "ask-tpm", "T-1", "tpm", 1000 - 3 * hour),
+            "old",
+            "opened",
+        ),
+    ];
+    let board = board(crew(), recent, vec![]);
+    let routes = &flow_of(&board).routes;
+    assert_eq!(routes.len(), 1);
+    let ends: Vec<_> = routes[0]
+        .steps
+        .iter()
+        .map(|s| (s.from.id.as_deref(), s.to.id.as_deref()))
+        .collect();
+    assert_eq!(
+        ends,
+        [(Some("maker"), Some("lead")), (Some("lead"), Some("maker"))]
+    );
 }

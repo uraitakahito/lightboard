@@ -69,6 +69,19 @@ pub struct Message {
     /// 宛先の project の名（ほかの project の TPM メンバーへ送った物だけ。pagetray 4.1.0 から。前の記録と前の版の pagetray には無い）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub to_project: Option<String>,
+    /// 道の欄（pagetray 4.2.0 から。前の記録と前の版の pagetray には無い）: 道の id（道を開いた頼みの id）・元の頼みの id
+    /// （名指した・命令が選んだ時だけ）・道への入り方（`opened`・`reply`・`named`・`picked`・`outside`）・TPM が Product Manager
+    /// に伝えた時刻（`ask-pm` の行だけ）・Product Manager が答えた時刻の見立て（`answer` の行だけ）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub route_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cause_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cause_by: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relayed_at: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pm_input_at: Option<i64>,
     /// 送ったセッションの id（置き場が、送る時に確かめた物）。確かめずに置いた記録には無い。
     pub sender: Option<String>,
     pub updated_at: i64,

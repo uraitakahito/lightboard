@@ -18,6 +18,11 @@ fn message(key: Option<&str>, deliveries: Option<i32>) -> Message {
         deliveries,
         reply_to: None,
         to_project: None,
+        route_id: None,
+        cause_id: None,
+        cause_by: None,
+        relayed_at: None,
+        pm_input_at: None,
         sender: None,
         updated_at: 0,
     }

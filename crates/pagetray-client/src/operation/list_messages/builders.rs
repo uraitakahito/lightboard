@@ -22,7 +22,7 @@ impl crate::operation::list_messages::builders::ListMessagesInputBuilder {
 }
 /// Fluent builder constructing a request to `ListMessages`.
 ///
-/// メッセージの記録を探す（送った時刻の新しい順が既定）。どの条件も、書いた物だけで絞る（重ねれば、どれにも合う物）。 - `to`・`from`・`state`・`heading`・`project`・`key` は、同じ値の物。 - `q` は前後の空白を落とし、空なら絞らない。本文か `from` か `to` に、`q` を含む物（大小を分ける）。 - ページは `sentAt` と行の順で続ける（ページの作りは 2.x の ListPages と同じ）。`nextToken` は同じ `sort` の答えの物を渡す（違えば 400）。
+/// メッセージの記録を探す（送った時刻の新しい順が既定）。どの条件も、書いた物だけで絞る（重ねれば、どれにも合う物）。 - `to`・`from`・`state`・`heading`・`project`・`key`・`routeId` は、同じ値の物（`routeId` は 4.2.0 から）。 - `q` は前後の空白を落とし、空なら絞らない。本文か `from` か `to` に、`q` を含む物（大小を分ける）。 - ページは `sentAt` と行の順で続ける（ページの作りは 2.x の ListPages と同じ）。`nextToken` は同じ `sort` の答えの物を渡す（違えば 400）。
 #[derive(::std::clone::Clone, ::std::fmt::Debug)]
 pub struct ListMessagesFluentBuilder {
     handle: ::std::sync::Arc<crate::client::Handle>,
@@ -265,5 +265,19 @@ impl ListMessagesFluentBuilder {
     /// 前の答えの `nextToken`。
     pub fn get_next_token(&self) -> &::std::option::Option<::std::string::String> {
         self.inner.get_next_token()
+    }
+    /// 道の id（同じ値の物。4.2.0 から）。`project` を書かなければ、project をまたいで探す。
+    pub fn route_id(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
+        self.inner = self.inner.route_id(input.into());
+        self
+    }
+    /// 道の id（同じ値の物。4.2.0 から）。`project` を書かなければ、project をまたいで探す。
+    pub fn set_route_id(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
+        self.inner = self.inner.set_route_id(input);
+        self
+    }
+    /// 道の id（同じ値の物。4.2.0 から）。`project` を書かなければ、project をまたいで探す。
+    pub fn get_route_id(&self) -> &::std::option::Option<::std::string::String> {
+        self.inner.get_route_id()
     }
 }

@@ -7,6 +7,7 @@ mod dest;
 mod lists;
 mod map;
 pub mod plan;
+mod routes;
 mod turns;
 mod waits;
 
@@ -25,6 +26,7 @@ use crate::sound::Bell;
 use cards::Folds;
 use lists::Lists;
 use map::{Cover, Map};
+use routes::Trails;
 
 /// 一覧を図の上に浮かべる、画面の幅。これより狭ければ、図の下に積む。
 const WIDE: f32 = 1000.0;
@@ -53,6 +55,8 @@ pub struct Screen {
     folds: Folds,
     /// 覚えさせる、たたみ方（替えた時だけ）。
     save: Option<String>,
+    /// 通った道（選んだ道・辿る光・古い道の取り寄せ）。
+    pub trails: Trails,
 }
 
 impl Screen {
@@ -60,6 +64,7 @@ impl Screen {
     pub fn moved(&mut self) {
         self.map.clear();
         self.lit.clear();
+        self.trails.moved();
         // 開いた時にもう在る待ちでは、鳴らさない。
         self.bell = Bell::default();
     }
@@ -71,6 +76,9 @@ impl Screen {
             let recent = shelf.flat_map(|shelf| &shelf.recent);
             recent.map(|page| page.path.clone()).collect()
         };
+        let members = self.board.data().and_then(|board| board.members.ready());
+        self.trails
+            .answered(id, answer, members.map_or(&[], Vec::as_slice));
         let before = self.board.data().map(pages);
         if !self.board.answered(id, answer) {
             return Vec::new();
@@ -93,6 +101,7 @@ impl Screen {
                 news.extend(new.filter(|hop| board.now - hop.sent_at < RECENT).cloned());
             }
             self.seen = Some(flow.recent.iter().map(name).collect());
+            self.trails.renew(flow, board.now);
         }
         self.lit
             .extend(news.iter().map(|hop| (hop.id.clone(), None)));
@@ -127,6 +136,11 @@ impl Screen {
         self.save.take()
     }
 
+    /// 取り寄せる古い道の URL（app が読みに行く）。
+    pub fn take_want(&mut self) -> Option<String> {
+        self.trails.take_want()
+    }
+
     /// 飛ばしたメッセージの数（ブラウザの試験が見る）。
     pub fn flown(&self) -> usize {
         self.flown
@@ -152,8 +166,12 @@ impl Screen {
             highs,
             folds,
             save,
+            trails,
             ..
         } = self;
+        if trails.picked.is_some() && ui.input(|input| input.key_pressed(egui::Key::Escape)) {
+            trails.picked = None;
+        }
         remote(ui, board, |ui, board| {
             let mut lists = Lists {
                 board,
@@ -165,6 +183,7 @@ impl Screen {
                 highs,
                 follow,
                 cut: wide && around.cut,
+                trails,
             };
             if !wide {
                 ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {

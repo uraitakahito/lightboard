@@ -38,6 +38,16 @@ pub struct Message {
     pub sender: ::std::option::Option<crate::types::Sender>,
     /// 宛先の project の名（ほかの project の受け手へ送った物）。書いて置いた時だけ。
     pub to_project: ::std::option::Option<::std::string::String>,
+    /// 道の id（道を開いた頼みの id）。書いて置いた時だけ（4.2.0 より前の記録には無い）。
+    pub route_id: ::std::option::Option<::std::string::String>,
+    /// 元の頼みの id。書いて置いた時だけ。
+    pub cause_id: ::std::option::Option<::std::string::String>,
+    /// 道への入り方。書いて置いた時だけ。
+    pub cause_by: ::std::option::Option<::std::string::String>,
+    /// `ask-pm` の行だけ: TPM が Product Manager に伝えた時刻。書いて置いた時だけ。
+    pub relayed_at: ::std::option::Option<::aws_smithy_types::DateTime>,
+    /// `answer` の行だけ: answer の前の、TPM の居場所への最後の人の入力の時刻。書いて置いた時だけ。
+    pub pm_input_at: ::std::option::Option<::aws_smithy_types::DateTime>,
 }
 impl Message {
     /// URL の 1 段になる字（project・key・メッセージの Key）: 英数字と `.`・`_`・`-` で 255 字まで。
@@ -115,6 +125,26 @@ impl Message {
     pub fn to_project(&self) -> ::std::option::Option<&str> {
         self.to_project.as_deref()
     }
+    /// 道の id（道を開いた頼みの id）。書いて置いた時だけ（4.2.0 より前の記録には無い）。
+    pub fn route_id(&self) -> ::std::option::Option<&str> {
+        self.route_id.as_deref()
+    }
+    /// 元の頼みの id。書いて置いた時だけ。
+    pub fn cause_id(&self) -> ::std::option::Option<&str> {
+        self.cause_id.as_deref()
+    }
+    /// 道への入り方。書いて置いた時だけ。
+    pub fn cause_by(&self) -> ::std::option::Option<&str> {
+        self.cause_by.as_deref()
+    }
+    /// `ask-pm` の行だけ: TPM が Product Manager に伝えた時刻。書いて置いた時だけ。
+    pub fn relayed_at(&self) -> ::std::option::Option<&::aws_smithy_types::DateTime> {
+        self.relayed_at.as_ref()
+    }
+    /// `answer` の行だけ: answer の前の、TPM の居場所への最後の人の入力の時刻。書いて置いた時だけ。
+    pub fn pm_input_at(&self) -> ::std::option::Option<&::aws_smithy_types::DateTime> {
+        self.pm_input_at.as_ref()
+    }
 }
 impl Message {
     /// Creates a new builder-style object to manufacture [`Message`](crate::types::Message).
@@ -146,6 +176,11 @@ pub struct MessageBuilder {
     pub(crate) updated_at: ::std::option::Option<::aws_smithy_types::DateTime>,
     pub(crate) sender: ::std::option::Option<crate::types::Sender>,
     pub(crate) to_project: ::std::option::Option<::std::string::String>,
+    pub(crate) route_id: ::std::option::Option<::std::string::String>,
+    pub(crate) cause_id: ::std::option::Option<::std::string::String>,
+    pub(crate) cause_by: ::std::option::Option<::std::string::String>,
+    pub(crate) relayed_at: ::std::option::Option<::aws_smithy_types::DateTime>,
+    pub(crate) pm_input_at: ::std::option::Option<::aws_smithy_types::DateTime>,
 }
 impl MessageBuilder {
     /// URL の 1 段になる字（project・key・メッセージの Key）: 英数字と `.`・`_`・`-` で 255 字まで。
@@ -408,6 +443,82 @@ impl MessageBuilder {
     pub fn get_to_project(&self) -> &::std::option::Option<::std::string::String> {
         &self.to_project
     }
+    /// 道の id（道を開いた頼みの id）。書いて置いた時だけ（4.2.0 より前の記録には無い）。
+    pub fn route_id(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
+        self.route_id = ::std::option::Option::Some(input.into());
+        self
+    }
+    /// 道の id（道を開いた頼みの id）。書いて置いた時だけ（4.2.0 より前の記録には無い）。
+    pub fn set_route_id(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
+        self.route_id = input;
+        self
+    }
+    /// 道の id（道を開いた頼みの id）。書いて置いた時だけ（4.2.0 より前の記録には無い）。
+    pub fn get_route_id(&self) -> &::std::option::Option<::std::string::String> {
+        &self.route_id
+    }
+    /// 元の頼みの id。書いて置いた時だけ。
+    pub fn cause_id(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
+        self.cause_id = ::std::option::Option::Some(input.into());
+        self
+    }
+    /// 元の頼みの id。書いて置いた時だけ。
+    pub fn set_cause_id(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
+        self.cause_id = input;
+        self
+    }
+    /// 元の頼みの id。書いて置いた時だけ。
+    pub fn get_cause_id(&self) -> &::std::option::Option<::std::string::String> {
+        &self.cause_id
+    }
+    /// 道への入り方。書いて置いた時だけ。
+    pub fn cause_by(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
+        self.cause_by = ::std::option::Option::Some(input.into());
+        self
+    }
+    /// 道への入り方。書いて置いた時だけ。
+    pub fn set_cause_by(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
+        self.cause_by = input;
+        self
+    }
+    /// 道への入り方。書いて置いた時だけ。
+    pub fn get_cause_by(&self) -> &::std::option::Option<::std::string::String> {
+        &self.cause_by
+    }
+    /// `ask-pm` の行だけ: TPM が Product Manager に伝えた時刻。書いて置いた時だけ。
+    pub fn relayed_at(mut self, input: ::aws_smithy_types::DateTime) -> Self {
+        self.relayed_at = ::std::option::Option::Some(input);
+        self
+    }
+    /// `ask-pm` の行だけ: TPM が Product Manager に伝えた時刻。書いて置いた時だけ。
+    pub fn set_relayed_at(
+        mut self,
+        input: ::std::option::Option<::aws_smithy_types::DateTime>,
+    ) -> Self {
+        self.relayed_at = input;
+        self
+    }
+    /// `ask-pm` の行だけ: TPM が Product Manager に伝えた時刻。書いて置いた時だけ。
+    pub fn get_relayed_at(&self) -> &::std::option::Option<::aws_smithy_types::DateTime> {
+        &self.relayed_at
+    }
+    /// `answer` の行だけ: answer の前の、TPM の居場所への最後の人の入力の時刻。書いて置いた時だけ。
+    pub fn pm_input_at(mut self, input: ::aws_smithy_types::DateTime) -> Self {
+        self.pm_input_at = ::std::option::Option::Some(input);
+        self
+    }
+    /// `answer` の行だけ: answer の前の、TPM の居場所への最後の人の入力の時刻。書いて置いた時だけ。
+    pub fn set_pm_input_at(
+        mut self,
+        input: ::std::option::Option<::aws_smithy_types::DateTime>,
+    ) -> Self {
+        self.pm_input_at = input;
+        self
+    }
+    /// `answer` の行だけ: answer の前の、TPM の居場所への最後の人の入力の時刻。書いて置いた時だけ。
+    pub fn get_pm_input_at(&self) -> &::std::option::Option<::aws_smithy_types::DateTime> {
+        &self.pm_input_at
+    }
     /// Consumes the builder and constructs a [`Message`](crate::types::Message).
     /// This method will fail if any of the following fields are not set:
     /// - [`project`](crate::types::builders::MessageBuilder::project)
@@ -494,6 +605,11 @@ impl MessageBuilder {
             })?,
             sender: self.sender,
             to_project: self.to_project,
+            route_id: self.route_id,
+            cause_id: self.cause_id,
+            cause_by: self.cause_by,
+            relayed_at: self.relayed_at,
+            pm_input_at: self.pm_input_at,
         })
     }
 }

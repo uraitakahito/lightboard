@@ -6,9 +6,10 @@ use egui::{
     Align2, Color32, CursorIcon, FontId, Painter, PointerButton, Pos2, Rect, Sense, Ui, Vec2,
     WidgetInfo, vec2,
 };
-use lightboard_core::board::{Board, Flow, Hop, Member, Pace, Turn};
+use lightboard_core::board::{Board, Flow, Hop, Member, Pace, ROUTES, Turn};
 use lightboard_core::clock;
 use lightboard_core::exchanges::Holder;
+use lightboard_core::routes::{End, Route, Step};
 use lightboard_core::screen::Screen as PageScreen;
 use lightboard_core::section::Section;
 use lightboard_core::tasks::{Answerer, Status};
@@ -16,6 +17,7 @@ use lightboard_core::tasks::{Answerer, Status};
 use super::href;
 use super::lists::Lists;
 use super::plan::{Island, Plan, plan, role};
+use super::routes::{Run, Shown};
 use super::turns;
 use super::waits;
 use crate::i18n::{lasted, t, t_with, text};
@@ -77,6 +79,8 @@ pub struct Map {
     beads: HashMap<String, f32>,
     /// 動きを止める（動きを減らす設定の時）。粒を進めず、光もふくらませない。
     still: bool,
+    /// 描いた道の跡の、画面の上の点（押して選ぶため。道の id ごと）。
+    trail_hits: Vec<(String, Vec<Pos2>)>,
     /// 目を収める枠の、描く枠の内での余り（左上と右下）。板をたたむ・開くと替わるので、目と同じ速さで寄せる。描く枠に対する
     /// 余りで持つので、描く枠が動いても（巻き取り・窓の大きさ）、収める枠は遅れずに付いてくる。
     inset: Option<[Vec2; 2]>,
@@ -171,9 +175,21 @@ impl Map {
         let view = camera.view_in(rect, lens);
         let painter = ui.painter_at(rect);
         painter.rect_filled(rect, 0.0, GROUND);
-        self.still = calm;
+        lists.trails.start(time, calm);
+        self.still = hushed(calm, lists.trails);
         self.advance(board, &view, dt);
-        let scene = self.scene(members, board, time);
+        let mut scene = self.scene(members, board, time);
+        let shown = flow.map(|flow| lists.trails.shown(flow));
+        if let Some(shown) = &shown {
+            self.trails(
+                &mut scene,
+                &view,
+                members,
+                shown,
+                lists.trails.running(time),
+                now,
+            );
+        }
         #[cfg(target_arch = "wasm32")]
         crate::scene::paint::Frame {
             view,
@@ -185,6 +201,9 @@ impl Map {
         #[cfg(not(target_arch = "wasm32"))]
         drop(Arc::new(scene));
         let legend = words(&painter, lens, rects, board, members.is_empty());
+        if let Some(route) = shown.as_ref().and_then(|shown| shown.picked) {
+            self.steps(&painter, &view, route, rects);
+        }
         self.arrows(&painter, &view, board, rects);
         let tags = self.tags(members, flow, board, now);
         // 名札は、板と図の見方の行を避ける。
@@ -196,6 +215,17 @@ impl Map {
         let hit = hit.filter(|_| !on_tag).map(|n| &members[n]);
         if response.secondary_clicked() {
             self.menu = hit.map(|member| session_href(&member.id));
+        }
+        // 押した所にメンバーが居なければ、道の跡を選ぶ。
+        let trail = under.filter(|_| hit.is_none() && !on_tag);
+        let trail = trail.and_then(|at| self.trail_at(at));
+        if trail.is_some() {
+            ui.set_cursor_icon(CursorIcon::PointingHand);
+        }
+        if let Some(id) = trail.filter(|_| response.clicked())
+            && let Some(route) = flow.and_then(|flow| flow.routes.iter().find(|r| r.id == id))
+        {
+            lists.trails.pick(route);
         }
         if let Some(member) = hit {
             ui.set_cursor_icon(CursorIcon::PointingHand);
@@ -519,6 +549,146 @@ impl Map {
             beads.insert(turn.id.clone(), at);
         }
         self.beads = beads;
+    }
+
+    /// 道の段の両端（Product Manager は人の所）。どちらかの居ない段は無い。
+    fn step_ends(&self, step: &Step) -> Option<[Point; 2]> {
+        let at = |end: &End| {
+            if end.pm {
+                Some(self.plan.person)
+            } else {
+                self.spot(end.id.as_deref()?)
+            }
+        };
+        Some([at(&step.from)?, at(&step.to)?])
+    }
+
+    /// 道の色: 今の持ち手の色（閉じた道は、図の字の色）。
+    fn route_color(&self, route: &Route, members: &[Member]) -> Color32 {
+        let Some(holder) = &route.holder else {
+            return INK;
+        };
+        if holder.pm {
+            return Role::Human.color();
+        }
+        let member = members.iter().find(|m| Some(&m.id) == holder.id.as_ref());
+        member.map_or(MUTE, |member| role(member).color())
+    }
+
+    /// 通った道の跡（矢と粒の線の下）。選んだ道は持ち手の色の太い跡、ほかは灰の細い跡。どちらも新しい段ほど明るく、
+    /// [`ROUTES`] で灰まで薄れる。点線は、時刻を代えた段と、道の欄の無い返事で足した段。`run` の段は、光の頭まで描く（画面で
+    /// [`TRAIL_RUN`] を越える段は、走らせずに跡を灯す）。
+    fn trails(
+        &mut self,
+        scene: &mut Scene,
+        view: &View,
+        members: &[Member],
+        shown: &Shown<'_>,
+        run: Option<(&Run, f32)>,
+        now: i64,
+    ) {
+        self.trail_hits.clear();
+        let others = shown.others.iter().map(|route| (*route, false));
+        for (route, picked) in others.chain(shown.picked.map(|route| (route, true))) {
+            let color = self.route_color(route, members);
+            let mut points = Vec::new();
+            for step in &route.steps {
+                let Some([from, to]) = self.step_ends(step) else {
+                    continue;
+                };
+                let line = [from, arch(from, to, 0.18), to];
+                let fresh = 1.0 - ((now - step.at) as f32 / ROUTES as f32).clamp(0.0, 1.0);
+                let mut ink = if picked {
+                    let color = lerp_color(MUTE, color, fresh);
+                    Ink::new(color, 0.35 + 0.65 * fresh, 1.0 + 0.8 * fresh)
+                } else {
+                    Ink::new(MUTE, 0.12 + 0.33 * fresh, 0.8)
+                };
+                let radius = if picked { 1.8 } else { 0.7 };
+                let dash = if step.dotted || step.estimated {
+                    10.0
+                } else {
+                    0.0
+                };
+                let mut upto = 1.0;
+                if let Some((_, t)) =
+                    run.filter(|(run, _)| run.route == route.id && run.step == step.id)
+                {
+                    if screen_length(view, line) > TRAIL_RUN {
+                        ink = Ink::new(if picked { color } else { MUTE }, 0.12 + 0.6 * t, 1.0);
+                    } else {
+                        upto = t;
+                        let head = curve(line[0], line[1], line[2], t);
+                        scene.marks.push(Mark::new(
+                            Sign::Glow,
+                            head,
+                            18.0,
+                            Ink::new(color, 0.9, 1.6),
+                        ));
+                    }
+                }
+                arc_part(scene, line, upto, radius, ink, dash);
+                let pieces = (0..=8).map(|n| curve(line[0], line[1], line[2], n as f32 / 8.0));
+                points.extend(pieces.filter_map(|point| view.place(point)));
+            }
+            self.trail_hits.push((route.id.clone(), points));
+        }
+    }
+
+    /// 押した所 `at` の近くの道の跡（選んだ道を先に、近い物）。
+    fn trail_at(&self, at: Pos2) -> Option<String> {
+        const REACH: f32 = 6.0;
+        let near = self.trail_hits.iter().rev().filter_map(|(id, points)| {
+            let far = points
+                .iter()
+                .map(|point| point.distance(at))
+                .min_by(f32::total_cmp)?;
+            (far <= REACH).then_some((far, id))
+        });
+        near.min_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(_, id)| id.clone())
+    }
+
+    /// 選んだ道の字: 段の弧の中ほどに番号、受け手の下に持った長さ（見立ては「≈」を付ける）。板に重なる所では書かない。
+    fn steps(&self, painter: &Painter, view: &View, route: &Route, rects: &[Rect]) {
+        let font = FontId::proportional(11.0);
+        let mut under: HashMap<String, f32> = HashMap::new();
+        for (n, step) in route.steps.iter().enumerate() {
+            let Some([from, to]) = self.step_ends(step) else {
+                continue;
+            };
+            let bend = arch(from, to, 0.18);
+            let free = |at: Pos2| !rects.iter().any(|card| card.contains(at));
+            if let Some(mid) = view
+                .place(curve(from, bend, to, 0.5))
+                .filter(|at| free(*at))
+            {
+                painter.text(
+                    mid,
+                    Align2::CENTER_BOTTOM,
+                    numbered(n + 1),
+                    font.clone(),
+                    INK,
+                );
+            }
+            let Some(held) = step.held else { continue };
+            let Some(at) = view.place(to).filter(|at| free(*at)) else {
+                continue;
+            };
+            // 同じ受け手の下には、段の順に積む。
+            let key = format!("{:?}", step.to);
+            let shift = under.entry(key).or_insert(0.0);
+            let mark = if step.estimated { "≈" } else { "" };
+            let text = format!("{} {mark}{}", numbered(n + 1), lasted(held));
+            painter.text(
+                at + vec2(0.0, 26.0 + *shift),
+                Align2::CENTER_TOP,
+                text,
+                font.clone(),
+                MUTE,
+            );
+            *shift += 13.0;
+        }
     }
 
     /// 答える番の、待つ者と答える者の置き場。答える者の居ない番（宛先の分からない・居ない）は無い。
@@ -947,6 +1117,62 @@ fn ring(scene: &mut Scene, [x, y, z]: Point, radius: f32) {
     scene.beams.extend(sides);
 }
 
+/// 答える番の粒と光を止めるか: 動きを減らす時と、道を出している（選んだ）間。
+fn hushed(calm: bool, trails: &super::routes::Trails) -> bool {
+    calm || trails.picked.is_some()
+}
+
+/// 走らせて辿る段の、画面の上の長さの限り（点）。これを越える段は、跡を灯す。
+const TRAIL_RUN: f32 = 250.0;
+
+/// 段の番号の字（20 まで丸数字）。
+fn numbered(n: usize) -> String {
+    match u32::try_from(n) {
+        Ok(n @ 1..=20) => {
+            char::from_u32(0x2460 + n - 1).map_or_else(|| n.to_string(), String::from)
+        }
+        _ => format!("({n})"),
+    }
+}
+
+/// 2 つの色の間（`share` が 1 なら `to`）。
+fn lerp_color(from: Color32, to: Color32, share: f32) -> Color32 {
+    let [a, b] = [from.to_array(), to.to_array()];
+    let mix =
+        |i: usize| (f32::from(a[i]) + (f32::from(b[i]) - f32::from(a[i])) * share).round() as u8;
+    Color32::from_rgb(mix(0), mix(1), mix(2))
+}
+
+/// 弧の、画面の上の長さ。
+fn screen_length(view: &View, [from, bend, to]: [Point; 3]) -> f32 {
+    const PIECES: usize = 14;
+    let points: Vec<Pos2> = (0..=PIECES)
+        .filter_map(|n| view.place(curve(from, bend, to, n as f32 / PIECES as f32)))
+        .collect();
+    points
+        .windows(2)
+        .map(|pair| pair[0].distance(pair[1]))
+        .sum()
+}
+
+/// 弧の、始めから割合 `upto` までの所。
+fn arc_part(
+    scene: &mut Scene,
+    [from, bend, to]: [Point; 3],
+    upto: f32,
+    radius: f32,
+    ink: Ink,
+    dash: f32,
+) {
+    const PIECES: usize = 14;
+    let point = |n: usize| curve(from, bend, to, upto * n as f32 / PIECES as f32);
+    let pieces = (0..PIECES).map(|n| Beam {
+        dash,
+        ..beam(point(n), point(n + 1), radius, ink)
+    });
+    scene.beams.extend(pieces);
+}
+
 /// 答える番の光の、ふくらまない時の大きさ。
 const HALO: f32 = 40.0;
 
@@ -1363,6 +1589,139 @@ mod tests {
         assert!(
             matches!(&tpm.under, Some((text, _)) if text.starts_with("w-") && !text.contains("番"))
         );
+    }
+
+    /// 道 `id`: swe → w-garden-tpm → w-orchard-tpm の 2 段（`age` は分）。
+    fn walked(id: &str, age: i64) -> Route {
+        let end = |id: &str, project: &str, name: &str| End {
+            name: name.to_owned(),
+            project: project.to_owned(),
+            pm: false,
+            id: Some(id.to_owned()),
+        };
+        let step = |n: usize, from: End, to: End| Step {
+            id: format!("{id}-{n}"),
+            heading: "ask-tpm".to_owned(),
+            from,
+            to,
+            at: NOW - age * MINUTE,
+            held: Some(MINUTE),
+            estimated: n == 1,
+            dotted: false,
+        };
+        let swe = end("swe", "w-garden", "APP-1");
+        let tpm = end("w-garden-tpm", "w-garden", "tpm");
+        let far = end("w-orchard-tpm", "w-orchard", "tpm");
+        Route {
+            id: id.to_owned(),
+            project: "w-garden".to_owned(),
+            key: Some("APP-1".to_owned()),
+            steps: vec![step(0, swe, tpm.clone()), step(1, tpm, far)],
+            holder: None,
+            last: NOW - age * MINUTE,
+            old: false,
+        }
+    }
+
+    fn view_of(map: &Map, size: Vec2) -> View {
+        let rect = Rect::from_min_size(pos2(0.0, 0.0), size);
+        map.fitted(rect.aspect_ratio()).view(rect)
+    }
+
+    #[test]
+    fn 選んだ道だけを太い跡で_ほかは灰の細い跡で描き_時刻を代えた段は点線() {
+        let (members, board) = scene_board(Vec::new());
+        let (mut map, _) = drawn(&members, &board);
+        let view = view_of(&map, vec2(1400.0, 800.0));
+        let (picked, others) = (walked("a", 1), [walked("b", 2), walked("c", 3)]);
+        let shown = Shown {
+            picked: Some(&picked),
+            others: others.iter().collect(),
+            more: 0,
+            cut: false,
+        };
+        let mut scene = Scene::default();
+        map.trails(&mut scene, &view, &members, &shown, None, NOW);
+        let wide = scene.beams.iter().filter(|beam| beam.radius == 1.8);
+        let thin = scene.beams.iter().filter(|beam| beam.radius == 0.7);
+        // 段 2 つ × 弧の 14 切れ。
+        assert_eq!((wide.clone().count(), thin.count()), (28, 56));
+        assert_eq!(wide.filter(|beam| beam.dash > 0.0).count(), 14);
+        // 跡の上を押すと、その道（選んだ道が先）。
+        let mid = curve(
+            map.spot("swe").unwrap(),
+            arch(
+                map.spot("swe").unwrap(),
+                map.spot("w-garden-tpm").unwrap(),
+                0.18,
+            ),
+            map.spot("w-garden-tpm").unwrap(),
+            0.5,
+        );
+        let at = view.place(mid).unwrap();
+        assert_eq!(map.trail_at(at).as_deref(), Some("a"));
+        assert_eq!(map.trail_at(at + vec2(0.0, 40.0)), None);
+    }
+
+    #[test]
+    fn 辿る段は光の頭まで描き_画面で_250px_を越える段は走らせずに灯す() {
+        let (members, board) = scene_board(Vec::new());
+        let (mut map, _) = drawn(&members, &board);
+        let picked = walked("a", 0);
+        let shown = Shown {
+            picked: Some(&picked),
+            others: Vec::new(),
+            more: 0,
+            cut: false,
+        };
+        let run = Run {
+            route: "a".to_owned(),
+            step: "a-0".to_owned(),
+            start: 0.0,
+        };
+        let heads = |scene: &Scene| {
+            scene
+                .marks
+                .iter()
+                .filter(|mark| mark.radius == 18.0)
+                .count()
+        };
+        let [from, to] = [map.spot("swe").unwrap(), map.spot("w-garden-tpm").unwrap()];
+        let half = curve(from, arch(from, to, 0.18), to, 0.5);
+        for (size, long) in [(vec2(500.0, 300.0), false), (vec2(6000.0, 4000.0), true)] {
+            let view = view_of(&map, size);
+            let line = [from, arch(from, to, 0.18), to];
+            assert_eq!(screen_length(&view, line) > TRAIL_RUN, long, "{size:?}");
+            let mut scene = Scene::default();
+            map.trails(&mut scene, &view, &members, &shown, Some((&run, 0.5)), NOW);
+            let last = scene.beams[13].to;
+            if long {
+                assert_eq!(heads(&scene), 0);
+                assert_eq!(last, to, "跡は終わりまで");
+            } else {
+                assert_eq!(heads(&scene), 1);
+                assert!(
+                    (0..3).all(|i| (last[i] - half[i]).abs() < 1e-3),
+                    "跡は光の頭まで"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn 道を選んでいる間と動きを減らす時は_答える番の粒と光を止める() {
+        let mut trails = super::super::routes::Trails::default();
+        assert!(!hushed(false, &trails));
+        assert!(hushed(true, &trails));
+        trails.pick(&walked("a", 1));
+        assert!(hushed(false, &trails));
+    }
+
+    #[test]
+    fn 段の番号は_丸数字で_20_を越えると括弧() {
+        assert_eq!(numbered(1), "①");
+        assert_eq!(numbered(20), "⑳");
+        assert_eq!(numbered(21), "(21)");
     }
 
     #[test]

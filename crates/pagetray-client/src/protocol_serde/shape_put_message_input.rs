@@ -3,48 +3,67 @@ pub fn ser_put_message_input_input(
     object: &mut ::aws_smithy_json::serialize::JsonObjectWriter,
     input: &crate::operation::put_message::PutMessageInput,
 ) -> ::std::result::Result<(), ::aws_smithy_types::error::operation::SerializationError> {
-    if let Some(var_1) = &input.delivered_at {
+    if let Some(var_1) = &input.cause_by {
+        object.key("causeBy").string(var_1.as_str());
+    }
+    if let Some(var_2) = &input.cause_id {
+        object.key("causeId").string(var_2.as_str());
+    }
+    if let Some(var_3) = &input.delivered_at {
         object
             .key("deliveredAt")
-            .date_time(var_1, ::aws_smithy_types::date_time::Format::DateTime)?;
+            .date_time(var_3, ::aws_smithy_types::date_time::Format::DateTime)?;
     }
-    if let Some(var_2) = &input.deliveries {
+    if let Some(var_4) = &input.deliveries {
         object.key("deliveries").number(
             #[allow(clippy::useless_conversion)]
-            ::aws_smithy_types::Number::NegInt((*var_2).into()),
+            ::aws_smithy_types::Number::NegInt((*var_4).into()),
         );
     }
-    if let Some(var_3) = &input.from {
-        object.key("from").string(var_3.as_str());
+    if let Some(var_5) = &input.from {
+        object.key("from").string(var_5.as_str());
     }
-    if let Some(var_4) = &input.heading {
-        object.key("heading").string(var_4.as_str());
+    if let Some(var_6) = &input.heading {
+        object.key("heading").string(var_6.as_str());
     }
-    if let Some(var_5) = &input.key {
-        object.key("key").string(var_5.as_str());
+    if let Some(var_7) = &input.key {
+        object.key("key").string(var_7.as_str());
     }
-    if let Some(var_6) = &input.reply_to {
-        object.key("replyTo").string(var_6.as_str());
+    if let Some(var_8) = &input.pm_input_at {
+        object
+            .key("pmInputAt")
+            .date_time(var_8, ::aws_smithy_types::date_time::Format::DateTime)?;
     }
-    if let Some(var_7) = &input.sent_at {
+    if let Some(var_9) = &input.relayed_at {
+        object
+            .key("relayedAt")
+            .date_time(var_9, ::aws_smithy_types::date_time::Format::DateTime)?;
+    }
+    if let Some(var_10) = &input.reply_to {
+        object.key("replyTo").string(var_10.as_str());
+    }
+    if let Some(var_11) = &input.route_id {
+        object.key("routeId").string(var_11.as_str());
+    }
+    if let Some(var_12) = &input.sent_at {
         object
             .key("sentAt")
-            .date_time(var_7, ::aws_smithy_types::date_time::Format::DateTime)?;
+            .date_time(var_12, ::aws_smithy_types::date_time::Format::DateTime)?;
     }
-    if let Some(var_8) = &input.state {
-        object.key("state").string(var_8.as_str());
+    if let Some(var_13) = &input.state {
+        object.key("state").string(var_13.as_str());
     }
-    if let Some(var_9) = &input.text {
-        object.key("text").string(var_9.as_str());
+    if let Some(var_14) = &input.text {
+        object.key("text").string(var_14.as_str());
     }
-    if let Some(var_10) = &input.to {
-        object.key("to").string(var_10.as_str());
+    if let Some(var_15) = &input.to {
+        object.key("to").string(var_15.as_str());
     }
-    if let Some(var_11) = &input.to_project {
-        object.key("toProject").string(var_11.as_str());
+    if let Some(var_16) = &input.to_project {
+        object.key("toProject").string(var_16.as_str());
     }
-    if let Some(var_12) = &input.via {
-        object.key("via").string(var_12.as_str());
+    if let Some(var_17) = &input.via {
+        object.key("via").string(var_17.as_str());
     }
     Ok(())
 }

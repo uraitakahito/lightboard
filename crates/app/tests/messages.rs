@@ -29,6 +29,11 @@ fn message(id: &str) -> Message {
         deliveries: None,
         reply_to: None,
         to_project: None,
+        route_id: None,
+        cause_id: None,
+        cause_by: None,
+        relayed_at: None,
+        pm_input_at: None,
         sender: None,
         updated_at: 1_795_300_000_000,
     }

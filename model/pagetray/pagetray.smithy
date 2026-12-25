@@ -91,12 +91,14 @@ operation GetHealth {
 /// - `key`・`heading`・`from`・`to`・`text`・`sentAt`・`replyTo` は、初めに置いた値を保つ（違う値が来ても変えず、
 ///   誤りにもしない）。形は、書き足す時も見る。
 /// - `toProject` は、記録がまだ空なら入れ、もう入っていれば替えない（前の版の呼び手の書き込みが先に届いても、後で埋まる）。
+///   道の欄（`routeId`・`causeId`・`causeBy`・`relayedAt`・`pmInputAt`。4.2.0 から）も同じ（`relayedAt` は、送った後の書き足しで入る）。
+/// - 書き足しを合わせた記録の `causeBy` が `outside` なのに `routeId` か `causeId` があれば 400（何も替えない。別々の書き込みで揃っても同じ）。
 /// - 送り手として残すのは、「送った側」の書き込み（`state` が `waiting` か `carried`）の物だけ。その書き込みに付随する id
 ///   （`sessionIssuer`・`sessionRef`）があれば、castlist に聞き（書く前に。1 秒・送り直さない）、登録の無い送り手は 400、聞けなければ 503
 ///   （どちらも何も替えない）。記録の送り手がまだ空なら入れ、もう入っていれば替えない。ほかの `state` の書き込みは、
 ///   付随する id が付いていても castlist に聞かず、送り手として残さない（組と形は見る。片方だけは 400）。
 /// - 送り手の古い名（`actorIssuer`・`actorRef`）は、4.0.0 から 1 つでもあれば 400 で断る（何も替えない）。
-/// - 時刻（`sentAt`・`deliveredAt`）は UTC・ミリ秒まで（細かい時刻は 400）。
+/// - 時刻（`sentAt`・`deliveredAt`・`relayedAt`・`pmInputAt`）は UTC・ミリ秒まで（細かい時刻は 400）。
 @idempotent
 @http(method: "PUT", uri: "/api/projects/{project}/messages/{id}")
 @httpRequestTests([
@@ -276,6 +278,21 @@ operation PutMessage {
 
         /// 宛先の project の名（ほかの project の受け手へ送った物だけ）。`key` と同じ形（`.`・`..` は置けない。server が 400）。
         toProject: Segment
+
+        /// 道の id（道を開いた頼みの id。4.2.0 から）。記録がまだ空なら入れ、もう入っていれば替えない。
+        routeId: MessageId
+
+        /// 元の頼みの id（この送りを出す元になった頼み。道を開いた頼みと、返事の先で道に入った物には無い）。記録がまだ空なら入れる。
+        causeId: MessageId
+
+        /// 道への入り方。記録がまだ空なら入れる。`outside` の記録は `routeId`・`causeId` を持てない（合わせた記録で見る。server が 400）。
+        causeBy: MessageRouteCause
+
+        /// `ask-pm` の行だけ: TPM が Product Manager に伝えた時刻（UTC・ミリ秒まで）。記録がまだ空なら入れる（後から書き足す）。
+        relayedAt: DateTime
+
+        /// `answer` の行だけ: answer の前の、TPM の居場所への最後の人の入力の時刻（UTC・ミリ秒まで）。記録がまだ空なら入れる。
+        pmInputAt: DateTime
     }
 
     output := with [MessageFields] {
@@ -286,6 +303,21 @@ operation PutMessage {
 
         /// 宛先の project の名（ほかの project の受け手へ送った物）。書いて置いた時だけ。
         toProject: Segment
+
+        /// 道の id（道を開いた頼みの id。4.2.0 から）。書いて置いた時だけ。
+        routeId: MessageId
+
+        /// 元の頼みの id（この送りを出す元になった頼み。道を開いた頼みと、返事の先で道に入った物には無い）。書いて置いた時だけ。
+        causeId: MessageId
+
+        /// 道への入り方。書いて置いた時だけ。
+        causeBy: MessageRouteCause
+
+        /// `ask-pm` の行だけ: TPM が Product Manager に伝えた時刻（UTC・ミリ秒まで）。書いて置いた時だけ。
+        relayedAt: DateTime
+
+        /// `answer` の行だけ: answer の前の、TPM の居場所への最後の人の入力の時刻（UTC・ミリ秒まで）。書いて置いた時だけ。
+        pmInputAt: DateTime
     }
 
     errors: [
@@ -296,7 +328,7 @@ operation PutMessage {
 }
 
 /// メッセージの記録を探す（送った時刻の新しい順が既定）。どの条件も、書いた物だけで絞る（重ねれば、どれにも合う物）。
-/// - `to`・`from`・`state`・`heading`・`project`・`key` は、同じ値の物。
+/// - `to`・`from`・`state`・`heading`・`project`・`key`・`routeId` は、同じ値の物（`routeId` は 4.2.0 から）。
 /// - `q` は前後の空白を落とし、空なら絞らない。本文か `from` か `to` に、`q` を含む物（大小を分ける）。
 /// - ページは `sentAt` と行の順で続ける（ページの作りは 2.x の ListPages と同じ）。`nextToken` は同じ `sort` の答えの物を渡す（違えば 400）。
 @readonly
@@ -406,6 +438,10 @@ operation ListMessages {
         /// 前の答えの `nextToken`。
         @httpQuery("nextToken")
         nextToken: NextToken
+
+        /// 道の id（同じ値の物。4.2.0 から）。`project` を書かなければ、project をまたいで探す。
+        @httpQuery("routeId")
+        routeId: MessageId
     }
 
     output := {
@@ -601,6 +637,21 @@ structure MessageFields {
 structure Message with [MessageFields] {
     /// 宛先の project の名（ほかの project の受け手へ送った物）。書いて置いた時だけ。
     toProject: Segment
+
+    /// 道の id（道を開いた頼みの id）。書いて置いた時だけ（4.2.0 より前の記録には無い）。
+    routeId: MessageId
+
+    /// 元の頼みの id。書いて置いた時だけ。
+    causeId: MessageId
+
+    /// 道への入り方。書いて置いた時だけ。
+    causeBy: MessageRouteCause
+
+    /// `ask-pm` の行だけ: TPM が Product Manager に伝えた時刻。書いて置いた時だけ。
+    relayedAt: DateTime
+
+    /// `answer` の行だけ: answer の前の、TPM の居場所への最後の人の入力の時刻。書いて置いた時だけ。
+    pmInputAt: DateTime
 }
 
 list Messages {
@@ -630,6 +681,11 @@ string MessageId
 /// メッセージの見出しの名: 英小文字で始まり、英小文字・数字・`-` で 32 字まで（名の一覧は持たない）。
 @pattern("^[a-z][a-z0-9-]{0,31}$")
 string MessageHeading
+
+/// 道への入り方（4.2.0 から）: `opened`（この頼みが道を開いた）・`reply`（返事の先で、その頼みの道に入った）・
+/// `named`（呼ぶ側が元の頼みを名指した）・`picked`（呼ぶ側が、使われていない頼み 1 つから選んだ）・`outside`（道に入らない送り）。
+@pattern("^(opened|reply|named|picked|outside)$")
+string MessageRouteCause
 
 /// どの時に渡したかの名: 英小文字で始まり、英小文字・数字・`-` で 32 字まで（名の一覧は持たない）。
 @pattern("^[a-z][a-z0-9-]{0,31}$")

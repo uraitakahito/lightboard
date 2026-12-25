@@ -23,6 +23,8 @@ pub struct ListMessagesInput {
     pub max_results: ::std::option::Option<i32>,
     /// 前の答えの `nextToken`。
     pub next_token: ::std::option::Option<::std::string::String>,
+    /// 道の id（同じ値の物。4.2.0 から）。`project` を書かなければ、project をまたいで探す。
+    pub route_id: ::std::option::Option<::std::string::String>,
 }
 impl ListMessagesInput {
     /// URL の 1 段になる字（project・key・メッセージの Key）: 英数字と `.`・`_`・`-` で 255 字まで。
@@ -65,6 +67,10 @@ impl ListMessagesInput {
     pub fn next_token(&self) -> ::std::option::Option<&str> {
         self.next_token.as_deref()
     }
+    /// 道の id（同じ値の物。4.2.0 から）。`project` を書かなければ、project をまたいで探す。
+    pub fn route_id(&self) -> ::std::option::Option<&str> {
+        self.route_id.as_deref()
+    }
 }
 impl ListMessagesInput {
     /// Creates a new builder-style object to manufacture [`ListMessagesInput`](crate::operation::list_messages::ListMessagesInput).
@@ -89,6 +95,7 @@ pub struct ListMessagesInputBuilder {
     pub(crate) sort: ::std::option::Option<::std::string::String>,
     pub(crate) max_results: ::std::option::Option<i32>,
     pub(crate) next_token: ::std::option::Option<::std::string::String>,
+    pub(crate) route_id: ::std::option::Option<::std::string::String>,
 }
 impl ListMessagesInputBuilder {
     /// URL の 1 段になる字（project・key・メッセージの Key）: 英数字と `.`・`_`・`-` で 255 字まで。
@@ -231,6 +238,20 @@ impl ListMessagesInputBuilder {
     pub fn get_next_token(&self) -> &::std::option::Option<::std::string::String> {
         &self.next_token
     }
+    /// 道の id（同じ値の物。4.2.0 から）。`project` を書かなければ、project をまたいで探す。
+    pub fn route_id(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
+        self.route_id = ::std::option::Option::Some(input.into());
+        self
+    }
+    /// 道の id（同じ値の物。4.2.0 から）。`project` を書かなければ、project をまたいで探す。
+    pub fn set_route_id(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
+        self.route_id = input;
+        self
+    }
+    /// 道の id（同じ値の物。4.2.0 から）。`project` を書かなければ、project をまたいで探す。
+    pub fn get_route_id(&self) -> &::std::option::Option<::std::string::String> {
+        &self.route_id
+    }
     /// Consumes the builder and constructs a [`ListMessagesInput`](crate::operation::list_messages::ListMessagesInput).
     pub fn build(
         self,
@@ -249,6 +270,7 @@ impl ListMessagesInputBuilder {
             sort: self.sort,
             max_results: self.max_results,
             next_token: self.next_token,
+            route_id: self.route_id,
         })
     }
 }

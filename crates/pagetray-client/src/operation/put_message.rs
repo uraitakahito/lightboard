@@ -251,6 +251,21 @@ impl ::aws_smithy_runtime_api::client::interceptors::Intercept
                 captured.insert("toProject", value);
             }
         }
+        if requested.should_capture("routeId") {
+            if let ::std::option::Option::Some(value) = input.route_id.as_deref() {
+                captured.insert("routeId", value);
+            }
+        }
+        if requested.should_capture("causeId") {
+            if let ::std::option::Option::Some(value) = input.cause_id.as_deref() {
+                captured.insert("causeId", value);
+            }
+        }
+        if requested.should_capture("causeBy") {
+            if let ::std::option::Option::Some(value) = input.cause_by.as_deref() {
+                captured.insert("causeBy", value);
+            }
+        }
 
         cfg.interceptor_state().store_put(captured);
         ::std::result::Result::Ok(())
@@ -735,6 +750,31 @@ mod put_message_test {
             expected_output.to_project,
             "Unexpected value for `to_project`"
         );
+        ::pretty_assertions::assert_eq!(
+            parsed.route_id,
+            expected_output.route_id,
+            "Unexpected value for `route_id`"
+        );
+        ::pretty_assertions::assert_eq!(
+            parsed.cause_id,
+            expected_output.cause_id,
+            "Unexpected value for `cause_id`"
+        );
+        ::pretty_assertions::assert_eq!(
+            parsed.cause_by,
+            expected_output.cause_by,
+            "Unexpected value for `cause_by`"
+        );
+        ::pretty_assertions::assert_eq!(
+            parsed.relayed_at,
+            expected_output.relayed_at,
+            "Unexpected value for `relayed_at`"
+        );
+        ::pretty_assertions::assert_eq!(
+            parsed.pm_input_at,
+            expected_output.pm_input_at,
+            "Unexpected value for `pm_input_at`"
+        );
     }
 
     /// もうある id なら 200 で、書き足した後の記録
@@ -892,6 +932,31 @@ mod put_message_test {
             parsed.to_project,
             expected_output.to_project,
             "Unexpected value for `to_project`"
+        );
+        ::pretty_assertions::assert_eq!(
+            parsed.route_id,
+            expected_output.route_id,
+            "Unexpected value for `route_id`"
+        );
+        ::pretty_assertions::assert_eq!(
+            parsed.cause_id,
+            expected_output.cause_id,
+            "Unexpected value for `cause_id`"
+        );
+        ::pretty_assertions::assert_eq!(
+            parsed.cause_by,
+            expected_output.cause_by,
+            "Unexpected value for `cause_by`"
+        );
+        ::pretty_assertions::assert_eq!(
+            parsed.relayed_at,
+            expected_output.relayed_at,
+            "Unexpected value for `relayed_at`"
+        );
+        ::pretty_assertions::assert_eq!(
+            parsed.pm_input_at,
+            expected_output.pm_input_at,
+            "Unexpected value for `pm_input_at`"
         );
     }
 }
