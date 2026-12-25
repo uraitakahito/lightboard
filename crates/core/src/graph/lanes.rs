@@ -19,7 +19,7 @@ use crate::usage::labels::{ROLE, SUBJECT};
 const KEY: &str = "tpm.key";
 
 /// 軸に置く役割（課題をまたぐセッション）。
-const AXIS_ROLES: [&str; 3] = ["tpm", "auditor", "devops-engineer"];
+const AXIS_ROLES: [&str; 4] = ["tpm", "director", "auditor", "devops-engineer"];
 
 /// 名の決まりの役の略と、役割の名（ラベル `tpm.role` の値）。
 const SHORT_ROLES: [(&str, &str); 7] = [

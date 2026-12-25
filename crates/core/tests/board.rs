@@ -925,3 +925,121 @@ fn 組織の中の答える番は_director_の番と_受けた_tpm_の番に分�
     let director = turns.iter().filter(|t| t.1 == Answerer::Director).count();
     assert_eq!(director, 1, "{turns:?}");
 }
+
+fn answered(message: Message, to: &str) -> Message {
+    Message {
+        reply_to: Some(to.to_owned()),
+        ..message
+    }
+}
+
+#[test]
+fn 組織の_instruct_と_ask_director_は_返事で閉じ_director_の行に入る() {
+    let recent = vec![
+        answered(
+            org_message(
+                "n",
+                "director-notify",
+                ["director", "tpm/ai"],
+                "director",
+                40,
+            ),
+            "u",
+        ),
+        answered(
+            org_message(
+                "r",
+                "report-director",
+                ["tpm/web-capture", "director"],
+                "tpm/web-capture",
+                30,
+            ),
+            "i",
+        ),
+        org_message("u", "ask-director", ["tpm/ai", "director"], "tpm/ai", 20),
+        org_message(
+            "i",
+            "instruct",
+            ["director", "tpm/web-capture"],
+            "director",
+            10,
+        ),
+    ];
+    let board = board(organization(false), recent, vec![]);
+    let tasks = &flow_of(&board).tasks;
+    // 班の TPM の Key の記録も、Director の行（director）に入る。tpm の行は作らない。
+    let keys: Vec<&str> = tasks.iter().map(|task| task.key.as_str()).collect();
+    assert_eq!(keys, ["director"], "{keys:?}");
+    // 返事が来たので、答える番は残らない。
+    let turns: Vec<&str> = tasks
+        .iter()
+        .flat_map(|task| &task.turns)
+        .map(|turn| turn.id.as_str())
+        .collect();
+    assert!(turns.is_empty(), "{turns:?}");
+}
+
+#[test]
+fn 組織でない_project_では_ラベル_tpm_boss_が在っても_上は今までどおり() {
+    // roster #697 の後に起こした、組織でない project のメンバー（TPM と Auditor の boss は ceo）。
+    let labelled = |id: &str, role: &str, key: Option<&str>, boss: &str, received: i64| {
+        let mut row = placed(id, role, key, "/w/garden", received);
+        row.labels.insert("tpm.boss".to_owned(), boss.to_owned());
+        row
+    };
+    let rows = vec![
+        labelled("lead", "tpm", None, "ceo", 1),
+        labelled("maker", "software-engineer", Some("T-1"), "tpm", 2),
+        labelled("reader", "staff-engineer", Some("T-1.staff"), "tpm", 3),
+        labelled("audit", "auditor", Some("audit"), "ceo", 4),
+    ];
+    assert_eq!(
+        ranks_of(rows),
+        [
+            rank("lead", None, None),
+            rank("maker", Some("lead"), None),
+            rank("reader", Some("maker"), None),
+            // Auditor は、組織の無い所では今までどおり TPM の下（CEO の横にしない）。
+            rank("audit", Some("lead"), None),
+        ]
+    );
+}
+
+#[test]
+fn 前の版の行で_設定の_project_に_tpm_が_2_人居ても_どちらも_director() {
+    let mut rows = company();
+    rows.push(placed("boss2", "tpm", None, "/w/hq", 7));
+    // 前の版の行の TPM にも roster start が boss ceo を書く。ラベルが在っても Director の下から外れない。
+    for row in rows.iter_mut().filter(|row| row.id == "lead") {
+        row.labels.insert("tpm.boss".to_owned(), "ceo".to_owned());
+    }
+    let board = build(Source {
+        org: Org {
+            director: Some("/w/hq".to_owned()),
+        },
+        ..source(rows, Vec::new(), Vec::new())
+    });
+    let members = members_of(&board);
+    let of = |id: &str| members.iter().find(|m| m.id == id).unwrap();
+    for id in ["boss", "boss2"] {
+        assert_eq!(of(id).tier, Some(Tier::Director), "{id}");
+        assert_eq!(of(id).lead, None, "{id}");
+    }
+    assert!(of("lead").lead.is_some());
+}
+
+#[test]
+fn 前の記録の宛先_tpm_の頼みも_役_director_の者に結ぶ() {
+    let mut rows = organization(false);
+    // 前の記録: 班の TPM が、宛先 tpm・宛先の project が Director の project で頼んだ。
+    let old = Message {
+        project: "-w-ai".to_owned(),
+        to_project: Some("-w-engineering".to_owned()),
+        ..message("o", "ask-other-tpm", "tpm", "tpm", 10)
+    };
+    // 前の記録の project の名で引けるよう、班の TPM の宛先を tpm にする（前の版の行）。
+    rows[2].labels.remove("tpm.key");
+    let board = board(rows, vec![old], vec![]);
+    let hop = &flow_of(&board).recent[0];
+    assert_eq!(hop.to_id.as_deref(), Some("director"));
+}

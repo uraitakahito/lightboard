@@ -3,8 +3,8 @@
 //! - 輪の真ん中が、その project の TPM（Director の project なら Director）。輪の上に、課題の島と、課題を持たないメンバーの島が、
 //!   来た順に並ぶ。
 //! - project の輪は横に並び、Product Manager（CEO）は、みなの上に居る。
-//! - 組織の段の設定が在れば（[`lightboard_core::org`]）、Director の project の輪を、ほかの輪と CEO の間の段に上げる。CEO の横に居る
-//!   者（Auditor）は、輪に入れず、CEO の横に並べる。設定が無ければ、今までどおり。
+//! - Director（役 director の者か、前の版の行の設定 [`lightboard_core::org`] の project の TPM）が居れば、Director の project の輪を、
+//!   ほかの輪と CEO の間の段に上げる。CEO の横に居る者（Auditor）は、輪に入れず、CEO の横に並べる。Director が居なければ、今までどおり。
 //! - 島の中は、課題のメンバーが内、ほか（レビューのメンバーなど）が外。
 use std::collections::BTreeMap;
 use std::f32::consts::TAU;

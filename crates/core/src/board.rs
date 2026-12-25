@@ -446,12 +446,16 @@ fn directors(members: &[Member], project: Option<&str>) -> Vec<String> {
         .iter()
         .filter(|member| member.role.as_deref() == Some(DIRECTOR));
     let mut ids: Vec<String> = named.map(|member| member.id.clone()).collect();
+    // 前の版の行: 設定の project の TPM 側の行はみな（交代の途中で 2 人居ても、片方をもう片方の下にしない）。
     let in_director = |member: &&Member| project.is_some() && member.project.as_deref() == project;
-    let legacy = members
+    for member in members
         .iter()
-        .rfind(|member| is_tpm(member) && in_director(member));
-    if let Some(member) = legacy.filter(|member| !ids.contains(&member.id)) {
-        ids.push(member.id.clone());
+        .filter(|member| is_tpm(member))
+        .filter(in_director)
+    {
+        if !ids.contains(&member.id) {
+            ids.push(member.id.clone());
+        }
     }
     ids
 }
@@ -498,6 +502,17 @@ impl People {
                 heads.insert(project.clone(), member.id.clone());
             }
         }
+        // 役 director の者は、宛先が名簿の Key（`director`）。その project に宛先 `tpm` の者が居なければ、前の記録の宛先 `tpm`
+        // （宛先の project が Director の project の物）もこの者に結ぶ。
+        for member in members
+            .iter()
+            .filter(|m| m.role.as_deref() == Some(DIRECTOR))
+        {
+            if let Some(project) = &member.project {
+                let name = (project.clone(), TPM.to_owned());
+                named.entry(name).or_insert_with(|| member.id.clone());
+            }
+        }
         let director = members
             .iter()
             .rfind(|member| directors.contains(&member.id))
@@ -524,23 +539,25 @@ impl People {
 
     /// 上のメンバー（`boss` は、ラベル `tpm.boss` の値）。交代の途中で同じ名のメンバーが 2 人居ても、片方をもう片方の下に
     /// 置かない。決める順: (1) 課題の中のメンバー（Staff など。宛先が課題の Key でない者）は、課題のメンバーが居ればその下
-    /// （名簿の上は送りの上で、画面の上と違う）。(2) ラベルの上が `ceo` なら CEO の直下（無い）。ほかの値は、その名のメンバーが
-    /// 居ればその下。(3) 推し: Director は無い・ほかの TPM 側の行は Director の下・ほかは同じ班の TPM 側の行の下（前の版の、
-    /// 宛先 `tpm` の TPM も、ここで引く）。
+    /// （名簿の上は送りの上で、画面の上と違う）。(2) ラベルの上（Auditor は見ない。CEO の横に置くか、組織の無い所では今までどおり
+    /// 班の TPM の下）。`ceo` は、役 director の者だけ CEO の直下（無い）にする（組織の無い所の TPM・前の版の行の TPM にも
+    /// `ceo` が付くので、ほかは推しに回す）。ほかの値は、その名のメンバーが居ればその下。(3) 推し: Director は無い・ほかの TPM
+    /// 側の行は Director の下・ほかは同じ班の TPM 側の行の下（前の版の、宛先 `tpm` の TPM も、ここで引く）。
     fn lead(&self, member: &Member, boss: Option<&str>) -> Option<String> {
         let address = member.address.as_deref();
         let task = member.task.as_deref().filter(|task| address != Some(task));
         if let Some(own) = task.and_then(|task| self.find_in(member, task)) {
             return Some(own);
         }
-        match boss {
-            Some(CEO_BOSS) => return None,
+        let role = member.role.as_deref();
+        match boss.filter(|_| role != Some(AUDITOR)) {
+            Some(CEO_BOSS) if role == Some(DIRECTOR) => return None,
+            Some(CEO_BOSS) | None => {}
             Some(boss) => {
                 if let Some(found) = self.find_in(member, boss).filter(|id| *id != member.id) {
                     return Some(found);
                 }
             }
-            None => {}
         }
         if is_tpm(member) {
             return self.director.clone().filter(|id| *id != member.id);

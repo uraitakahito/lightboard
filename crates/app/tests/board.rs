@@ -1462,3 +1462,24 @@ fn roster_の役_director_の者は_輪の真ん中に置き_その輪を上げ�
     assert_eq!(hq.leads, [at]);
     assert_eq!(plan.spots[at], hq.at);
 }
+
+#[test]
+fn director_が居ない間も_director_の番が在れば_左の板に出す() {
+    let mut board = board();
+    let Section::Ready(flow) = &mut board.messages else {
+        unreachable!()
+    };
+    flow.tasks[0].turns.push(Turn {
+        id: "q-1".to_owned(),
+        heading: "ask-director".to_owned(),
+        answerer: Answerer::Director,
+        since: NOW - 4 * MINUTE,
+        from: "tpm/ai".to_owned(),
+        to: "director".to_owned(),
+        from_id: Some("tpm".to_owned()),
+        to_id: None,
+        to_project: None,
+    });
+    let harness = opened(&board);
+    assert!(has(&harness, "Director が答える番"));
+}

@@ -7,13 +7,13 @@
 roster の組織（CEO → Director → 班の TPM → メンバー、共通の DevOps。roster の t-wr54）を、現況で正しく描く版。設定 `LIGHTBOARD_DIRECTOR_PROJECT` は無くても組織を描き、在れば前の版の行（役 `tpm` のまま上に立つ行）のために今までどおり読む。上流は 1.13.0 と同じ。roster がセッションにラベル `tpm.boss`（名簿の行の上）を付ける版（roster #697 の後）なら、それも使う（無くても推して描く）。
 
 - 現況: roster の役 `director` の者を Director と読む（TPM と同じ立方体の濃い黄・その輪を CEO と班の輪の間の段に上げ、真ん中に置く）。前は知らない役として灰の玉になり、輪の真ん中に体の無い「TPM」の字が残り、CEO から班の TPM へ直に線を引いていた
-- 現況: 上の者の決め方を、組織の名簿の Key（`director`・`tpm/<班>`）でも引けるようにした。TPM 側の行は役（`tpm`・`director`）で見分ける。課題の中のメンバー（Staff など）は課題のメンバーの下（居なければ班の TPM の下）、ほかはラベル `tpm.boss`（`ceo` なら CEO の直下）、無いか上が今居なければ、班の TPM 側の行の下（Director の project のメンバー、共通の DevOps なども Director の下）・班の TPM は Director の下。Auditor は名簿の上に依らず CEO の横
+- 現況: 上の者の決め方を、組織の名簿の Key（`director`・`tpm/<班>`）でも引けるようにした。TPM 側の行は役（`tpm`・`director`）で見分ける。課題の中のメンバー（Staff など）は課題のメンバーの下（居なければ班の TPM の下）、ほかはラベル `tpm.boss`（`ceo` は役 director の者だけ CEO の直下。ほかは推しに回す）、無いか上が今居なければ、班の TPM 側の行の下（Director の project のメンバー、共通の DevOps なども Director の下）・班の TPM は Director の下。Auditor はラベルを見ない（組織の在る時は CEO の横、無い時は今までどおり TPM の下）。前の版の行の設定の project に TPM が 2 人居る時（交代の途中）は、どちらも Director。宛先 `tpm` の前の記録は、その project の役 director の者にも結ぶ
 - 現況: 組織の中のメッセージ（記録の project が組織の名、宛先が名簿の Key）を、セッションのラベル `tpm.org` と `tpm.key` で受け手に結ぶ。前は受け手に結べず、光が届かず、答える番も数えていなかった。`ask-director`・`instruct`・`report-director` などのほかの project の TPM への枝も、まず組織の中で引く（宛先 `tpm` の前の記録は今までどおり宛先の project で）
-- 現況: 答える者に Director を足し（`GET /api/board` の `answerer` の `director`）、左上の板に「Director が答える番」を足した。`ask-director` は Director の番、`instruct` は受けた TPM の番（前はどちらもほかの project の TPM の番）。畳んだ板の TPM の数には Director の番も入る
-- 現況: 組織の中の班の TPM の行の Key（`tpm/<班>`）を、TPM の行（`tpm`）にまとめ、宛先 `tpm/<班>`・`director` の頼みを TPM の持ち手として読む
+- 現況: 答える者に Director を足し（`GET /api/board` の `answerer` の `director`）、左上の板に「Director が答える番」を足した（Director が居るか、その番が在る時）。`ask-director` は Director の番、`instruct` は受けた TPM の番（前はどちらもほかの project の TPM の番）。畳んだ板の TPM の数には Director の番も入る
+- 課題の一覧・現況: Director と班の TPM の間の記録（Key `director`・`tpm/<班>`）を、1 つの行「director」（Director との道）にまとめ、頼み（`instruct`・`ask-director`）を返事で閉じる。課題の画面も `tpm/<班>` の記録を読む。宛先 `tpm/<班>`・`director` の頼みは TPM の持ち手として読む
 - 現況: 板に隠れるかを見る時に、輪の線の端も見る（左上の板が左の輪に重なっていた）
 - 画面の字の「PM」を「CEO」にした（「CEO が答える番」・「CEO の手待ち」・「CEO の答え待ち」・「CEO が持つ」・「CEO に確認」・課題の一覧の「CEOの返事待ち」・音の設定の説明。英語も）
-- 相関図: roster の役 `director` の者も、見本の「Director」の行で分ける
+- 相関図: roster の役 `director` の者も、見本の「Director」の行で分け、軸に置く（前は課題の列「director」に置いていた）
 - `GET /api/board` のメンバーに、組織の名（`org`。ラベル `tpm.org` が在る時だけ）を足した
 - docs: 画面の説明の組織の段と左の板、設定 `LIGHTBOARD_DIRECTOR_PROJECT` の説明を直した。説明書の写しの種の上に立つ席を役 `director` に、待ちの字を CEO に
 

@@ -98,9 +98,10 @@ impl<'a> Lists<'a> {
         }
         let escalated = shelf.map(|shelf| shelf.escalated.as_slice());
         let partial = board.messages.ready().filter(|flow| flow.partial);
-        // Director が答える番（部下の TPM メンバーの頼み）。組織が無ければ出さない。
+        // Director が答える番（部下の TPM メンバーの頼み）。Director が居なくて番も無ければ出さない。
         let director = turns_of(board, Answerer::Director);
-        if self.has_director() {
+        // Director が居る時か、Director の番が在る時（Director が居ない間も、番を畳んだ札の数とそろえて見せる）。
+        if self.has_director() || !director.is_empty() {
             head(
                 ui,
                 Some(Holder::Tpm),
