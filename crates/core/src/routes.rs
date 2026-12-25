@@ -5,8 +5,10 @@
 //! - 段は、記録 1 つ（送り手 → 受け手）。ただし `ask-pm` は、送り手 → TPM の段の後に、TPM ⇄ Product Manager の 1 段を足す。
 //!   その長さは `pmInputAt − relayedAt`。どちらかが無ければ、`ask-pm` と `answer` の送った時刻で代え、「見立て」の印を付ける。
 //! - 相手の roster がまだ作り直していないと、ほかの project の TPM の返事に道の欄が無い。その時は、道の頼みを返事の先
-//!   （`replyTo`）で指す返事を、点線の 1 段として足す（時刻では結ばない）。
-//! - まだ返っていない最後の頼み（返事の先の付いた返事が無い）は段にせず、その受け手を今の持ち手にする。
+//!   （`replyTo`）で指す返事を、点線の 1 段として足す（時刻では結ばない）。受け手は頼んだ者。
+//! - ほかの project の TPM へ送った物は、宛先の project が記録に無ければ、受け手を結ばない（project の空な端）。
+//! - まだ返っていない頼み（返事の先で指す返事が無い）のうち、いちばん新しい物は段にせず、その受け手を今の持ち手にする
+//!   （後に道の行が続いてもよい）。
 //! - 道を開いた頼み（id が道の id と同じ行）が読んだ記録に無ければ、古い道（始まりが読んだ期間より前）。
 use std::collections::HashMap;
 
@@ -86,6 +88,16 @@ pub struct Route {
     pub old: bool,
 }
 
+/// 道 1 つを読んだ答え（`GET /api/board/routes/{id}`）。
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Read {
+    /// 道（記録が無ければ無い）。道の欄の無い相手の返事は、道の id で読めないので入らない。
+    pub route: Option<Route>,
+    /// 記録を読み切れなかった（読めた所までで組んだ）。
+    pub partial: bool,
+}
+
 /// 頼みの見出しか（[`crate::exchanges`] と同じ決まり）。
 fn is_request(heading: &str) -> bool {
     heading == "brief" || heading == "dismiss" || heading.starts_with("ask-")
@@ -97,9 +109,17 @@ fn on_route(message: &Message) -> Option<&str> {
     (message.cause_by.as_deref() != Some("outside")).then_some(id)
 }
 
-/// 受け手の project（ほかの project の TPM へ送った物は、記録に在れば宛先の project）。
-fn to_project(message: &Message) -> &str {
-    message.to_project.as_deref().unwrap_or(&message.project)
+/// 受け手。ほかの project の TPM メンバーへ送った物は、記録に宛先の project が在る時だけ、その project の TPM（無ければ、
+/// project の空な、結ばない端。現況の飛ぶメッセージと同じ）。
+fn receiver(message: &Message) -> End {
+    if message.to_other_tpm() {
+        End::of(
+            message.to_project.as_deref().unwrap_or_default(),
+            &message.to,
+        )
+    } else {
+        End::of(&message.project, &message.to)
+    }
 }
 
 /// 記録（どの順でもよい。project をまたいでよい）から道を組む。最後に動いた時刻の新しい順。
@@ -141,23 +161,23 @@ fn route(id: &str, rows: &[&Message], bare: &HashMap<&str, Vec<&Message>>) -> Ro
             .copied()
             .filter(|to| rows.iter().any(|m| m.id == *to)),
     );
+    // まだ返っていない頼みのうち、いちばん新しい物（後に道の行が続いてもよい）は、段にせず持ち手にする（Product Manager
+    // への問いなら Product Manager）。
+    let open = |m: &&Message| is_request(&m.heading) && !answered.contains(&m.id.as_str());
+    let waiting = rows.iter().rposition(open);
+    let holder = waiting.map(|n| match rows[n].heading.as_str() {
+        "ask-pm" => End::pm(),
+        _ => receiver(rows[n]),
+    });
     let mut steps: Vec<Step> = Vec::new();
-    let mut holder = None;
     let mut last = first.sent_at;
     for (n, message) in rows.iter().enumerate() {
         last = last.max(message.sent_at);
-        let from = End::of(&message.project, &message.from);
-        let to = End::of(to_project(message), &message.to);
-        let open = is_request(&message.heading) && !answered.contains(&message.id.as_str());
-        if open && n == rows.len() - 1 {
-            // まだ返っていない最後の頼みは、段にせず持ち手にする（Product Manager への問いなら Product Manager）。
-            holder = Some(if message.heading == "ask-pm" {
-                End::pm()
-            } else {
-                to
-            });
-            break;
+        if Some(n) == waiting {
+            continue;
         }
+        let from = End::of(&message.project, &message.from);
+        let to = receiver(message);
         steps.push(Step {
             id: message.id.clone(),
             heading: message.heading.clone(),
@@ -188,13 +208,14 @@ fn route(id: &str, rows: &[&Message], bare: &HashMap<&str, Vec<&Message>>) -> Ro
                 dotted: false,
             });
         }
+        // 道の欄の無い返事は、頼んだ者へ返る（返事の記録は相手の project に載り、受け手の名だけでは頼んだ者に結べない）。
         for reply in bare.get(message.id.as_str()).into_iter().flatten() {
             last = last.max(reply.sent_at);
             steps.push(Step {
                 id: reply.id.clone(),
                 heading: reply.heading.clone(),
                 from: End::of(&reply.project, &reply.from),
-                to: End::of(to_project(reply), &reply.to),
+                to: End::of(&message.project, &message.from),
                 at: reply.sent_at,
                 held: None,
                 estimated: false,

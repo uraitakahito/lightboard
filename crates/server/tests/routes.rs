@@ -7,7 +7,7 @@ use axum::http::StatusCode;
 use common::castlist::asked;
 use common::pagetray::{fixed, list, message};
 use common::{Fake, healthy, read, settings_with};
-use lightboard_core::routes::Route;
+use lightboard_core::routes::Read;
 use lightboard_core::section::Section;
 use lightboard_core::text::Text;
 use serde_json::{Value, json};
@@ -34,8 +34,12 @@ fn rows() -> Value {
 #[tokio::test]
 async fn pagetray_が_4_2_0_なら_道の_id_で聞き_道の記録だけで組む() {
     let pagetray = Fake::start(healthy("4.2.0").merge(list(rows()))).await;
-    let answer: Section<Option<Route>> = read(&app(&pagetray.url()), "/api/board/routes/r-1").await;
-    let Section::Ready(Some(route)) = answer else {
+    let answer: Section<Read> = read(&app(&pagetray.url()), "/api/board/routes/r-1").await;
+    let Section::Ready(Read {
+        route: Some(route),
+        partial: false,
+    }) = answer
+    else {
         panic!("道が無い: {answer:?}");
     };
     assert_eq!(route.id, "r-1");
@@ -57,8 +61,7 @@ async fn pagetray_が_4_1_0_か_版を読めない時は_道の_id_で聞かな�
     for health in [healthy("4.1.0"), healthy("v4.1.9"), not_found] {
         // 4.1.0 は道の id を読み捨てて全部を返す（道に入っていない記録も）。
         let pagetray = Fake::start(health.merge(list(rows()))).await;
-        let answer: Section<Option<Route>> =
-            read(&app(&pagetray.url()), "/api/board/routes/r-1").await;
+        let answer: Section<Read> = read(&app(&pagetray.url()), "/api/board/routes/r-1").await;
         assert_eq!(
             answer,
             Section::Failed(Text::new("board-routes-unreadable"))
@@ -71,8 +74,10 @@ async fn pagetray_が_4_1_0_か_版を読めない時は_道の_id_で聞かな�
 async fn 版より新しい_pagetray_も聞く() {
     for version in ["4.10.0", "5.0.0", "4.2.1-rc.1"] {
         let pagetray = Fake::start(healthy(version).merge(list(rows()))).await;
-        let answer: Section<Option<Route>> =
-            read(&app(&pagetray.url()), "/api/board/routes/r-1").await;
-        assert!(matches!(answer, Section::Ready(Some(_))), "{version}");
+        let answer: Section<Read> = read(&app(&pagetray.url()), "/api/board/routes/r-1").await;
+        assert!(
+            matches!(answer, Section::Ready(Read { route: Some(_), .. })),
+            "{version}"
+        );
     }
 }

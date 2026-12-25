@@ -76,9 +76,11 @@ impl Screen {
             let recent = shelf.flat_map(|shelf| &shelf.recent);
             recent.map(|page| page.path.clone()).collect()
         };
-        let members = self.board.data().and_then(|board| board.members.ready());
+        let board = self.board.data();
+        let members = board.and_then(|board| board.members.ready());
+        let flow = board.and_then(|board| board.messages.ready());
         self.trails
-            .answered(id, answer, members.map_or(&[], Vec::as_slice));
+            .answered(id, answer, members.map_or(&[], Vec::as_slice), flow);
         let before = self.board.data().map(pages);
         if !self.board.answered(id, answer) {
             return Vec::new();

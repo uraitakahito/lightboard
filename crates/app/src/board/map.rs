@@ -1638,7 +1638,7 @@ mod tests {
             picked: Some(&picked),
             others: others.iter().collect(),
             more: 0,
-            cut: false,
+            note: None,
         };
         let mut scene = Scene::default();
         map.trails(&mut scene, &view, &members, &shown, None, NOW);
@@ -1672,7 +1672,7 @@ mod tests {
             picked: Some(&picked),
             others: Vec::new(),
             more: 0,
-            cut: false,
+            note: None,
         };
         let run = Run {
             route: "a".to_owned(),

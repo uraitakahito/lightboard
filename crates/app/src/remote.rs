@@ -89,6 +89,11 @@ impl<T: DeserializeOwned> Remote<T> {
         self.data.as_ref()
     }
 
+    /// 読めた中身を、替えるために（読めていなければ無い）。
+    pub fn data_mut(&mut self) -> Option<&mut T> {
+        self.data.as_mut()
+    }
+
     /// いちばん新しい読みに失敗した訳。
     pub fn failed(&self) -> Option<&Text> {
         self.failed.as_ref()

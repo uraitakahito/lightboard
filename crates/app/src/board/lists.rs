@@ -21,7 +21,7 @@ use lightboard_core::tasks::shared_head;
 use super::dest::{self, Destination};
 use super::href;
 use super::plan::role;
-use super::routes::{DRAWN, Trails};
+use super::routes::{DRAWN, Note, Trails};
 use super::turns;
 use super::waits;
 use crate::i18n::{lasted, t, t_with, text};
@@ -252,8 +252,16 @@ impl<'a> Lists<'a> {
             let more = t_with("board-routes-more", [("count", (shown.more as i64).into())]);
             note(ui, more);
         }
-        if shown.cut {
-            note(ui, t("board-routes-unreadable"));
+        let why = match &shown.note {
+            Some(Note::Unreadable) => Some(t("board-routes-unreadable")),
+            Some(Note::Failed(why)) => {
+                Some(t_with("board-routes-failed", [("why", text(why).into())]))
+            }
+            Some(Note::Partial) => Some(t("board-routes-partial")),
+            None => None,
+        };
+        if let Some(why) = why {
+            note(ui, why);
         }
         let picked = shown.picked.into_iter().flat_map(|route| &route.steps);
         if picked.clone().any(|step| step.estimated) {

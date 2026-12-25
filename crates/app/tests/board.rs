@@ -17,7 +17,7 @@ use lightboard_core::exchanges::Holder;
 use lightboard_core::graph::ci::{Repo, Run, Source, State, build};
 use lightboard_core::pages::Page;
 use lightboard_core::period::Window;
-use lightboard_core::routes::{End, Route, Step};
+use lightboard_core::routes::{End, Read, Route, Step};
 use lightboard_core::section::Section;
 use lightboard_core::tasks::{Answerer, Status, Waiting};
 use lightboard_core::text::Text;
@@ -1316,7 +1316,7 @@ fn 古い道を選ぶと_道_1_つを取り寄せ_取り寄せられなければ
     let mut harness = opened(&with_routes(vec![walked("1", 5, true)]));
     harness.get_by_label_contains("APP-1 1 段").click();
     harness.run();
-    let refused: Section<Option<Route>> = Section::Failed(Text::new("board-routes-unreadable"));
+    let refused: Section<Read> = Section::Failed(Text::new("board-routes-unreadable"));
     answer_fetch(
         harness.state_mut(),
         "/api/board/routes/1",

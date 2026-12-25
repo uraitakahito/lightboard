@@ -1,7 +1,8 @@
 //! `GET /api/board/routes/{id}`: 道 1 つを、project をまたいで pagetray から読む（現況の一覧の期間より前に始まった、古い道を選んだ時）。
 //!
 //! pagetray が道の id で絞れない時（版が 4.2.0 より前か、版を読めない時）は聞かず、訳を入れて返す。4.1.0 以下は道の id を読み
-//! 捨てて全部を返すので、聞くと、みなを道と取り違える。読めた記録も、道の id の合う物だけを使う。端は結ばない（画面が、今の
+//! 捨てて全部を返すので、聞くと、みなを道と取り違える。読めた記録も、道の id の合う物だけを使う（道の欄の無い相手の返事は
+//! 入らない。画面は、一覧に無い前の段を足すのにだけ使う）。読み切れなかったら、答えにそう書く。端は結ばない（画面が、今の
 //! メンバーで結ぶ）。
 use std::sync::Arc;
 
@@ -9,7 +10,7 @@ use axum::Json;
 use axum::extract::rejection::PathRejection;
 use axum::extract::{Path, State};
 use axum::http::{StatusCode, Uri};
-use lightboard_core::routes::{Route, build};
+use lightboard_core::routes::{Read, build};
 use lightboard_core::section::Section;
 use lightboard_core::text::Text;
 
@@ -23,7 +24,7 @@ pub async fn route(
     State(upstreams): State<Arc<Upstreams>>,
     path: Result<Path<String>, PathRejection>,
     uri: Uri,
-) -> Result<Json<Section<Option<Route>>>, Refusal> {
+) -> Result<Json<Section<Read>>, Refusal> {
     Params::read(&uri, &[], &[])?;
     let Ok(Path(id)) = path else {
         return Err(Refusal {
@@ -42,8 +43,8 @@ pub async fn route(
     };
     let read = tasks::read(pagetray, search, None).await;
     let read = read.map_err(|e| e.refusal(pagetray.name))?;
-    let (mut rows, _) = read;
+    let (mut rows, partial) = read;
     rows.retain(|row| row.route_id.as_deref() == Some(id.as_str()));
     let route = build(&rows).into_iter().find(|route| route.id == id);
-    Ok(Json(Section::Ready(route)))
+    Ok(Json(Section::Ready(Read { route, partial })))
 }

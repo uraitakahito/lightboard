@@ -155,16 +155,50 @@ fn 相手の返事に道の欄が無い_ほかの_project_の段は_返事の先
         "返事が在るので、まだ返っていない頼みではない"
     );
     assert_eq!(route.steps.len(), 2);
+    let end = |end: &lightboard_core::routes::End| (end.project.clone(), end.name.clone());
     let (first, second) = (&route.steps[0], &route.steps[1]);
+    assert!(!first.dotted);
+    assert_eq!(end(&first.from), ("p".to_owned(), "tpm".to_owned()));
+    assert_eq!(end(&first.to), ("w-orchard".to_owned(), "tpm".to_owned()));
+    // 点線の段は、相手の TPM から、頼んだ TPM へ（相手の TPM 自身へではない）。
+    assert!(second.dotted);
     assert_eq!(
-        (first.to.project.as_str(), first.dotted),
-        ("w-orchard", false)
+        end(&second.from),
+        ("w-orchard".to_owned(), "tpm".to_owned())
     );
-    assert_eq!(
-        (second.from.project.as_str(), second.dotted),
-        ("w-orchard", true)
-    );
+    assert_eq!(end(&second.to), ("p".to_owned(), "tpm".to_owned()));
+    assert_eq!(first.held, Some(40_000));
     assert_eq!(route.last, 50_000);
+}
+
+#[test]
+fn 宛先の_project_の無い_ほかの_project_の_tpm_への頼みは_受け手を結ばない() {
+    let ask = on(
+        note("q", "ask-other-tpm", "tpm", "tpm", 10, None),
+        "q",
+        "opened",
+    );
+    let route = &build(&[ask])[0];
+    let holder = route.holder.as_ref().unwrap();
+    assert_eq!((holder.project.as_str(), holder.name.as_str()), ("", "tpm"));
+}
+
+#[test]
+fn 答えの無い頼みの後に道の行が続いても_その頼みの受け手が持ち手() {
+    let messages = vec![
+        on(note("b", "brief", "tpm", "K", 10, None), "b", "opened"),
+        on(
+            note("q", "ask-review", "K", "K.staff", 20, None),
+            "b",
+            "picked",
+        ),
+        on(note("n", "notify", "tpm", "K", 30, None), "b", "named"),
+    ];
+    let route = &build(&messages)[0];
+    let holder = route.holder.as_ref().unwrap();
+    assert_eq!(holder.name, "K.staff");
+    let heads: Vec<&str> = route.steps.iter().map(|s| s.heading.as_str()).collect();
+    assert_eq!(heads, ["brief", "notify"], "答えの無い頼みは段にしない");
 }
 
 #[test]
