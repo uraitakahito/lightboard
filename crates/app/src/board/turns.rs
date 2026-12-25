@@ -1,6 +1,7 @@
 //! 答える番（だれが・だれに・何を待つか）の、図と一覧に共通の決まり。
 use egui::Color32;
 use lightboard_core::board::{Board, Member, Pace, Task, Turn, WaitKind};
+use lightboard_core::org::Tier;
 use lightboard_core::pages::Page;
 use lightboard_core::tasks::Answerer;
 
@@ -77,9 +78,17 @@ pub fn pm_owed(board: &Board) -> usize {
     pages.len() + without_page(board, Answerer::Pm, pages).len()
 }
 
-/// ほかの project の TPM メンバーの呼び名（宛先の project が記録に無ければ「ほかの project の TPM」）。`shared` は、project の名の
-/// 省く頭。
-pub fn other_name(turn: &Turn, shared: &str) -> String {
+/// ほかの project の TPM メンバーの呼び名（宛先の project が記録に無ければ「ほかの project の TPM」。答える者が組織の段の
+/// Director なら「Director」）。`shared` は、project の名の省く頭。
+pub fn other_name(turn: &Turn, shared: &str, board: &Board) -> String {
+    let members = board.members.ready().map_or(&[][..], Vec::as_slice);
+    let to = turn.to_id.as_deref();
+    let director = members
+        .iter()
+        .any(|member| Some(member.id.as_str()) == to && member.tier == Some(Tier::Director));
+    if director {
+        return t("way-director");
+    }
     match turn.to_project.as_deref() {
         Some(project) => {
             let project = project.strip_prefix(shared).unwrap_or(project);

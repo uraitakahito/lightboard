@@ -2,10 +2,10 @@
 mod common;
 
 use common::{NOW, answer_fetch};
-use egui::accesskit::Role as Kind;
+use egui::accesskit::{Role as Kind, Toggled};
 use egui::{Key, Pos2, Rect, pos2, vec2};
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT as _, Queryable};
 use lightboard_app::network::stage::{self, Label, Look, Pick, Role, What};
 use lightboard_app::scene::{Camera, View};
 use lightboard_app::{App, Effect, Lang, Notice};
@@ -54,6 +54,7 @@ fn session(
         name: name.to_owned(),
         kind: if role.is_some() { "ai" } else { "human" }.to_owned(),
         role: role.map(str::to_owned),
+        director: false,
         lane: lane.map(str::to_owned),
         model: role.map(|_| "claude-opus-5-6".to_owned()),
         effort: role.map(|_| "high".to_owned()),
@@ -485,6 +486,27 @@ fn 役割の行を押すと隠し_もう一度押すと戻す() {
     assert!(!has(&harness, "見えているのは"));
     // 居ない役割の行は出さない。
     assert!(!has(&harness, "Auditor"));
+}
+
+#[test]
+fn director_の印の付いた_tpm_は_見本に_director_の行を出し_tpm_と分けて隠せる() {
+    let mut graph = graph();
+    let mut boss = session("hq-tpm.1", Some("tpm"), None, at(2), None);
+    boss.director = true;
+    graph.sessions.push(boss);
+    let mut harness = opened("", LANES, &graph);
+    harness.get_by_role_and_label(Kind::CheckBox, "Director");
+    // 印の無い TPM は、今までどおり TPM の行。
+    let tpm = harness
+        .query_all_by_role_and_label(Kind::CheckBox, "TPM")
+        .count();
+    assert_eq!(tpm, 1);
+    harness
+        .get_by_role_and_label(Kind::CheckBox, "Director")
+        .click();
+    harness.run();
+    let off = harness.get_by_role_and_label(Kind::CheckBox, "Director");
+    assert_eq!(off.accesskit_node().toggled(), Some(Toggled::False));
 }
 
 #[test]

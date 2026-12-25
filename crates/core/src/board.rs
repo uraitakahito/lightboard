@@ -368,15 +368,10 @@ fn task_of(row: &Row) -> Option<String> {
 
 fn members(here: Vec<Present>, now: i64, org: &Org) -> Vec<Member> {
     // 上に立つ project の folder（ラベルの path のまま比べる。記録の project の名では、段の切れ目が分からない）。
-    let folders: Vec<&str> = here
+    let folders = here
         .iter()
-        .filter_map(|one| one.row.labels.get("tpm.project").map(String::as_str))
-        .filter(|folder| org.is_director(folder))
-        .collect();
-    let director = match folders.as_slice() {
-        [first, rest @ ..] if rest.iter().all(|folder| folder == first) => Some(folder_name(first)),
-        _ => None,
-    };
+        .filter_map(|one| one.row.labels.get("tpm.project").map(String::as_str));
+    let director = org.director_folder(folders).map(folder_name);
     let mut members: Vec<Member> = here
         .into_iter()
         .filter(|one| one.row.kind != "human")

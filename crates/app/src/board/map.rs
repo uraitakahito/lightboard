@@ -894,7 +894,7 @@ impl Map {
                     let text = t_with(
                         "board-tpm-asking",
                         [
-                            ("to", turns::other_name(turn, shared).into()),
+                            ("to", turns::other_name(turn, shared, board).into()),
                             ("heading", kind(&turn.heading).into()),
                             ("lasted", lasted(now - turn.since).into()),
                         ],

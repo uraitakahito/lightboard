@@ -6,6 +6,7 @@ pub mod presence;
 
 use serde::{Deserialize, Serialize};
 
+use crate::org::Org;
 use crate::period::Window;
 use crate::section::Section;
 use ci::Ci;
@@ -82,6 +83,8 @@ pub struct Source {
     pub truncated: bool,
     pub costs: Section<Costs>,
     pub ci: Option<Section<ci::Source>>,
+    /// 組織の段の設定（Director の印を付ける）。
+    pub org: Org,
 }
 
 /// 読んだ物から、答えを組む。
@@ -89,7 +92,7 @@ pub fn build(source: Source) -> Graph {
     let Source { window, now, .. } = source;
     let Placed {
         lanes,
-        sessions,
+        mut sessions,
         edges,
         unplaced,
         cost,
@@ -98,6 +101,7 @@ pub fn build(source: Source) -> Graph {
         let keys = lanes.iter().map(|lane| lane.key.as_str());
         ci.map(|ci| ci::build(&ci, window, now, keys))
     });
+    mark_director(&mut sessions, &source.rows, &source.org);
     Graph {
         as_of: source.as_of,
         now,
@@ -111,5 +115,23 @@ pub fn build(source: Source) -> Graph {
         truncated: source.truncated,
         cost,
         ci,
+    }
+}
+
+/// 組織の段: 上に立つ project の folder（[`Org::director_folder`]）の、役割が TPM のセッションに Director の印を付ける。
+fn mark_director(sessions: &mut [Session], rows: &[Row], org: &Org) {
+    fn folder(row: &Row) -> Option<&str> {
+        row.labels.get("tpm.project").map(String::as_str)
+    }
+    let Some(director) = org.director_folder(rows.iter().filter_map(folder)) else {
+        return;
+    };
+    let ids: Vec<&str> = rows
+        .iter()
+        .filter(|row| row.role() == Some("tpm") && folder(row) == Some(director))
+        .map(|row| row.id.as_str())
+        .collect();
+    for session in sessions {
+        session.director = ids.contains(&session.id.as_str());
     }
 }

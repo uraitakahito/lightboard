@@ -67,6 +67,8 @@ const TEXT_TICK: Color32 = Color32::from_rgb(111, 156, 200);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Role {
     Tpm,
+    /// 組織の段で上に立つ project の TPM の席（設定が在る時だけ。セッションの印で見分ける）。
+    Director,
     SoftwareEngineer,
     StaffEngineer,
     TechLead,
@@ -78,8 +80,9 @@ pub enum Role {
 }
 
 impl Role {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Human,
+        Self::Director,
         Self::Tpm,
         Self::SoftwareEngineer,
         Self::StaffEngineer,
@@ -91,7 +94,10 @@ impl Role {
     ];
 
     pub fn of(session: &Session) -> Self {
-        Self::named(&session.kind, session.role.as_deref())
+        match Self::named(&session.kind, session.role.as_deref()) {
+            Self::Tpm if session.director => Self::Director,
+            role => role,
+        }
     }
 
     /// 種類（`ai` か `human`）と、ラベルの役割の名から。
@@ -113,7 +119,7 @@ impl Role {
 
     pub fn form(self) -> Form {
         match self {
-            Self::Tpm => Form::Cube,
+            Self::Tpm | Self::Director => Form::Cube,
             Self::SoftwareEngineer | Self::Unknown => Form::Sphere,
             Self::StaffEngineer => Form::Pyramid,
             Self::TechLead => Form::Disc,
@@ -128,6 +134,8 @@ impl Role {
     pub fn color(self) -> Color32 {
         match self {
             Self::Tpm => Color32::from_rgb(242, 214, 75),
+            // TPM と同じ黄の、濃い方（形は同じ立方体。見本の字で分ける）。
+            Self::Director => Color32::from_rgb(230, 168, 34),
             Self::SoftwareEngineer => Color32::from_rgb(134, 197, 255),
             Self::StaffEngineer => Color32::from_rgb(138, 92, 240),
             Self::TechLead => Color32::from_rgb(224, 85, 159),
@@ -152,6 +160,8 @@ impl Role {
     fn height(self) -> f32 {
         match self {
             Self::Human => 60.0,
+            // Director は、人と TPM の間。
+            Self::Director => 30.0,
             Self::DevopsEngineer => -60.0,
             Self::Auditor => 120.0,
             _ => 0.0,

@@ -45,6 +45,8 @@ const urls = [
     : 'LIGHTBOARD_ARTIFACT_SHELF_LINK_URL="http://127.0.0.1:$E2E_ARTIFACT_SHELF_PORT"',
   'LIGHTBOARD_MESSAGE_RECORDS_URL="http://127.0.0.1:$E2E_MESSAGE_RECORDS_PORT"',
   'LIGHTBOARD_FOUR_KEYS_URL="http://127.0.0.1:$E2E_FOUR_KEYS_PORT"',
+  // 写しでは、組織の段を描く（見本の記録の上に立つ project。e2e/tests/shots.setup.ts）。
+  ...(process.env.LIGHTBOARD_E2E_SHOTS ? ['LIGHTBOARD_DIRECTOR_PROJECT="e2e-hq"'] : []),
 ].join(' ');
 
 export default defineConfig({
