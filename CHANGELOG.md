@@ -5,6 +5,8 @@
 ## Unreleased
 
 - 利用者の呼び名を CEO に替える roster の版の値も読む（前の値も今までどおり読む。画面の字はまだ替えない）: castlist の待ちの種類 `ceo` を `pm` と同じに、見出し `ask-ceo` を `ask-pm` と同じに（返事待ちの持ち手・通った道の段・課題のメンバーが居なくなっても残す問い・見出しの字）、課題の一覧の URL の `?status=ceo` を `?status=pm` と同じに読む（書くのは今までどおり `pm`）
+- 設定: 前の名 `LIGHTBOARD_PAGETRAY_URL` を読むのをやめた。メッセージの記録に聞く先は `LIGHTBOARD_MESSAGE_RECORDS_URL` だけで、無ければ起きない（前の名だけ書いた設定では起きないので、新しい名に書き替える）
+- 画面の字・docs の、今の server を前の名 pagetray で呼ぶ所を message-records に（道を絞れない時の断り・docs の上流の表の link）
 
 ## 1.11.0
 

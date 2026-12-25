@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 const NEEDED: [(&str, &str); 4] = [
     ("LIGHTBOARD_LISTEN", "127.0.0.1:0"),
     ("LIGHTBOARD_CASTLIST_URL", "http://127.0.0.1:1"),
-    ("LIGHTBOARD_PAGETRAY_URL", "http://127.0.0.1:1"),
+    ("LIGHTBOARD_MESSAGE_RECORDS_URL", "http://127.0.0.1:1"),
     ("LIGHTBOARD_ARTIFACT_SHELF_URL", "http://127.0.0.1:2"),
 ];
 

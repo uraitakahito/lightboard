@@ -1,4 +1,4 @@
-//! 守りの層の振る舞い（上流の castlist・pagetray・callboard と同じ決まり）。どの道の前でも効く。
+//! 守りの層の振る舞い（上流の castlist・message-records・callboard と同じ決まり）。どの道の前でも効く。
 mod common;
 
 use std::collections::VecDeque;

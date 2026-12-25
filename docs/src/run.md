@@ -36,7 +36,6 @@ LIGHTBOARD_ARTIFACT_SHELF_URL=http://<host>:<port> \
 | `LIGHTBOARD_LISTEN` | 待ち受ける所 | `0.0.0.0:8080` |
 | `LIGHTBOARD_CASTLIST_URL` | castlist の URL（セッションと使用量の取得元） | 無い（要る） |
 | `LIGHTBOARD_MESSAGE_RECORDS_URL` | message-records の URL（メッセージの記録の取得元） | 無い（要る） |
-| `LIGHTBOARD_PAGETRAY_URL` | `LIGHTBOARD_MESSAGE_RECORDS_URL` の前の名（message-records の前の名は pagetray）。新しい名が無い時だけ読む | 無い（前の名） |
 | `LIGHTBOARD_ARTIFACT_SHELF_URL` | artifact-shelf の URL（ページと file の取得元） | 無い（要る） |
 | `LIGHTBOARD_FOUR_KEYS_URL` | four-keys の URL（開発の 4 つの数の取得元） | 無い（Four Keys の画面に、設定の名を出す） |
 | `LIGHTBOARD_ACTIONS_STOPWATCH_URL` | actions-stopwatch の URL（CI の待ちと実行の時間の取得元） | 無い（相関図と現況に CI が出ない） |

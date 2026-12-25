@@ -36,7 +36,6 @@ Settings are environment variables, read once at startup. If one is malformed, t
 | `LIGHTBOARD_LISTEN` | Address to listen on | `0.0.0.0:8080` |
 | `LIGHTBOARD_CASTLIST_URL` | castlist (sessions and usage) | none (required) |
 | `LIGHTBOARD_MESSAGE_RECORDS_URL` | message-records (messages) | none (required) |
-| `LIGHTBOARD_PAGETRAY_URL` | Former name of `LIGHTBOARD_MESSAGE_RECORDS_URL` (message-records was formerly pagetray). Read only when the new name is not set | none (former name) |
 | `LIGHTBOARD_ARTIFACT_SHELF_URL` | artifact-shelf (pages and files) | none (required) |
 | `LIGHTBOARD_FOUR_KEYS_URL` | four-keys (the four DORA metrics) | none (Four Keys shows the name of this setting) |
 | `LIGHTBOARD_ACTIONS_STOPWATCH_URL` | actions-stopwatch (CI waiting and run times) | none (no CI on Network and Board) |

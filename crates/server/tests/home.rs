@@ -42,7 +42,7 @@ async fn 上流_5_つの版を_決まった順に返す() {
     let services = home(&[
         ("LIGHTBOARD_CASTLIST_URL", &castlist.url()),
         ("LIGHTBOARD_ARTIFACT_SHELF_URL", &shelf.url()),
-        ("LIGHTBOARD_PAGETRAY_URL", &pagetray.url()),
+        ("LIGHTBOARD_MESSAGE_RECORDS_URL", &pagetray.url()),
         ("LIGHTBOARD_FOUR_KEYS_URL", &four_keys.url()),
         ("LIGHTBOARD_ACTIONS_STOPWATCH_URL", &stopwatch.url()),
     ])
@@ -147,7 +147,7 @@ async fn 遅い上流は_1_秒で切り_ほかの上流は出す() {
     let started = std::time::Instant::now();
     let services = home(&[
         ("LIGHTBOARD_CASTLIST_URL", &slow.url()),
-        ("LIGHTBOARD_PAGETRAY_URL", &pagetray.url()),
+        ("LIGHTBOARD_MESSAGE_RECORDS_URL", &pagetray.url()),
     ])
     .await;
     assert_eq!(services[0].1, down(Text::new("upstream-slow")));

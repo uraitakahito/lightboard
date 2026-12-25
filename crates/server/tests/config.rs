@@ -140,49 +140,32 @@ fn 使い方に出す名は_頭の表の名と合う() {
         rows.map(|row| row.0).collect()
     };
     assert_eq!(named(true), lightboard::config::NEEDED);
-    // 前の名の行（既定の欄に「（前の名）」）。
-    let former: Vec<_> = source
-        .lines()
-        .filter(|line| line.starts_with("//! | `") && line.contains("（前の名）"))
-        .filter_map(|line| line.strip_prefix("//! | `")?.split('`').next())
-        .collect();
-    assert_eq!(former, lightboard::config::FORMER);
     let mut optional = lightboard::config::OPTIONAL.to_vec();
-    let mut listed: Vec<_> = named(false)
-        .into_iter()
-        .filter(|name| !former.contains(name))
-        .collect();
+    let mut listed = named(false);
     optional.sort_unstable();
     listed.sort_unstable();
     assert_eq!(listed, optional);
 }
 
 #[test]
-fn message_records_の聞く先は_新しい名を先に読み_無ければ前の名_どちらも無ければ断る() {
+fn message_records_の聞く先は_新しい名だけを読み_前の名では起きない() {
     let (new, old) = ("LIGHTBOARD_MESSAGE_RECORDS_URL", "LIGHTBOARD_PAGETRAY_URL");
-    let records = |settings: Settings| settings.message_records;
-    // 両方在る: 新しい名。
-    let both = read(&[
-        (new, "http://message-records.box:8080"),
-        (old, "http://pagetray.box:8080"),
-    ]);
-    assert_eq!(records(both.unwrap()), "http://message-records.box:8080");
-    // 新しい名だけ。
     let only_new = read(&[(new, "http://message-records.box:8081")]);
     assert_eq!(
-        records(only_new.unwrap()),
+        only_new.unwrap().message_records,
         "http://message-records.box:8081"
     );
-    // 前の名だけ（新しい名を空にすると、無いのと同じ）。
-    let only_old = read(&[(new, ""), (old, "http://pagetray.box:8080/")]);
-    assert_eq!(records(only_old.unwrap()), "http://pagetray.box:8080");
-    // どちらも無い: 新しい名を書いて断り、前の名も読むと言う。
-    let error = read(&[(new, ""), (old, "")]).unwrap_err();
-    assert!(error.starts_with(new) && error.contains(old), "{error}");
-    // 新しい名が在れば、前の名の形が違っても読まない。
-    let ignored = read(&[
+    // 前の名（message-records の前の名は pagetray）だけでは、新しい名が無いと断る。前の名の値は読まない。
+    let error = read(&[(new, ""), (old, "http://pagetray.box:8080")]).unwrap_err();
+    assert!(error.starts_with(new), "{error}");
+    assert!(!error.contains(old), "{error}");
+    // 両方在れば新しい名を読み、前の名の形が違っても見ない。
+    let both = read(&[
         (new, "http://message-records.box:8080"),
         (old, "https://wrong"),
     ]);
-    assert!(ignored.is_ok());
+    assert_eq!(
+        both.unwrap().message_records,
+        "http://message-records.box:8080"
+    );
 }

@@ -42,7 +42,7 @@ async fn feed() -> (Fake, UnboundedSender<&'static str>) {
 
 fn app(pagetray: &str, shelf: &str, change: impl FnOnce(&mut Config)) -> Router {
     let settings = settings_with(&[
-        ("LIGHTBOARD_PAGETRAY_URL", pagetray),
+        ("LIGHTBOARD_MESSAGE_RECORDS_URL", pagetray),
         ("LIGHTBOARD_ARTIFACT_SHELF_URL", shelf),
     ]);
     let mut config = Config::new(&settings);

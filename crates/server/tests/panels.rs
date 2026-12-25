@@ -20,7 +20,7 @@ const HOUR: i64 = 3_600_000;
 fn app(castlist: &str, pagetray: &str) -> Router {
     lightboard::app(&settings_with(&[
         ("LIGHTBOARD_CASTLIST_URL", castlist),
-        ("LIGHTBOARD_PAGETRAY_URL", pagetray),
+        ("LIGHTBOARD_MESSAGE_RECORDS_URL", pagetray),
     ]))
 }
 
