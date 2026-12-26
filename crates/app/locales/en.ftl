@@ -759,6 +759,10 @@ board-wait-tpm = Waiting for the TPM
 board-wait-review = Waiting for review
 board-wait-lead = Waiting for the Tech Lead
 board-wait-other = Waiting for something else
+# The mark for a wait on permission for a CPU-heavy trial (read from the head of roster's text. DevOps decides, so the CEO need not act).
+board-permit-asked = Permission: awaiting the answer
+board-permit-queue = Permission: waiting in line
+board-permit-load = Permission: the host is busy
 board-late = { $count } undelivered messages
 board-pm = For the CEO to confirm
 board-reviews = Review requests

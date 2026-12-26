@@ -2,8 +2,8 @@
 use std::collections::HashMap;
 
 use lightboard_core::board::{
-    BUSY, Board, Flow, Member, Messages, Pace, Present, STUCK, Shelf, Source, Still, Wait,
-    WaitKind, Work, build, pace, still,
+    BUSY, Board, Flow, Member, Messages, Pace, Permit, Present, STUCK, Shelf, Source, Still, Wait,
+    WaitKind, Work, build, pace, permit_wait, still,
 };
 use lightboard_core::exchanges::Holder;
 use lightboard_core::graph::lanes::Row;
@@ -1046,4 +1046,36 @@ fn 前の記録の宛先_tpm_の頼みも_役_director_の者に結ぶ() {
     let board = board(rows, vec![old], vec![]);
     let hop = &flow_of(&board).recent[0];
     assert_eq!(hop.to_id.as_deref(), Some("director"));
+}
+
+#[test]
+fn 許し待ちの頭を読み_頭を外した残りを返す() {
+    // roster の HEAVY_WAIT の字のまま（t-9eh8）。返事待ちは「回答待ち(TPM): 」の後に付く。
+    assert_eq!(
+        permit_wait(
+            "回答待ち(TPM): 許し待ち（返事待ち）: wasm の build。CEO の手: 要りません（判じるのは DevOps）"
+        ),
+        Some((
+            Permit::Asked,
+            "wasm の build。CEO の手: 要りません（判じるのは DevOps）"
+        ))
+    );
+    assert_eq!(
+        permit_wait("許し待ち（順番待ち）: e2e。2026-12-25T23:06:37Z の後に頼み直す。"),
+        Some((Permit::Queue, "e2e。2026-12-25T23:06:37Z の後に頼み直す。"))
+    );
+    assert_eq!(
+        permit_wait("  許し待ち（環境が混んでいる）: build "),
+        Some((Permit::Load, "build"))
+    );
+    // 頭の無い字・前の字・ほかの待ちは、許し待ちでない。
+    for text in [
+        "回答待ち(TPM): 次の依頼",
+        "回答待ち(TPM): 重い試しの許し",
+        "作業中: 許し待ち（順番待ち）: e2e",
+        "許し待ち: e2e",
+        "",
+    ] {
+        assert_eq!(permit_wait(text), None, "{text}");
+    }
 }

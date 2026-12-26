@@ -1458,6 +1458,8 @@ fn about(member: &Member, flow: Option<&Flow>, now: i64) -> Vec<String> {
     }
     let since = clock::short(member.since);
     lines.push(t_with("board-since", [("since", since.into())]));
+    // 許し待ちは、印と、頭を外した字を並べる。
+    lines.extend(member.wait.as_ref().and_then(waits::permit));
     lines.extend(member.wait.as_ref().map(waits::words));
     lines.push(waits::still(member, now));
     let late = flow.map_or(0, |flow| late(flow, &member.id));

@@ -2,6 +2,11 @@
 
 版ごとに、画面と、上流（castlist・artifact-shelf・message-records・four-keys・actions-stopwatch）の要る版と、動かし方（設定・image）が変わったかを書く。release の workflow は、tag の版の節（`## <版>`）が無いと何も出さない（`ci/check-release-version.sh`）。出す前の変更は `## Unreleased` の節に書き、出す時にその節を版の節にする。
 
+## Unreleased
+
+- 現況: CPU負荷が高い試し（前の名「重い試し」）の許し待ちに印を出すようにした（roster の t-9eh8。CEO が選んだ案 C）。roster の待ちの字が「許し待ち（返事待ち／順番待ち／環境が混んでいる）: 」で始まる時（返事待ちは「回答待ち(TPM): 」の後）、メンバーの一覧の行に「許し待ち・順番待ち」などの印を出し、字からは頭を外す。図の名の下の 1 行は、頭を外した字を 24 字で切ってから印を前に付け、TPM の待ちの色でなく、ふつうの字の色にする（許すかを判じるのは DevOps なので、CEO の手は要らない）。字の頭を書くのは roster の t-9eh8 の PR ①（uraitakahito/roster#704）からで、前の roster の字には印は付かない
+- docs: 本の中の絵の上限を越えた時の字を「重い」から「大きい」にした
+
 ## 1.16.1
 
 班の TPM が Director に送った記録（Key が無い）を、行「director」に組む直しの版（roster の t-y9w8）。上流の要る版と、動かし方（設定・image）は 1.16.0 と同じ。
