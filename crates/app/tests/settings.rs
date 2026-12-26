@@ -417,6 +417,38 @@ fn この画面については_版と上流と外の_link_の先を出し_server
 }
 
 #[test]
+fn この画面については_設定に無い外の画面を_設定されていないと出す() {
+    use lightboard_core::home::Home;
+    let home = serde_json::to_vec(&Home {
+        version: env!("CARGO_PKG_VERSION").to_owned(),
+        services: vec![],
+    })
+    .unwrap();
+    // 名の行の右に並ぶ字（同じ行の label）を、名の行と同じ高さの物から引く。
+    let unset = |links: &str| {
+        let mut app = App::new(Lang::Ja, "/settings/about", "");
+        common::answer_fetch_with(&mut app, "/api/home", Ok(home.clone()), links);
+        let mut harness = common::harness(app);
+        harness.run();
+        let marks: Vec<f32> = harness
+            .query_all_by_label("設定されていない")
+            .map(|n| n.rect().center().y)
+            .collect();
+        ["stopwatch-view", "four-keys-view"]
+            .into_iter()
+            .filter(|name| {
+                harness
+                    .query_all_by_label(name)
+                    .any(|n| marks.iter().any(|y| (n.rect().center().y - y).abs() < 1.0))
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(unset(common::LINKS_WITH_STOPWATCH), ["four-keys-view"]);
+    assert_eq!(unset(common::LINKS), ["stopwatch-view", "four-keys-view"]);
+    assert_eq!(unset(common::LINKS_WITH_VIEWS), Vec::<&str>::new());
+}
+
+#[test]
 fn 覚えている物の並べる区切りは_言葉に合わせる() {
     let mut app = App::new(Lang::En, "/settings/saved", "");
     app.restore(Group::Hidden.names()[0], r#"["proj-a","proj-b"]"#);
