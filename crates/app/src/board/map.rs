@@ -169,7 +169,7 @@ impl Map {
         let (time, dt) = ui.input(|input| (input.time, input.stable_dt.min(0.05)));
         let rects = cover.map_or(&[][..], |cover| cover.rects);
         let lens = match cover {
-            Some(cover) => self.lens(rect, self.choose(cover), dt, calm),
+            Some(cover) => self.lens(rect, choose(cover), dt, calm),
             // 板が無ければ、描く枠そのもの（寄せない）。
             None => {
                 self.inset = None;
@@ -287,17 +287,6 @@ impl Map {
             let at = self.spots.entry(member.id.clone()).or_insert(*to);
             *at = std::array::from_fn(|i| at[i] + (to[i] - at[i]) * share);
         }
-    }
-
-    /// 目を収める枠: 左の板の下にメンバーが入らなければ、右と下の板だけを除いた広い枠。入るなら、左の板の列も除いた枠。
-    fn choose(&self, cover: &Cover<'_>) -> Rect {
-        let (wide, narrow) = (cover.lens, cover.narrow);
-        if wide == narrow {
-            return wide;
-        }
-        let whole = self.fitted(wide.width() / wide.height().max(1.0));
-        let (_, clear) = self.uncover(whole, [cover.area, wide], cover.rects, 3);
-        if clear { wide } else { narrow }
     }
 
     /// 目を収める枠を、`to` へ寄せる。
@@ -1364,6 +1353,14 @@ fn words(painter: &Painter, rect: Rect, board: &Board, empty: bool) {
     painter.galley(at, why, INK);
 }
 
+/// 目を収める枠: 右と下の板だけを除いた広い枠の大きさのまま、真ん中を左右の板の間（左の板の列も除いた枠）の真ん中へ
+/// ずらす。CEO と Director の軸が、班の数に依らず板の間の真ん中に来る（前は広い枠と狭い枠を選び、広い枠では軸が左に寄った。
+/// CEO が選んだ proposal-24 の案 2）。ずらした枠が右の板に掛かれば、[`Map::uncover`] が引く。左の板が無ければ、ずれは無い。
+fn choose(cover: &Cover<'_>) -> Rect {
+    let (wide, narrow) = (cover.lens, cover.narrow);
+    wide.translate(vec2(narrow.center().x - wide.center().x, 0.0))
+}
+
 /// 描く枠 `rect` の内の、収める枠の余り `at` を、行き先 `to` の余りへ `share`（0〜1）だけ寄せる。寄せた余りと、それを `rect` に
 /// 当てた収める枠を返す。
 fn ease_inset(at: Option<[Vec2; 2]>, rect: Rect, to: Rect, share: f32) -> ([Vec2; 2], Rect) {
@@ -2288,6 +2285,25 @@ mod tests {
         assert_eq!(numbered(1), "①");
         assert_eq!(numbered(20), "⑳");
         assert_eq!(numbered(21), "(21)");
+    }
+
+    #[test]
+    fn 目の枠は_広い枠の大きさのまま_真ん中を左右の板の間の真ん中へずらす() {
+        let area = Rect::from_min_max(pos2(0.0, 0.0), pos2(1000.0, 700.0));
+        let wide = Rect::from_min_max(pos2(0.0, 40.0), pos2(700.0, 600.0));
+        let narrow = Rect::from_min_max(pos2(300.0, 40.0), pos2(700.0, 600.0));
+        let cover = |narrow| Cover {
+            area,
+            lens: wide,
+            narrow,
+            rects: &[],
+        };
+        let lens = choose(&cover(narrow));
+        assert_eq!(lens.center().x, narrow.center().x);
+        assert_eq!(lens.size(), wide.size());
+        assert_eq!(lens.y_range(), wide.y_range());
+        // 左の板が無ければ（2 つの枠が同じ）、今までと同じ枠。
+        assert_eq!(choose(&cover(wide)), wide);
     }
 
     #[test]
