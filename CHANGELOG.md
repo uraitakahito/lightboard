@@ -2,7 +2,9 @@
 
 版ごとに、画面と、上流（castlist・artifact-shelf・message-records・actions-stopwatch。1.16.1 までは four-keys も）の要る版と、動かし方（設定・image）が変わったかを書く。release の workflow は、tag の版の節（`## <版>`）が無いと何も出さない（`ci/check-release-version.sh`）。出す前の変更は `## Unreleased` の節に書き、出す時にその節を版の節にする。
 
-## Unreleased
+## 1.18.0
+
+Director を宝石の形にした版（roster の t-nast）。上流の要る版と動かし方（設定・image）は 1.17.0 と同じ。説明書の現況の写しは、この変更の branch で撮り直してある。
 
 - 現況・相関図・見本の印で、Director を宝石の形（冠が高く、横に短い帯の付いた、下のとがりの短い形。濃い黄は前のまま）にした（roster の t-nast。CEO が選んだ proposal-3 の案 1）。前は TPM と同じ立方体で、組織の上下を見分けられなかった。下向きの四角錐の Auditor とは、冠の高さと横の帯で分ける
 - 現況で、Director が TPM より小さく描かれていたのを直した（TPM と同じ大きさ。立体・緑の輪・影・指の当たりがみな揃う）
