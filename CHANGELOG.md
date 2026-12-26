@@ -5,6 +5,7 @@
 ## Unreleased
 
 - 課題の一覧・現況・課題の画面: 班の TPM が Director に送った `report-director`・`ask-director` を、行「director」に組むようにした（roster の t-y9w8）。メッセージの記録は Key に `/` を受けないので、班の TPM の記録には Key `tpm/<班>` が無く、どの行にも入らなかった。そのため、答えのある Director の `instruct` が「TPM が答える番」に残り続け、班の TPM の `ask-director` は「Director が答える番」に出なかった。Key の無いその 2 つの見出しの記録を、送り手 `tpm/<班>` で見分ける。課題の画面（`GET /api/tasks/director`）も、その記録を見出しで読んで足す
+- 現況: 左の板の見出しと図の名札の言い方を替えた（roster の t-qurn。CEO が選んだ言い方）。「CEO が答える番」「レビューする番」「Director が答える番」「TPM が答える番」「TPM が待つ」を「CEO への確認」「レビュー依頼」「Director への依頼」「TPM への依頼」「TPM からの依頼」に、名札の「答える番 N」を、CEO は「確認 N」、Director と TPM は「依頼 N」にした。英語も「For the CEO to confirm」「Review requests」「Requests to the Director」「Requests to the TPM」「Requests from the TPM」と「N to confirm」「N requests」にそろえた（上の行の「TPM が答える番」「Director が答える番」は、この版から「TPM への依頼」「Director への依頼」）
 
 ## 1.16.0
 

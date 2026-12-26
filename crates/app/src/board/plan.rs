@@ -2,7 +2,7 @@
 //!
 //! - 輪の真ん中が、その project の TPM（Director の project なら Director）。輪の上に、課題の島と、課題を持たないメンバーの島が、
 //!   来た順に並ぶ。
-//! - project の輪は横に並び、Product Manager（CEO）は、みなの上に居る。
+//! - project の輪は横に並び、CEO は、みなの上に居る。
 //! - Director（役 director の者か、前の版の行の設定 [`lightboard_core::org`] の project の TPM）が居れば、Director の project の輪を、
 //!   ほかの輪と CEO の間の段に上げる。CEO の横に居る者（Auditor）は、輪に入れず、CEO の横に並べる。Director が居なければ、今までどおり。
 //! - 島の中は、課題のメンバーが内、ほか（レビューのメンバーなど）が外。
@@ -21,7 +21,7 @@ const LEAST: f32 = 150.0;
 const BETWEEN: f32 = 150.0;
 /// 島の中の、メンバーの間。
 const STEP: f32 = 46.0;
-/// Product Manager の高さ（組織の段が在れば、Director の輪の高さ。CEO はその倍）。
+/// CEO の高さ（組織の段が在れば、これは Director の輪の高さで、CEO はその倍）。
 const ABOVE: f32 = 175.0;
 /// CEO と、その横に居る者の間。
 const BESIDE: f32 = 150.0;
@@ -134,7 +134,7 @@ fn place(hub: &Hub, spots: &mut [Point]) {
         spots[*lead] = [x, y, z + STEP * n as f32];
     }
     for (n, island) in hub.islands.iter().enumerate() {
-        // 1 つ目は手前の左から。真上（奥）には、Product Manager への線が通る。
+        // 1 つ目は手前の左から。真上（奥）には、CEO への線が通る。
         let angle = TAU * (n as f32 + 0.5) / hub.islands.len() as f32;
         let (out, side) = ([-angle.sin(), angle.cos()], [angle.cos(), angle.sin()]);
         for (k, member) in island.members.iter().enumerate() {

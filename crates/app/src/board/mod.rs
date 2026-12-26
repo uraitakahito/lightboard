@@ -69,7 +69,7 @@ impl Screen {
         self.bell = Bell::default();
     }
 
-    /// 読みの答えを受ける。返すのは、新しく増えた Product Manager の返事待ちの名（[`Bell::heard`]）。
+    /// 読みの答えを受ける。返すのは、新しく増えた CEO の返事待ちの名（[`Bell::heard`]）。
     pub fn answered(&mut self, id: u64, answer: &Result<Vec<u8>, Failure>) -> Vec<String> {
         let pages = |board: &Board| -> HashSet<String> {
             let shelf = board.pages.ready().into_iter();
