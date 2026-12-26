@@ -41,7 +41,7 @@ pub struct Frost {
     pub floor: bool,
 }
 
-/// 色と、光の強さ（1 を超えると、まわりに滲む）。
+/// 色と、光の強さ（色と強さを掛けた明るさのいちばん高い値が 0.25 を超えた分が、まわりに滲む。`finish.wgsl` の `bright_fs`）。
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
 pub struct Ink {

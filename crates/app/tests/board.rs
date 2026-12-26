@@ -7,7 +7,8 @@ use egui::{Order, Rect, Vec2, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use lightboard_app::board::cards::FOLDED;
-use lightboard_app::board::plan::plan;
+use lightboard_app::board::plan::{RISE, lift, plan};
+use lightboard_app::network::stage::Role;
 use lightboard_app::settings::{Repeat, SETTINGS};
 use lightboard_app::sound::{Bell, REMEMBER, fresh};
 use lightboard_app::{App, Effect, Lang, Notice};
@@ -299,6 +300,91 @@ fn 組織の段が無ければ_輪はみな同じ高さで_ceo_の横に誰も�
             .all(|hub| !hub.director && hub.at[1] == 0.0)
     );
     assert!(plan.beside.is_empty());
+}
+
+fn waiting(kind: WaitKind, text: Option<&str>, hand: bool) -> Option<Wait> {
+    Some(Wait {
+        kind,
+        text: text.map(str::to_owned),
+        hand,
+        changed: NOW - MINUTE,
+        skewed: false,
+    })
+}
+
+#[test]
+fn 答えを待つ者は待つ相手で浮く段と糸の色が決まり_手を動かす者と許し待ちは浮かない() {
+    let lifted = |wait: Option<Wait>, pace: Pace| {
+        let mut one = member("one", "software-engineer", Some("APP-12"), Some("tpm"));
+        one.wait = wait;
+        one.pace = pace;
+        lift(&one)
+    };
+    let quiet = Pace::Quiet;
+    assert_eq!(
+        lifted(waiting(WaitKind::Review, None, false), quiet),
+        Some((1, Role::StaffEngineer))
+    );
+    assert_eq!(
+        lifted(waiting(WaitKind::Tpm, Some("次の依頼"), false), quiet),
+        Some((2, Role::Tpm))
+    );
+    assert_eq!(
+        lifted(waiting(WaitKind::Lead, None, false), quiet),
+        Some((2, Role::TechLead))
+    );
+    assert_eq!(
+        lifted(waiting(WaitKind::Pm, None, false), quiet),
+        Some((3, Role::Human))
+    );
+    // CEO の手待ちは、種類に依らず CEO の段。
+    assert_eq!(
+        lifted(waiting(WaitKind::Tpm, None, true), quiet),
+        Some((3, Role::Human))
+    );
+    // 止まっていても、種類のとおり浮く。
+    assert_eq!(
+        lifted(waiting(WaitKind::Review, None, false), Pace::Stuck),
+        Some((1, Role::StaffEngineer))
+    );
+    // 浮かない: 手を動かしている・作業中・ほか・待ち無し・許し待ち。
+    assert_eq!(
+        lifted(waiting(WaitKind::Review, None, false), Pace::Busy),
+        None
+    );
+    assert_eq!(
+        lifted(waiting(WaitKind::Work, Some("実装"), false), quiet),
+        None
+    );
+    assert_eq!(lifted(waiting(WaitKind::Other, None, false), quiet), None);
+    assert_eq!(lifted(None, quiet), None);
+    let permit = "許し待ち（順番待ち）: release build";
+    assert_eq!(
+        lifted(waiting(WaitKind::Tpm, Some(permit), false), quiet),
+        None
+    );
+}
+
+#[test]
+fn 浮くのは輪の島の者だけで_真ん中と_director_の輪の島は浮かず_3_段でも_director_の段より下() {
+    let mut members = company().members.ready().unwrap().clone();
+    let at = |members: &[Member], id: &str| members.iter().position(|m| m.id == id).unwrap();
+    for id in ["tpm", "boss", "shared", "swe"] {
+        let n = at(&members, id);
+        members[n].wait = waiting(WaitKind::Pm, None, false);
+        members[n].pace = Pace::Quiet;
+    }
+    let plan = plan(&members);
+    let (garden, hq) = (&plan.hubs[0], &plan.hubs[1]);
+    assert!(hq.director);
+    let y = |id: &str| plan.spots[at(&members, id)][1];
+    // 島の者は 3 段浮き、それでも Director の段より下。
+    assert_eq!(y("swe"), garden.at[1] + 3.0 * RISE);
+    assert!(garden.at[1] + 3.0 * RISE < hq.at[1]);
+    // 輪の真ん中（TPM・Director）と、Director の輪の島は浮かない。
+    assert_eq!(y("tpm"), garden.at[1]);
+    assert_eq!(y("boss"), hq.at[1]);
+    assert_eq!(y("shared"), hq.at[1]);
 }
 
 #[test]

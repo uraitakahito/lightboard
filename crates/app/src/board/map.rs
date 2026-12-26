@@ -18,7 +18,7 @@ use super::crown;
 use super::href;
 use super::lists::Lists;
 use super::motes;
-use super::plan::{Hub, Island, Plan, plan, role};
+use super::plan::{Hub, Island, Plan, lift, plan, role};
 use super::routes::{Run, Shown};
 use super::turns;
 use super::waits;
@@ -32,7 +32,7 @@ use crate::scene::{
 };
 use crate::settings::Crown;
 use crate::task;
-use crate::tasks::{kind, status_name};
+use crate::tasks::{comet, kind, status_name};
 
 /// 飛ぶ長さと、着いた所の光の輪が消えるまで（秒）。
 const FLY: f64 = 2.6;
@@ -352,13 +352,13 @@ impl Map {
             let ([x, y, z], r) = (hub.at, hub.radius);
             [[x - r, y, z], [x + r, y, z], [x, y, z - r], [x, y, z + r]]
         });
-        let points: Vec<Point> = self
-            .spots
-            .values()
-            .copied()
-            .chain([self.plan.person])
-            .chain(rings)
-            .collect();
+        // 答えを待って浮いた者は、浮く前の置き場で見る（浮いた分で目を引かない）。
+        let spots = self.members.iter().enumerate().filter_map(|(n, member)| {
+            let [x, y, z] = *self.spots.get(&member.id)?;
+            let rise = self.plan.rises.get(n).copied().unwrap_or(0.0);
+            Some([x, y - rise, z])
+        });
+        let points: Vec<Point> = spots.chain([self.plan.person]).chain(rings).collect();
         let under = |camera: &Camera| {
             let view = camera.view_in(rect, lens);
             let mut spots = points.iter().filter_map(|at| view.place(*at));
@@ -437,6 +437,20 @@ impl Map {
                 72,
                 Ink::new(RINGS, 1.0, 1.0),
             );
+            // 答えを待って浮いた者から、輪の面へ、待つ相手の色の細い糸を下ろす（根元は輪の面。浮く途中でも床の下へ伸びない）。
+            for n in hub.islands.iter().flat_map(|island| &island.members) {
+                let member = &members[*n];
+                let rise = self.plan.rises.get(*n).copied().unwrap_or(0.0);
+                let (Some((_, by)), Some(at)) = (lift(member), self.spot(&member.id)) else {
+                    continue;
+                };
+                if rise > 0.0 && at[1] > hub.at[1] {
+                    let foot = [at[0], hub.at[1], at[2]];
+                    scene
+                        .beams
+                        .push(beam(foot, at, 0.9, Ink::new(by.color(), 0.85, 1.0)));
+                }
+            }
             // 上の居ない TPM（Director と、組織の段の無い時の TPM）は、CEO へ線を引く。Director の下の TPM の線は、メンバーの
             // 上への線（[`Self::member`]）で引く。
             let tops = hub.leads.iter().map(|n| &members[*n]);
@@ -1003,7 +1017,7 @@ impl Map {
             let Some(at) = view.place(at) else { continue };
             let color = sender(&flight.hop, members);
             let font = FontId::proportional(12.0);
-            let text = painter.layout_no_wrap(kind(&flight.hop.heading), font, INK);
+            let text = painter.layout_no_wrap(comet(&flight.hop.heading), font, INK);
             let rect = Align2::LEFT_CENTER.anchor_size(at + vec2(16.0, -14.0), text.size());
             let over = (rect.right() + 8.0 - view.rect.right()).max(0.0);
             let rect = rect.translate(vec2(-over, 0.0));

@@ -9,7 +9,7 @@
 use std::collections::BTreeMap;
 use std::f32::consts::{PI, TAU};
 
-use lightboard_core::board::Member;
+use lightboard_core::board::{Member, Pace, WaitKind, permit_wait};
 use lightboard_core::org::Tier;
 
 use crate::network::stage::Role;
@@ -25,6 +25,8 @@ const STEP: f32 = 46.0;
 const ABOVE: f32 = 175.0;
 /// CEO と、その横に居る者の間。
 const BESIDE: f32 = 150.0;
+/// 答えを待つ者が浮く 1 段の高さ。3 段（CEO の答え待ち）でも、Director の段（[`ABOVE`]）より下に収まる。
+pub const RISE: f32 = 40.0;
 
 /// 課題（か、課題を持たないメンバー）の島。
 #[derive(Clone, Debug, PartialEq)]
@@ -57,6 +59,8 @@ pub struct Plan {
     pub hubs: Vec<Hub>,
     /// メンバーごとの置き場（答えの並び）。
     pub spots: Vec<Point>,
+    /// メンバーごとの、答えを待って浮いた高さ（浮かない者は 0。[`lift`]）。
+    pub rises: Vec<f32>,
     pub person: Point,
     /// CEO の横に居るメンバーの番号（組織の段の設定が在る時の Auditor）。
     pub beside: Vec<usize>,
@@ -122,8 +126,9 @@ pub fn plan(members: &[Member]) -> Plan {
         across += 2.0 * LEAST + BETWEEN;
     }
     let mut spots = vec![[0.0; 3]; members.len()];
+    let mut rises = vec![0.0; members.len()];
     for hub in &hubs {
-        place(hub, &mut spots);
+        place(hub, members, &mut spots, &mut rises);
     }
     let height = if directors > 0 { 2.0 * ABOVE } else { ABOVE };
     let person = [middle, height, 0.0];
@@ -133,13 +138,14 @@ pub fn plan(members: &[Member]) -> Plan {
     Plan {
         hubs,
         spots,
+        rises,
         person,
         beside,
     }
 }
 
 /// 輪 1 つのメンバーを置く: 真ん中に TPM、まわりに島。
-fn place(hub: &Hub, spots: &mut [Point]) {
+fn place(hub: &Hub, members: &[Member], spots: &mut [Point], rises: &mut [f32]) {
     let [x, y, z] = hub.at;
     for (n, lead) in hub.leads.iter().rev().enumerate() {
         spots[*lead] = [x, y, z + STEP * n as f32];
@@ -158,12 +164,41 @@ fn place(hub: &Hub, spots: &mut [Point]) {
                 k => (STEP * 0.6, turn * STEP * k.div_ceil(2) as f32),
             };
             let r = hub.radius + far;
+            // 答えを待つ者は、待つ相手で浮かぶ（Director の輪の島は、段の読みを守るため浮かべない）。
+            let rise = match lift(&members[*member]) {
+                Some((level, _)) if !hub.director => f32::from(level) * RISE,
+                _ => 0.0,
+            };
+            rises[*member] = rise;
             spots[*member] = [
                 x + out[0] * r + side[0] * across,
-                y,
+                y + rise,
                 z + out[1] * r + side[1] * across,
             ];
         }
+    }
+}
+
+/// 答えを待つ者の浮く段（1〜3）と、輪の面から下ろす糸の色の役。待つ相手で決める: レビュー 1・TPM と Tech Lead 2・CEO 3
+/// （CEO の手待ちも 3）。手を動かしている者・作業中・許し待ち・ほかの待ち・待ちの無い者は浮かない（`None`）。止まっている者も
+/// 種類のとおり浮く（止まりは名札の字で読む）。置き場と糸の描きの両方が、これだけで決める。
+pub fn lift(member: &Member) -> Option<(u8, Role)> {
+    if member.pace == Pace::Busy {
+        return None;
+    }
+    let wait = member.wait.as_ref()?;
+    if wait.text.as_deref().and_then(permit_wait).is_some() {
+        return None;
+    }
+    if wait.hand {
+        return Some((3, Role::Human));
+    }
+    match wait.kind {
+        WaitKind::Review => Some((1, Role::StaffEngineer)),
+        WaitKind::Tpm => Some((2, Role::Tpm)),
+        WaitKind::Lead => Some((2, Role::TechLead)),
+        WaitKind::Pm => Some((3, Role::Human)),
+        WaitKind::Work | WaitKind::Other => None,
     }
 }
 
