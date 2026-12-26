@@ -70,6 +70,14 @@ impl Repeat {
         }
     }
 
+    /// 回ごとの始め（鳴らし始めからの秒）。2 回目からは、前の回の始めから [`Self::GAP`] 秒後。
+    pub fn starts(self) -> impl Iterator<Item = f64> {
+        (0..self.times()).map(|round| f64::from(round) * Self::GAP)
+    }
+
+    /// 回の始めから次の回の始めまで（秒）。1 回は 0.49 秒で鳴り終わるので、0.3 秒ほど空く。
+    pub const GAP: f64 = 0.8;
+
     fn of(times: u64) -> Option<Self> {
         Self::ALL
             .into_iter()

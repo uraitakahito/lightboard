@@ -98,6 +98,10 @@ fn 値は_前の版の音の入り切りを引き継ぎ_壊れた欄だけ既定
     read.restore(SETTINGS, r#"{"repeat":2}"#);
     assert_eq!(read.repeat, Repeat::Twice);
     assert_eq!(Repeat::ALL.map(Repeat::times), [1, 2, 3]);
+    // 回の始めは 0.8 秒ごと。
+    let starts: Vec<f64> = Repeat::Thrice.starts().collect();
+    assert_eq!(starts, [0.0, 0.8, 1.6]);
+    assert_eq!(Repeat::Once.starts().collect::<Vec<_>>(), [0.0]);
 }
 
 #[test]

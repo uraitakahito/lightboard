@@ -407,13 +407,13 @@ impl eframe::App for Shell {
     }
 }
 
-/// 「上がる 2 音」（659 Hz と 880 Hz の sine を、少し重ねて続ける）を、今から `tone` の大きさと回数で鳴らす。2 回目からは、
-/// 前の回の始めから [`REPEAT_GAP`] 秒後に始める。
+/// 「上がる 2 音」（659 Hz と 880 Hz の sine を、少し重ねて続ける）を、今から `tone` の大きさと回数で鳴らす（回の始めは
+/// [`settings::Repeat::starts`]）。
 fn rise(audio: &web_sys::AudioContext, tone: Tone) -> Result<(), JsValue> {
     let loudness = tone.volume.loudness();
     let now = audio.current_time();
-    for round in 0..tone.repeat.times() {
-        let begin = now + f64::from(round) * REPEAT_GAP;
+    for start in tone.repeat.starts() {
+        let begin = now + start;
         // 周波数・始め・長さ・減りきる時（秒）・強さ。
         for (frequency, at, length, decay, peak) in
             [(659.0, 0.0, 0.2, 0.18, 0.5), (880.0, 0.14, 0.35, 0.32, 0.5)]
@@ -423,9 +423,6 @@ fn rise(audio: &web_sys::AudioContext, tone: Tone) -> Result<(), JsValue> {
     }
     Ok(())
 }
-
-/// 繰り返す時の、回の始めから次の回の始めまで（秒）。1 回は 0.49 秒で鳴り終わるので、0.3 秒ほど空く。
-const REPEAT_GAP: f64 = 0.8;
 
 /// sine の音 1 つを、`start`（秒）から `length` 秒、強さ `peak` で鳴らし、`decay` 秒で減らす。
 fn note(
