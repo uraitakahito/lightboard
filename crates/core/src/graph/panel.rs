@@ -1,4 +1,4 @@
-//! 相関図で選んだ物のパネル: セッション（`GET /api/network/sessions/{id}`）と、課題（`GET /api/network/tasks/{key}`）の答え。
+//! 時系列で選んだ物のパネル: セッション（`GET /api/network/sessions/{id}`）と、課題（`GET /api/network/tasks/{key}`）の答え。
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};

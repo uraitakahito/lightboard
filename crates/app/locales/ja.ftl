@@ -21,7 +21,7 @@ copy-table = TSV で写す
 # 上の帯
 nav-home = 入口
 nav-board = 現況
-nav-network = 相関図
+nav-network = 時系列
 # 使用量の画面を移した先（token-usage-view）。新しいタブで開く。
 nav-token-usage-view = 使用量 ↗
 # 課題の結びを見る画面（local-issues-view）。新しいタブで開く。
@@ -194,7 +194,7 @@ period-month-before = 前の月
 period-month-after = 次の月
 period-weekdays = 日 月 火 水 木 金 土
 
-# 相関図
+# 時系列
 network-cost-rows = 使用量の行が多すぎて、全部を読めません
 network-session-none = セッション { $id } はありません
 
@@ -424,7 +424,7 @@ verdict-concerns = Concerns
 verdict-reject = Needs changes
 verdict-not-assessed = Not assessed
 
-# 相関図の画面
+# 時系列の画面
 network-total = { $lanes } 課題・{ $sessions } セッション・{ $edges } 線
 network-seen = 見えているのは { $counts }
 network-window = { $from } から { $to } まで
@@ -494,7 +494,7 @@ network-key-coin = 金貨は、課題の期間の額（大きいほど大きい�
 network-key-effort = 形の上の点は、effort（1 つが low、5 つが max）
 network-key-hands = 引くと回り、右のボタンか Shift で動き、ホイールで寄ります。左右の鍵で、時間に沿って進みます
 
-# 相関図で選んだ物のパネル
+# 時系列で選んだ物のパネル
 panel-close = 閉じる
 panel-unread = 読めません（{ $why }）
 panel-latest = 最新: { $event }

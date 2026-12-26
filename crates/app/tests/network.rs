@@ -1,4 +1,4 @@
-//! 相関図の画面: 置き方・指の当たる所・絞り・URL・選んだ物のパネル。
+//! 時系列の画面: 置き方・指の当たる所・絞り・URL・選んだ物のパネル。
 mod common;
 
 use common::{NOW, answer_fetch};
@@ -375,9 +375,9 @@ fn json<T: serde::Serialize>(value: &T) -> Result<Vec<u8>, lightboard_app::Failu
     Ok(serde_json::to_vec(value).unwrap())
 }
 
-/// 相関図を `search` で開き、`url` の読みに `graph` を渡した画面（動きは止める）。
+/// 時系列を `search` で開き、`url` の読みに `graph` を渡した画面（動きは止める）。
 fn opened(search: &str, url: &str, graph: &Graph) -> Harness<'static, App> {
-    let mut app = App::new(Lang::Ja, "/graph/network", search);
+    let mut app = App::new(Lang::Ja, "/timeline", search);
     app.calm(true);
     answer_fetch(&mut app, url, json(graph));
     common::harness(app)
@@ -531,7 +531,7 @@ fn 図の課題を押すと_図は読み直さず_パネルだけを読む() {
     harness.run();
     let (read, moved) = asked(&mut harness);
     // 始めは書き、終わりは書かない（今に付いていく）。
-    assert_eq!(moved, [format!("/graph/network?from={SINCE}&task=APP-12")]);
+    assert_eq!(moved, [format!("/timeline?from={SINCE}&task=APP-12")]);
     let [(id, url)] = &read[..] else {
         panic!("{read:?}");
     };
@@ -571,7 +571,7 @@ fn 選んだ物は_esc_か閉じるで外れ_図は読み直さない() {
         }
         harness.run();
         let (read, moved) = asked(&mut harness);
-        assert_eq!(moved, [format!("/graph/network?from={SINCE}")]);
+        assert_eq!(moved, [format!("/timeline?from={SINCE}")]);
         assert_eq!(read, []);
         assert_eq!(harness.state().status()["panel"], "");
     }
@@ -584,10 +584,9 @@ fn セッションだけの_url_では_期間を_server_に任せる() {
     let mut harness = opened(&format!("?session={id}"), &url, &graph());
     assert!(has(&harness, "app-12-swe.1"));
     // 期間が在れば、図の読みに、選んだ物は付けない。
-    harness.state_mut().moved(
-        "/graph/network",
-        &format!("?to=2026-11-23T00:00&session={id}"),
-    );
+    harness
+        .state_mut()
+        .moved("/timeline", &format!("?to=2026-11-23T00:00&session={id}"));
     let (read, _) = asked(&mut harness);
     let read: Vec<&str> = read.iter().map(|(_, url)| url.as_str()).collect();
     let lanes = format!("{LANES}?to=2026-11-23T00:00");
@@ -600,7 +599,7 @@ fn 期間が替われば_図を読み直す() {
     asked(&mut harness);
     harness
         .state_mut()
-        .moved("/graph/network", "?label=tpm.key:APP-12");
+        .moved("/timeline", "?label=tpm.key:APP-12");
     let (read, _) = asked(&mut harness);
     assert_eq!(read.len(), 1);
     assert_eq!(read[0].1, format!("{LANES}?label=tpm.key:APP-12"));
@@ -687,7 +686,7 @@ fn of_session_with(
     links: &str,
 ) -> Harness<'static, App> {
     let search = format!("?from={SINCE}&session={}", panel.id);
-    let mut app = App::new(lang, "/graph/network", &search);
+    let mut app = App::new(lang, "/timeline", &search);
     app.calm(true);
     let effects = app.take_effects();
     for effect in effects {
@@ -751,7 +750,7 @@ fn セッションのパネルに_今の様子と_起こした線を出す() {
     harness.run();
     assert!(has(&harness, "実際（指定と違う）"));
     asked(&mut harness);
-    // 図の軸の人の名札も同じ字の link なので（相関図の高さの差を広げて、人の札が出るようになった）、パネルの方（右）を押す。
+    // 図の軸の人の名札も同じ字の link なので（時系列の高さの差を広げて、人の札が出るようになった）、パネルの方（右）を押す。
     let links = harness.query_all_by_role_and_label(Kind::Link, "person.1");
     let panel = links.max_by(|a, b| a.rect().left().total_cmp(&b.rect().left()));
     panel.unwrap().click();
@@ -850,7 +849,7 @@ fn 終わったセッションから決まった期間は_選びを外しても_
     harness.run();
     let (read, moved) = asked(&mut harness);
     // 秒の端数は、図を狭めないように、始めは前へ、終わりは後へ。
-    let url = "/graph/network?from=2026-11-12T12:34&to=2026-11-13T12:35";
+    let url = "/timeline?from=2026-11-12T12:34&to=2026-11-13T12:35";
     assert_eq!((read, moved), (vec![], vec![url.to_owned()]));
 }
 
@@ -863,7 +862,7 @@ fn セッションを選んだまま_直近_24_時間を押すと_始めを書�
     harness.get_by_label("直近 24 時間").click();
     harness.run();
     let (read, moved) = asked(&mut harness);
-    assert_eq!(moved, [format!("/graph/network?from={SINCE}&session={id}")]);
+    assert_eq!(moved, [format!("/timeline?from={SINCE}&session={id}")]);
     assert_eq!(read[0].1, format!("{LANES}?from={SINCE}"));
 }
 
@@ -874,7 +873,7 @@ fn 選んだ後に_ブラウザで戻っても_図は読み直さない() {
     harness.run();
     asked(&mut harness);
     for (search, panels) in [("", 0), (&*format!("?from={SINCE}&task=APP-12"), 1)] {
-        harness.state_mut().moved("/graph/network", search);
+        harness.state_mut().moved("/timeline", search);
         let (read, _) = asked(&mut harness);
         assert_eq!(read.len(), panels, "{search}: {read:?}");
         assert_eq!(harness.state().status()["network"], "ready");
@@ -882,7 +881,7 @@ fn 選んだ後に_ブラウザで戻っても_図は読み直さない() {
     // セッションだけの URL は、期間がそのセッションから決まるので、違う図。
     harness
         .state_mut()
-        .moved("/graph/network", "?session=id-app-12-swe.1");
+        .moved("/timeline", "?session=id-app-12-swe.1");
     assert_eq!(asked(&mut harness).0.len(), 2);
 }
 
@@ -909,7 +908,7 @@ fn 読み直しを待つ間に選んでも_知らせの分の読み直しは残�
 #[test]
 fn 図の右のボタンのメニューは_指が離れても残り_押した物を開く() {
     let mut harness = opened("", LANES, &graph());
-    let figure = harness.get_by_role_and_label(Kind::Canvas, "相関図").rect();
+    let figure = harness.get_by_role_and_label(Kind::Canvas, "時系列").rect();
     let view = stage::whole(figure.aspect_ratio()).view(figure);
     let graph = graph();
     let stage = stage::build(&graph, &Look::default(), None);
@@ -943,13 +942,13 @@ fn 図の右のボタンのメニューは_指が離れても残り_押した物
     harness.get_by_label("新しいタブで開く").click();
     harness.run();
     let id = &graph.sessions[session].id;
-    let url = format!("/graph/network?from={SINCE}&session={id}");
+    let url = format!("/timeline?from={SINCE}&session={id}");
     let effects = harness.state_mut().take_effects();
     assert!(effects.contains(&Effect::Open(url)), "{effects:?}");
 }
 
 #[test]
-fn 相関図には_床と板を置かない() {
+fn 時系列には_床と板を置かない() {
     let stage = stage::build(&graph(), &Look::default(), None);
     assert!(!stage.scene.beams.is_empty());
     assert!(stage.scene.patches.is_empty());

@@ -1,4 +1,4 @@
-//! 相関図の画面: メンバーが起こし合った様子を、奥行きが時刻の筒（時のトンネル）で見せる。
+//! 時系列の画面: メンバーが起こし合った様子を、奥行きが時刻の筒（時のトンネル）で見せる。
 //!
 //! 期間とラベルの絞りは URL に在り、server が読み直す。役割・model・effort・字の絞りは、読んだ物の中で隠すだけ。
 pub(crate) mod describe;
@@ -41,7 +41,7 @@ const MINUTE: i64 = 60_000;
 const PANEL: f32 = 400.0;
 const NARROW: f32 = 720.0;
 
-/// 相関図の画面の状態。
+/// 時系列の画面の状態。
 #[derive(Default)]
 pub struct Screen {
     pub graph: Remote<Graph>,

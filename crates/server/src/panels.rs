@@ -1,4 +1,4 @@
-//! 相関図で選んだ物のパネル: `GET /api/network/sessions/{id}`（セッション）と `GET /api/network/tasks/{key}?label=…&from=…&to=…`
+//! 時系列で選んだ物のパネル: `GET /api/network/sessions/{id}`（セッション）と `GET /api/network/tasks/{key}?label=…&from=…&to=…`
 //! （課題。期間とラベルは、図と同じ物）。
 //!
 //! - セッション: 線を辿った先は、読めなければ、その節に訳を入れて返す。使用量は token-usage-view で見るので、聞かない。

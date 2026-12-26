@@ -11,7 +11,7 @@ pub enum Screen {
     Home,
     /// 現況。
     Board,
-    /// 相関図。
+    /// 時系列。
     Network,
     /// メッセージの一覧。
     Messages,
@@ -62,7 +62,7 @@ impl Screen {
         Some(match path {
             "/" => Self::Home,
             "/board" => Self::Board,
-            "/graph/network" => Self::Network,
+            "/timeline" => Self::Network,
             "/messages" => Self::Messages,
             "/messages/tasks" => Self::Tasks,
             "/pages/" => Self::Pages,
@@ -84,7 +84,7 @@ impl Screen {
         match self {
             Self::Home => "/".to_owned(),
             Self::Board => "/board".to_owned(),
-            Self::Network => "/graph/network".to_owned(),
+            Self::Network => "/timeline".to_owned(),
             Self::Messages => "/messages".to_owned(),
             Self::Tasks => "/messages/tasks".to_owned(),
             Self::Task(key) => format!("{TASK}{key}"),

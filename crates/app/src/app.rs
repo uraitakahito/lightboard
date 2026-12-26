@@ -537,7 +537,7 @@ impl App {
         }
         // 聞かない画面に移れば、つなぎは閉じる。次は、つながった所から始まる。
         self.cut &= self.listening();
-        // 移った先の物は、すぐ読む。相関図の、選んだ物だけが替わった時は図を読まないので、読み直しの待ちを残す。
+        // 移った先の物は、すぐ読む。時系列の、選んだ物だけが替わった時は図を読まないので、読み直しの待ちを残す。
         self.stale &= self.screen == Some(Screen::Network) && self.network.same();
         self.title();
         self.reload();

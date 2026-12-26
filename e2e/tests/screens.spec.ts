@@ -27,9 +27,9 @@ const SCREENS: { path: string; state: string; title: string; api: string; saw: (
     want: [[['EA-1', 'work', '作業中: 花壇に植える', true]], [['q2', false], ['b2', false], ['e1', true], ['x1', false], ['d1', true], ['b1', false]], 1, null],
   },
   {
-    path: '/graph/network',
+    path: '/timeline',
     state: 'network',
-    title: '相関図',
+    title: '時系列',
     api: '/api/network/lanes',
     saw: ({ lanes, sessions, cost, ci }) => [lanes.map((lane: any) => lane.key), sessions.length, cost.data.total, ci],
     want: [['EA-1'], 1, 1_500_000, null],
@@ -88,8 +88,8 @@ for (const { path, state, title, api, saw, want } of SCREENS) {
 test('起こしたブラウザの言語が英語なら、英語で出す', async ({ browser }) => {
   const context = await browser.newContext({ locale: 'en-US' });
   const page = await context.newPage();
-  await open(page, '/graph/network', 'network');
-  await expect(page).toHaveTitle('Network · lightboard');
+  await open(page, '/timeline', 'network');
+  await expect(page).toHaveTitle('Timeline · lightboard');
   await context.close();
 });
 
@@ -106,14 +106,14 @@ test('課題の一覧で Key を探して開き、戻る・進むで行き来で
   await expectState(page, 'screen', '/messages/tasks/EA-1');
 });
 
-test('相関図で選んだ課題とセッションは、右に開き、図は読み直さない', async ({ page }) => {
+test('時系列で選んだ課題とセッションは、右に開き、図は読み直さない', async ({ page }) => {
   const problems = collectProblems(page);
   const lanes: string[] = [];
   page.on('request', (r) => {
     if (new URL(r.url()).pathname === '/api/network/lanes') lanes.push(r.url());
   });
   const task = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/network/tasks/EA-1');
-  await open(page, '/graph/network?task=EA-1', 'network');
+  await open(page, '/timeline?task=EA-1', 'network');
   await expectState(page, 'panel', 'ready');
   const panel = await (await task).json();
   expect(panel.messages.data).toMatchObject({ count: 4, project: PROJECT });
@@ -122,7 +122,7 @@ test('相関図で選んだ課題とセッションは、右に開き、図は�
   expect(new URL(page.url()).searchParams.get('task')).toBeNull();
   const session = page.waitForResponse((r) => new URL(r.url()).pathname.startsWith('/api/network/sessions/'));
   const links = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/links');
-  await page.goto(`/graph/network?session=${panel.lane.sessions[0].id}`);
+  await page.goto(`/timeline?session=${panel.lane.sessions[0].id}`);
   await expectState(page, 'panel', 'ready');
   // 使用量は token-usage-view で見る。パネルの答えに使用量の欄は無く、link の頭は /api/links から読む。
   const answer = await (await session).json();

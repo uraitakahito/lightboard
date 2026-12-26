@@ -95,7 +95,7 @@ done
 # 画面: どの path でも同じ HTML で、CSP が付く（crates/server/src/lib.rs の csp と同じ字）。
 csp="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self'; connect-src 'self'; frame-src http://127.0.0.1:8801; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 curl -fsS -o "$tmp/index.html" "$url/"
-for path in / /board /graph/network /pages/ /messages /messages/tasks /messages/tasks/K-1; do
+for path in / /board /timeline /pages/ /messages /messages/tasks /messages/tasks/K-1; do
   curl -fsS -D "$tmp/head.txt" -o "$tmp/page.html" "$url$path"
   has "$tmp/head.txt" "content-security-policy: $csp"
   has "$tmp/head.txt" 'content-type: text/html; charset=utf-8'
@@ -105,11 +105,14 @@ test "$(code "$url/no/such")" = 404
 # ブラウザが無い path を開いたら、同じ HTML を 404 で返す。
 test "$(curl -s -o "$tmp/page.html" -w '%{http_code}' -H 'Accept: text/html' "$url/no/such")" = 404
 cmp "$tmp/index.html" "$tmp/page.html"
-# callboard の前の URL は、今の URL へ送る。
-curl -s -D "$tmp/head.txt" -o /dev/null "$url/actors/s-1"
+# 前の引数の名と終わりの「/」は、今の URL へ送る。
+curl -s -D "$tmp/head.txt" -o /dev/null "$url/pages?actor=s-1"
 has "$tmp/head.txt" 'HTTP/1.1 308 Permanent Redirect'
-has "$tmp/head.txt" 'location: /graph/network?session=s-1'
+has "$tmp/head.txt" 'location: /pages/?session=s-1'
 has "$tmp/head.txt" 'cache-control: no-store'
+# 時系列の画面の前の URL（前の名は相関図）と、callboard の前の URL は送らない（roster の t-u35f）。
+test "$(code "$url/graph/network?session=s-1")" = 404
+test "$(code "$url/actors/s-1")" = 404
 # 移した Four Keys の画面は、four-keys-view（設定の link の頭）へ、引数ごと送る。
 curl -s -D "$tmp/head.txt" -o /dev/null "$url/four-keys/?recorded=true"
 has "$tmp/head.txt" 'HTTP/1.1 308 Permanent Redirect'

@@ -31,7 +31,7 @@ const WORK_PAGE_SIZE: i32 = 1000;
 /// セッションの居た project（folder の path）のラベル。
 const PROJECT: &str = "tpm.project";
 
-/// 相関図のセッションを引くページの上限。
+/// 時系列のセッションを引くページの上限。
 const LANES_MAX_PAGES: usize = 10;
 
 /// みな引くセッション。
@@ -43,7 +43,7 @@ pub enum Sessions<'a> {
     Key(&'a str),
 }
 
-/// 期間の内の、使用量の行（ListUsage のページを、みな引いた物。相関図の額に使う）。
+/// 期間の内の、使用量の行（ListUsage のページを、みな引いた物。時系列の額に使う）。
 pub struct UsageRows {
     /// セッションの id と、その行。
     pub rows: Vec<(String, Usage)>,

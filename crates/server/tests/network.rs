@@ -1,4 +1,4 @@
-//! `GET /api/network/lanes`: 相関図の材料。上流に何を聞くか・節ごとの成否・誤りを見る。置き方の細かい決まりは core の試験
+//! `GET /api/network/lanes`: 時系列の材料。上流に何を聞くか・節ごとの成否・誤りを見る。置き方の細かい決まりは core の試験
 //! （`graph_lanes`・`graph_ci`）が見る。
 mod common;
 

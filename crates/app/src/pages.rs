@@ -885,7 +885,7 @@ impl Rows<'_> {
         link(ui, &label, &href, self.follow).on_hover_text(target);
     }
 
-    /// 役割・workspace・送り手（押すと、相関図のそのセッション）。
+    /// 役割・workspace・送り手（押すと、時系列のそのセッション）。
     fn foot(&mut self, ui: &mut Ui, page: &Page) {
         let mute = colors(ui).mute;
         let small = |text: &str| RichText::new(text).small().color(mute);
@@ -899,7 +899,7 @@ impl Rows<'_> {
     }
 }
 
-/// 送り手の名。castlist が知るセッションなら、相関図でそのセッションを選ぶ link。付随する id は、重ねると出る。
+/// 送り手の名。castlist が知るセッションなら、時系列でそのセッションを選ぶ link。付随する id は、重ねると出る。
 pub fn sent_by(ui: &mut Ui, sender: &Sender, follow: &mut Vec<Follow>) {
     match &sender.session {
         Some(session) => {
