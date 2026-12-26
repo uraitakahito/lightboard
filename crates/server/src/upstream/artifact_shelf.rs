@@ -3,6 +3,7 @@ use artifact_shelf_client::Client;
 use artifact_shelf_client::operation::create_file::{CreateFileError, CreateFileOutput};
 use artifact_shelf_client::operation::get_file_rules::GetFileRulesOutput;
 use artifact_shelf_client::operation::get_page_facets::GetPageFacetsOutput;
+use artifact_shelf_client::operation::get_shrink_status::GetShrinkStatusOutput;
 use artifact_shelf_client::operation::list_files::ListFilesOutput;
 use artifact_shelf_client::operation::list_pages::ListPagesOutput;
 use artifact_shelf_client::types::ReviewOf;
@@ -164,6 +165,17 @@ impl Upstream<Client> {
     pub async fn file_rules(&self) -> Result<GetFileRulesOutput, Failure> {
         self.client
             .get_file_rules()
+            .customize()
+            .mutate_request(ask())
+            .send()
+            .await
+            .map_err(|e| self.failure(&e))
+    }
+
+    /// 縮め（古い画像を WebP にする）の今（2.3.0 から。前の版は持たない）。
+    pub async fn shrink(&self) -> Result<GetShrinkStatusOutput, Failure> {
+        self.client
+            .get_shrink_status()
             .customize()
             .mutate_request(ask())
             .send()

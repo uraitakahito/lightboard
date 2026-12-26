@@ -6,17 +6,20 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use artifact_shelf_client::Client;
+use artifact_shelf_client::operation::get_shrink_status::GetShrinkStatusOutput;
 use artifact_shelf_client::types::{
     FacetCount, File as FileRecord, Page as Record, Sender as Placed,
 };
 use axum::Json;
 use axum::extract::State;
 use axum::http::Uri;
+use lightboard_core::clock;
 use lightboard_core::pages::{
     Choice, Counts, File, FileType, Files, Page, Pages, Party, Reply, Review, Sender, Session,
-    takes_files,
+    Shrink, ShrinkRun, ShrinkState, takes_files,
 };
 use lightboard_core::section::Section;
+use time::OffsetDateTime;
 use tokio::time::Instant;
 
 use crate::REQUEST_TIMEOUT;
@@ -96,7 +99,13 @@ pub async fn pages(
             async { tokio::try_join!(shelf.files(&project, &key, PAGE_SIZE), shelf.file_rules()) };
         Some(extra(shelf, "file", deadline, both).await)
     };
-    let (found, counts, files) = tokio::join!(found, counted, filed);
+    let shrunk = async {
+        match first {
+            true => Some(extra(shelf, "縮め", deadline, shelf.shrink()).await),
+            false => None,
+        }
+    };
+    let (found, counts, files, shrink) = tokio::join!(found, counted, filed, shrunk);
     let (found, reviews) = found.map_err(|e| e.refusal(shelf.name))?;
     let review = |review: artifact_shelf_client::types::ReviewOf| Review {
         target: review.target,
@@ -137,7 +146,36 @@ pub async fn pages(
                 max_bytes: rules.max_bytes,
             })
         }),
+        shrink: shrink.map(|shrink| {
+            let now = clock::millis(OffsetDateTime::now_utc());
+            shrink.map(|status| shrink_of(status, now))
+        }),
     }))
+}
+
+/// 縮めの今を、画面の形にして見立てる。
+fn shrink_of(status: GetShrinkStatusOutput, now: i64) -> Shrink {
+    let run = |run: artifact_shelf_client::types::ShrinkRun| ShrinkRun {
+        finished_at: millis(run.finished_at),
+        shrunk: run.shrunk.into(),
+        skipped: run.skipped.into(),
+        failed: run.failed.into(),
+        stopped: run.stopped,
+    };
+    let mut shrink = Shrink {
+        enabled: status.enabled,
+        running: status.running,
+        threshold_bytes: status.threshold_bytes,
+        pending_count: status.pending_count,
+        pending_bytes: status.pending_bytes,
+        shrunk_count: status.shrunk_count,
+        saved_bytes: status.saved_bytes,
+        last_shrunk_at: status.last_shrunk_at.map(millis),
+        last_run: status.last_run.map(run),
+        state: ShrinkState::Fine,
+    };
+    shrink.state = ShrinkState::judge(&shrink, now);
+    shrink
 }
 
 /// 一覧に添える物を、[`CANDIDATE_TIMEOUT`] と `deadline` の、早い方までに引く。`what` は、記録に書く名。

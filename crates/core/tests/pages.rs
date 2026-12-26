@@ -152,3 +152,95 @@ fn 印の知らせは_その行の_返事と判定と見た物だけを替える
     mark(r#"{"path": "/p/A-1/review-9.html"}"#).apply(&mut rows);
     assert_eq!(rows, before);
 }
+
+/// 縮めの今（見立ての前）。前の回は通り、候補は線の下。
+fn shrink_status() -> lightboard_core::pages::Shrink {
+    use lightboard_core::pages::{Shrink, ShrinkRun, ShrinkState};
+    Shrink {
+        enabled: true,
+        running: false,
+        threshold_bytes: 100,
+        pending_count: 1,
+        pending_bytes: 50,
+        shrunk_count: 10,
+        saved_bytes: 1_000,
+        last_shrunk_at: Some(1_000),
+        last_run: Some(ShrinkRun {
+            finished_at: 1_000,
+            shrunk: 10,
+            skipped: 0,
+            failed: 0,
+            stopped: None,
+        }),
+        state: ShrinkState::Fine,
+    }
+}
+
+#[test]
+fn 縮めは_落ちた回と_線を越えて2日より進まない時だけ目立たせる() {
+    use lightboard_core::pages::{SHRINK_STALE_MS, ShrinkRun, ShrinkState};
+    let judge = |change: &dyn Fn(&mut lightboard_core::pages::Shrink), now: i64| {
+        let mut shrink = shrink_status();
+        change(&mut shrink);
+        ShrinkState::judge(&shrink, now)
+    };
+    let long_after = 1_000 + SHRINK_STALE_MS + 1;
+    // 線の下なら、何日縮めていなくても目立たせない（縮めは線を越えた時だけ動く）。
+    assert_eq!(judge(&|_| {}, long_after), ShrinkState::Fine);
+    let over = |s: &mut lightboard_core::pages::Shrink| s.pending_bytes = 101;
+    assert_eq!(judge(&over, 1_000 + SHRINK_STALE_MS), ShrinkState::Fine);
+    assert_eq!(judge(&over, long_after), ShrinkState::Behind);
+    // 走っている間は、古くても黄にしない（置き場は線を越えるとすぐ回を始める）。
+    let going = |s: &mut lightboard_core::pages::Shrink| {
+        over(s);
+        s.running = true;
+    };
+    assert_eq!(judge(&going, long_after), ShrinkState::Fine);
+    // 前に縮めたのは古いが、前の回は近くに終わった（縮める物が無かった）。
+    let ended = |s: &mut lightboard_core::pages::Shrink| {
+        over(s);
+        if let Some(run) = s.last_run.as_mut() {
+            run.finished_at = long_after - 1;
+        }
+    };
+    assert_eq!(judge(&ended, long_after), ShrinkState::Fine);
+    // 1 度も走っておらず、今も走っていないのに、線を越えている。走っていれば黄にしない。
+    let never = |s: &mut lightboard_core::pages::Shrink| {
+        s.pending_bytes = 101;
+        s.last_shrunk_at = None;
+        s.last_run = None;
+    };
+    assert_eq!(judge(&never, 0), ShrinkState::Behind);
+    let first = |s: &mut lightboard_core::pages::Shrink| {
+        never(s);
+        s.running = true;
+    };
+    assert_eq!(judge(&first, 0), ShrinkState::Fine);
+    // 長さの上限・止める合図で止めた回は、落ちではない。
+    for (stopped, state) in [
+        ("time-limit", ShrinkState::Fine),
+        ("closing", ShrinkState::Fine),
+        ("db: busy", ShrinkState::Failed),
+        ("wait: x", ShrinkState::Failed),
+    ] {
+        let set = |s: &mut lightboard_core::pages::Shrink| {
+            s.last_run = Some(ShrinkRun {
+                stopped: Some(stopped.to_owned()),
+                ..shrink_status().last_run.unwrap()
+            });
+        };
+        assert_eq!(judge(&set, 2_000), state, "{stopped}");
+    }
+    let failed = |s: &mut lightboard_core::pages::Shrink| {
+        if let Some(run) = s.last_run.as_mut() {
+            run.failed = 1;
+        }
+    };
+    assert_eq!(judge(&failed, 2_000), ShrinkState::Failed);
+    // 止めてあれば、ほかより先に「止めてある」。
+    let off = |s: &mut lightboard_core::pages::Shrink| {
+        s.enabled = false;
+        s.pending_bytes = 101;
+    };
+    assert_eq!(judge(&off, long_after), ShrinkState::Off);
+}
