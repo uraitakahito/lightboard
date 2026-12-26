@@ -43,7 +43,10 @@ fn どの画面にも_右下の角に版の透かしを_1_つ出す() {
                 "{lang:?} {path}: {rect:?}"
             );
             // 窓の下の端から空けた高さの内に収まる。
-            assert!(rect.top() >= 800.0 - mark::ROOM, "{lang:?} {path}: {rect:?}");
+            assert!(
+                rect.top() >= 800.0 - mark::ROOM,
+                "{lang:?} {path}: {rect:?}"
+            );
         }
     }
 }

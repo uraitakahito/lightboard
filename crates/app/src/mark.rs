@@ -20,7 +20,7 @@ const SIZE: f32 = 11.0;
 
 /// 透かしの `Area` の id（試験が、浮かべた板と分けるため）。
 pub fn id() -> Id {
-    Id::new("version-mark")
+    Id::unique("version-mark")
 }
 
 /// 下に [`ROOM`] の余白を足した枠（中身の欄の枠 `frame` から）。
@@ -41,7 +41,10 @@ pub fn show(ctx: &Context) {
         Theme::Dark => 0.6,
         Theme::Light => 0.85,
     });
-    let text = t_with("version-mark", [("version", env!("CARGO_PKG_VERSION").into())]);
+    let text = t_with(
+        "version-mark",
+        [("version", env!("CARGO_PKG_VERSION").into())],
+    );
     Area::new(id())
         .order(Order::Middle)
         .interactable(false)

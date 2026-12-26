@@ -733,81 +733,84 @@ impl App {
         let saved = self.saved_lines();
         // 下に透かしの余白を取る（巻き物の終わりの行が、透かしの下に入らないように）。
         let central = mark::roomy(Frame::central_panel(ui.style()));
-        CentralPanel::default().frame(central).show(ui, |ui| match &self.screen {
-            Some(Screen::Settings(topic)) => {
-                let now = settings::screen::Now {
-                    settings: &self.settings,
-                    lang: self.lang,
-                    sound: sound_now,
-                    saved: &saved,
-                    asking: self.asking,
-                };
-                let about = |ui: &mut Ui, follow: &mut Vec<Follow>| {
+        CentralPanel::default()
+            .frame(central)
+            .show(ui, |ui| match &self.screen {
+                Some(Screen::Settings(topic)) => {
+                    let now = settings::screen::Now {
+                        settings: &self.settings,
+                        lang: self.lang,
+                        sound: sound_now,
+                        saved: &saved,
+                        asking: self.asking,
+                    };
+                    let about = |ui: &mut Ui, follow: &mut Vec<Follow>| {
+                        reload = remote(ui, &self.home, |ui, home| {
+                            about_screen(ui, home, self.links.data(), follow);
+                        });
+                    };
+                    let body = settings::screen::body(ui, *topic, &now, &back, &mut follow, about);
+                    changed = Some(body);
+                }
+                Some(Screen::Home) => {
                     reload = remote(ui, &self.home, |ui, home| {
-                        about_screen(ui, home, self.links.data(), follow);
+                        ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+                            for (screen, about) in SCREENS.iter().zip(about()).skip(1) {
+                                ui.horizontal_wrapped(|ui| {
+                                    let (name, path) =
+                                        (format!("{} →", name(screen)), screen.path());
+                                    link::link(ui, &name, &path, &mut follow);
+                                    note(ui, about);
+                                });
+                            }
+                            heading(ui, t("home-services"));
+                            home.services.iter().for_each(|s| service(ui, s));
+                            link::link(ui, &t("home-licenses"), LICENSES, &mut follow);
+                        });
                     });
-                };
-                let body = settings::screen::body(ui, *topic, &now, &back, &mut follow, about);
-                changed = Some(body);
-            }
-            Some(Screen::Home) => {
-                reload = remote(ui, &self.home, |ui, home| {
-                    ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-                        for (screen, about) in SCREENS.iter().zip(about()).skip(1) {
-                            ui.horizontal_wrapped(|ui| {
-                                let (name, path) = (format!("{} →", name(screen)), screen.path());
-                                link::link(ui, &name, &path, &mut follow);
-                                note(ui, about);
-                            });
-                        }
-                        heading(ui, t("home-services"));
-                        home.services.iter().for_each(|s| service(ui, s));
-                        link::link(ui, &t("home-licenses"), LICENSES, &mut follow);
-                    });
-                });
-            }
-            Some(Screen::Network) => {
-                reload |= self.network.show(ui, self.cut, self.calm, &mut follow);
-            }
-            Some(Screen::Board) => {
-                let around = board::Around {
-                    now,
-                    cut: self.cut,
-                    calm: self.calm,
-                    crown: self.settings.crown,
-                    links: self.links.data(),
-                };
-                reload = self.board.show(ui, &around, &mut follow);
-                if let Some(url) = self.board.take_want() {
-                    self.fetch(&url, |app| &mut app.board.trails.old);
                 }
-                let folded = self.board.take_save();
-                let save = folded.map(|value| Effect::Save(board::cards::FOLDED, value));
-                self.effects.extend(save);
-            }
-            Some(Screen::Messages) => {
-                let density = self.messages.density();
-                reload = self.messages.show(ui, self.cut, &mut follow);
-                // 続きは、足が見えた時だけ読む（足は、描いた時に分かる）。
-                more = self.messages.more_url();
-                if self.messages.density() != density {
-                    let density = self.messages.density().to_owned();
-                    self.effects.push(Effect::Save(messages::DENSITY, density));
+                Some(Screen::Network) => {
+                    reload |= self.network.show(ui, self.cut, self.calm, &mut follow);
                 }
-            }
-            Some(Screen::Pages) => {
-                let links = self.links.data();
-                let effects = &mut self.effects;
-                reload = self.pages.show(ui, self.cut, links, &mut follow, effects);
-                more_pages = self.pages.more_url();
-            }
-            Some(Screen::Tasks) => reload = self.tasks.show(ui, now, self.cut, &mut follow),
-            Some(Screen::Task(_)) => reload = self.task.show(ui, now, self.cut, &mut follow),
-            _ => {
-                ui.label(t("no-screen"));
-                link::link(ui, &t("no-screen-home"), "/", &mut follow);
-            }
-        });
+                Some(Screen::Board) => {
+                    let around = board::Around {
+                        now,
+                        cut: self.cut,
+                        calm: self.calm,
+                        crown: self.settings.crown,
+                        links: self.links.data(),
+                    };
+                    reload = self.board.show(ui, &around, &mut follow);
+                    if let Some(url) = self.board.take_want() {
+                        self.fetch(&url, |app| &mut app.board.trails.old);
+                    }
+                    let folded = self.board.take_save();
+                    let save = folded.map(|value| Effect::Save(board::cards::FOLDED, value));
+                    self.effects.extend(save);
+                }
+                Some(Screen::Messages) => {
+                    let density = self.messages.density();
+                    reload = self.messages.show(ui, self.cut, &mut follow);
+                    // 続きは、足が見えた時だけ読む（足は、描いた時に分かる）。
+                    more = self.messages.more_url();
+                    if self.messages.density() != density {
+                        let density = self.messages.density().to_owned();
+                        self.effects.push(Effect::Save(messages::DENSITY, density));
+                    }
+                }
+                Some(Screen::Pages) => {
+                    let links = self.links.data();
+                    let effects = &mut self.effects;
+                    reload = self.pages.show(ui, self.cut, links, &mut follow, effects);
+                    more_pages = self.pages.more_url();
+                }
+                Some(Screen::Tasks) => reload = self.tasks.show(ui, now, self.cut, &mut follow),
+                Some(Screen::Task(_)) => reload = self.task.show(ui, now, self.cut, &mut follow),
+                _ => {
+                    ui.label(t("no-screen"));
+                    link::link(ui, &t("no-screen-home"), "/", &mut follow);
+                }
+            });
         // どの画面にも、右下の角に版の透かし。
         mark::show(ui.ctx());
         if reload {

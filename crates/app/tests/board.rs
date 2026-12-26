@@ -1964,11 +1964,15 @@ fn 広い窓の下の板は_右下の透かしの分を空け_上の板との隙
         let mark = mark_rect(harness);
         let rects = cards(harness);
         assert_eq!(rects.len(), 5, "{what}");
-        let (top, low): (Vec<Rect>, Vec<Rect>) =
-            rects.into_iter().partition(|rect| rect.top() < size.y / 2.0);
+        let (top, low): (Vec<Rect>, Vec<Rect>) = rects
+            .into_iter()
+            .partition(|rect| rect.top() < size.y / 2.0);
         assert_eq!((top.len(), low.len()), (2, 3), "{what}");
         for card in top.iter().chain(&low) {
-            assert!(!card.intersects(mark), "{what}: 板 {card:?} が透かし {mark:?} に重なる");
+            assert!(
+                !card.intersects(mark),
+                "{what}: 板 {card:?} が透かし {mark:?} に重なる"
+            );
         }
         for card in &low {
             // 下の板の下の端は、透かしの上の端より上（窓の下の端から、透かしのために空けた高さより上）。
@@ -1979,13 +1983,20 @@ fn 広い窓の下の板は_右下の透かしの分を空け_上の板との隙
             // 上の板と下の板の間に、板どうしの隙間（12px）が残る。
             for upper in &top {
                 if upper.max.x > card.min.x && upper.min.x < card.max.x {
-                    assert!(card.top() - upper.bottom() >= 11.5, "{what}: {upper:?} と {card:?}");
+                    assert!(
+                        card.top() - upper.bottom() >= 11.5,
+                        "{what}: {upper:?} と {card:?}"
+                    );
                 }
             }
         }
     };
     check(&harness, "開いた板");
-    for name in ["メンバー", "CI（直近 3 時間）", "片付いた物（直近 24 時間）"] {
+    for name in [
+        "メンバー",
+        "CI（直近 3 時間）",
+        "片付いた物（直近 24 時間）",
+    ] {
         harness.get_by_label(&format!("{name}をたたむ")).click();
         harness.run();
         harness.run();
