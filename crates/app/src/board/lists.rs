@@ -793,7 +793,10 @@ fn faint(ui: &mut Ui, text: String) -> Response {
 
 /// メンバーを呼ぶ名。
 fn called(member: &Member) -> &str {
-    member.address.as_deref().unwrap_or(&member.name)
+    member
+        .address
+        .as_deref()
+        .map_or(&member.name, super::plan::called)
 }
 
 /// 名の下に、役割の色の線を引く。

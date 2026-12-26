@@ -7,7 +7,7 @@ use egui::{Order, Rect, Vec2, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use lightboard_app::board::cards::FOLDED;
-use lightboard_app::board::plan::{RISE, lift, plan};
+use lightboard_app::board::plan::{RISE, called, lift, plan};
 use lightboard_app::network::stage::Role;
 use lightboard_app::settings::{Repeat, SETTINGS};
 use lightboard_app::sound::{Bell, REMEMBER, fresh};
@@ -385,6 +385,23 @@ fn 浮くのは輪の島の者だけで_真ん中と_director_の輪の島は浮
     assert_eq!(y("tpm"), garden.at[1]);
     assert_eq!(y("boss"), hq.at[1]);
     assert_eq!(y("shared"), hq.at[1]);
+}
+
+#[test]
+fn 共通の_devops_の島の名は_devops_の_key_でなく_devops_と書く() {
+    assert_eq!(called("devops"), "DevOps");
+    assert_eq!(called("tpm"), "tpm");
+    assert_eq!(called("t-nast"), "t-nast");
+    let mut members = company().members.ready().unwrap().clone();
+    let n = members.iter().position(|m| m.id == "shared").unwrap();
+    members[n].address = Some("devops".to_owned());
+    let plan = plan(&members);
+    let names: Vec<&str> = plan.hubs[1]
+        .islands
+        .iter()
+        .map(|island| &*island.name)
+        .collect();
+    assert_eq!(names, ["DevOps"]);
 }
 
 #[test]
