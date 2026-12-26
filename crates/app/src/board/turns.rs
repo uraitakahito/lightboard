@@ -25,6 +25,39 @@ pub fn across(answerer: Answerer) -> bool {
     matches!(answerer, Answerer::OtherTpm | Answerer::Director)
 }
 
+/// メンバー `member` の、返事の無い頼み（`turns` の並びで最初の 1 つ）。名札の「答えを待つ」と、浮く段（[`super::plan::lift`]）の
+/// 両方がこれで選ぶので、頼みが 2 つ以上あっても同じ 1 つを読む。
+pub fn asking<'a>(turns: impl IntoIterator<Item = &'a Turn>, member: &Member) -> Option<&'a Turn> {
+    turns
+        .into_iter()
+        .find(|turn| turn.from_id.as_deref() == Some(&member.id))
+}
+
+/// 頼みの答える者で決まる、浮く段（1〜3）と糸の色の役（線の色 [`color`] と同じ役）: CEO 3・TPM とほかの TPM と Director 2・
+/// レビュー 1。
+pub fn level(answerer: Answerer) -> (u8, Role) {
+    match answerer {
+        Answerer::Pm => (3, Role::Human),
+        Answerer::Tpm | Answerer::OtherTpm => (2, Role::Tpm),
+        Answerer::Director => (2, Role::Director),
+        Answerer::Review => (1, Role::StaffEngineer),
+    }
+}
+
+/// 頼み `turn`（課題 `task` の）の、返事待ちのページ（CEO への確認は CEO の返事待ち、レビューはレビューの依頼書）。左の一覧が
+/// 行にするのと同じ結び（同じ project と課題の Key）。ほかの答える者の頼みには、ページを結ばない。
+pub fn page_of<'a>(board: &'a Board, task: &Task, turn: &Turn) -> Option<&'a Page> {
+    let shelf = board.pages.ready()?;
+    let pages = match turn.answerer {
+        Answerer::Pm => &shelf.waiting,
+        Answerer::Review => &shelf.reviews,
+        _ => return None,
+    };
+    pages
+        .iter()
+        .find(|page| page.project == task.project && page.key == task.key)
+}
+
 /// 今の答える番の全部。
 pub fn all(board: &Board) -> impl Iterator<Item = &Turn> {
     let flow = board.messages.ready();
@@ -52,7 +85,7 @@ pub fn is_standby(board: &Board, member: &Member) -> bool {
         .wait
         .as_ref()
         .is_some_and(|wait| wait.kind == WaitKind::Tpm);
-    let asking = all(board).any(|turn| turn.from_id.as_deref() == Some(&member.id));
+    let asking = asking(all(board), member).is_some();
     let busy = member.pace == Pace::Busy;
     complete(board)
         && waits

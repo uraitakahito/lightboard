@@ -470,7 +470,24 @@ pub fn kind(heading: &str) -> String {
         DIRECTOR_NOTIFY => t("kind-director-notify"),
         INSTRUCT => t("kind-instruct"),
         REPORT_DIRECTOR => t("kind-report-director"),
+        "note" => t("kind-note"),
+        "copy" => t("kind-copy"),
         other => other.to_owned(),
+    }
+}
+
+/// 「送り手 → 受け手」と名を前に出す一覧の行（現況の今の流れ・まだ届いていないメッセージ・畳んだ見出し）の、種類の字。宛先は
+/// 行の受け手で読むので、[`kind`] の字から宛先の名を外す（CEO の決め、t-nast confirm-9 の項目 1 の A）。名を出さない所（名札・
+/// 左の板・課題とメッセージの画面）は [`kind`] のまま。
+pub fn way_kind(heading: &str) -> String {
+    match heading {
+        "ask-pm" | "ask-ceo" => t("way-ask-pm"),
+        "ask-tpm" | "ask-lead" => t("way-ask-tpm"),
+        "ask-devops" | ASK_DIRECTOR | ASK_OTHER_TPM => t("way-ask"),
+        DIRECTOR_NOTIFY | REPORT_DIRECTOR => t("way-answer-or-notice"),
+        INSTRUCT => t("way-instruct"),
+        NOTIFY_OTHER_TPM => t("kind-notify"),
+        other => kind(other),
     }
 }
 
@@ -659,5 +676,43 @@ mod tests {
             assert_ne!(kind(ASK_DIRECTOR), comet(ASK_DIRECTOR));
             assert_eq!(comet("unknown-heading"), "unknown-heading");
         }
+    }
+
+    #[test]
+    fn 送り手と受け手を出す行の種類は宛先の名を外し_note_と_copy_は画面の言葉() {
+        crate::i18n::set(Lang::Ja);
+        let ja = [
+            ("ask-ceo", "確認"),
+            ("ask-tpm", "相談"),
+            ("ask-lead", "相談"),
+            ("ask-devops", "頼み"),
+            (ASK_DIRECTOR, "頼み"),
+            (ASK_OTHER_TPM, "頼み"),
+            (DIRECTOR_NOTIFY, "答え・知らせ"),
+            (REPORT_DIRECTOR, "答え・知らせ"),
+            (INSTRUCT, "指示"),
+            (NOTIFY_OTHER_TPM, "知らせ"),
+            ("ask-review", "レビュー依頼"),
+            ("brief", "依頼書"),
+            ("note", "一言"),
+            ("copy", "写し"),
+        ];
+        for (heading, label) in ja {
+            let got = way_kind(heading);
+            assert_eq!(got, label, "{heading}");
+            for name in ["Director", "TPM", "DevOps", "CEO", "Tech Lead"] {
+                assert!(!got.contains(name), "{heading}: {got}");
+            }
+        }
+        // 名を出さない所の字（名札・左の板・課題の画面）は、宛先の名を持ったまま。
+        assert_eq!(kind("ask-ceo"), "CEO に確認");
+        assert_eq!(kind("note"), "一言");
+        assert_eq!(kind("copy"), "写し");
+        crate::i18n::set(Lang::En);
+        assert_eq!(way_kind("ask-devops"), "Ask");
+        assert_eq!(way_kind(DIRECTOR_NOTIFY), "Answer or notice");
+        assert_eq!(kind("note"), "Note");
+        assert_eq!(kind("copy"), "Copy");
+        assert_eq!(kind("ask-devops"), "Ask DevOps");
     }
 }

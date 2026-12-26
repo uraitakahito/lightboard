@@ -102,6 +102,13 @@ impl Folds {
         self.0[card.index()]
     }
 
+    /// 板を開く。たたんでいたなら `true`（覚え直す）。
+    pub fn open(&mut self, card: Card) -> bool {
+        let folded = self.folded(card);
+        self.0[card.index()] = false;
+        folded
+    }
+
     fn flip(&mut self, card: Card) {
         self.0[card.index()] ^= true;
     }

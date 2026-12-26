@@ -104,6 +104,13 @@ pub struct Map {
     /// 目を収める枠の、描く枠の内での余り（左上と右下）。板をたたむ・開くと替わるので、目と同じ速さで寄せる。描く枠に対する
     /// 余りで持つので、描く枠が動いても（巻き取り・窓の大きさ）、収める枠は遅れずに付いてくる。
     inset: Option<[Vec2; 2]>,
+    /// カーソルの合った返事待ちの線（頼みの id。その回だけ）と、押して留めた線。どちらの粒も止める。
+    bead_near: Option<String>,
+    bead_pin: Option<String>,
+    /// 前の回に出した線の札の枠（札の上では、図の当たりを見ない）。
+    card_rect: Option<Rect>,
+    /// 線の札の「左の一覧で見る」で押した、一覧の行の id（現況の画面が取り、行へ送って光らせる）。
+    reveal: Option<String>,
 }
 
 /// 図の上に浮かべた板。
@@ -129,9 +136,10 @@ struct Tag {
 
 impl Map {
     /// 新しい答えに合わせる。`news` は、新しいメッセージ（古い順）。
-    pub fn renew(&mut self, members: &[Member], mut news: Vec<Hop>) {
+    /// `turns` は今の答える番（浮く段を、名札と同じ頼みで決める）。
+    pub fn renew(&mut self, members: &[Member], mut news: Vec<Hop>, turns: &[&Turn]) {
         self.members = members.into();
-        self.plan = plan(members);
+        self.plan = plan(members, turns);
         self.spots
             .retain(|id, _| members.iter().any(|member| member.id == *id));
         news.drain(..news.len().saturating_sub(MOST));
@@ -142,6 +150,11 @@ impl Map {
     pub fn clear(&mut self) {
         self.flights.clear();
         self.news.clear();
+    }
+
+    /// 線の札の「左の一覧で見る」で押した、一覧の行の id（1 度だけ返す）。
+    pub fn take_reveal(&mut self) -> Option<String> {
+        self.reveal.take()
     }
 
     /// 描く。`cover` は、図の上に浮かべた板（在れば、ホイールで寄る）。
@@ -235,6 +248,11 @@ impl Map {
         }
         self.headings(&painter, &view, members, rects, time);
         let under = response.hover_pos().filter(|_| !response.dragged());
+        // 線の札の上では、図の物を拾わない（札のボタンが受ける）。
+        let on_card = under
+            .zip(self.card_rect)
+            .is_some_and(|(at, card)| card.contains(at));
+        let under = under.filter(|_| !on_card);
         let hit = under.and_then(|at| self.hit(&view, members, at));
         let hit = hit.filter(|_| !on_tag).map(|n| &members[n]);
         if response.secondary_clicked() {
@@ -246,6 +264,26 @@ impl Map {
         if trail.is_some() {
             ui.set_cursor_icon(CursorIcon::PointingHand);
         }
+        // メンバーにも跡にも合わなければ、返事待ちの線を拾う（先の順: 玉 > 跡 > 線）。
+        let line = under.filter(|_| hit.is_none() && !on_tag && trail.is_none());
+        let line = line.and_then(|at| self.line_at(&view, board, at));
+        if line.is_some() {
+            ui.set_cursor_icon(CursorIcon::PointingHand);
+        }
+        if response.clicked() && !on_card {
+            let other = hit.is_some() || trail.is_some() || on_tag;
+            self.bead_pin = pinned(self.bead_pin.take(), line.as_deref(), other);
+        }
+        if ui.input(|input| input.key_pressed(egui::Key::Escape)) {
+            self.bead_pin = None;
+        }
+        // 札の上へカーソルを動かしても、合わせた線の札を残す（ボタンを押せるように）。
+        if !on_card {
+            self.bead_near = line;
+        }
+        let mut avoid = rects.to_vec();
+        avoid.extend_from_slice(&placed);
+        self.card(ui, &painter, &view, board, now, &avoid, follow);
         if let Some(id) = trail.filter(|_| response.clicked())
             && let Some(route) = flow.and_then(|flow| flow.routes.iter().find(|r| r.id == id))
         {
@@ -442,7 +480,9 @@ impl Map {
             for n in hub.islands.iter().flat_map(|island| &island.members) {
                 let member = &members[*n];
                 let rise = self.plan.rises.get(*n).copied().unwrap_or(0.0);
-                let (Some((_, by)), Some(at)) = (lift(member), self.spot(&member.id)) else {
+                let asking = turns::asking(turns::all(board), member);
+                let (Some((_, by)), Some(at)) = (lift(member, asking), self.spot(&member.id))
+                else {
                     continue;
                 };
                 if rise > 0.0 && at[1] > hub.at[1] {
@@ -738,7 +778,11 @@ impl Map {
         let mut beads = HashMap::new();
         for turn in turns::all(board) {
             let mut at = self.beads.get(&turn.id).copied().unwrap_or_default();
-            if let Some([from, to]) = self.turn_ends(turn).filter(|_| !self.still) {
+            // カーソルの合った線と、留めた線の粒は止める。
+            let held = [&self.bead_near, &self.bead_pin]
+                .iter()
+                .any(|id| id.as_deref() == Some(turn.id.as_str()));
+            if let Some([from, to]) = self.turn_ends(turn).filter(|_| !self.still && !held) {
                 let arc = [from, arch(from, to, 0.18), to];
                 for _ in 0..STEPS {
                     let pace = screen_pace(view, arc, at);
@@ -834,6 +878,156 @@ impl Map {
                 points.extend(pieces.filter_map(|point| view.place(point)));
             }
             self.trail_hits.push((route.id.clone(), points));
+        }
+    }
+
+    /// 返事待ちの線 `turn` の、画面の上の点（32 の区間で 33 点）と粒の所。
+    fn line_points(&self, view: &View, turn: &Turn) -> Option<(Vec<Pos2>, Pos2)> {
+        let [from, to] = self.turn_ends(turn)?;
+        let bend = arch(from, to, 0.18);
+        let points: Vec<Pos2> = (0..=LINE_PARTS)
+            .filter_map(|k| view.place(curve(from, bend, to, k as f32 / LINE_PARTS as f32)))
+            .collect();
+        let phase = self.beads.get(&turn.id).copied().unwrap_or_default();
+        let bead = view.place(curve(from, bend, to, phase))?;
+        (points.len() >= 2).then_some((points, bead))
+    }
+
+    /// 画面の点 `at` に合う返事待ちの線（いちばん近い 1 本の頼みの id）。
+    fn line_at(&self, view: &View, board: &Board, at: Pos2) -> Option<String> {
+        let near = turns::all(board).filter_map(|turn| {
+            let (points, bead) = self.line_points(view, turn)?;
+            line_reach(at, &points, bead).map(|far| (far, turn))
+        });
+        let best = near.min_by(|a, b| a.0.total_cmp(&b.0));
+        best.map(|(_, turn)| turn.id.clone())
+    }
+
+    /// カーソルの合った線か、留めた線の札を出す: 線を太くし、札に頭（英字）・題・誰から誰へ・待った長さ・重なり・2 つの
+    /// ボタンを出す。札の置き場は粒のまわりの 6 か所から、板と名札（`avoid`）に掛からない所を選ぶ。
+    #[allow(clippy::too_many_arguments)]
+    fn card(
+        &mut self,
+        ui: &Ui,
+        painter: &Painter,
+        view: &View,
+        board: &Board,
+        now: i64,
+        avoid: &[Rect],
+        follow: &mut Vec<Follow>,
+    ) {
+        self.card_rect = None;
+        let Some(id) = self.bead_near.clone().or_else(|| self.bead_pin.clone()) else {
+            return;
+        };
+        let flow = board.messages.ready();
+        let tasks = flow.into_iter().flat_map(|flow| &flow.tasks);
+        let mut pairs = tasks.flat_map(|task| task.turns.iter().map(move |turn| (task, turn)));
+        let Some((task, turn)) = pairs.find(|(_, turn)| turn.id == id) else {
+            // 答えが来て線が消えた。
+            if self.bead_pin.as_deref() == Some(id.as_str()) {
+                self.bead_pin = None;
+            }
+            return;
+        };
+        let Some((points, bead)) = self.line_points(view, turn) else {
+            return;
+        };
+        let color = turns::color(turn.answerer);
+        painter.add(egui::Shape::line(points, egui::Stroke::new(3.0, color)));
+        painter.circle_stroke(bead, 9.0, egui::Stroke::new(1.5, color));
+        let director = self.plan.hubs.iter().any(|hub| hub.director);
+        let card = card_text(board, task, turn, now, director);
+        let font = FontId::proportional(12.5);
+        let head = painter.layout_no_wrap(card.head.clone(), FontId::proportional(13.0), color);
+        let key = painter.layout_no_wrap(format!("・{}", card.key), font.clone(), INK);
+        let rows: Vec<_> = [
+            card.title.clone(),
+            Some(card.way.clone()),
+            Some(card.waited.clone()),
+            card.same.clone(),
+        ]
+        .into_iter()
+        .flatten()
+        .map(|row| painter.layout_no_wrap(row, font.clone(), INK))
+        .collect();
+        let open = painter.layout_no_wrap(t("board-bead-open"), font.clone(), INK);
+        let reveal =
+            painter.layout_no_wrap(format!("{} →", t("board-bead-reveal")), font.clone(), INK);
+        const PAD: f32 = 8.0;
+        const GAP: f32 = 3.0;
+        let button = |galley: &std::sync::Arc<egui::Galley>, room: f32| {
+            vec2(galley.size().x + room + 12.0, galley.size().y + 6.0)
+        };
+        let buttons = [button(&open, super::dest::ROOM), button(&reveal, 0.0)];
+        let width = [
+            head.size().x + key.size().x,
+            buttons[0].x + buttons[1].x + 8.0,
+        ]
+        .into_iter()
+        .chain(rows.iter().map(|row| row.size().x))
+        .fold(0.0, f32::max);
+        let height = head.size().y
+            + rows.iter().map(|row| row.size().y + GAP).sum::<f32>()
+            + GAP * 2.0
+            + buttons[0].y;
+        let size = vec2(width, height) + Vec2::splat(PAD * 2.0);
+        let rect = card_spot(bead, size, avoid, view.rect);
+        self.card_rect = Some(rect);
+        painter.rect_filled(rect, 6.0, GROUND.gamma_multiply(0.94));
+        painter.rect_stroke(
+            rect,
+            6.0,
+            egui::Stroke::new(1.0, color),
+            egui::StrokeKind::Inside,
+        );
+        let mut at = rect.min + Vec2::splat(PAD);
+        let head_height = head.size().y;
+        let head_width = head.size().x;
+        painter.galley(at, head, color);
+        painter.galley(
+            at + vec2(head_width, (head_height - key.size().y) / 2.0),
+            key,
+            INK,
+        );
+        at.y += head_height + GAP;
+        for row in rows {
+            let high = row.size().y;
+            painter.galley(at, row, INK);
+            at.y += high + GAP;
+        }
+        at.y += GAP;
+        let open_rect = Rect::from_min_size(at, buttons[0]);
+        let reveal_rect = Rect::from_min_size(at + vec2(buttons[0].x + 8.0, 0.0), buttons[1]);
+        let pressed = |name: &str, button: Rect| {
+            let id = ui.scope_id().with(("bead-card", name, &turn.id));
+            let response = ui.interact(button, id, Sense::click());
+            let fill = if response.hovered() || response.has_focus() {
+                color.gamma_multiply(0.35)
+            } else {
+                color.gamma_multiply(0.18)
+            };
+            painter.rect_filled(button, 4.0, fill);
+            response.on_hover_cursor(CursorIcon::PointingHand)
+        };
+        let response = pressed("open", open_rect);
+        response.widget_info(|| {
+            WidgetInfo::labeled(egui::accesskit::Role::Link, true, t("board-bead-open"))
+        });
+        painter.galley(open_rect.min + vec2(6.0, 3.0), open, INK);
+        let mark = Rect::from_min_size(
+            open_rect.right_top() - vec2(super::dest::ROOM + 4.0, 0.0),
+            vec2(super::dest::ROOM, open_rect.height()),
+        );
+        super::dest::Destination::of(&card.href).paint(ui, mark);
+        link::act(&response, &card.href, follow);
+        let response = pressed("reveal", reveal_rect);
+        response.widget_info(|| {
+            WidgetInfo::labeled(egui::accesskit::Role::Button, true, t("board-bead-reveal"))
+        });
+        painter.galley(reveal_rect.min + vec2(6.0, 3.0), reveal, INK);
+        if response.clicked() {
+            self.reveal = Some(card.row);
         }
     }
 
@@ -1537,6 +1731,131 @@ fn arc(scene: &mut Scene, [from, bend, to]: [Point; 3], radius: f32, ink: Ink, d
     scene.beams.extend(pieces);
 }
 
+/// 返事待ちの線を画面に写す区間の数。
+const LINE_PARTS: usize = 32;
+
+/// 線の当たり: 粒のまわり 14px か、線の 8px の内。線の両端（頼んだ者と答える者の玉・名札の所）は、24px か画面の線の長さの
+/// 20% の短い方を外す（短い線でも、真ん中の 60% は残る。粒のまわりは両端でも合う）。合えば、カーソルからの長さ。
+fn line_reach(at: Pos2, line: &[Pos2], bead: Pos2) -> Option<f32> {
+    let near_bead = bead.distance(at);
+    if near_bead <= 14.0 {
+        return Some(near_bead);
+    }
+    let (first, last) = (line.first()?, line.last()?);
+    let length: f32 = line.windows(2).map(|w| w[0].distance(w[1])).sum();
+    let cut = (length * 0.2).min(24.0);
+    if first.distance(at) < cut || last.distance(at) < cut {
+        return None;
+    }
+    let near = line
+        .windows(2)
+        .map(|w| segment(at, w[0], w[1]))
+        .fold(f32::MAX, f32::min);
+    (near <= 8.0).then_some(near)
+}
+
+/// 点 `at` と線分 `a`〜`b` の間の長さ。
+fn segment(at: Pos2, a: Pos2, b: Pos2) -> f32 {
+    let ab = b - a;
+    let share = ((at - a).dot(ab) / ab.length_sq().max(1e-6)).clamp(0.0, 1.0);
+    (a + ab * share).distance(at)
+}
+
+/// 押した後に留める線: 線を押せばその線（留めた線をもう 1 度押せば外す）、何も無い所を押せば外す。メンバー・跡・名札を押した
+/// 時（`other`）は今のまま。
+fn pinned(pin: Option<String>, line: Option<&str>, other: bool) -> Option<String> {
+    match line {
+        Some(id) if pin.as_deref() == Some(id) => None,
+        Some(id) => Some(id.to_owned()),
+        None if other => pin,
+        None => None,
+    }
+}
+
+/// 線の札の字と行き先。本文は持たない（頼みの記録の本文を読まない。題は左の一覧に出ている物と同じ）。
+#[derive(Debug, PartialEq)]
+struct CardText {
+    /// 頭: 光の尾の札と同じ英字（日英の画面とも。CEO の決め、t-nast confirm-7 の項目 2）。
+    head: String,
+    key: String,
+    title: Option<String>,
+    way: String,
+    waited: String,
+    same: Option<String>,
+    /// 「開く」の行き先（左の一覧のその行と同じ）と、「左の一覧で見る」で送る行の id。
+    href: String,
+    row: String,
+}
+
+/// 頼み `turn`（課題 `task` の）の札。`director` は Director の段が在るか（CEO への確認は Director が受ける）。
+fn card_text(
+    board: &Board,
+    task: &lightboard_core::board::Task,
+    turn: &Turn,
+    now: i64,
+    director: bool,
+) -> CardText {
+    let page = turns::page_of(board, task, turn);
+    let from = super::plan::called(&turn.from).to_owned();
+    let way = if turn.answerer == Answerer::Pm && director {
+        t_with("board-bead-via", [("from", from.into())])
+    } else {
+        let to = match turn.answerer {
+            Answerer::Pm => t("board-bead-to-pm"),
+            Answerer::Review => t("board-bead-to-review"),
+            Answerer::Tpm => t("board-bead-to-tpm"),
+            Answerer::OtherTpm => t("board-bead-to-other-tpm"),
+            Answerer::Director => t("board-bead-to-director"),
+        };
+        t_with("board-bead-way", [("from", from.into()), ("to", to.into())])
+    };
+    let waited = t_with(
+        "board-bead-waited",
+        [
+            ("lasted", lasted(now - turn.since).into()),
+            ("since", clock::short(turn.since).into()),
+        ],
+    );
+    // 同じ者から同じ答える者への頼みは、弧が重なる。
+    let same = turns::all(board)
+        .filter(|other| other.from_id == turn.from_id && other.answerer == turn.answerer)
+        .count();
+    let same = (same > 1).then(|| t_with("board-bead-same", [("count", (same - 1).into())]));
+    CardText {
+        head: comet(&turn.heading),
+        key: task.key.clone(),
+        title: page.map(|page| page.title.clone()),
+        way,
+        waited,
+        same,
+        href: match page {
+            Some(page) => super::lists::page_href(&page.path),
+            None => task::href(&task.key, &task.project, Some(&turn.id)),
+        },
+        row: page.map_or_else(|| turn.id.clone(), |page| page.path.clone()),
+    }
+}
+
+/// 線の札の置き場: 粒 `bead` のまわりの 6 か所（名札の置き場と同じ順）から、描く枠 `frame` の内で、板と名札（`avoid`）に
+/// 掛からない所。どこも掛かるなら、掛かる数のいちばん少ない所（札はその上に乗る）。
+fn card_spot(bead: Pos2, size: Vec2, avoid: &[Rect], frame: Rect) -> Rect {
+    let fit = |rect: Rect| {
+        let shift = vec2(
+            (frame.left() - rect.left()).max(0.0) + (frame.right() - rect.right()).min(0.0),
+            (frame.top() - rect.top()).max(0.0) + (frame.bottom() - rect.bottom()).min(0.0),
+        );
+        rect.translate(shift)
+    };
+    let hits = |rect: &Rect| avoid.iter().filter(|other| other.intersects(*rect)).count();
+    let spots = spots(bead, 10.0, size).map(fit);
+    spots
+        .iter()
+        .find(|rect| hits(rect) == 0)
+        .or_else(|| spots.iter().min_by_key(|rect| hits(rect)))
+        .copied()
+        .unwrap_or_else(|| Rect::from_min_size(bead, size))
+}
+
 /// 飛ぶ光の札 `rect` が、先に置いた札 `placed` のどれとも重ならないか（間を 4px 空ける）。
 fn clear_of(rect: Rect, placed: &[Rect]) -> bool {
     !placed
@@ -1577,10 +1896,7 @@ fn status<'a>(flow: &'a Flow, island: &Island) -> Option<&'a Status> {
 /// 課題の様子の字と色。
 /// 名札の下の字: 自分の頼みの答えを待っていれば、それを（いちばん古い物）。控えなら灰の字。ほかは、メンバーが自分で言う待ち。
 fn told(turns: &[&Turn], board: &Board, member: &Member, now: i64) -> Option<(String, Color32)> {
-    let asking = turns
-        .iter()
-        .find(|turn| turn.from_id.as_deref() == Some(&member.id));
-    if let Some(turn) = asking {
+    if let Some(turn) = turns::asking(turns.iter().copied(), member) {
         let text = t_with(
             "board-asking",
             [
@@ -1810,7 +2126,8 @@ mod tests {
 
     fn drawn(members: &[Member], board: &Board) -> (Map, Scene) {
         let mut map = Map::default();
-        map.renew(members, Vec::new());
+        let turns: Vec<&Turn> = turns::all(board).collect();
+        map.renew(members, Vec::new(), &turns);
         map.settle(members, 0.0, true);
         let scene = map.scene(members, board, 0.0);
         (map, scene)
@@ -2240,6 +2557,171 @@ mod tests {
     fn view_of(map: &Map, size: Vec2) -> View {
         let rect = Rect::from_min_size(pos2(0.0, 0.0), size);
         map.fitted(rect.aspect_ratio()).view(rect)
+    }
+
+    #[test]
+    fn 線の当たりは粒のまわりと線の近くで_両端は_24px_か線の長さの_2_割の短い方を外す() {
+        // 長い線（400px）: 両端の 24px を外す。
+        let long: Vec<Pos2> = (0..=32)
+            .map(|k| pos2(100.0 + 400.0 * k as f32 / 32.0, 100.0))
+            .collect();
+        let bead = pos2(300.0, 100.0);
+        assert_eq!(
+            line_reach(pos2(300.0, 110.0), &long, bead),
+            Some(10.0),
+            "粒のまわり 14px"
+        );
+        assert_eq!(
+            line_reach(pos2(200.0, 106.0), &long, bead),
+            Some(6.0),
+            "線の 8px の内"
+        );
+        assert_eq!(
+            line_reach(pos2(200.0, 110.0), &long, bead),
+            None,
+            "線から 10px は外れ"
+        );
+        assert_eq!(
+            line_reach(pos2(120.0, 100.0), &long, bead),
+            None,
+            "始めの 24px"
+        );
+        assert_eq!(line_reach(pos2(130.0, 100.0), &long, bead), Some(0.0));
+        assert_eq!(
+            line_reach(pos2(480.0, 100.0), &long, bead),
+            None,
+            "終わりの 24px"
+        );
+        // 短い線（60px）: 24px を両端で外すと 12px しか残らないので、2 割（12px）を外し、真ん中の 6 割が残る。
+        let short: Vec<Pos2> = (0..=32)
+            .map(|k| pos2(100.0 + 60.0 * k as f32 / 32.0, 100.0))
+            .collect();
+        let far_bead = pos2(500.0, 500.0);
+        assert_eq!(line_reach(pos2(115.0, 100.0), &short, far_bead), Some(0.0));
+        assert_eq!(line_reach(pos2(145.0, 100.0), &short, far_bead), Some(0.0));
+        assert_eq!(line_reach(pos2(110.0, 100.0), &short, far_bead), None);
+        // 粒は、両端の所でも合う。
+        assert!(line_reach(pos2(104.0, 100.0), &short, pos2(102.0, 100.0)).is_some());
+    }
+
+    #[test]
+    fn 線を押すと留め_同じ線か何も無い所を押すと外し_メンバーや跡を押しても留めたまま() {
+        let pin = |id: &str| Some(id.to_owned());
+        assert_eq!(pinned(None, Some("q1"), false), pin("q1"));
+        assert_eq!(pinned(pin("q1"), Some("q1"), false), None);
+        assert_eq!(pinned(pin("q1"), Some("q2"), false), pin("q2"));
+        assert_eq!(pinned(pin("q1"), None, false), None);
+        assert_eq!(pinned(pin("q1"), None, true), pin("q1"));
+    }
+
+    #[test]
+    fn 合わせた線と留めた線の粒は止まり_ほかの粒は進む() {
+        crate::i18n::set(crate::Lang::Ja);
+        let (members, board) = scene_board(vec![
+            turn("q1", Answerer::Tpm, "swe", Some("w-garden-tpm"), None),
+            turn("q2", Answerer::Tpm, "idle", Some("w-garden-tpm"), None),
+        ]);
+        let (mut map, _) = drawn(&members, &board);
+        let view = view_of(&map, vec2(1400.0, 800.0));
+        map.advance(&board, &view, 0.0);
+        let before = map.beads.clone();
+        map.bead_near = Some("q1".to_owned());
+        map.advance(&board, &view, 0.2);
+        assert_eq!(map.beads["q1"], before["q1"]);
+        assert!(map.beads["q2"] > before["q2"]);
+        map.bead_near = None;
+        map.bead_pin = Some("q2".to_owned());
+        let held = map.beads["q2"];
+        map.advance(&board, &view, 0.2);
+        assert_eq!(map.beads["q2"], held);
+        assert!(map.beads["q1"] > before["q1"]);
+    }
+
+    #[test]
+    fn 線の札は頭が英字で日英とも同じ_誰から誰へ_待った長さ_重なりを出し_行き先は一覧の行と同じ() {
+        let ask = |id: &str, answerer: Answerer, heading: &str| {
+            let mut ask = turn(id, answerer, "swe", None, None);
+            ask.heading = heading.to_owned();
+            ask.from = "devops".to_owned();
+            ask.since = NOW - 49 * MINUTE;
+            ask
+        };
+        let (_, mut board) = scene_board(vec![
+            ask("q1", Answerer::Pm, "ask-ceo"),
+            ask("q2", Answerer::Pm, "ask-ceo"),
+            ask("q3", Answerer::Review, "ask-review"),
+        ]);
+        board.pages = Section::Ready(lightboard_core::board::Shelf {
+            waiting: vec![lightboard_core::pages::Page {
+                project: "w-garden".to_owned(),
+                key: "APP-1".to_owned(),
+                path: "w-garden/APP-1/confirm-3.html".to_owned(),
+                kind: "confirm".to_owned(),
+                n: "3".to_owned(),
+                title: "確認: 札の字".to_owned(),
+                role: String::new(),
+                workspace: String::new(),
+                created_at: NOW - 49 * MINUTE,
+                sender: None,
+                reply: None,
+                verdict: None,
+                targets: Vec::new(),
+            }],
+            ..Default::default()
+        });
+        let task = &board.messages.ready().unwrap().tasks[0];
+        let [q1, _, q3] = [0, 1, 2].map(|n| &task.turns[n]);
+        for lang in [crate::Lang::Ja, crate::Lang::En] {
+            crate::i18n::set(lang);
+            assert_eq!(card_text(&board, task, q1, NOW, true).head, "Ask");
+            assert_eq!(
+                card_text(&board, task, q3, NOW, true).head,
+                "Ask for review"
+            );
+        }
+        crate::i18n::set(crate::Lang::Ja);
+        let card = card_text(&board, task, q1, NOW, true);
+        assert_eq!(card.key, "APP-1");
+        assert_eq!(card.title.as_deref(), Some("確認: 札の字"));
+        assert_eq!(card.way, "DevOps → CEO（Director が受ける）");
+        assert!(card.waited.starts_with("49 分待ち"), "{}", card.waited);
+        assert_eq!(card.same.as_deref(), Some("同じ線に、ほか 1 件"));
+        // ページの在る頼みは、そのページの行へ。無ければ課題の画面のその頼みへ。
+        assert_eq!(card.row, "w-garden/APP-1/confirm-3.html");
+        assert_eq!(
+            card.href,
+            super::super::lists::page_href("w-garden/APP-1/confirm-3.html")
+        );
+        let review = card_text(&board, task, q3, NOW, false);
+        assert_eq!(review.way, "DevOps → レビュー");
+        assert_eq!(review.title, None);
+        assert_eq!(review.same, None);
+        assert_eq!(review.row, "q3");
+        assert_eq!(review.href, task::href("APP-1", "w-garden", Some("q3")));
+        // Director の段が無ければ、CEO への確認に「Director が受ける」を書かない。
+        assert_eq!(card_text(&board, task, q1, NOW, false).way, "DevOps → CEO");
+    }
+
+    #[test]
+    fn 線の札は板と名札に掛からない所に置き_どこも掛かれば掛かる数の少ない所() {
+        let frame = Rect::from_min_size(pos2(0.0, 0.0), vec2(1000.0, 800.0));
+        let bead = pos2(500.0, 400.0);
+        let size = vec2(200.0, 100.0);
+        let free = card_spot(bead, size, &[], frame);
+        assert_eq!(free, spots(bead, 10.0, size)[0], "右上から");
+        let blocked = card_spot(bead, size, &[free], frame);
+        assert!(!blocked.intersects(free));
+        let all = spots(bead, 10.0, size);
+        let mut avoid: Vec<Rect> = all.to_vec();
+        avoid.push(all[0]);
+        assert_eq!(
+            card_spot(bead, size, &avoid, frame),
+            all[1],
+            "掛かる数の少ない所"
+        );
+        // 描く枠の外へは出さない。
+        let edge = card_spot(pos2(990.0, 10.0), size, &[], frame);
+        assert!(frame.contains_rect(edge));
     }
 
     #[test]

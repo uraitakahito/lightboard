@@ -32,7 +32,7 @@ use crate::network::{describe, records};
 use crate::pages::{verdict_color, verdict_name};
 use crate::parts::{heading, note};
 use crate::task;
-use crate::tasks::{dot, kind, way};
+use crate::tasks::{dot, kind, way, way_kind};
 use crate::theme::colors;
 
 /// 新しい行の地を光らせる長さ（秒）。
@@ -53,6 +53,8 @@ pub struct Lists<'a> {
     pub cut: bool,
     /// 通った道の、選んだ道と辿る光。
     pub trails: &'a mut Trails,
+    /// 見える所まで送る行の id（図の線の札の「左の一覧で見る」。送ったら消す）。
+    pub reveal: &'a mut Option<String>,
 }
 
 /// 流れの 1 行。
@@ -224,7 +226,7 @@ impl<'a> Lists<'a> {
         }
         hop.map(|hop| {
             let [from, to] = [&hop.from, &hop.to].map(|name| super::plan::called(name));
-            format!("{from} → {to} {}", kind(&hop.heading))
+            format!("{from} → {to} {}", way_kind(&hop.heading))
         })
     }
 
@@ -514,7 +516,9 @@ impl<'a> Lists<'a> {
     ) {
         let high = self.highs[lines - 1];
         let room = vec2(ui.available_width(), high);
-        if high > 0.0 && !ui.is_rect_visible(Rect::from_min_size(ui.cursor().min, room)) {
+        let reveal = self.reveal.as_deref() == Some(id);
+        if high > 0.0 && !reveal && !ui.is_rect_visible(Rect::from_min_size(ui.cursor().min, room))
+        {
             // 見えない行は、組まずに場所だけを空ける。
             ui.allocate_space(room);
             return;
@@ -564,6 +568,10 @@ impl<'a> Lists<'a> {
             }
         });
         self.highs[lines - 1] = row.response.rect.height();
+        if reveal {
+            ui.scroll_to_rect(row.response.rect, Some(egui::Align::Center));
+            *self.reveal = None;
+        }
         if dest == Destination::GitHub {
             let name = t_with(
                 "board-open-github",
@@ -667,7 +675,7 @@ impl<'a> Lists<'a> {
                 if let Some(color) = from {
                     inked(ui, &way, color);
                 }
-                ui.label(RichText::new(kind(&hop.heading)).small().strong());
+                ui.label(RichText::new(way_kind(&hop.heading)).small().strong());
                 if hop.waiting && part != "late" {
                     let waiting = RichText::new(t("state-waiting")).small();
                     ui.label(waiting.color(colors(ui).warn));
@@ -751,7 +759,7 @@ fn turns_of(board: &Board, answerer: Answerer) -> Vec<(&Task, &Turn)> {
 }
 
 /// ページを開いた、ページの画面の URL。
-fn page_href(path: &str) -> String {
+pub(super) fn page_href(path: &str) -> String {
     href(&PageScreen::Pages, "open", path)
 }
 

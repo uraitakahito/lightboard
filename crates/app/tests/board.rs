@@ -207,7 +207,7 @@ fn 置き方は_project_の輪の真ん中が_tpm_で_課題のメンバーは�
     let mut other = member("tpm-2", "tpm", None, None);
     other.project = Some("w-pond".to_owned());
     members.push(other);
-    let plan = plan(&members);
+    let plan = plan(&members, &[]);
     assert_eq!(plan.hubs.len(), 2);
     let garden = &plan.hubs[0];
     assert_eq!(plan.spots[0], garden.at);
@@ -257,7 +257,7 @@ fn company() -> Board {
 fn 組織の段が在れば_director_の輪は_ほかの輪と_ceo_の間に上がり_auditor_は_ceo_の横() {
     let members = company().members.ready().unwrap().clone();
     let at = |id: &str| members.iter().position(|m| m.id == id).unwrap();
-    let plan = plan(&members);
+    let plan = plan(&members, &[]);
     let projects: Vec<(&str, bool)> = plan
         .hubs
         .iter()
@@ -293,7 +293,7 @@ fn 組織の段が無ければ_輪はみな同じ高さで_ceo_の横に誰も�
     let mut audit = member("audit", "auditor", None, Some("tpm"));
     audit.address = Some("audit".to_owned());
     members.push(audit);
-    let plan = plan(&members);
+    let plan = plan(&members, &[]);
     assert!(
         plan.hubs
             .iter()
@@ -318,7 +318,7 @@ fn 答えを待つ者は待つ相手で浮く段と糸の色が決まり_手を�
         let mut one = member("one", "software-engineer", Some("APP-12"), Some("tpm"));
         one.wait = wait;
         one.pace = pace;
-        lift(&one)
+        lift(&one, None)
     };
     let quiet = Pace::Quiet;
     assert_eq!(
@@ -365,6 +365,71 @@ fn 答えを待つ者は待つ相手で浮く段と糸の色が決まり_手を�
     );
 }
 
+fn asked(answerer: Answerer, from_id: &str) -> Turn {
+    Turn {
+        id: format!("ask-{from_id}-{answerer:?}"),
+        heading: "ask-ceo".to_owned(),
+        answerer,
+        since: NOW - MINUTE,
+        from: from_id.to_owned(),
+        to: "ceo".to_owned(),
+        from_id: Some(from_id.to_owned()),
+        to_id: None,
+        to_project: None,
+    }
+}
+
+#[test]
+fn 返事の無い頼みを持つ者は_状態でなく頼みの答える者で浮き_手を動かす者は頼みが在っても浮かない() {
+    let one = |wait: Option<Wait>, pace: Pace| {
+        let mut one = member("one", "software-engineer", Some("APP-12"), Some("tpm"));
+        one.wait = wait;
+        one.pace = pace;
+        one
+    };
+    let quiet = Pace::Quiet;
+    // 状態は TPM 待ちでも、CEO への確認を持てば CEO の段（名札の「答えを待つ: CEO に確認」とそろう。confirm-8 の A）。
+    let tpm_wait = one(waiting(WaitKind::Tpm, Some("次の依頼"), false), quiet);
+    let ceo = asked(Answerer::Pm, "one");
+    assert_eq!(lift(&tpm_wait, Some(&ceo)), Some((3, Role::Human)));
+    assert_eq!(
+        lift(&tpm_wait, Some(&asked(Answerer::Review, "one"))),
+        Some((1, Role::StaffEngineer))
+    );
+    assert_eq!(
+        lift(&tpm_wait, Some(&asked(Answerer::Director, "one"))),
+        Some((2, Role::Director))
+    );
+    assert_eq!(
+        lift(&tpm_wait, Some(&asked(Answerer::OtherTpm, "one"))),
+        Some((2, Role::Tpm))
+    );
+    // 待ちの字が作業中でも、頼みが在れば浮く。手を動かしている者は浮かない。
+    let working = one(waiting(WaitKind::Work, Some("実装"), false), quiet);
+    assert_eq!(lift(&working, Some(&ceo)), Some((3, Role::Human)));
+    let busy = one(waiting(WaitKind::Tpm, None, false), Pace::Busy);
+    assert_eq!(lift(&busy, Some(&ceo)), None);
+    // 頼みの無い者は、今のとおり状態で。
+    assert_eq!(lift(&tpm_wait, None), Some((2, Role::Tpm)));
+}
+
+#[test]
+fn 頼みが_2_つの者は_名札と同じく最初の頼みの段で浮く() {
+    let mut members = company().members.ready().unwrap().clone();
+    let n = members.iter().position(|m| m.id == "swe").unwrap();
+    members[n].wait = waiting(WaitKind::Tpm, None, false);
+    members[n].pace = Pace::Quiet;
+    let (review, ceo) = (asked(Answerer::Review, "swe"), asked(Answerer::Pm, "swe"));
+    let garden = |plan: &lightboard_app::board::plan::Plan| plan.hubs[0].at[1];
+    let first_review = plan(&members, &[&review, &ceo]);
+    assert_eq!(first_review.spots[n][1], garden(&first_review) + RISE);
+    let first_ceo = plan(&members, &[&ceo, &review]);
+    assert_eq!(first_ceo.spots[n][1], garden(&first_ceo) + 3.0 * RISE);
+    // 頼みの無い時は、状態（TPM 待ち）で 2 段。
+    let none = plan(&members, &[]);
+    assert_eq!(none.spots[n][1], garden(&none) + 2.0 * RISE);
+}
+
 #[test]
 fn 浮くのは輪の島の者だけで_真ん中と_director_の輪の島は浮かず_3_段でも_director_の段より下() {
     let mut members = company().members.ready().unwrap().clone();
@@ -374,7 +439,7 @@ fn 浮くのは輪の島の者だけで_真ん中と_director_の輪の島は浮
         members[n].wait = waiting(WaitKind::Pm, None, false);
         members[n].pace = Pace::Quiet;
     }
-    let plan = plan(&members);
+    let plan = plan(&members, &[]);
     let (garden, hq) = (&plan.hubs[0], &plan.hubs[1]);
     assert!(hq.director);
     let y = |id: &str| plan.spots[at(&members, id)][1];
@@ -395,7 +460,7 @@ fn 共通の_devops_の島の名は_devops_の_key_でなく_devops_と書く() 
     let mut members = company().members.ready().unwrap().clone();
     let n = members.iter().position(|m| m.id == "shared").unwrap();
     members[n].address = Some("devops".to_owned());
-    let plan = plan(&members);
+    let plan = plan(&members, &[]);
     let names: Vec<&str> = plan.hubs[1]
         .islands
         .iter()
@@ -477,12 +542,14 @@ fn 流れは_ほかの_project_の_tpm_へ送った物を_記録の_project_の_
     let harness = opened(&board);
     for text in [
         "w-garden の TPM → ほかの project の TPM",
-        "ほかの TPM への知らせ",
+        // 送り手 → 受け手の行の種類は、宛先の名を書かない（CEO の決め、t-nast confirm-9）。
+        "知らせ",
         // ほかの見出しは、記録の名のまま。
         "APP-12 → tpm",
     ] {
         assert!(has(&harness, text), "{text}");
     }
+    assert!(!has(&harness, "ほかの TPM への知らせ"));
 }
 
 /// `id` のメンバーに、待ちと、最後に道具を呼んだ時刻（今から何分前か）を付ける。
@@ -1851,7 +1918,7 @@ fn roster_の役_director_の者は_輪の真ん中に置き_その輪を上げ�
     boss.role = Some("director".to_owned());
     boss.address = Some("director".to_owned());
     let at = members.iter().position(|m| m.id == "boss").unwrap();
-    let plan = plan(&members);
+    let plan = plan(&members, &[]);
     let hq = plan.hubs.iter().find(|hub| hub.project == "w-hq").unwrap();
     assert!(hq.director);
     assert_eq!(hq.leads, [at]);
