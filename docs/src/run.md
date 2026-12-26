@@ -58,7 +58,7 @@ LIGHTBOARD_ARTIFACT_SHELF_URL=http://<host>:<port> \
 現況の GitHub の台座の上の「紋の看板」は、GitHub の mark（Invertocat）を、暗い地に白 1 色で描く。mark は GitHub, Inc. の商標で、使い方は [GitHub の logo の決まり](https://brand.github.com/foundations/logo)に従う。**lightboard は mark の file を配らない**（repo にも image にも入れない）。看板を出すには、使う人が GitHub の配る mark の SVG（GitHub の [Octicons](https://github.com/primer/octicons) の `mark-github.svg`。1 本の path・`fill-rule="evenodd"`・`scale(n)` の形）を手元に置き、`LIGHTBOARD_GITHUB_MARK_FILE` でその path を名指す（container なら、file の在る folder を読むだけで mount し、中の path を書く）。
 
 - 読むのは起きる時の 1 度だけ。file を替えたら起こし直す。
-- 64 KiB までの、普通の file だけを読む。path の命令は M・L・H・V・C・Z（大文字・小文字）、変形は `scale(n)` だけ、塗りは `fill-rule="evenodd"` だけを読む（ほかは形が変わるので読まない）。GitHub の logo の頁の zip の SVG は、塗りの規則が evenodd でないので読まない。
+- 64 KiB までの、普通の file だけを読む。path の命令は M・L・H・V・C・Z（大文字・小文字）、変形は `scale(n)` だけ、塗りは `fill-rule="evenodd"` だけを読む（ほかは形が変わるので読まない）。GitHub の logo の頁の zip の SVG は、塗りの規則が evenodd でないので読まない。path でない tag（`g` など）の変形と、見えない形を持ちうる tag（`defs`・`clipPath`・`mask`・`symbol`・`pattern`・`use`）の在る file も読まない。
 - 読めない時は、起きた時の記録に `github-mark=<path>: 読まない: <訳>` の 1 行を出し、看板を描かない（server は止めない）。読めた時は `github-mark=<path> outlines=<数> points=<数>`。
 - 画面へは、輪郭の点だけを `GET /api/github-mark` で渡す（設定が無い・読めない時は 404）。
 
