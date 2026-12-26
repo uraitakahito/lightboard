@@ -11,7 +11,10 @@ use axum::extract::{Path, State};
 use axum::http::{StatusCode, Uri};
 use futures_util::future::try_join_all;
 use lightboard_core::clock;
-use lightboard_core::messages::{Message, OTHER_TPM_REPLIES, is_other_tpm_request, task_of};
+use lightboard_core::messages::{
+    ASK_DIRECTOR, DIRECTOR_ROW, Message, OTHER_TPM_REPLIES, REPORT_DIRECTOR, is_other_tpm_request,
+    task_of,
+};
 use lightboard_core::period::Window;
 use lightboard_core::screen::is_task_key;
 use lightboard_core::tasks::{DAY_MS, DAYS, DEFAULT_DAYS, Left, Tasks, Thread, summarize};
@@ -104,7 +107,8 @@ pub async fn thread(
     Ok(Json(found.ok_or_else(|| none(&key))?))
 }
 
-/// 課題 1 つのやりとり。記録が無ければ無い。
+/// 課題 1 つのやりとり。記録が無ければ無い。Director の行（[`DIRECTOR_ROW`]）では、班の TPM が送った Key の無い記録
+/// （[`team_tpm_routes`]）も足す。
 pub(crate) async fn find(
     upstreams: &Upstreams,
     key: &str,
@@ -121,14 +125,20 @@ pub(crate) async fn find(
         read(message_records, search, None)
     });
     let members = Sessions::Key(key);
-    let (found, left) = tokio::join!(try_join_all(reads), left(&upstreams.castlist, members));
-    let found = found?;
+    let (found, routes, left) = tokio::join!(
+        try_join_all(reads),
+        team_tpm_routes(message_records, key),
+        left(&upstreams.castlist, members)
+    );
+    let mut found = found?;
+    found.extend(routes?);
     let partial = found.iter().any(|(_, partial)| *partial);
     let messages: Vec<Message> = found
         .into_iter()
         .flat_map(|(messages, _)| messages)
         .collect();
-    // ほかの project の TPM メンバーへの頼みが在る時だけ、いちばん古い頼みの後の返事を読む。
+    // ほかの project の TPM メンバーへの頼みが在る時だけ、いちばん古い頼みの後の、ほかの project の返事を読む（Director の行の
+    // 班の TPM の答えは、頼みと同じ project に載るので、上の team_tpm_routes が頼みの有る無しに依らず読んである）。
     let asked = messages.iter().filter(|m| is_other_tpm_request(&m.heading));
     let replies = match asked.map(|m| m.sent_at).min() {
         Some(oldest) => other_tpm_replies(message_records, oldest).await,
@@ -141,6 +151,34 @@ pub(crate) async fn find(
         unsure,
         ..thread
     }))
+}
+
+/// Director の行（[`DIRECTOR_ROW`]）の、班の TPM が送った Key の無い記録（[`ASK_DIRECTOR`]・[`REPORT_DIRECTOR`]。置き場は Key に
+/// `/` を受けないので、班の TPM の Key `tpm/<班>` で引けない）。見出しで読み、[`Message::task`] が Director の行の物だけを残す。
+/// Key で引いた記録（Director の頼み）の有る無しに依らず読むので、Director の頼みがまだ無くても、班の TPM の問いが出る。
+/// ほかの Key では読まない。Key の読みと同じく、読めなければ誤り、読み切れなければ `partial`（[`other_tpm_replies`] と違い、
+/// 足さずに返すと、答えのある Director の頼みがみな返事待ちに見えるため）。
+async fn team_tpm_routes(
+    message_records: &Upstream<Client>,
+    key: &str,
+) -> Result<Vec<(Vec<Message>, bool)>, Failure> {
+    if key != DIRECTOR_ROW {
+        return Ok(Vec::new());
+    }
+    let reads = [ASK_DIRECTOR, REPORT_DIRECTOR].map(|heading| {
+        let search = Search {
+            heading: Some(heading.to_owned()),
+            ..Search::default()
+        };
+        read(message_records, search, None)
+    });
+    let found = try_join_all(reads).await?;
+    let ours = |m: &Message| m.task() == Some(DIRECTOR_ROW);
+    let found = found.into_iter().map(|(messages, partial)| {
+        let messages = messages.into_iter().filter(ours).collect();
+        (messages, partial)
+    });
+    Ok(found.collect())
 }
 
 /// ほかの project の TPM メンバーの返事と知らせ（見出しが [`OTHER_TPM_REPLIES`] の記録。どの project・Key の物も）を、`from` まで
@@ -191,7 +229,8 @@ pub(crate) async fn left(
 }
 
 /// 課題の記録の Key（課題の Key と、`<課題の Key>.` で始まるメンバーの Key。Director の行（`director`）では、組織の中の班の TPM
-/// の `tpm/<班>` も）と、漏れが在るかもしれないかの印。
+/// の `tpm/<班>` も。ただし置き場は Key に `/` を受けないので、今の記録には無い。班の TPM の記録は [`team_tpm_routes`] が読む）と、
+/// 漏れが在るかもしれないかの印。
 ///
 /// 候補は新しい 100 個まで。名指した Key がその中に無い時だけ、message-records が後ろに 1 つ足す。その時は古い課題で、メンバーの Key が
 /// 候補から漏れているかもしれない（名の決まっている `.staff` は、いつも読む）。
