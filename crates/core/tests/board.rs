@@ -840,10 +840,20 @@ fn org_message(id: &str, heading: &str, [from, to]: [&str; 2], key: &str, sent_a
     }
 }
 
+/// 班の TPM が Director との道で送った記録の、本物の形: Key が無い（班の TPM の Key `tpm/<班>` は、置き場が Key に受けない
+/// `/` を含むので、roster が写す時に外す。roster の t-y9w8）。送り手は `tpm/<班>`。
+fn team_tpm_message(id: &str, heading: &str, [from, to]: [&str; 2], sent_at: i64) -> Message {
+    Message {
+        project: ORG_NAME.to_owned(),
+        key: None,
+        ..message(id, heading, from, to, sent_at)
+    }
+}
+
 #[test]
 fn 組織の中のメッセージは_名簿の_key_の宛先で受け手に結ぶ() {
     let recent = vec![
-        org_message("r", "report-director", ["tpm/ai", "director"], "tpm/ai", 50),
+        team_tpm_message("r", "report-director", ["tpm/ai", "director"], 50),
         org_message("d", "done", ["t-rjfm", "tpm/ai"], "t-rjfm", 40),
         org_message("b", "brief", ["tpm/ai", "t-rjfm"], "t-rjfm", 30),
         org_message(
@@ -882,8 +892,8 @@ fn 組織の中のメッセージは_名簿の_key_の宛先で受け手に結�
 #[test]
 fn 組織の中の答える番は_director_の番と_受けた_tpm_の番に分けて結び_課題を残す() {
     let recent = vec![
-        // 班の TPM から Director への頼み（返事がまだ）。
-        org_message("u", "ask-director", ["tpm/ai", "director"], "tpm/ai", 30),
+        // 班の TPM から Director への頼み（返事がまだ。本物の形の、Key の無い記録）。
+        team_tpm_message("u", "ask-director", ["tpm/ai", "director"], 30),
         // Director から班の TPM への指示（返事がまだ）。
         org_message(
             "i",
@@ -947,16 +957,10 @@ fn 組織の_instruct_と_ask_director_は_返事で閉じ_director_の行に入
             "u",
         ),
         answered(
-            org_message(
-                "r",
-                "report-director",
-                ["tpm/web-capture", "director"],
-                "tpm/web-capture",
-                30,
-            ),
+            team_tpm_message("r", "report-director", ["tpm/web-capture", "director"], 30),
             "i",
         ),
-        org_message("u", "ask-director", ["tpm/ai", "director"], "tpm/ai", 20),
+        team_tpm_message("u", "ask-director", ["tpm/ai", "director"], 20),
         org_message(
             "i",
             "instruct",
@@ -967,7 +971,7 @@ fn 組織の_instruct_と_ask_director_は_返事で閉じ_director_の行に入
     ];
     let board = board(organization(false), recent, vec![]);
     let tasks = &flow_of(&board).tasks;
-    // 班の TPM の Key の記録も、Director の行（director）に入る。tpm の行は作らない。
+    // 班の TPM の Key の無い記録も、送り手で Director の行（director）に入る。tpm の行は作らない。
     let keys: Vec<&str> = tasks.iter().map(|task| task.key.as_str()).collect();
     assert_eq!(keys, ["director"], "{keys:?}");
     // 返事が来たので、答える番は残らない。

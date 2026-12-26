@@ -134,9 +134,13 @@ pub fn is_to_other_tpm(heading: &str) -> bool {
 }
 
 impl Message {
-    /// 課題の Key。
+    /// 課題の Key。Key が在れば、その課題の Key（[`task_of`]）。Key の無い記録は、班の TPM が Director との道で送った物
+    /// （[`is_team_tpm_route`]）だけを Director の行（[`DIRECTOR_ROW`]）にし、ほかは無い。
     pub fn task(&self) -> Option<&str> {
-        task_of(self.key.as_deref()?)
+        match self.key.as_deref() {
+            Some(key) => task_of(key),
+            None => is_team_tpm_route(self).then_some(DIRECTOR_ROW),
+        }
     }
 
     /// ほかの project の TPM メンバーへ送った物か（[`is_to_other_tpm`]）。
@@ -201,15 +205,24 @@ impl Change {
 }
 
 /// 記録の Key（`t-9.staff`）の、課題の Key（点の前の `t-9`）。課題の Key の形でなければ無い。組織の中の班の TPM メンバーの行の
-/// Key（`tpm/<班>`）は、Director の行（`director`）にまとめる: 班の TPM が自分の Key で送るのは Director との道の物
-/// （`ask-director`・`report-director`）で、Director の側（Key `director`）の `instruct`・`director-notify` と同じ組に入れて、
-/// 返事で頼みを閉じる（班のメンバーへの物は、メンバーの課題の Key で送る）。
+/// Key（`tpm/<班>`）は、Director の行（`director`）にまとめる。ただし、置き場は Key に `/` を受けないので、班の TPM が送った
+/// 本物の記録には Key が無い（roster が写す時に外す）。その記録は、送り手で Director の行に組む（[`Message::task`]・
+/// [`is_team_tpm_route`]）。Key `tpm/<班>` の道は、Key の載った記録が来た時のために残す。
 pub fn task_of(key: &str) -> Option<&str> {
     let task = key.split('.').next()?;
     if is_team_tpm(task) {
         return Some(DIRECTOR_ROW);
     }
     is_task_key(task).then_some(task)
+}
+
+/// 班の TPM が Director との道で送った、Key の無い記録か: 見出しが [`ASK_DIRECTOR`]・[`REPORT_DIRECTOR`] で、送り手が班の TPM
+/// （[`is_team_tpm`]）。班の TPM は Director との道の物を自分の Key（`tpm/<班>`）で送るが、置き場が Key に `/` を受けないので、
+/// 記録には Key が無い。Director の側（Key `director`）の [`INSTRUCT`]・[`DIRECTOR_NOTIFY`] と同じ組に入れて、返事で頼みを閉じる
+/// （班のメンバーへの物は、メンバーの課題の Key で送る）。
+pub fn is_team_tpm_route(message: &Message) -> bool {
+    let route = matches!(message.heading.as_str(), ASK_DIRECTOR | REPORT_DIRECTOR);
+    message.key.is_none() && route && is_team_tpm(&message.from)
 }
 
 /// 組織の中の Director の名簿の Key で、Director との道の行の Key（[`task_of`]）。

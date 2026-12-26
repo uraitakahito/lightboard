@@ -38,11 +38,10 @@ fn brief(id: &str, key: &str, hours: i64) -> Value {
 /// ほかの project の TPM メンバーの返事と知らせの見出し（Director との物も）。
 const REPLIES: [&str; 3] = ["notify-other-tpm", "director-notify", "report-director"];
 
-/// ほかの project の TPM メンバーの返事（見出しで読む）を聞かれたか。聞かれたら、偽の message-records は記録が無いと答える。
+/// 見出しで読む記録（ほかの project の TPM メンバーの返事と、Director の行の班の TPM の Key の無い記録）を聞かれたか。聞かれたら、
+/// 偽の message-records は記録が無いと答える（Key の問いと同じ答えを返すと、見出しの問いが増えても試験に見えない）。
 fn replies(query: &HashMap<String, String>) -> bool {
-    query
-        .get("heading")
-        .is_some_and(|heading| REPLIES.contains(&heading.as_str()))
+    query.contains_key("heading")
 }
 
 fn no_messages() -> axum::response::Response {
@@ -297,6 +296,138 @@ async fn ほかの_project_の_tpm_の返事を見出しで読み_頼みを閉�
     assert_eq!(
         (holder(0), holder(1)),
         (Some(Holder::Member), Some(Holder::Tpm))
+    );
+}
+
+/// 組織の名の project の、Director の行の記録。`more` に Key が無ければ、班の TPM の送った本物の形（Key 無し）。
+fn org(id: &str, heading: &str, from: &str, to: &str, hours: i64, more: Value) -> Value {
+    let mut out = json!({"heading": heading, "from": from, "to": to, "sentAt": ago(hours)});
+    for (name, value) in more.as_object().unwrap() {
+        out[name] = value.clone();
+    }
+    message("org", id, out)
+}
+
+/// Director の行を、Key（`director`）で引けば `keyed` を、見出しで引けば `headed` の見出しの物を返す message-records。
+fn director_records(keyed: Vec<Value>, headed: Vec<Value>) -> Router {
+    let route = on_get(
+        move |Query(query): Query<HashMap<String, String>>| async move {
+            let messages: Vec<Value> = match (query.get("key"), query.get("heading")) {
+                (Some(key), _) if key == "director" => keyed.clone(),
+                (_, Some(heading)) => headed
+                    .iter()
+                    .filter(|m| m["heading"] == heading.as_str())
+                    .cloned()
+                    .collect(),
+                _ => Vec::new(),
+            };
+            common::json(StatusCode::OK, &json!({ "messages": messages }).to_string())
+        },
+    );
+    Router::new().route("/api/messages", route)
+}
+
+/// 見出しで聞いた問いの、見出し（並べた物）。
+fn headings_asked(message_records: &Fake) -> Vec<String> {
+    let asked = asked(message_records, "/api/messages");
+    let mut headings: Vec<String> = asked
+        .iter()
+        .filter_map(|q| one(q, "heading").map(str::to_owned))
+        .collect();
+    headings.sort_unstable();
+    headings
+}
+
+#[tokio::test]
+async fn director_の行は_班の_tpm_の_key_の無い問いと答えを見出しで読み_頼みを閉じる() {
+    let director = json!({"key": "director"});
+    let keyed = vec![
+        org(
+            "n",
+            "director-notify",
+            "director",
+            "tpm/ai",
+            1,
+            json!({"key": "director", "replyTo": "u"}),
+        ),
+        org(
+            "i",
+            "instruct",
+            "director",
+            "tpm/web-capture",
+            5,
+            director.clone(),
+        ),
+    ];
+    let headed = vec![
+        // 班の TPM の本物の形（Key 無し・送り手 tpm/<班>）。
+        org("u", "ask-director", "tpm/ai", "director", 3, json!({})),
+        org(
+            "r",
+            "report-director",
+            "tpm/web-capture",
+            "director",
+            4,
+            json!({"replyTo": "i"}),
+        ),
+        // 前の形（Key tpm・ほかの project）は、Director の行に入れない。
+        message(
+            "o",
+            "old",
+            json!({"key": "tpm", "heading": "report-director", "from": "tpm", "to": "tpm", "sentAt": ago(2), "replyTo": "x"}),
+        ),
+    ];
+    let routes = director_records(keyed, headed);
+    let message_records = Fake::start(routes.merge(fixed(FACETS, StatusCode::OK, facets()))).await;
+    let thread: Thread = read(&app(&message_records.url()), "/api/tasks/director").await;
+    let ids: Vec<_> = thread.messages.iter().map(|m| m.id.as_str()).collect();
+    assert_eq!(ids, ["i", "r", "u", "n"]);
+    assert_eq!(thread.projects, ["org"]);
+    // どの頼みも返事で閉じ、返事は頼みに結ばれる（singles に落ちない）。
+    let closes: Vec<_> = thread.built.exchanges.iter().map(|e| e.close).collect();
+    assert_eq!(closes, [Close::Replied(1), Close::Replied(3)]);
+    assert!(
+        thread.built.singles.is_empty(),
+        "{:?}",
+        thread.built.singles
+    );
+    assert!(
+        !matches!(thread.status, Status::Waiting(_)),
+        "{:?}",
+        thread.status
+    );
+    // 班の TPM の記録は、Key の頼みの有る無しに依らず、2 つの見出しで読む（report-director は、ほかの project の返事の読みとも重なる）。
+    let headings = headings_asked(&message_records);
+    assert!(headings.iter().any(|h| h == "ask-director"), "{headings:?}");
+    let reports = headings.iter().filter(|h| *h == "report-director").count();
+    assert_eq!(reports, 2, "{headings:?}");
+}
+
+#[tokio::test]
+async fn director_の行は_key_の記録が無くても_班の_tpm_の問いを返事待ちで返す() {
+    let headed = vec![org("u", "ask-director", "tpm/ai", "director", 3, json!({}))];
+    let routes = director_records(Vec::new(), headed);
+    let message_records = Fake::start(routes.merge(fixed(FACETS, StatusCode::OK, facets()))).await;
+    let thread: Thread = read(&app(&message_records.url()), "/api/tasks/director").await;
+    let ids: Vec<_> = thread.messages.iter().map(|m| m.id.as_str()).collect();
+    assert_eq!(ids, ["u"]);
+    let closes: Vec<_> = thread.built.exchanges.iter().map(|e| e.close).collect();
+    assert_eq!(closes, [Close::Waiting]);
+    assert!(
+        matches!(thread.status, Status::Waiting(w) if w.count == 1),
+        "{:?}",
+        thread.status
+    );
+}
+
+#[tokio::test]
+async fn ほかの_key_では_班の_tpm_の記録を見出しで読まない() {
+    let message_records = Fake::start(pages(vec![vec![brief("b", "A-1", 5)]])).await;
+    let _: Thread = read(&app(&message_records.url()), "/api/tasks/A-1").await;
+    let headings = headings_asked(&message_records);
+    assert!(
+        !headings.iter().any(|h| h == "ask-director"),
+        "{headings:?}"
     );
 }
 

@@ -45,6 +45,42 @@ fn 課題の_key_は_点の前の字() {
 }
 
 #[test]
+fn key_の無い_director_との道の記録は_送り手が班の_tpm_なら_director_の行() {
+    // 班の TPM の Key `tpm/<班>` は置き場が Key に受けないので、記録に Key が無い（roster の t-y9w8）。
+    let sent = |key: Option<&str>, heading: &str, from: &str| Message {
+        heading: heading.to_owned(),
+        from: from.to_owned(),
+        ..message(key, None)
+    };
+    let cases = [
+        // 本物の形: Key が無く、送り手が班の TPM。
+        (None, "report-director", "tpm/ai", Some("director")),
+        (None, "ask-director", "tpm/web-capture", Some("director")),
+        // 送り手が班の TPM でない（前の形の `tpm`・名の無い班・ほかの者）。
+        (None, "report-director", "tpm", None),
+        (None, "ask-director", "tpm/", None),
+        (None, "report-director", "t-9", None),
+        // Director との道の見出しでない（班の TPM の送るほかの物は、メンバーの課題の Key で送る）。
+        (None, "brief", "tpm/ai", None),
+        (None, "instruct", "tpm/ai", None),
+        (None, "director-notify", "tpm/ai", None),
+        // Key が在れば、今までどおり Key で決める。
+        (Some("t-9.staff"), "report-director", "tpm/ai", Some("t-9")),
+        (
+            Some("tpm/ai"),
+            "report-director",
+            "tpm/ai",
+            Some("director"),
+        ),
+        (Some("director"), "instruct", "director", Some("director")),
+    ];
+    for (key, heading, from, task) in cases {
+        let got = sent(key, heading, from);
+        assert_eq!(got.task(), task, "{key:?} {heading} {from}");
+    }
+}
+
+#[test]
 fn 渡し直しの数は_渡した回数から_1_を引いた物() {
     for (deliveries, again) in [(None, 0), (Some(0), 0), (Some(1), 0), (Some(3), 2)] {
         assert_eq!(message(None, deliveries).again(), again);
