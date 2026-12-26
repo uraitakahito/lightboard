@@ -1,8 +1,9 @@
 //! `GET /api/tasks`（課題の一覧）と `GET /api/tasks/{key}`（課題 1 つ）の答え。時刻は UNIX のミリ秒。
 //!
-//! 課題は、project と、記録の Key の点の前の字（[`Message::task`]）の組。同じ Key でも、project が違えば別の課題（返事の先の id は、
-//! project の中の物）。ただ 1 つ、ほかの project の TPM メンバーの返事（[`is_other_tpm_reply`]）は、返した側の project の記録に載るので、
-//! 返事の先の頼み（[`is_other_tpm_request`]）の課題にも足す。
+//! 課題は、project と、記録の Key の点の前の字（[`Message::task`]）の組。Key の無い記録は、班の TPM が Director との道で送った物
+//! だけを、送り手で Director の行に組む（[`Message::task`]）。同じ Key でも、project が違えば別の課題（返事の先の id は、project の中の
+//! 物）。ほかの project の TPM メンバーの返事（[`is_other_tpm_reply`]）が、頼みと違う project の記録に載る時は、返事の先の頼み
+//! （[`is_other_tpm_request`]）の課題にも足す（同じ project の返事は、初めから同じ組に在る）。
 use std::collections::HashMap;
 use std::ops::Range;
 
