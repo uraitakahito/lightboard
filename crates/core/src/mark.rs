@@ -39,8 +39,10 @@ pub enum Unread {
     Number,
     /// 塗りの規則が偶奇（`fill-rule="evenodd"`）でない。
     Fill,
-    /// 1 倍の `scale(n)` でない変形。
+    /// path の `scale(n)` でない変形と、path でない tag の変形。
     Transform(String),
+    /// 見える形でない path を持ちうる tag（`defs`・`clipPath`・`mask`・`symbol`・`pattern`・`use`）。
+    Hidden(String),
     /// 点が [`MOST_POINTS`] を越える。
     TooMany,
     /// 広さが無い（点が 1 つの所に集まる）。
@@ -57,7 +59,8 @@ impl fmt::Display for Unread {
                 f,
                 "塗りの規則が evenodd でない（nonzero の塗りは形が変わるので読まない）"
             ),
-            Self::Transform(t) => write!(f, "読めない変形 {t}（読めるのは scale(n) だけ）"),
+            Self::Transform(t) => write!(f, "読めない変形 {t}（読めるのは path の scale(n) だけ）"),
+            Self::Hidden(name) => write!(f, "見えない形を持ちうる tag <{name}> を読まない"),
             Self::TooMany => write!(f, "点が {MOST_POINTS} を越える"),
             Self::Flat => write!(f, "輪郭に広さが無い"),
         }
@@ -69,6 +72,16 @@ pub fn outline(svg: &str) -> Result<Mark, Unread> {
     let svg = without_comments(svg);
     let root = tags(&svg, "svg").into_iter().next();
     let root_fill = root.and_then(|tag| attribute(tag, "fill-rule"));
+    for (name, tag) in every_tag(&svg) {
+        if HIDDEN.contains(&name) {
+            return Err(Unread::Hidden(name.to_owned()));
+        }
+        if name != "path"
+            && let Some(t) = attribute(tag, "transform")
+        {
+            return Err(Unread::Transform(t.to_owned()));
+        }
+    }
     let mut outlines = Vec::new();
     let mut any = false;
     for tag in tags(&svg, "path") {
@@ -79,10 +92,15 @@ pub fn outline(svg: &str) -> Result<Mark, Unread> {
         if attribute(tag, "fill-rule").or(root_fill) != Some("evenodd") {
             return Err(Unread::Fill);
         }
-        if let Some(t) = attribute(tag, "transform") {
-            scale(t).ok_or_else(|| Unread::Transform(t.to_owned()))?;
-        }
-        outlines.extend(path(d)?);
+        let n = match attribute(tag, "transform") {
+            Some(t) => scale(t).ok_or_else(|| Unread::Transform(t.to_owned()))?,
+            None => 1.0,
+        };
+        // 倍率は path ごとに掛ける（倍率の違う path が並んでも、大きさの釣り合いを保つ）。
+        let scaled = path(d)?
+            .into_iter()
+            .map(|line| line.into_iter().map(|[x, y]| [x * n, y * n]).collect());
+        outlines.extend(scaled);
         if outlines.iter().map(Vec::len).sum::<usize>() > MOST_POINTS {
             return Err(Unread::TooMany);
         }
@@ -131,6 +149,24 @@ fn scale(transform: &str) -> Option<f32> {
     let inner = transform.trim().strip_prefix("scale(")?.strip_suffix(')')?;
     let n: f32 = inner.trim().parse().ok()?;
     (n.is_finite() && n > 0.0).then_some(n)
+}
+
+/// 見える形でない path を持ちうる tag の名。
+const HIDDEN: [&str; 6] = ["defs", "clipPath", "mask", "symbol", "pattern", "use"];
+
+/// 開く tag の名と中身（`<?xml` や `</…>` や `<!…>` は除く）。
+fn every_tag(svg: &str) -> Vec<(&str, &str)> {
+    svg.match_indices('<')
+        .map(|(at, _)| &svg[at + 1..])
+        .filter(|rest| rest.starts_with(|c: char| c.is_ascii_alphabetic()))
+        .map(|rest| {
+            let body = &rest[..rest.find('>').unwrap_or(rest.len())];
+            let end = body
+                .find(|c: char| c.is_whitespace() || c == '/')
+                .unwrap_or(body.len());
+            (&body[..end], &body[end..])
+        })
+        .collect()
 }
 
 /// `<!-- … -->` を落とす。
@@ -219,21 +255,37 @@ fn path(d: &str) -> Result<Vec<Vec<[f32; 2]>>, Unread> {
                 line.push(at);
             }
             'L' => {
+                // Z の後に M を挟まずに続く時は、始めの点から新しい輪郭を始める。
+                if line.is_empty() {
+                    line.push(at);
+                }
                 let [x, y] = tokens.numbers::<2>()?;
                 at = [base[0] + x, base[1] + y];
                 line.push(at);
             }
             'H' => {
+                // Z の後に M を挟まずに続く時は、始めの点から新しい輪郭を始める。
+                if line.is_empty() {
+                    line.push(at);
+                }
                 let [x] = tokens.numbers::<1>()?;
                 at = [base[0] + x, at[1]];
                 line.push(at);
             }
             'V' => {
+                // Z の後に M を挟まずに続く時は、始めの点から新しい輪郭を始める。
+                if line.is_empty() {
+                    line.push(at);
+                }
                 let [y] = tokens.numbers::<1>()?;
                 at = [at[0], base[1] + y];
                 line.push(at);
             }
             'C' => {
+                // Z の後に M を挟まずに続く時は、始めの点から新しい輪郭を始める。
+                if line.is_empty() {
+                    line.push(at);
+                }
                 let n = tokens.numbers::<6>()?;
                 let p1 = [base[0] + n[0], base[1] + n[1]];
                 let p2 = [base[0] + n[2], base[1] + n[3]];

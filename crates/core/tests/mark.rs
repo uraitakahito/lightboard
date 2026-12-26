@@ -143,3 +143,52 @@ fn json_の形は_outlines_の点の組() {
     assert_eq!(back, mark);
     assert_eq!(back.points(), 4);
 }
+
+#[test]
+fn path_でない_tag_の変形と_見えない形を持ちうる_tag_は読まない() {
+    let group =
+        r#"<svg><g transform="rotate(45)"><path fill-rule="evenodd" d="M0 0H4V4H0Z"/></g></svg>"#;
+    assert_eq!(
+        outline(group),
+        Err(Unread::Transform("rotate(45)".to_owned()))
+    );
+    for name in ["defs", "clipPath", "mask", "symbol"] {
+        let svg = format!(
+            r#"<svg><{name}><path fill-rule="evenodd" d="M0 0H9V9H0Z"/></{name}><path fill-rule="evenodd" d="M0 0H4V4H0Z"/></svg>"#
+        );
+        assert_eq!(
+            outline(&svg),
+            Err(Unread::Hidden(name.to_owned())),
+            "{name}"
+        );
+    }
+    // 変形の無い g は読む。
+    let plain = r#"<svg><g><path fill-rule="evenodd" d="M0 0H4V4H0Z"/></g></svg>"#;
+    assert!(outline(plain).is_ok());
+}
+
+#[test]
+fn 倍率の違う_path_は_倍率を掛けて釣り合いを保つ() {
+    let svg = r#"<svg fill-rule="evenodd"><path d="M0 0H4V4H0Z"/><path transform="scale(2)" d="M0 0H4V4H0Z"/></svg>"#;
+    let mark = outline(svg).unwrap();
+    // 2 つ目は 0〜8 で、1 つ目は左上の 4 分の 1。
+    assert!(
+        near(mark.outlines[0][2], [0.0, 0.0]),
+        "{:?}",
+        mark.outlines[0]
+    );
+    assert!(
+        near(mark.outlines[1][2], [1.0, -1.0]),
+        "{:?}",
+        mark.outlines[1]
+    );
+}
+
+#[test]
+fn z_の後に_m_を挟まずに続く命令は_始めの点から新しい輪郭を始める() {
+    let mark = outline(&svg(r#"d="M0 0H4V4Z L8 0 L8 4""#)).unwrap();
+    assert_eq!(mark.outlines.len(), 2);
+    assert_eq!(mark.outlines[1].len(), 3);
+    // 新しい輪郭の始めは、前の輪郭の始め（0, 0）。
+    assert_eq!(mark.outlines[1][0], mark.outlines[0][0]);
+}

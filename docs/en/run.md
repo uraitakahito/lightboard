@@ -55,10 +55,10 @@ Settings are environment variables, read once at startup. If one is malformed, t
 
 ### The GitHub mark
 
-The "mark sign" above the GitHub plinth on the board draws the GitHub mark (the Invertocat) in white on a dark plate. The mark is a trademark of GitHub, Inc., and its use follows [GitHub's logo guidelines](https://brand.github.com/foundations/logo). **lightboard does not distribute the mark file** (it is in neither the repository nor the image). To show the sign, put the mark SVG that GitHub distributes on your machine and name its path in `LIGHTBOARD_GITHUB_MARK_FILE` (in a container, mount the folder that holds the file read-only and give the path inside).
+The "mark sign" above the GitHub plinth on the board draws the GitHub mark (the Invertocat) in white on a dark plate. The mark is a trademark of GitHub, Inc., and its use follows [GitHub's logo guidelines](https://brand.github.com/foundations/logo). **lightboard does not distribute the mark file** (it is in neither the repository nor the image). To show the sign, put the mark SVG that GitHub distributes (`mark-github.svg` from GitHub's [Octicons](https://github.com/primer/octicons): one path, `fill-rule="evenodd"`, `scale(n)`) on your machine and name its path in `LIGHTBOARD_GITHUB_MARK_FILE` (in a container, mount the folder that holds the file read-only and give the path inside).
 
 - It is read once at start. Restart after replacing the file.
-- Only a regular file of up to 64 KiB is read. Path commands M, L, H, V, C and Z (upper or lower case), the transform `scale(n)` only, and `fill-rule="evenodd"` only are read (anything else would change the shape, so it is not read).
+- Only a regular file of up to 64 KiB is read. Path commands M, L, H, V, C and Z (upper or lower case), the transform `scale(n)` only, and `fill-rule="evenodd"` only are read (anything else would change the shape, so it is not read). The SVG in the zip on GitHub's logo page does not use the evenodd rule, so it is not read.
 - When it cannot be read, the start log gets one line that starts with `github-mark=<path>:` and gives the reason (in Japanese), and no sign is drawn (the server keeps running). When it is read: `github-mark=<path> outlines=<count> points=<count>`.
 - The screen gets only the outline points, from `GET /api/github-mark` (404 when unset or unreadable).
 
