@@ -224,7 +224,7 @@ fn 置き方は_project_の輪の真ん中が_tpm_で_課題のメンバーは�
             assert!(far(a, b) > 30.0, "{a} {b}");
         }
     }
-    // Product Manager は、2 つの輪の間の上。
+    // CEO は、2 つの輪の間の上。
     let [x, y, _] = plan.person;
     assert!(garden.at[0] < x && x < plan.hubs[1].at[0] && y > 100.0);
 }
@@ -700,7 +700,7 @@ fn 知らせが無くても_時々読み直す() {
     assert_eq!(later(10.0), 1);
 }
 
-/// Product Manager の返事待ちの確認のページを足した答え。
+/// CEO の返事待ちの確認のページを足した答え。
 fn asking(board: &Board, name: &str) -> Board {
     let mut board = board.clone();
     let Section::Ready(shelf) = &mut board.pages else {
@@ -710,7 +710,7 @@ fn asking(board: &Board, name: &str) -> Board {
     board
 }
 
-/// `id` のメンバーに、Product Manager の手の操作を待つ待ち（字は `text`）を付けた答え。
+/// `id` のメンバーに、CEO の手の操作を待つ待ち（字は `text`）を付けた答え。
 fn handing(board: &Board, id: &str, text: &str) -> Board {
     let mut board = board.clone();
     say(&mut board, id, Some((WaitKind::Pm, text, 1)), None);
@@ -1174,7 +1174,7 @@ fn 板の外で引くと図が回り_板の上で引いても回らない() {
     harness.run();
     harness.run();
     let cards = cards(&harness);
-    // 回る軸（Product Manager の近く）から離れた、課題の名札で見る。
+    // 回る軸（CEO の近く）から離れた、課題の名札で見る。
     let before = tag_at(&harness, "APP-12");
     // 左の板の真ん中から引く: 図は動かない。
     drag(&mut harness, cards[0].center(), vec2(160.0, 0.0));

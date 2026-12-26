@@ -39,7 +39,7 @@ pub fn holder(holder: Holder) -> String {
     }
 }
 
-/// 持ち手の色。Product Manager が目に入るように、課題のメンバー（いつも作業している）は控えめにする。
+/// 持ち手の色。CEO が目に入るように、課題のメンバー（いつも作業している）は控えめにする。
 pub fn ink(colors: &Colors, holder: Holder) -> Color32 {
     colors.holders[match holder {
         Holder::Pm => 0,

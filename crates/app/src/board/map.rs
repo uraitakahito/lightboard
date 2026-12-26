@@ -877,7 +877,7 @@ impl Map {
     }
 
     fn person(&self, scene: &mut Scene, board: &Board, time: f64) {
-        // 答える番が在る時だけ光る（返事待ちの確認のページか、開いた PM への問い）。
+        // 答える番が在る時だけ光る（返事待ちの確認のページか、開いた CEO への問い）。
         let waiting = turns::pm_owed(board) > 0;
         let (at, color) = (self.plan.person, Role::Human.color());
         let solid = Solid {

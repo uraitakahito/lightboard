@@ -99,7 +99,7 @@ pub struct Wait {
     pub kind: WaitKind,
     /// 待ちの字。種類だけを言ったなら無い。
     pub text: Option<String>,
-    /// Product Manager が手を動かすのを待っている。
+    /// CEO が手を動かすのを待っている。
     pub hand: bool,
     /// 替えた時刻（送り手の時計）と、その時計が進んでいる印。
     pub changed: i64,
@@ -292,7 +292,7 @@ pub struct Turn {
     /// 頼んだ者と、答える者（記録の名）。
     pub from: String,
     pub to: String,
-    /// 今居るメンバーに結べた、頼んだ者と答える者の id。Product Manager と、宛先の project の分からない・その project の TPM
+    /// 今居るメンバーに結べた、頼んだ者と答える者の id。CEO と、宛先の project の分からない・その project の TPM
     /// メンバーが居ない頼みには、答える者の id が無い。
     pub from_id: Option<String>,
     pub to_id: Option<String>,
@@ -304,7 +304,7 @@ pub struct Turn {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Shelf {
-    /// Product Manager の返事を待つ物（古い順）。
+    /// CEO の返事を待つ物（古い順）。
     pub waiting: Vec<Page>,
     /// レビューのメンバーの返事を待つ物（古い順）。
     pub reviews: Vec<Page>,
@@ -601,7 +601,7 @@ impl People {
     }
 }
 
-/// 道の端を、今居るメンバー `present` の id に結ぶ（Product Manager と、居ない者は結ばない）。
+/// 道の端を、今居るメンバー `present` の id に結ぶ（CEO と、居ない者は結ばない）。
 pub fn tie_routes(routes: &mut [Route], present: &[Member]) {
     let people = People::new(present, &[]);
     for route in routes {

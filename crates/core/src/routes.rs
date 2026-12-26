@@ -2,7 +2,7 @@
 //!
 //! - 道は、記録の `routeId` が同じ物の集まり。`causeBy: outside` の記録と、道の欄の無い記録（4.2.0 より前・作り直す前の
 //!   roster）は道に入れない。`causeBy: reply` だけで `routeId` の無い行も、道に数えない。
-//! - 段は、記録 1 つ（送り手 → 受け手）。ただし `ask-pm`（と、CEO への呼び名替えの後の `ask-ceo`）は、送り手 → TPM の段の後に、TPM ⇄ Product Manager の 1 段を足す。
+//! - 段は、記録 1 つ（送り手 → 受け手）。ただし `ask-pm`（と、CEO への呼び名替えの後の `ask-ceo`）は、送り手 → TPM の段の後に、TPM ⇄ CEO の 1 段を足す。
 //!   その長さは `pmInputAt − relayedAt`。どちらかが無ければ、`ask-pm` と `answer` の送った時刻で代え、「見立て」の印を付ける。
 //! - 相手の roster がまだ作り直していないと、ほかの project の TPM の返事に道の欄が無い。その時は、道の頼みを返事の先
 //!   （`replyTo`）で指す返事を、点線の 1 段として足す（時刻では結ばない）。受け手は頼んだ者。
@@ -16,16 +16,16 @@ use serde::{Deserialize, Serialize};
 
 use crate::messages::{INSTRUCT, Message, is_ask_pm};
 
-/// 道の端（メンバー 1 人か、Product Manager）。
+/// 道の端（メンバー 1 人か、CEO）。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct End {
-    /// 記録の名（`tpm`・課題の Key など）と、その project。Product Manager なら名は空。
+    /// 記録の名（`tpm`・課題の Key など）と、その project。CEO なら名は空。
     pub name: String,
     pub project: String,
-    /// Product Manager か。
+    /// CEO か。
     pub pm: bool,
-    /// 今居るメンバーに結べた id（現況が結ぶ。Product Manager と、居ない者には無い）。
+    /// 今居るメンバーに結べた id（現況が結ぶ。CEO と、居ない者には無い）。
     #[serde(default)]
     pub id: Option<String>,
 }
@@ -54,16 +54,16 @@ impl End {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Step {
-    /// 段の記録の id（Product Manager の段は、`ask-pm` の id に `#pm` を付けた物）。
+    /// 段の記録の id（CEO の段は、`ask-pm` の id に `#pm` を付けた物）。
     pub id: String,
     pub heading: String,
     pub from: End,
     pub to: End,
-    /// 段の始まり（送った時刻。Product Manager の段は伝えた時刻）。
+    /// 段の始まり（送った時刻。CEO の段は伝えた時刻）。
     pub at: i64,
-    /// 受け手が持った長さ（次の段の始まりまで。Product Manager の段は答えるまで）。まだ持っていれば無い。
+    /// 受け手が持った長さ（次の段の始まりまで。CEO の段は答えるまで）。まだ持っていれば無い。
     pub held: Option<i64>,
-    /// 時刻を代えて組んだ（Product Manager の段で、伝えた時刻か答えた時刻が無い）。
+    /// 時刻を代えて組んだ（CEO の段で、伝えた時刻か答えた時刻が無い）。
     pub estimated: bool,
     /// 道の欄の無い返事を、返事の先で足した段（点線で描く）。
     pub dotted: bool,
@@ -161,8 +161,8 @@ fn route(id: &str, rows: &[&Message], bare: &HashMap<&str, Vec<&Message>>) -> Ro
             .copied()
             .filter(|to| rows.iter().any(|m| m.id == *to)),
     );
-    // まだ返っていない頼みのうち、いちばん新しい物（後に道の行が続いてもよい）は、段にせず持ち手にする（Product Manager
-    // への問いなら Product Manager）。
+    // まだ返っていない頼みのうち、いちばん新しい物（後に道の行が続いてもよい）は、段にせず持ち手にする（CEO
+    // への問いなら CEO）。
     let open = |m: &&Message| is_request(&m.heading) && !answered.contains(&m.id.as_str());
     let waiting = rows.iter().rposition(open);
     let holder = waiting.map(|n| {
@@ -192,7 +192,7 @@ fn route(id: &str, rows: &[&Message], bare: &HashMap<&str, Vec<&Message>>) -> Ro
             dotted: false,
         });
         if is_ask_pm(&message.heading) {
-            // TPM ⇄ Product Manager の 1 段。答えは、返事の先でこの頼みを指す answer。
+            // TPM ⇄ CEO の 1 段。答えは、返事の先でこの頼みを指す answer。
             let answer = rows
                 .iter()
                 .find(|m| m.reply_to.as_deref() == Some(&message.id) && m.heading == "answer");
@@ -227,7 +227,7 @@ fn route(id: &str, rows: &[&Message], bare: &HashMap<&str, Vec<&Message>>) -> Ro
         }
     }
     steps.sort_by_key(|step| step.at);
-    // 持った長さ: 次の段の始まりまで（Product Manager の段は、組んだ長さのまま）。
+    // 持った長さ: 次の段の始まりまで（CEO の段は、組んだ長さのまま）。
     for n in 0..steps.len() {
         if steps[n].to.pm {
             continue;

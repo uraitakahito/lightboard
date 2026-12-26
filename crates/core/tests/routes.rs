@@ -14,11 +14,11 @@ fn on(message: Message, route: &str, by: &str) -> Message {
     }
 }
 
-/// 段の（送り手 → 受け手・始まりの秒・持った秒）。Product Manager は「PM」。
+/// 段の（送り手 → 受け手・始まりの秒・持った秒）。CEO の端は「CEO」と書く。
 fn steps(route: &Route) -> Vec<(String, String, i64, Option<i64>)> {
     let name = |end: &lightboard_core::routes::End| {
         if end.pm {
-            "PM".to_owned()
+            "CEO".to_owned()
         } else {
             end.name.clone()
         }
@@ -120,16 +120,16 @@ fn product_manager_の段は_伝えた時刻から答えた時刻まで_無け�
         steps(route),
         [
             s("K", "tpm", 10, Some(10)),
-            s("tpm", "PM", 20, Some(60)),
+            s("tpm", "CEO", 20, Some(60)),
             s("tpm", "K", 100, None),
         ]
     );
     assert!(!route.steps[1].estimated);
     // 伝えた時刻が無い: ask-pm の送った時刻から、答えた時刻（無ければ answer の送った時刻）まで。
     let route = &build(&[ask(None), answer(None)])[0];
-    assert_eq!(steps(route)[1], s("tpm", "PM", 10, Some(90)));
+    assert_eq!(steps(route)[1], s("tpm", "CEO", 10, Some(90)));
     assert!(route.steps[1].estimated);
-    // まだ答えていなければ、持ち手は Product Manager。
+    // まだ答えていなければ、持ち手は CEO。
     let route = &build(&[ask(Some(20))])[0];
     assert!(route.holder.as_ref().unwrap().pm);
 }
@@ -244,13 +244,13 @@ fn ceo_への問いも_product_manager_の段を足し_段の見出しは記録�
         steps(route),
         [
             s("K", "tpm", 10, Some(10)),
-            s("tpm", "PM", 20, Some(60)),
+            s("tpm", "CEO", 20, Some(60)),
             s("tpm", "K", 100, None),
         ]
     );
     assert_eq!(route.steps[1].heading, "ask-ceo");
     assert!(!route.steps[1].estimated);
-    // まだ答えていなければ、持ち手は Product Manager。
+    // まだ答えていなければ、持ち手は CEO。
     let route = &build(&[ask])[0];
     assert!(route.holder.as_ref().unwrap().pm);
 }

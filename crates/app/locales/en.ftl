@@ -301,13 +301,13 @@ usage-long-unknown = Models with unknown surcharge (not in the threshold table):
 usage-long-empty = No requests to models with a threshold in this period.
 
 # What the roles and the agent types do
-role-tpm = Works with the Product Manager: assigns issues to sessions and relays their messages. There is only one session, but it stays up and runs on every message, so it has many requests.
+role-tpm = Works with the CEO: assigns issues to sessions and relays their messages. There is only one session, but it stays up and runs on every message, so it has many requests.
 role-software-engineer = Owns one issue: investigates, proposes, plans, implements and tests. It has the most sessions and runs implementation and tests over long contexts, so its cost tends to be large.
 role-staff-engineer = Reviews the plans, proposals and PRs the issue's session asks for and returns a verdict (does not fix). Its effort is high and it reads diffs deeply, so each request tends to cost more.
 role-tech-lead = Coordinates an issue that spans several repositories: writes the plan and the agreements between repositories, starts a session per repository, and reviews their plans and PRs.
 role-devops-engineer = Builds, deploys and maintains the shared environments (containers, the page store, the screen server and so on). Runs only when asked.
 role-sustaining-engineer = Owns one Dependabot PR: checks the time since the release, fixes CI, and asks for the merge.
-role-auditor = Examines how the sessions work, with evidence, and makes recommendations to the Product Manager (does not fix or decide). Runs only when the Product Manager starts it.
+role-auditor = Examines how the sessions work, with evidence, and makes recommendations to the CEO (does not fix or decide). Runs only when the CEO starts it.
 agent-general-purpose = A catch-all subagent the main agent hands research or multi-step work to. The bigger the task handed over, the bigger the cost.
 agent-explore = A read-only subagent that searches files and text and returns where things are, with excerpts. It repeats searches many times, so its requests tend to be many.
 agent-plan = A read-only subagent that drafts implementation plans.

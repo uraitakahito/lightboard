@@ -14,7 +14,7 @@ use lightboard_core::text::Text;
 use super::{Failure, Upstream, ask, slow};
 use crate::errors::Refusal;
 
-/// 画面から上げる file に書く、置いた人の役割（この画面を使うのは Product Manager だけ）。
+/// 画面から上げる file に書く、置いた人の役割（この画面を使うのは CEO だけ。字は前の名の `product-manager` のまま）。
 const UPLOAD_ROLE: &str = "product-manager";
 
 /// 上げる file（CreateFile の引数）。
@@ -37,7 +37,7 @@ pub struct Search {
     pub workspace: Option<String>,
     /// 題と本文から探す語。
     pub q: Option<String>,
-    /// 返事の状態（`waiting`・`answered`）と、待ちの相手（`review`・`tpm`。無ければ Product Manager）。
+    /// 返事の状態（`waiting`・`answered`）と、待ちの相手（`review`・`tpm`。無ければ CEO）。
     pub reply: Option<String>,
     pub on: Option<String>,
     pub verdict: Option<String>,

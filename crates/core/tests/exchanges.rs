@@ -276,7 +276,7 @@ fn 相談に返事の先の無い返しが来て_頼んだ側が_1_時間より�
         // 返しは、片道の知らせとしても残る。
         assert_eq!(built.singles, [1, 2]);
     }
-    // Product Manager への問いとレビューは、返事の先が必ず付くので、推さない。
+    // CEO への問いとレビューは、返事の先が必ず付くので、推さない。
     for heading in ["ask-pm", "ask-ceo", "ask-review"] {
         let notes = [ask("q", heading), back.clone(), later(10 + HOUR)];
         assert_eq!(close(&notes), Close::Waiting, "{heading}");
