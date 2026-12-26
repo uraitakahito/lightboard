@@ -480,16 +480,16 @@ impl Map {
         let Some(floor) = hubs.iter().map(|hub| hub.at[1]).reduce(f32::min) else {
             return;
         };
-        let spin = if self.still {
-            0.0
-        } else {
-            (time % 3600.0) as f32
-        };
+        let time = if self.still { 0.0 } else { time };
         let counts = crown::Counts::of(board, members);
         for hub in hubs {
-            crown::sigil(scene, hub.at, hub.radius, hub.director);
-            if hub.director && hub.at[1] > floor {
-                crown::crown(scene, self.crown, hub.at, hub.radius, floor, spin, &counts);
+            let top = hub.director && hub.at[1] > floor;
+            // 円盤と柱の時は、円盤の縁が段の縁を示すので、陣の円を重ねない（円を増やさない。CEO）。
+            if !(top && self.crown == Crown::Disc) {
+                crown::sigil(scene, hub.at, hub.radius, hub.director);
+            }
+            if top {
+                crown::crown(scene, self.crown, hub.at, hub.radius, floor, time, &counts);
             }
         }
     }

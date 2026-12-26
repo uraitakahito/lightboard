@@ -21,6 +21,8 @@ const BLUE: Color32 = Color32::from_rgb(130, 190, 255);
 const SIGIL: f32 = 1.12;
 /// 灯が橙になりきる古さ（分）。
 const OLD: f32 = 60.0;
+/// 灯の所の縁の切れ目（角の半分）。
+const GAP: f32 = 0.09;
 /// 光の玉をまとめる数。
 const BUNCH: usize = 5;
 /// 天球儀の環（傾き・回る速さ・半径の比）。
@@ -60,28 +62,33 @@ pub fn sigil(scene: &mut Scene, [x, y, z]: Point, radius: f32, director: bool) {
     );
 }
 
-/// Director の段の形。`at` は段の真ん中、`floor` は床の高さ、`spin` は回りの時刻（動きを止める時は 0）。
+/// Director の段の形。`at` は段の真ん中、`floor` は床の高さ、`time` は回りの時刻（秒。動きを止める時は 0）。
 pub fn crown(
     scene: &mut Scene,
     shape: Crown,
     at: Point,
     radius: f32,
     floor: f32,
-    spin: f32,
+    time: f64,
     counts: &Counts,
 ) {
     match shape {
-        Crown::Rings => rings(scene, at, radius, floor, spin, counts.busy),
+        Crown::Rings => rings(scene, at, radius, floor, time, counts.busy),
         Crown::Disc => disc(scene, at, radius, floor, &counts.requests),
     }
 }
 
+/// 環の回りの角（`time` 秒に速さ `speed` で。2π で割った余りにしてから f32 にする: 長く開いた画面でも精度を失わず、跳ばない）。
+pub fn turn(time: f64, speed: f32) -> f32 {
+    (time * f64::from(speed)).rem_euclid(std::f64::consts::TAU) as f32
+}
+
 /// 天球儀の環: 傾いた 3 つの環が段の真ん中の上でゆっくり回り、床へは点の垂線。
-fn rings(scene: &mut Scene, [x, y, z]: Point, r: f32, floor: f32, spin: f32, busy: usize) {
+fn rings(scene: &mut Scene, [x, y, z]: Point, r: f32, floor: f32, time: f64, busy: usize) {
     let c = [x, y + r * 0.22, z];
     let orbs = orbs(busy);
     for (k, (tilt, speed, share)) in HOOPS.into_iter().enumerate() {
-        let turn = spin * speed + k as f32;
+        let turn = turn(time, speed) + k as f32;
         let at = |a: f32| {
             let (u, v) = (r * share * a.cos(), r * share * a.sin());
             // 環を x の軸で `tilt` 傾け、y の軸で `turn` 回す。
@@ -134,12 +141,25 @@ pub fn orbs(busy: usize) -> Vec<f32> {
 
 /// 浮かぶ円盤と光の柱: 縁を金の細い線に、真ん中から床へ細い柱（眩しくないよう、光は抑える。CEO）。
 fn disc(scene: &mut Scene, [x, y, z]: Point, r: f32, floor: f32, requests: &[f32]) {
-    circle(scene, [x, y, z], r, 128, 1.1, Ink::new(GOLD, 0.5, 1.1));
-    circle(
+    // 灯の所は縁を切る（1 件でも、灯が金の縁に紛れないように）。
+    let lamps = lamps(requests.len());
+    let rim = |scene: &mut Scene, at: Point, rr: f32, width: f32, ink: Ink| {
+        let sides = 128;
+        let point = |n: usize| {
+            let a = n as f32 / sides as f32 * TAU;
+            [at[0] + rr * a.cos(), at[1], at[2] + rr * a.sin()]
+        };
+        for n in (0..sides).filter(|n| !cut(&lamps, (*n as f32 + 0.5) / sides as f32 * TAU)) {
+            scene
+                .beams
+                .push(beam(point(n), point(n + 1), width, 0.0, ink));
+        }
+    };
+    rim(scene, [x, y, z], r, 1.1, Ink::new(GOLD, 0.5, 1.1));
+    rim(
         scene,
         [x, y - 6.0, z],
         r * 0.98,
-        128,
         0.8,
         Ink::new(GOLD, 0.2, 1.0),
     );
@@ -170,7 +190,7 @@ fn disc(scene: &mut Scene, [x, y, z]: Point, r: f32, floor: f32, requests: &[f32
         Ink::new(GOLD, 0.15, 1.0),
     ));
     // 依頼 1 件につき縁の灯 1 つ。手前から、まわりに等しく。
-    for (k, at) in lamps(requests.len()).into_iter().enumerate() {
+    for (k, at) in lamps.into_iter().enumerate() {
         let p = [x + r * at.cos(), y + 1.0, z + r * at.sin()];
         let old = (requests[k] / OLD).clamp(0.0, 1.0);
         glow(scene, p, 13.0, lamp(old), 1.4);
@@ -183,6 +203,14 @@ pub fn lamps(n: usize) -> Vec<f32> {
     (0..n)
         .map(|k| FRAC_PI_2 + k as f32 / n as f32 * TAU)
         .collect()
+}
+
+/// 縁の角 `a` が、灯の所の切れ目に入るか（灯の前後 [`GAP`]）。
+pub fn cut(lamps: &[f32], a: f32) -> bool {
+    lamps.iter().any(|lamp| {
+        let d = (a - lamp).rem_euclid(TAU);
+        d.min(TAU - d) < GAP
+    })
 }
 
 /// 灯の色: 新しい物は青白（縁の金と分ける）、`old`（0〜1）が増えるほど橙。
@@ -231,6 +259,27 @@ mod tests {
         assert_eq!(orbs(5), vec![9.0; 5]);
         assert_eq!(orbs(7), vec![14.0, 9.0, 9.0]);
         assert_eq!(orbs(20), vec![14.0; 4]);
+    }
+
+    #[test]
+    fn 環の角は_1_時間の前後でも跳ばない() {
+        for speed in [0.05, -0.04, 0.03] {
+            let step = |t: f64| {
+                let d = (turn(t + 0.1, speed) - turn(t, speed)).rem_euclid(TAU);
+                d.min(TAU - d)
+            };
+            assert!(step(3599.95) < 0.01, "{speed}");
+            assert!(step(86_399.95) < 0.01, "{speed}");
+        }
+    }
+
+    #[test]
+    fn 縁は灯の所だけ切る() {
+        let one = lamps(1);
+        assert!(cut(&one, FRAC_PI_2));
+        assert!(cut(&one, FRAC_PI_2 + 0.05));
+        assert!(!cut(&one, FRAC_PI_2 + 0.2));
+        assert!(!cut(&lamps(0), FRAC_PI_2));
     }
 
     #[test]
