@@ -34,21 +34,9 @@ use crate::settings::Crown;
 use crate::task;
 use crate::tasks::{comet, kind, status_name};
 
-/// 飛ぶ長さと、着いた所の光の輪が消えるまで（秒）。
-const FLY: f64 = 2.6;
-
-/// 撮り比べの間だけ（PR の前に外す）: localStorage の lightboard-fly（秒）で飛ぶ長さを替える。
-fn fly() -> f64 {
-    #[cfg(target_arch = "wasm32")]
-    {
-        let storage = web_sys::window().and_then(|w| w.local_storage().ok().flatten());
-        let item = storage.and_then(|s| s.get_item("lightboard-fly").ok().flatten());
-        if let Some(v) = item.and_then(|v| v.parse::<f64>().ok()) {
-            return v;
-        }
-    }
-    FLY
-}
+/// 飛ぶ長さと、着いた所の光の輪が消えるまで（秒）。飛ぶ長さは、札の字を目で追えるように 2.6 秒から倍にした（CEO の頼み、
+/// t-nast brief-140）。
+const FLY: f64 = 5.2;
 const LAND: f64 = 1.4;
 /// 続けて飛ばす時の間（秒）と、1 度に飛ばす数。
 const NEXT: f64 = 0.35;
@@ -282,7 +270,7 @@ impl Map {
     /// 待っている物を飛ばし、終わった物を片付ける。動きを減らす時は、飛ばさない。
     fn start(&mut self, time: f64, calm: bool) {
         self.flights
-            .retain(|flight| time - flight.start < fly() + LAND);
+            .retain(|flight| time - flight.start < FLY + LAND);
         let news = std::mem::take(&mut self.news);
         if !calm {
             let flights = news.into_iter().enumerate().map(|(n, hop)| Flight {
@@ -981,12 +969,12 @@ impl Map {
             return;
         };
         let color = sender(&flight.hop, members);
-        let share = (time - flight.start) / fly();
+        let share = (time - flight.start) / FLY;
         if share < 0.0 {
             return;
         }
         if share >= 1.0 {
-            let left = 1.0 - (time - flight.start - fly()) / LAND;
+            let left = 1.0 - (time - flight.start - FLY) / LAND;
             let ink = Ink::new(color, left.clamp(0.0, 1.0) as f32, 1.8);
             let radius = 20.0 + 26.0 * (1.0 - left as f32);
             scene.marks.push(Mark::new(Sign::Chosen, to, radius, ink));
@@ -1021,7 +1009,7 @@ impl Map {
         // 先に飛び立った物の札を先に置き、後の札が重なるなら出さない（遅く飛ぶと、同じ時に飛ぶ物が増えるため）。
         let mut placed: Vec<Rect> = Vec::new();
         for flight in &self.flights {
-            let share = (time - flight.start) / fly();
+            let share = (time - flight.start) / FLY;
             if !(0.0..1.0).contains(&share) {
                 continue;
             }
