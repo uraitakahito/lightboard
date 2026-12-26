@@ -4,7 +4,7 @@
 
 ## Unreleased
 
-- 「相関図」の画面の名を「時系列」（英 Timeline）にし、path を `/graph/network` から `/timeline` にした。現況が「今」を見せるようになり、この画面の役は、選んだ期間の時の流れ（セッションの居た間・起こした／継いだ線・CI・額）を見せる事になったため。上の帯の札・題・説明書（日英）・code の注の字も替えた。**前の URL は送らない**（CEO の決め）: `/graph/network`（引数も）と、callboard の頃の `/actors`・`/actors/<id>`・`/graph/timeline`・`/graph/network/<種類>/<id>` は 404 になる（前は今の画面へ 308 で送った）。ページの画面の前の引数 `actor` と、終わりの `/` の送りは今までどおり。前の URL を作っていた castlist のセッションの行の `url` と roster の link は、それぞれの版で `/timeline` にする（roster の t-u35f。CEO が選んだ confirm-1 の 1・2）
+- 「相関図」の画面の名を「時系列」（英 Timeline）にし、path を `/graph/network` から `/timeline` にした。現況が「今」を見せるようになり、この画面の役は、選んだ期間の時の流れ（セッションの居た間・起こした／継いだ線・CI・額）を見せる事になったため。上の帯の札・題・説明書（日英）・code の注の字も替えた。**前の URL は送らない**（CEO の決め）: `/graph/network`（引数も）と、callboard の頃の `/actors`・`/actors/<id>`・`/graph/timeline`・`/graph/network/<種類>/<id>` は 404 になる（前は今の画面へ 308 で送った）。ページの画面の前の引数 `actor` と、終わりの `/` の送りは今までどおり。前の URL を作っていた castlist のセッションの行の `url` と roster の link は、それぞれの版で `/timeline` にする。説明書の写し（日英 4 種）も撮り直した（docs-shots の回 52009338102）（roster の t-u35f。CEO が選んだ confirm-1 の 1・2）
 
 ## 1.25.0
 
