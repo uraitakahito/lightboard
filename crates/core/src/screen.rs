@@ -13,8 +13,6 @@ pub enum Screen {
     Board,
     /// 相関図。
     Network,
-    /// 使用量。
-    Usage,
     /// メッセージの一覧。
     Messages,
     /// 課題の一覧。
@@ -62,7 +60,6 @@ impl Screen {
             "/" => Self::Home,
             "/board" => Self::Board,
             "/graph/network" => Self::Network,
-            "/usage/" => Self::Usage,
             "/messages" => Self::Messages,
             "/messages/tasks" => Self::Tasks,
             "/pages/" => Self::Pages,
@@ -84,7 +81,6 @@ impl Screen {
             Self::Home => "/".to_owned(),
             Self::Board => "/board".to_owned(),
             Self::Network => "/graph/network".to_owned(),
-            Self::Usage => "/usage/".to_owned(),
             Self::Messages => "/messages".to_owned(),
             Self::Tasks => "/messages/tasks".to_owned(),
             Self::Task(key) => format!("{TASK}{key}"),

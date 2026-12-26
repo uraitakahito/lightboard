@@ -27,14 +27,6 @@ const SCREENS: { path: string; state: string; title: string; api: string; saw: (
     want: [[['EA-1', 'work', '作業中: 花壇に植える', true]], [['q2', false], ['b2', false], ['e1', true], ['x1', false], ['d1', true], ['b1', false]], 1, null],
   },
   {
-    path: '/usage/',
-    state: 'usage',
-    title: '使用量',
-    api: '/api/usage',
-    saw: ({ tables }) => [tables.summary.total.apiRequestCount, tables.summary.total.cost],
-    want: [2, 1_500_000],
-  },
-  {
     path: '/graph/network',
     state: 'network',
     title: '相関図',
@@ -96,8 +88,8 @@ for (const { path, state, title, api, saw, want } of SCREENS) {
 test('起こしたブラウザの言語が英語なら、英語で出す', async ({ browser }) => {
   const context = await browser.newContext({ locale: 'en-US' });
   const page = await context.newPage();
-  await open(page, '/usage/', 'usage');
-  await expect(page).toHaveTitle('Usage · lightboard');
+  await open(page, '/graph/network', 'network');
+  await expect(page).toHaveTitle('Network · lightboard');
   await context.close();
 });
 

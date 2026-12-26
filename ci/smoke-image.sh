@@ -95,7 +95,7 @@ done
 # 画面: どの path でも同じ HTML で、CSP が付く（crates/server/src/lib.rs の csp と同じ字）。
 csp="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self'; connect-src 'self'; frame-src http://127.0.0.1:8801; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 curl -fsS -o "$tmp/index.html" "$url/"
-for path in / /board /graph/network /usage/ /pages/ /messages /messages/tasks /messages/tasks/K-1; do
+for path in / /board /graph/network /pages/ /messages /messages/tasks /messages/tasks/K-1; do
   curl -fsS -D "$tmp/head.txt" -o "$tmp/page.html" "$url$path"
   has "$tmp/head.txt" "content-security-policy: $csp"
   has "$tmp/head.txt" 'content-type: text/html; charset=utf-8'
@@ -161,7 +161,6 @@ api() {
     exit 1
   }
 }
-api /api/usage 'type == "object"'
 api /api/messages '.messages == []'
 api /api/tasks '.tasks == [] and .partial == false'
 api /api/pages '.pages == []'
@@ -205,7 +204,7 @@ grep 'signal SIGTERM' "$tmp/logs.txt" >/dev/null
 docker stop "$name-shelf" "$name-records" >/dev/null
 curl -fsS "$url/healthz" >/dev/null
 api /api/home '[.services[] | select(.status.state != "up") | .id] == ["artifact-shelf", "message-records"]'
-api /api/usage 'type == "object"'
+api /api/network/lanes 'type == "object"'
 for path in /api/messages /api/tasks /api/events; do
   test "$(curl -s -D "$tmp/head.txt" -o /dev/null -w '%{http_code}' --max-time 10 "$url$path")" = 503
   has "$tmp/head.txt" 'x-amzn-errortype: Unavailable'

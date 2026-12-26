@@ -30,11 +30,6 @@ impl Column {
             number: false,
         }
     }
-
-    /// 数の列。
-    pub fn number(head: String) -> Self {
-        Self { head, number: true }
-    }
 }
 
 /// 升。
@@ -67,11 +62,6 @@ impl Cell {
             quiet: true,
             ..Self::new(text)
         }
-    }
-
-    /// 値の升。無ければ「記録なし」。
-    pub fn maybe(value: Option<String>) -> Self {
-        value.map_or_else(|| Self::quiet(t("no-record")), Self::new)
     }
 
     /// 字と添え字の間（点線の下線が、添え字に重ならない分）。

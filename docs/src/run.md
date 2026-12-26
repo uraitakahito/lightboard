@@ -43,7 +43,7 @@ LIGHTBOARD_ARTIFACT_SHELF_URL=http://<host>:<port> \
 | `LIGHTBOARD_AUTHZDESK_LINK_URL` | 上の帯から authzdesk を開く URL の頭 | `http://127.0.0.1:8805` |
 | `LIGHTBOARD_STOPWATCH_VIEW_LINK_URL` | 上の帯から stopwatch-view（CI の待ちと長さの画面）を開く URL の頭。無ければ link を出さない | 無い（任意） |
 | `LIGHTBOARD_FOUR_KEYS_VIEW_LINK_URL` | 上の帯から four-keys-view（開発の 4 つの数の画面）を開く URL の頭。前の Four Keys の画面の URL（`/four-keys/`）も、ここへ送る。無ければ link を出さず、送らない | 無い（任意） |
-| `LIGHTBOARD_TOKEN_USAGE_VIEW_LINK_URL` | 上の帯と、相関図のセッションのパネルから token-usage-view（使用量の画面）を開く URL の頭。上の帯の字は「使用量 ↗」、パネルはそのセッションの画面（`/?session=<セッションの id>`）を開く。無ければ link を出さない | 無い（任意） |
+| `LIGHTBOARD_TOKEN_USAGE_VIEW_LINK_URL` | 上の帯と、相関図のセッションのパネルから token-usage-view（使用量の画面）を開く URL の頭。上の帯の字は「使用量 ↗」、パネルはそのセッションの画面（`/?session=<セッションの id>`）を開く。前の使用量の画面の URL（`/usage/`）も、ここへ送る。無ければ link を出さず、送らない | 無い（任意） |
 | `LIGHTBOARD_EXCHANGES_SINCE` | メッセージを送る側が、返事の先を付け始めた時刻（RFC 3339）。これより前の頼みは、返事が無くても返事待ちにしない | 無い（どの頼みも数える） |
 | `LIGHTBOARD_DIRECTOR_PROJECT` | 前の版の行（役 `tpm` のまま上に立つ行）のための、上に立つ project（その TPM の席が Director）。roster の役 `director` の者は、この設定が無くても Director と読む（「画面」の現況の組織）。folder の最後の段（例 `hq`。`/` で切った段で、`-` では切らない）か、folder の path の全部。英数字と `.`・`_`・`-`・`/` だけ。2 つ以上の project に合う時は Director を置かない | 無い（組織の段を描かない） |
 
@@ -61,7 +61,7 @@ LIGHTBOARD_ARTIFACT_SHELF_URL=http://<host>:<port> \
 2. ブラウザで `http://127.0.0.1:<port>/` を開く。入口の「上流」に、つながっている物は版が、つながらない物は訳が出る。画面を開かずに見るなら `curl -s http://127.0.0.1:<port>/api/home`。上流（castlist・artifact-shelf・message-records など）を起こし直した直後は、上流の名が DNS に新しい IP で載るまで（1 分を超えることがある）、入口にその上流が届かない訳（`upstream-unreachable`・`Name does not resolve`）が出て、その上流の API（`/api/pages` など）が 503 を返す。上流の docs の「確かめる」の名の引きが通ってから、もう 1 度見る。
 3. LAN に開いていないかを見る: `lsof -nP -iTCP:<port> -sTCP:LISTEN` が `127.0.0.1:<port>` だけを出す。`*:<port>` なら、`-p` に `127.0.0.1:` を書き忘れている。
 
-**画面の URL は、上流が止まっていても、引数が誤っていても 200 を返す**（画面が起きてから読み、訳を中に出す）。状態の数で見張るなら、lightboard は `/healthz`、castlist は `/api/usage`、message-records は `/api/messages`、artifact-shelf は `/api/pages` を見る（上流から取得できなければ 503）。`/api/home`・`/api/board` は、上流が止まっていても 200 を返し、訳を本文に書く。
+**画面の URL は、上流が止まっていても、引数が誤っていても 200 を返す**（画面が起きてから読み、訳を中に出す）。状態の数で見張るなら、lightboard は `/healthz`、castlist は `/api/network/lanes`、message-records は `/api/messages`、artifact-shelf は `/api/pages` を見る（上流から取得できなければ 503）。`/api/home`・`/api/board` は、上流が止まっていても 200 を返し、訳を本文に書く。
 
 ## 版を上げる
 
@@ -83,4 +83,3 @@ log は stdout だけに出る（`docker logs <名>`）。出るのは、起き�
 | 画面が白いまま | ブラウザが WebAssembly と、WebGPU か WebGL2 を使えるか。ブラウザの console に訳が出る |
 | 新しい版にしたのに、画面が前のまま | 開いたままの画面は、読み直すまで前の版で動く |
 | 現況に、待ちと「手を動かしている」が出ない | castlist が 6.2.0 より前。ほかの画面はそのまま使える |
-| 使用量の長い入力の割増が、みな段から数えた近い値になる | castlist が 6.4.0 より前（行に送り手の数が無い）。数は出る |

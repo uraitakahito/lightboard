@@ -10,18 +10,11 @@ const out = process.env.LIGHTBOARD_E2E_SHOTS!;
 const lang = process.env.LIGHTBOARD_E2E_SHOTS_LANG === 'en' ? 'en' : 'ja';
 test.use({ locale: lang === 'en' ? 'en-US' : 'ja-JP' });
 
-/** 今から `minutes` 分前の、画面の期間の字（日本時間の `2026-11-22 13:00`）。 */
-function jst(minutes: number): string {
-  const at = new Date(Date.now() - minutes * 60_000 + 9 * 3_600_000);
-  return at.toISOString().slice(0, 16).replace('T', ' ');
-}
-
-// 画面・開く URL・読めた印の名。使用量は、見本の記録の在る直近 12 時間にする（既定の 7 日では、線が終わりに寄る）。
+// 画面・開く URL・読めた印の名。
 // 相関図は撮らない（castlist はセッションの来た時刻を受けた時刻で置くので、見本の記録ではみな今に固まり、図が何も言わない）。
 const SHOTS = [
   { name: 'board', url: '/board', state: 'board' },
   { name: 'task', url: `/messages/tasks/EA-1?project=${PROJECT}`, state: 'task' },
-  { name: 'usage', url: `/usage/?from=${encodeURIComponent(jst(12 * 60))}&to=${encodeURIComponent(jst(0))}`, state: 'usage' },
   { name: 'settings-sound', url: '/settings/sound', state: 'settings' },
   // 覚えている物は、作り物の値を覚えさせてから撮る（何も無いと、みな「無し」になる）。
   {

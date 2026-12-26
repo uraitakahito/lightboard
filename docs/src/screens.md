@@ -7,17 +7,17 @@
 | 入口 | `/` | 画面の案内と、上流につながっているか | |
 | 現況 | `/board` | 今居るメンバー・飛んでいるメッセージ・返事待ち・待ちと止まっている時間・CI | |
 | 相関図 | `/graph/network` | 課題ごとのセッションの 3D の図と、選んだ物のパネル | `label`・`from`・`to`・`session`・`task` |
-| 使用量 | `/usage/` | model と役割・effort・課題・セッションごとの額とトークン | `label`（いくつでも）・`cli`・`from`・`to` |
 | ページ | `/pages/` | 依頼書・提案・結果などの一覧と本文・Key の file | `project`・`key`・`kind`・`role`・`workspace`・`q`・`reply`・`on`・`verdict`・`session`・`open` |
 | メッセージ | `/messages` | 1 通ずつの一覧 | `project`・`key`・`to`・`from`・`state`・`q` |
 | 課題の一覧 | `/messages/tasks` | 課題ごとの様子（誰の返事待ちか） | `project`・`status`（`waiting`・`pm`・`staff`・`tpm`・`member`・`idle`・`done`）・`days` |
 | 課題 1 つ | `/messages/tasks/<Key>` | やりとりの時間の軸と、1 通ずつの本文 | `project`・`at`（メッセージの id） |
 | 設定 | `/settings/sound`・`/settings/look`・`/settings/board`・`/settings/saved`・`/settings/about` | 音（鳴らす・今の状態・大きさ・鳴らす時・試しに鳴らす）・言葉と見た目（言葉・明暗・動き）・現況（たたんだ板をみな開く・Director の段の形）・覚えている物（この browser に覚えている値を中身ごと見て、1 つずつ戻すか、みな消す）・この画面について（画面と server の版・上流・外の link の先）。上の帯の右の端の歯車で開き、もう 1 度押すか Esc で元の画面へ戻る。`/settings` は音の画面へ送る | |
 
-- `label` は「鍵:値」、`from` と `to` は `2026-11-22 13:00` の形。使用量の期間は 31 日まで。
-- 画面にとって知らない引数は、無いのと同じに扱う。同じ引数を 2 度書いたら、初めの値を使う（使用量の `label` を除く）。
+- `label` は「鍵:値」、`from` と `to` は `2026-11-22 13:00` の形。相関図の額は、期間が 31 日までの時だけ出す。
+- 画面にとって知らない引数は、無いのと同じに扱う。同じ引数を 2 度書いたら、初めの値を使う。
 - callboard の前の URL（`/actors`・`/graph/timeline`・`/graph/network/task/<Key>` など）は、今の URL へ 308 で送る。
 - 前の Four Keys の画面（`/four-keys/`）は、four-keys-view に移した。設定 `LIGHTBOARD_FOUR_KEYS_VIEW_LINK_URL` が在れば、その画面へ引数ごと 308 で送る（「[動かす](run.md)」の設定）。
+- 前の使用量の画面（`/usage/`）は、token-usage-view に移した（上の帯の「使用量 ↗」）。設定 `LIGHTBOARD_TOKEN_USAGE_VIEW_LINK_URL` が在れば、`/usage/`・`/usage` と、その下の道を、その画面（`/`）へ 308 で送る。引数は、token-usage-view では名も形も違い、知らない引数は断られるので、付けない。
 
 ## 画面の例
 
@@ -26,10 +26,6 @@
 ![課題 1 つのやりとりの画面。課題 EA-1 のメッセージを新しい順に並べ、右に時間の軸と、返事待ちの間を棒で出す。上の行は、球を誰が持っていたか](images/task.webp)
 
 <small>課題 1 つのやりとり（`/messages/tasks/<Key>`）</small>
-
-![使用量の画面。セッションの数・API リクエストの数・額をまとめ、1 時間ごとの額の移りを線で、model と役割ごとの額とリクエストの数を表で出す](images/usage.webp)
-
-<small>使用量（`/usage/`）</small>
 
 現況の写しは「[概要](index.md)」にある。
 
@@ -64,7 +60,7 @@
 - **許し待ち**: CPU負荷が高い試し（前の名「重い試し」）の許しを待つメンバーは、roster の待ちの字の頭（「許し待ち（返事待ち）」「許し待ち（順番待ち）」「許し待ち（環境が混んでいる）」）を読み、一覧の行に「許し待ち・順番待ち」などの印を出して、字からは頭を外す。図の名の下の 1 行も、頭を印に替える（印と残りを合わせて 24 字まで）。許すかを判じるのは DevOps Engineer メンバーなので、CEO の手待ちの印は付けず、色も TPM の待ちの色にしない。
 - **返事待ち**は、頼みのうち、返事がまだ来ていない物。返事の先の無い古い記録や、後の知らせで済んだと見た物には、その訳が付く。
 - **ほかの project の TPM** への頼みと知らせは、記録では送り手も受け手も tpm なので、「<記録の project> の TPM → ほかの project の TPM」と出す（宛先の project は記録に無い）。返事はほかの project の記録に載るが、返事の先の頼みの課題にも入れ、その頼みを閉じる。課題の Key を付けずに送った物は、Key が tpm の行（その project の TPM メンバーの行）にまとまる。Director とのやりとりの見出し（`ask-director`・`director-notify`・`instruct`・`report-director`）も同じく読み、Director の側を「Director」と書く（上へ送る `ask-director`・`report-director` は受け手、下へ送る `instruct`・`director-notify` は送り手）。`instruct` は頼みで、受けた TPM への依頼になる。
-- **長い入力の割増**（使用量の画面の板）は、total input tokens が model の境を越えた API リクエストを、高い値段で数えた物（例: Claude Haiku 5.5 は 100k から 5 倍。Opus・Sonnet・Fable の 5 系には無い）。castlist 6.4.0 からの行は、送り手が値段の表で数えた数と余分を使う。それより前の行は、記録の段から境と倍の表で数えた近い値で、境が段の中に在る model（GPT-6.3 Astra の 272k）は越えたかもしれない回を別に出し、倍が欄ごとに違うので余分を出さない。表に無い model は「割増は分からない」と出す（0 とは出さない）。相関図のセッションのパネルには、額も割増も文脈の伸びの図も出さず、使用量の節には token-usage-view のそのセッションの画面（`/?session=<セッションの id>`）を新しいタブで開く link「使用量を開く ↗」だけを置く（設定 `LIGHTBOARD_TOKEN_USAGE_VIEW_LINK_URL` が無ければ、節ごと出さない）。相関図の図の額（図の上の額の合計とレーンの額）は今までどおり。
+- **相関図のセッションのパネル**には、額も文脈の伸びの図も出さず、使用量の節には token-usage-view のそのセッションの画面（`/?session=<セッションの id>`）を新しいタブで開く link「使用量を開く ↗」だけを置く（設定 `LIGHTBOARD_TOKEN_USAGE_VIEW_LINK_URL` が無ければ、節ごと出さない）。相関図の図の額（図の上の額の合計とレーンの額）は、castlist の使用量の行から出す。
 - **レビューの判定**は、日本語の画面でも英語の字で出す（Approved・Concerns・Needs changes・Not assessed）。見分けるのは artifact-shelf の記録の判定の欄で、メッセージの本文の字は読まない。
 
 ## 言葉
