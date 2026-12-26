@@ -26,6 +26,9 @@ pub const RING: f32 = 420.0;
 /// 役割の位置の間と、同じ位置に重なるセッションをずらす段。
 const APART: f32 = 34.0;
 const STEP: f32 = 8.0;
+/// 軸の上で同じ役の者を横へずらす幅と、ずらす奥行きの近さ（立体の大きさの内）。
+const ASIDE: f32 = 45.0;
+const NEAR: f32 = 30.0;
 /// 管の半径（額の無い間と、いちばん太い時）と、いちばん太くなる 1 時間の額。期間に依らないので、別の期間の図と比べられる。
 const BAND: [f32; 2] = [1.8, 4.0];
 const BAND_FULL: i64 = 20_000_000;
@@ -159,14 +162,14 @@ impl Role {
         }
     }
 
-    /// 軸の上の高さ。
+    /// 軸の上の高さ（役ごとの差を、立体と名札が重ならない幅に取る。roster の t-nast。proposal-20 の案 1）。
     fn height(self) -> f32 {
         match self {
-            Self::Human => 60.0,
+            Self::Human => 150.0,
             // Director は、人と TPM の間。
-            Self::Director => 30.0,
-            Self::DevopsEngineer => -60.0,
-            Self::Auditor => 120.0,
+            Self::Director => 80.0,
+            Self::DevopsEngineer => -90.0,
+            Self::Auditor => 240.0,
             _ => 0.0,
         }
     }
@@ -362,6 +365,7 @@ fn spots(graph: &Graph) -> Spots {
         .map(|(i, lane)| (lane.key.clone(), [angle(i).cos(), angle(i).sin()]))
         .collect();
     let mut seen = HashMap::<(&str, i32), usize>::new();
+    let mut axis: Vec<(Role, f32)> = Vec::new();
     let sessions = graph
         .sessions
         .iter()
@@ -369,7 +373,7 @@ fn spots(graph: &Graph) -> Spots {
             let (role, z) = (Role::of(session), depth(graph.window, session.start));
             let lane = session.lane.as_deref();
             let Some((key, [x, y])) = lane.and_then(|key| Some((key, lanes.get(key)?))) else {
-                return [0.0, role.height(), z];
+                return [aside(&mut axis, role, z), role.height(), z];
             };
             // 同じ所に重なるセッションは、4 段まで外へずらし、内へ折り返す（筋が壁にならないように）。
             let n = seen.entry((key, role.apart() as i32)).or_default();
@@ -380,6 +384,18 @@ fn spots(graph: &Graph) -> Spots {
         })
         .collect();
     Spots { sessions, lanes }
+}
+
+/// 軸の上の横のずれ: 同じ役で奥行きの近い（立体の大きさの内の）者が前に `n` 人居れば、0・+45・−45・+90・−90 … の
+/// n 番目。`axis` は前に置いた者の役と奥行き（置いた者を足す）。
+fn aside(axis: &mut Vec<(Role, f32)>, role: Role, z: f32) -> f32 {
+    let near = axis
+        .iter()
+        .filter(|(other, at)| *other == role && (at - z).abs() < NEAR);
+    let n = near.count();
+    axis.push((role, z));
+    let step = n.div_ceil(2) as f32 * ASIDE;
+    if n % 2 == 1 { step } else { -step }
 }
 
 /// 居た間を、額の在る時の境で切る。額の無い間は、1 つにまとめる。
@@ -1047,4 +1063,36 @@ pub fn close(graph: &Graph, pick: &Pick, now: &Camera, aspect: f32) -> Option<Ca
         distance: (eye.distance * AIR).max(NEAR),
         ..eye
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn 軸の上の同じ役で奥行きの近い者は_左右へ交互にずらす() {
+        let mut axis = Vec::new();
+        let at = |axis: &mut Vec<_>, role, z| aside(axis, role, z);
+        assert_eq!(at(&mut axis, Role::Tpm, -100.0), 0.0);
+        assert_eq!(at(&mut axis, Role::Tpm, -110.0), ASIDE);
+        assert_eq!(at(&mut axis, Role::Tpm, -95.0), -ASIDE);
+        assert_eq!(at(&mut axis, Role::Tpm, -105.0), 2.0 * ASIDE);
+        // 役が違う・奥行きが離れている者は、ずらさない。
+        assert_eq!(at(&mut axis, Role::DevopsEngineer, -100.0), 0.0);
+        assert_eq!(at(&mut axis, Role::Tpm, -400.0), 0.0);
+    }
+
+    #[test]
+    fn 軸の上の役の高さは_立体と名札が重ならない幅で_順は今のまま() {
+        let order = [
+            Role::DevopsEngineer,
+            Role::Tpm,
+            Role::Director,
+            Role::Human,
+            Role::Auditor,
+        ];
+        for pair in order.windows(2) {
+            assert!(pair[1].height() - pair[0].height() >= 70.0, "{pair:?}");
+        }
+    }
 }
