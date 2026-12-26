@@ -56,17 +56,18 @@ pub fn still(member: &Member, now: i64) -> String {
 }
 
 /// 図の名の下に出す 1 行（待ちと、止まっている時間）と、その色。待ちを言っていなければ無い。
-/// 許し待ちは、頭を外した字を切ってから、印を前に付ける（頭だけで切る字の数を埋めない）。色は CEO の手が要らない待ちの色。
+/// 許し待ちは、頭を印に替えてから、印と残りを合わせて切る（頭の 23 字で字の数を埋めず、1 行は前と同じ長さまで。
+/// 長い名札は図で置き場を失う。t-9eh8 の review-7）。色は CEO の手が要らない待ちの色。
 pub fn brief(member: &Member, now: i64, ink: Color32) -> Option<(String, Color32)> {
     let wait = member.wait.as_ref()?;
-    let mut line = words(wait);
+    let permit = permit(wait);
+    let mut line = match &permit {
+        Some(permit) => format!("{permit}: {}", words(wait)),
+        None => words(wait),
+    };
     if let Some((end, _)) = line.char_indices().nth(MOST) {
         line.truncate(end);
         line.push('…');
-    }
-    let permit = permit(wait);
-    if let Some(permit) = &permit {
-        line = format!("{permit}: {line}");
     }
     if let Some(still) = member.still.filter(|_| member.pace != Pace::Busy) {
         line = format!("{line}・{}", lasted(now - still.since));
@@ -133,15 +134,17 @@ mod tests {
     }
 
     #[test]
-    fn 許し待ちは_頭を外してから切り_印を前に付け_ceo_の手が要らない色にする() {
-        // 返事待ち（種類は TPM の答え待ち）。頭だけで 23 字あるので、外さずに切ると何の許しかが読めない（t-9eh8 の review-3）。
+    fn 許し待ちは_頭を印に替えて合わせて切り_ceo_の手が要らない色にする() {
+        // 返事待ち（種類は TPM の答え待ち）。頭だけで 23 字あるので、印に替えずに切ると何の許しかが読めない（t-9eh8 の review-3）。
+        // 印と残りを合わせて MOST で切り、1 行は前の上限（MOST＋「…」）を越えない（名札が図の置き場を失わない。review-7）。
         let asked = member(
             WaitKind::Tpm,
             "回答待ち(TPM): 許し待ち（返事待ち）: wasm の release build。CEO の手: 要りません（判じるのは DevOps）",
         );
         let (line, ink) = brief(&asked, 0, INK).unwrap();
-        assert_eq!(line, "許し待ち・返事待ち: wasm の release build。CEO…");
+        assert_eq!(line, "許し待ち・返事待ち: wasm の releas…");
         assert_eq!(ink, INK);
+        assert_eq!(line.chars().count(), MOST + 1);
         // 答えの後の待ち（頭の無い字。種類は other）。
         let queue = member(
             WaitKind::Other,
@@ -149,7 +152,7 @@ mod tests {
         );
         assert_eq!(
             brief(&queue, 0, INK).unwrap().0,
-            "許し待ち・順番待ち: e2e。2026-12-25T23:06:37Z…"
+            "許し待ち・順番待ち: e2e。2026-12-2…"
         );
         assert_eq!(
             words(queue.wait.as_ref().unwrap()),
