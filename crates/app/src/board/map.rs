@@ -1084,8 +1084,8 @@ impl Map {
                 }
                 // CEO の待ちは、その組織の返事待ちの確認の数で字と色を決める（確認が 0 件なら灰。t-baw9）。
                 None => lead.and_then(|lead| {
-                    let owed = turns::pm_owed_by(board, lead);
-                    waits::brief(lead, now, INK, Some((owed, MUTE)))
+                    let owed = turns::pm_owed_by(board, lead).map(|owed| (owed, MUTE));
+                    waits::brief(lead, now, INK, owed)
                 }),
             };
             let title = if hub.director { "Director" } else { "TPM" };

@@ -51,8 +51,9 @@ pub fn ceo(wait: &Wait, owed: usize) -> Option<(String, bool)> {
     if wait.kind != WaitKind::Pm {
         return None;
     }
+    // 頭は短く（札は頭も含めて MOST で切るので、英でも「何を」が読める長さに）。
     let head = if wait.hand {
-        t("board-hand")
+        t("board-ceo-hand")
     } else {
         t_with("board-ceo-owed", [("count", owed.into())])
     };
@@ -308,5 +309,17 @@ mod tests {
             brief(&asked, 0, INK, Some((3, MUTE))).unwrap().0,
             "許し待ち・返事待ち: build"
         );
+    }
+
+    #[test]
+    fn 英の札でも_頭を短くして_何をが読める() {
+        crate::i18n::set(crate::i18n::Lang::En);
+        let next = ceo_member("回答待ち(CEO): watering_schedule", false);
+        let none = brief(&next, 0, INK, Some((0, MUTE))).unwrap().0;
+        let hand = ceo_member("回答待ち(CEO): unlock_the_vault", true);
+        let hand = brief(&hand, 0, INK, Some((0, MUTE))).unwrap().0;
+        crate::i18n::set(crate::i18n::Lang::Ja);
+        assert_eq!(none, "0 to confirm · watering_…");
+        assert_eq!(hand, "CEO to act · unlock_the_…");
     }
 }

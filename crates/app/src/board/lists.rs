@@ -836,10 +836,12 @@ fn title(page: &Page) -> &str {
 /// 行に印が既にあるので「何を」だけ）。メンバーの行と、ほかの待ちは、今までどおり（t-baw9）。
 fn lead_words(board: &Board, member: &Member, wait: &Wait) -> String {
     let lead = matches!(role(member), Role::Tpm | Role::Director);
-    let ceo = match (lead, wait.hand) {
-        (false, _) => None,
-        (true, true) => waits::ceo_what(wait).map(str::to_owned),
-        (true, false) => waits::ceo(wait, turns::pm_owed_by(board, member)).map(|(line, _)| line),
+    // org の無い行（前の版のセッション）は数が分からないので、今の字のまま。
+    let owed = lead.then(|| turns::pm_owed_by(board, member)).flatten();
+    let ceo = match (owed, wait.hand) {
+        (None, _) => None,
+        (Some(_), true) => waits::ceo_what(wait).map(str::to_owned),
+        (Some(owed), false) => waits::ceo(wait, owed).map(|(line, _)| line),
     };
     ceo.unwrap_or_else(|| waits::words(wait))
 }

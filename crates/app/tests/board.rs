@@ -551,13 +551,14 @@ fn tpm_と_director_の_ceo_の待ちは_組織の返事待ちの確認の数を
     assert!(has(&harness, "確認 1 件・池の案"));
     // メンバーの行は今のまま。
     assert!(has(&harness, "回答待ち(CEO): 鍵を開ける"));
-    // org の無い Director は数えない。
+    // org の無い行（前の版のセッション）は数が分からないので、今の字のまま。
     let mut old = board.clone();
     if let Section::Ready(members) = &mut old.members {
         members.iter_mut().for_each(|member| member.org = None);
     }
     let harness = opened_in(&old, Lang::Ja, vec2(900.0, 2400.0));
-    assert!(has(&harness, "確認 0 件・次の指示"));
+    assert!(has(&harness, "回答待ち(CEO): 次の指示"));
+    assert!(!has(&harness, "確認 0 件・次の指示"));
 }
 
 #[test]

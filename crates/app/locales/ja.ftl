@@ -573,6 +573,7 @@ board-standby-short = 控え・次の依頼まで
 board-turns = 依頼 { $count }
 board-turns-pm = 確認 { $count }
 board-ceo-owed = 確認 { $count } 件
+board-ceo-hand = CEO の手待ち
 board-ceo-line = { $head }・{ $what }
 board-routes = 通った道
 board-routes-short = 道 { $count }
