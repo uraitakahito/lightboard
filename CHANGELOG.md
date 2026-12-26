@@ -5,6 +5,11 @@
 ## Unreleased
 
 - 「相関図」の画面の名を「時系列」（英 Timeline）にし、path を `/graph/network` から `/timeline` にした。現況が「今」を見せるようになり、この画面の役は、選んだ期間の時の流れ（セッションの居た間・起こした／継いだ線・CI・額）を見せる事になったため。上の帯の札・題・説明書（日英）・code の注の字も替えた。**前の URL は送らない**（CEO の決め）: `/graph/network`（引数も）と、callboard の頃の `/actors`・`/actors/<id>`・`/graph/timeline`・`/graph/network/<種類>/<id>` は 404 になる（前は今の画面へ 308 で送った）。ページの画面の前の引数 `actor` と、終わりの `/` の送りは今までどおり。前の URL を作っていた castlist のセッションの行の `url` と roster の link は、それぞれの版で `/timeline` にする（roster の t-u35f。CEO が選んだ confirm-1 の 1・2）
+
+## 1.25.0
+
+答えを待つメンバーを待つ相手で浮かせ、飛ぶ光の札を英語にして宛先の名を外し、共通の DevOps の名を「DevOps」と書く版（roster の t-nast の plan-13 と brief-133）。上流の要る版と動かし方（設定・image）は 1.24.0 と同じ。説明書の写し（現況・課題の日英）は、#133・#134 の入った main（0b9e8a2。この版と画面は同じ）で撮り直してある（docs-shots の回 52007521330）。
+
 - 現況: 共通の DevOps の名札と、左と下の一覧のメンバーの名と「送り手 → 受け手」の行を、名簿の Key「devops」でなく「DevOps」と書くようにした（ほかの Key はそのまま。通った道の行の課題の Key と、相関図・メッセージの画面は替えない）（roster の t-nast。CEO の頼み）
 - 現況: 答えを待つメンバーを、待つ相手で輪の面から浮かせた（レビュー待ち 1 段・TPM と Tech Lead 待ち 2 段・CEO の答えと手の待ち 3 段。1 段 40）。浮いた者から輪の面へ、待つ相手の色の細い糸を下ろす。手を動かしている者・作業中・許し待ち・ほかの待ちと、輪の真ん中の TPM・CEO の横・Director の輪の島は浮かない。目の大きさは浮く前の置き場で決め、浮いた分では引かない（roster の t-nast。CEO が選んだ proposal-30 の案 3・plan-13）
 - 現況: 飛ぶ光の札を、日本語の画面でも英語にし、宛先の名を外した（頼みはみな「Ask」、Director との答え・知らせは「Answer or notice」、Director の指示は「Instruction」、ほかの TPM への知らせは「Notice」、note・copy は「Note」「Copy」。名の無い見出しは今の英の字のまま）。一覧と課題の画面の字は替えない（roster の t-nast。CEO が選んだ proposal-31 の B・plan-13）
