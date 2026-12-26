@@ -107,14 +107,14 @@ fn 遅れて届いた古い答えは_使わない() {
 #[test]
 fn 上の帯を押すと_画面を替えて_url_を履歴に積む() {
     let mut harness = opened("/", "/api/home", Ok(home()));
-    harness.get_by_role_and_label(Role::Link, "使用量").click();
+    harness.get_by_role_and_label(Role::Link, "ページ").click();
     harness.run();
     let effects = harness.state_mut().take_effects();
     assert!(
-        effects.contains(&Effect::Push("/usage/".to_owned())),
+        effects.contains(&Effect::Push("/pages/".to_owned())),
         "{effects:?}"
     );
-    assert_eq!(harness.state().status()["screen"], "/usage/");
+    assert_eq!(harness.state().status()["screen"], "/pages/");
     // 無い画面の URL は、そう書く。
     harness.state_mut().moved("/nowhere", "");
     harness.run();
@@ -128,7 +128,7 @@ fn 上の帯を押すと_画面を替えて_url_を履歴に積む() {
 #[test]
 fn 入口から_どの画面へも_説明を読んで移れる() {
     let mut harness = opened("/", "/api/home", Ok(home()));
-    for name in ["現況", "相関図", "使用量", "ページ", "メッセージ"] {
+    for name in ["現況", "相関図", "ページ", "メッセージ"] {
         harness.get_by_role_and_label(Role::Link, &format!("{name} →"));
     }
     harness.get_by_label("相関図 →").click();
@@ -148,23 +148,23 @@ fn 今の画面の項目には_印を付ける() {
             .toggled()
     };
     assert_eq!(marked("入口"), Some(Toggled::True));
-    assert_eq!(marked("使用量"), Some(Toggled::False));
+    assert_eq!(marked("ページ"), Some(Toggled::False));
 }
 
 #[test]
 fn 中クリックと_修飾つきのクリックは_新しいタブで開く() {
     let mut harness = opened("/", "/api/home", Ok(home()));
-    let link = harness.get_by_role_and_label(Role::Link, "使用量");
+    let link = harness.get_by_role_and_label(Role::Link, "ページ");
     link.click_button(PointerButton::Middle);
     harness.run();
-    let link = harness.get_by_role_and_label(Role::Link, "使用量");
+    let link = harness.get_by_role_and_label(Role::Link, "ページ");
     link.click_modifiers(Modifiers::COMMAND);
     harness.run();
     let opens = harness
         .state_mut()
         .take_effects()
         .into_iter()
-        .filter(|effect| *effect == Effect::Open("/usage/".to_owned()))
+        .filter(|effect| *effect == Effect::Open("/pages/".to_owned()))
         .count();
     assert_eq!(opens, 2);
     assert_eq!(harness.state().status()["screen"], "/");
@@ -174,25 +174,25 @@ fn 中クリックと_修飾つきのクリックは_新しいタブで開く() 
 fn 右クリックの_menu_から_新しいタブで開き_url_を写せる() {
     let mut harness = opened("/", "/api/home", Ok(home()));
     harness
-        .get_by_role_and_label(Role::Link, "使用量")
+        .get_by_role_and_label(Role::Link, "ページ")
         .click_secondary();
     harness.run();
     harness.get_by_label("新しいタブで開く").click();
     harness.run();
     let effects = harness.state_mut().take_effects();
     assert!(
-        effects.contains(&Effect::Open("/usage/".to_owned())),
+        effects.contains(&Effect::Open("/pages/".to_owned())),
         "{effects:?}"
     );
     harness
-        .get_by_role_and_label(Role::Link, "使用量")
+        .get_by_role_and_label(Role::Link, "ページ")
         .click_secondary();
     harness.run();
     harness.get_by_label("URL を写す").click();
     harness.run();
     let effects = harness.state_mut().take_effects();
     assert!(
-        effects.contains(&Effect::CopyUrl("/usage/".to_owned())),
+        effects.contains(&Effect::CopyUrl("/pages/".to_owned())),
         "{effects:?}"
     );
 }
@@ -221,7 +221,7 @@ fn 言語を替えると_字が替わり_答えも取り直す() {
     harness.get_by_label("言葉 / Language");
     harness.get_by_label("English").click();
     harness.run();
-    harness.get_by_role_and_label(Role::Link, "Usage");
+    harness.get_by_role_and_label(Role::Link, "Pages");
     harness.get_by_label("言葉 / Language");
     let effects = harness.state_mut().take_effects();
     assert!(effects.contains(&Effect::Lang(Lang::En)), "{effects:?}");
@@ -233,10 +233,10 @@ fn 言語を替えると_字が替わり_答えも取り直す() {
 
 #[test]
 fn 画面ごとに_tab_の題を替える() {
-    let mut app = App::new(Lang::Ja, "/usage/", "");
+    let mut app = App::new(Lang::Ja, "/graph/network", "");
     let effects = app.take_effects();
     assert!(
-        effects.contains(&Effect::Title("使用量 · lightboard".to_owned())),
+        effects.contains(&Effect::Title("相関図 · lightboard".to_owned())),
         "{effects:?}"
     );
     app.moved("/", "");
@@ -266,7 +266,7 @@ fn 狭い幅でも_上の帯の項目がみな在る() {
     let mut harness = opened("/", "/api/home", Ok(home()));
     harness.set_size(egui::vec2(375.0, 700.0));
     harness.run();
-    for label in ["入口", "現況", "相関図", "使用量", "ページ", "メッセージ"] {
+    for label in ["入口", "現況", "相関図", "ページ", "メッセージ"] {
         let rect = harness.get_by_role_and_label(Role::Link, label).rect();
         assert!(rect.max.x <= 375.0, "{label}: {rect:?}");
     }
@@ -356,13 +356,13 @@ fn 外の画面の_url_を読めていなければ_読み直す時に一緒に�
 #[test]
 fn 日本語の引数でも_今と同じ_url_を見分ける() {
     // ブラウザは、開いた URL を % の形で返す。
-    let mut app = App::new(Lang::Ja, "/usage/", "?label=tpm.role:%E5%BA%AD%E5%B8%AB");
+    let mut app = App::new(Lang::Ja, "/messages", "?q=%E5%BA%AD%E5%B8%AB");
     app.take_effects();
-    app.moved("/usage/", "?label=tpm.role:庭師");
+    app.moved("/messages", "?q=庭師");
     let effects = app.take_effects();
     assert!(
         effects.iter().any(
-            |e| matches!(e, Effect::Fetch(f) if f.url == "/api/usage?label=tpm.role:%E5%BA%AD%E5%B8%AB")
+            |e| matches!(e, Effect::Fetch(f) if f.url == "/api/messages?q=%E5%BA%AD%E5%B8%AB")
         ),
         "{effects:?}"
     );

@@ -8,7 +8,6 @@ fn path_から画面を決め_同じ_path_に戻る() {
         ("/", Screen::Home),
         ("/board", Screen::Board),
         ("/graph/network", Screen::Network),
-        ("/usage/", Screen::Usage),
         ("/messages", Screen::Messages),
         ("/messages/tasks", Screen::Tasks),
         ("/messages/tasks/EA-1", Screen::Task("EA-1".to_owned())),
@@ -38,6 +37,8 @@ fn 画面でない_path_は_決めない() {
     for path in [
         "",
         "/usage",
+        // 使用量の画面は token-usage-view へ移した（server が送る）。
+        "/usage/",
         "/pages",
         "/messages/",
         "/messages/tasks/",

@@ -36,13 +36,13 @@ async fn 聞けない訳を記録に_1_行残し_答えの本文は出さない(
         async move {
             log.0.lock().unwrap().clear();
             let app = lightboard::app(&settings_with(&[("LIGHTBOARD_CASTLIST_URL", &url)]));
-            let (status, _, _) = send(&app, get("/api/usage")).await;
+            let (status, _, _) = send(&app, get("/api/network/lanes")).await;
             assert!(!status.is_success());
             let text = String::from_utf8(log.0.lock().unwrap().clone()).unwrap();
-            // 行と候補（ListSessions）は並べて聞くので、記録の順は決まらない。
+            // ほかの問いと並べて聞くことがあるので、記録の順は決まらない。
             let line = text
                 .lines()
-                .find(|line| line.contains("operation=\"ListUsage\""));
+                .find(|line| line.contains("operation=\"ListSessions\""));
             line.unwrap_or_else(|| panic!("記録が無い: {text}"))
                 .to_owned()
         }
@@ -54,7 +54,7 @@ async fn 聞けない訳を記録に_1_行残し_答えの本文は出さない(
     assert!(line.to_lowercase().contains("connect"), "{line}");
     // 誤りの答え: 状態と、誤りの型の名まで。
     let refusing = Fake::start(Router::new().route(
-        "/api/usage",
+        "/api/sessions",
         route(|| async {
             refusal(
                 StatusCode::INTERNAL_SERVER_ERROR,
@@ -73,7 +73,7 @@ async fn 聞けない訳を記録に_1_行残し_答えの本文は出さない(
     // 型の名の無い誤りの答え: 状態まで。
     for body in [r#"{"message": "SECRET-MESSAGE"}"#, "<p>SECRET-BODY</p>"] {
         let bare = Fake::start(Router::new().route(
-            "/api/usage",
+            "/api/sessions",
             route(move || async move { json(StatusCode::BAD_GATEWAY, body) }),
         ))
         .await;
@@ -83,12 +83,12 @@ async fn 聞けない訳を記録に_1_行残し_答えの本文は出さない(
     }
     // 読めない答え: 状態と、何が合わないかまで。
     for (body, why) in [
-        (r#"{"usage": "SECRET-BODY"}"#, "expected"),
-        (r#"{"usage": [{"model": "SECRET-BODY"#, "end of stream"),
+        (r#"{"sessions": "SECRET-BODY"}"#, "expected"),
+        (r#"{"sessions": [{"id": "SECRET-BODY"#, "end of stream"),
         ("<p>SECRET-BODY</p>", "expected"),
     ] {
         let broken = Fake::start(Router::new().route(
-            "/api/usage",
+            "/api/sessions",
             route(move || async move { json(StatusCode::OK, body) }),
         ))
         .await;

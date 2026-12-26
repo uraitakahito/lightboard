@@ -4,6 +4,9 @@
 
 ## Unreleased
 
+- 使用量の画面（`/usage/`）と、その API（`GET /api/usage`）を消した（roster の AI-118 の L2）。画面は token-usage-view に移した（上の帯の link「使用量 ↗」は 1.19.0 から）。上の帯の「使用量」の項目・入口の画面の並びと説明・訳の字（ja・en）・試験・e2e・docs（画面の説明と写し）からも外した。相関図の図の額（図の上の額の合計とレーンの額）は残す（castlist の使用量の行から出す。読む所は相関図の側に寄せた）
+- 前の使用量の画面の URL（`/usage/`・`/usage` と、その下の道）は、設定 `LIGHTBOARD_TOKEN_USAGE_VIEW_LINK_URL` が在れば、その頭の `/` へ 308 で送る（`Cache-Control: no-store`）。引数（`label`・`cli`・`from`・`to`）は、token-usage-view では名も形も違い、知らない引数は断られるので、付けない。設定が無ければ送らず、ほかの知らない道と同じく 404
+- 状態の数で castlist を見張る道を、`/api/usage` から `/api/network/lanes` に替えた（docs の「動かす」）
 - 現況: 名札を「引き出し線と輪」にした。立体を状態の色の細い輪で囲み、同じ色の線で札を立体の斜め上の横に出す。置き場は、ほかの名札と板のほか、立体と（円盤と柱の時は）Director の段の縁の灯も避け、避けられない時は立体の芯を隠さない所に出し、それも無い時だけ札を薄くする（roster の t-nast。CEO が選んだ proposal-12 の案 1）
 
 ## 1.19.0

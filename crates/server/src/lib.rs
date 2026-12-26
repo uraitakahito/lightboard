@@ -17,7 +17,6 @@ mod params;
 mod routes;
 mod tasks;
 pub mod upstream;
-mod usage;
 mod web;
 
 use std::sync::Arc;
@@ -120,7 +119,6 @@ pub fn app_with(settings: &Settings, config: &Config) -> Router {
         .route(files::IMAGE, get(files::image))
         .route("/api/tasks", get(tasks::tasks))
         .route("/api/tasks/{key}", get(tasks::thread))
-        .route("/api/usage", get(usage::usage))
         .fallback({
             let links = settings.links.clone();
             move |method: Method, uri: Uri, headers: HeaderMap| page(links, method, uri, headers)

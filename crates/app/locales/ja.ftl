@@ -13,7 +13,6 @@ no-record = 記録なし
 as-of = 表示した時刻: { $at }（時刻は日本時間）
 sent-moment = { $at }（画面の時刻は日本時間。送り手が書いた時刻）
 page-moment = { $at }（画面の時刻は日本時間）
-tokens-from = { $low }〜
 
 # 表
 copy-cell = この升を写す
@@ -23,7 +22,6 @@ copy-table = TSV で写す
 nav-home = 入口
 nav-board = 現況
 nav-network = 相関図
-nav-usage = 使用量
 # 使用量の画面を移した先（token-usage-view）。新しいタブで開く。
 nav-token-usage-view = 使用量 ↗
 nav-messages = メッセージ
@@ -115,7 +113,6 @@ link-copy = URL を写す
 home-services = 上流
 about-board = 今居るメンバーと、飛んでいるメッセージ・待ちと止まっている時間
 about-network = 課題ごとのセッションと、起こした・継いだ線・CI
-about-usage = model と effort・課題ごとの、額とトークン
 about-pages = 依頼書・提案・結果などのページと、返事待ち
 about-messages = メンバーの間のメッセージと、課題ごとのやりとり
 home-up = つながっています（版 { $version }）
@@ -148,7 +145,6 @@ params-unknown = 知らない引数: { $name }（使えるのは { $known }）
 params-once = { $name } は 1 つだけ付けます
 params-days = { $name } は { $known } のどれかです
 params-label = ラベルは「鍵:値」の形で書きます（{ $value }）
-params-name = 名は、英小文字・数字・「.」・「-」の 64 字までで書きます（{ $value }）
 params-time = { $name ->
     [from] 「期間（から）」
     [to] 「期間（まで）」
@@ -178,10 +174,6 @@ filters = 絞り込み
 filters-all = すべて
 filters-apply = 絞り込む
 filters-clear = 条件を消す
-filters-other = ほかのラベル
-filters-other-choices = ラベルの候補
-filters-search = 名で絞る
-filters-choice = { $name }（{ $count } セッション）
 
 # 期間
 period-from = 期間（から）
@@ -196,122 +188,6 @@ period-month = { $year } 年 { $month } 月
 period-month-before = 前の月
 period-month-after = 次の月
 period-weekdays = 日 月 火 水 木 金 土
-
-# 使用量
-usage-window = 集めた期間: { $from } から { $to } まで（日本時間。期間を時の境に揃えています）
-usage-window-defaulted = 。期間が無いので、直近 { $days } 日を表示しています
-usage-helper = { $requests }（額 { $cost }）
-usage-helper-share = { $requests }（額 { $cost }。全体の額の { $share }）
-usage-agent = subagent: { $name }
-usage-trend = 額の移り変わり（{ $hours ->
-    [24] 1 日
-   *[other] { $hours } 時間
-}ごと）
-usage-trend-value = { $cost }（{ $requests }）
-usage-trend-about = { $title }。いちばん大きいのは { $at } からの { $cost }
-usage-count-requests = { $count ->
-   *[other] { $shown } リクエスト
-}
-usage-per-request-of = 1 リクエストあたり { $cost }
-usage-effort-sessions = { $effort }（{ $count } セッション）
-usage-note-models = 地の色は、升の額の、全体の額に対する比です。升に重ねると、1 リクエストあたりの額を表示します。点線の下線の付いた名に重ねると、何をする物かの説明を表示します。
-usage-note-groups = 役割はラベル tpm.role、課題はラベル tpm.subject（無ければ tpm.key）で分けます。
-usage-empty = この期間に、数の記録はありません。
-usage-total = 全体
-usage-total-note = API リクエスト: セッションを動かす CLI（Claude Code・Codex CLI）が AI（model）にリクエストを送り、返事（レスポンス）を 1 つ受け取った数です。指示 1 つの間に何度もリクエストを送るので、指示の数よりずっと多くなります。subagent のリクエストも 1 つずつ数えます。
-usage-models = model と役割ごと
-usage-efforts = effort ごと
-usage-roles = 役割ごと
-usage-contexts = 役割ごとの total input tokens（main）
-usage-subjects = 課題ごと
-usage-sessions = セッション
-usage-requests = API リクエスト
-usage-cost = 額
-usage-per-request-all = 1 リクエストあたりの額（main と subagent）
-usage-helper-requests = subagent のリクエスト
-usage-role-or-agent = 役割・agent type
-usage-sum = 計
-usage-share = 全体の額に対する比
-usage-per-request = 1 リクエストあたり
-usage-role = 役割
-usage-cli = CLI
-usage-cli-unknown = CLI の分からない行 { $rows }（「すべて」にだけ入っています）
-usage-effort = effort
-usage-main-requests = リクエスト（main）
-usage-main-cost = 額（main）
-usage-main-per-request = 1 リクエストあたり（main）
-usage-helper-cost = subagent の額
-usage-median = total input tokens の中央
-usage-p90 = 上から 1 割
-usage-peak = 最大の total input tokens
-usage-over-requests = 200k 以上のリクエスト
-usage-over-requests-share = 200k 以上のリクエストの割合
-usage-over-cost = 200k 以上のリクエストの額
-usage-over-cost-share = 200k 以上のリクエストの額の割合
-usage-subject = 課題
-usage-all-requests = リクエスト（main と subagent）
-usage-all-input = total input tokens（main と subagent）
-usage-all-output = 出力のトークン（main と subagent）
-usage-all-cost = 額（main と subagent）
-usage-all-per-request = 1 リクエストあたり（main と subagent）
-usage-no-name = （無し）
-usage-no-about = 説明はまだありません
-usage-heat-high = 濃い: { $high }% 以上
-usage-heat-mid = 中ほど: { $low }% 以上 { $high }% 未満
-usage-heat-low = 薄い: { $low }% 未満
-usage-effort-unread = セッションの最新の effort を引けませんでした。effort は、行に記録された分だけを出しています。
-usage-effort-partial = 記録の無い行の effort を補うのは、新しく登場した { $sessions } セッションの分だけです（期間に稼働したセッションが、それより多い）。
-usage-cut-rows = 記録が多すぎて、全部を読めませんでした（{ $read } 行まで読みました）。下の数は、読めた分だけの数です。期間を狭めてください。
-usage-cut-time = 時間内に、全部を読めませんでした（{ $read } 行まで読みました）。下の数は、読めた分だけの数です。期間を狭めてください。
-usage-note-effort = 役割の行の effort は、main のリクエストに記録された値です（記録の無い行は、セッションの最新の値で補います）。途中で effort を替えたセッションは、どちらにも数えます。
-usage-note-efforts = effort は、数の行に記録された値です。castlist 6.1.0 より前に送った行と、effort を持たないリクエストは「記録なし」に入ります。途中で effort を替えたセッションは、どちらにも数えます。total input tokens は、入力と cache の読みと書きの和です。Codex CLI の model（gpt-*）は値段の表に無く、額が $0 になるので、トークンで比べてください。
-usage-note-helper-model = subagent の model は、agent type の決まりで決まる物と、起こした main の model を受け継ぐ物があります。どの役割のセッションの subagent かは、役割で絞り込むと見られます。
-usage-note-context = total input tokens（中央・上から 1 割・最大・200k 以上のリクエスト）は、main の API リクエストだけで出します（subagent のリクエストは、自分の短い文脈で動くので混ぜません）。
-usage-note-bands = 中央と上から 1 割は、{ $width } 刻みの段から出した近い値です（そのリクエストが入る段の下の端。「225k〜」は、225k 以上 250k 未満）。
-usage-note-cost = 額は、使った量を API の値段に直した目安で、払う額ではありません。
-usage-note-delay = 稼働中のセッションの数は、長くて 1 時間ほど遅れて出ます。
-usage-long = 長い入力の割増
-usage-long-about = model ごとの境を越えたリクエスト
-usage-long-models = model ごと
-usage-long-model = model
-usage-long-terms = 境と倍
-usage-long-terms-haiku = 100k から・どの欄も 5 倍
-usage-long-terms-astra = 272k から・入力と cache 2 倍・出力 1.5 倍
-usage-long-terms-plain = { $tokens } から（倍は分からない）
-usage-long-partial = { $extra }（出せた行の分だけ）
-usage-long-over = 越えた回
-usage-long-share = 割合
-usage-long-extra = 余分
-usage-long-straddle = ほかに境をまたぐかもしれない { $count } 回
-usage-long-near = あと { $tokens }
-usage-long-payers = 余分に払った所
-usage-long-payer = agent type @ 役割・課題
-usage-long-main = main
-usage-long-rest = そのほか
-usage-long-subject = 課題 { $name }
-usage-long-note-cost = 額は、使った量を API の値段に直した目安です。払う額ではありません（Codex は契約の枠の内で使っています）。
-usage-long-note-extra = 余分は、割増の値段で数えた額と、割増でなかった時の額の差です。送り手が数えた欄の無い前の行のうち、倍が欄ごとに違う model（gpt-6.3-astra）の分は、記録が欄を分けないので出しません（—）。
-usage-long-note-straddle = 段（25k 刻み）が境をまたぐ所は、越えたかどうか分かりません（gpt-6.3-astra の 250k〜275k）。
-usage-long-note-bands = 送り手が数えた欄の無い前の行は、記録の段から数えた近い値です（越えた回は段の端で決まり、余分は段の額に倍を当てた目安）。
-usage-long-unknown = 割増が分からない model（境の表に無い）: { $models }
-usage-long-empty = この期間に、境の在る model のリクエストはありません。
-
-# 役割と agent type の説明
-role-tpm = CEO の相手。課題をメンバーに振り、メンバーからの知らせを受けて伝える。セッションは 1 つだが、ずっと起きていて知らせのたびに回るので、リクエストが多い。
-role-software-engineer = 課題 1 つを受け持ち、調べ・提案・計画・実装・試験をする。セッションがいちばん多く、長い文脈で実装と試験を回すので、額が大きくなりやすい。
-role-staff-engineer = 課題のメンバーが頼んだ計画・提案・PR をレビューし、判定を返す（直さない）。effort が高く、差分を深く読むので、1 リクエストの額が高めになりやすい。
-role-tech-lead = いくつもの repo に渡る課題をまとめる。計画と repo の境の取り決めを書き、repo ごとのセッションを起こして、その計画と PR をレビューする。
-role-devops-engineer = 共有の環境（container・ページの置き場・画面のサーバーなど）のビルド・デプロイ・整備をする。頼まれた時だけ動く。
-role-sustaining-engineer = Dependabot の PR 1 本を受け持ち、公開からの時間の確かめと CI の直しをして、merge を頼む。
-role-auditor = メンバーの仕組みを証拠で調べ、CEO に勧告する（直さない・決めない）。CEO が起こした時だけ動く。
-agent-general-purpose = main が、調べ物や数段の作業をまとめて任せる何でも屋の subagent。任せた仕事が大きいと額も大きい。
-agent-explore = file や字を探して、在り処と抜き書きを返す、読むだけの subagent。探しを何度も繰り返すので、リクエストが多くなりやすい。
-agent-plan = 実装の計画を立てる、読むだけの subagent。
-agent-web-fetch = web のページを取って読み、答えをまとめて返す subagent。
-agent-claude-code-guide = Claude Code や Claude API の使い方の問いに、docs を読んで答える subagent。
-agent-statusline-setup = Claude Code の状態の行の設定をする subagent。
-agent-audit-reader = Auditor が件の証拠を集める時（audit-evidence の skill）だけ使う、読むだけの subagent。
-agent-figure-fixer = 文書の図を書き手の下書きから描き、Archify の visual-check の写しを見て位置だけを直す subagent（figure-fix の skill。Haiku）。
 
 # 相関図
 network-cost-rows = 使用量の行が多すぎて、全部を読めません

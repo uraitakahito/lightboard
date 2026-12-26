@@ -51,7 +51,6 @@ async fn 画面の_path_には_どれも同じ_html_を返し_csp_を付ける()
         "/",
         "/board",
         "/graph/network?session=1",
-        "/usage/",
         "/messages",
         "/messages/tasks",
         "/messages/tasks/EA-1",
@@ -79,7 +78,7 @@ async fn 画面の_path_には_どれも同じ_html_を返し_csp_を付ける()
     assert_eq!(status, StatusCode::PERMANENT_REDIRECT);
     assert_eq!(headers[header::LOCATION], "/settings/sound");
     // 知らない path と、設定の知らない分類は 404。
-    for path in ["/usage/no-such", "/settings/no-such"] {
+    for path in ["/pages/no-such", "/settings/no-such"] {
         let (status, headers, _) = fetch(path, &[]).await;
         assert_eq!(status, StatusCode::NOT_FOUND, "{path}");
         assert_eq!(headers[header::CONTENT_TYPE], "application/json");
