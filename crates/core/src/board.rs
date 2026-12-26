@@ -133,6 +133,38 @@ impl WaitKind {
     }
 }
 
+/// CPU負荷が高い試しの許し待ちの種類（roster の `cli/src/protocol.ts` の `HEAVY_WAIT`。t-9eh8）。
+/// 許すかを判じるのは DevOps Engineer メンバーなので、どれも CEO の手が要らない待ち。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Permit {
+    /// 頼んで、DevOps Engineer メンバーの答えを待つ（`回答待ち(TPM): 許し待ち（返事待ち）: …`）。
+    Asked,
+    /// 前の枠と重なり、その後に頼み直す（`許し待ち（順番待ち）: …`）。
+    Queue,
+    /// load が線の上で、その後に頼み直す（`許し待ち（環境が混んでいる）: …`）。
+    Load,
+}
+
+/// 許し待ちの頭（roster の字のまま。替える時は roster の `HEAVY_WAIT` と揃える）。
+const PERMIT_HEADS: [(&str, Permit); 3] = [
+    ("許し待ち（返事待ち）: ", Permit::Asked),
+    ("許し待ち（順番待ち）: ", Permit::Queue),
+    ("許し待ち（環境が混んでいる）: ", Permit::Load),
+];
+
+/// 返事待ちの前に付く、TPM メンバーの答え待ちの頭（roster の `WAIT.tpm`）。
+const TPM_HEAD: &str = "回答待ち(TPM): ";
+
+/// 待ちの字が許し待ちなら、その種類と、頭を外した残り（何を・いつまで・CEO の手）。
+/// 返事待ちは `回答待ち(TPM): ` の後に、答えの後の待ちは字の頭に付く。どちらの形でも読む。
+pub fn permit_wait(text: &str) -> Option<(Permit, &str)> {
+    let text = text.trim();
+    let text = text.strip_prefix(TPM_HEAD).unwrap_or(text);
+    PERMIT_HEADS
+        .iter()
+        .find_map(|(head, permit)| text.strip_prefix(head).map(|rest| (*permit, rest)))
+}
+
 /// 止まっている時間の始め。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

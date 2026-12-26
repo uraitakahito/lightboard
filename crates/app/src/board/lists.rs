@@ -403,6 +403,11 @@ impl<'a> Lists<'a> {
                     let hand = RichText::new(t("board-hand")).small().strong();
                     ui.label(hand.color(colors(ui).warn));
                 }
+                if let Some(permit) = member.wait.as_ref().and_then(waits::permit) {
+                    // CEO の手が要らない待ち（判じるのは DevOps）なので、控えめな色。
+                    let permit = RichText::new(permit).small().strong();
+                    ui.label(permit.color(colors(ui).mute));
+                }
                 let still = RichText::new(waits::still(member, now)).small();
                 let still = ui.label(still.color(waits::ink(ui, member)));
                 if let Some(at) = member.active {

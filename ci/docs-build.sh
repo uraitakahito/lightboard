@@ -51,7 +51,7 @@ build() {
   fi
 }
 
-# 画面の写しの重さ（site は版ごとに出し直すので、重い絵は毎回効く）。上限を上げる時は、先に縮め方（e2e/tests/docs.shots.ts の WebP の質）を見る。
+# 画面の写しの大きさ（バイト。site は版ごとに出し直すので、大きい絵は毎回効く）。上限を上げる時は、先に縮め方（e2e/tests/docs.shots.ts の WebP の質）を見る。
 max_one=$((150 * 1024))
 max_all=$((1024 * 1024))
 total=0
@@ -60,12 +60,12 @@ for image in $(find src en -type f \( -name '*.png' -o -name '*.webp' -o -name '
   size=$(wc -c < "$image" | tr -d ' ')
   total=$((total + size))
   if [ "$size" -gt "$max_one" ]; then
-    echo "本の中の絵が重い: ${image}（${size} バイト。1 枚 ${max_one} まで）" >&2
+    echo "本の中の絵が大きい: ${image}（${size} バイト。1 枚 ${max_one} まで）" >&2
     exit 1
   fi
 done
 if [ "$total" -gt "$max_all" ]; then
-  echo "本の中の絵が、合わせて重い（${total} バイト。合わせて ${max_all} まで）" >&2
+  echo "本の中の絵が、合わせて大きい（${total} バイト。合わせて ${max_all} まで）" >&2
   exit 1
 fi
 
