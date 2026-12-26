@@ -2,7 +2,7 @@
 //!
 //! 値の型と、覚える所との読み書きは、ここだけでする。画面の部品は、[`Settings`] を読み、替えた値を渡すだけ。
 //! - 音の入り切りは、前の版からの名 [`crate::sound::SOUND`]（`on`・`off`）のまま。
-//! - 新しい値（大きさ・鳴らす時・明暗・動き）は、1 つの名 [`SETTINGS`] に JSON でまとめる。読めない欄・知らない値の欄は、その欄だけ
+//! - 新しい値（大きさ・回数・鳴らす時・明暗・動き）は、1 つの名 [`SETTINGS`] に JSON でまとめる。読めない欄・知らない値の欄は、その欄だけ
 //!   既定にする（壊れた値で、ほかの欄を失わない）。
 //! - 言葉は、server も読む cookie のまま（web の側）。ほかの tab へ届けるために、替えた時に [`LANG`] にも写す。
 pub mod saved;
@@ -48,6 +48,48 @@ impl Volume {
             Self::High => "high",
         }
     }
+}
+
+/// 1 度に鳴らす回数（「上がる 2 音」を何回続けるか）。止めるまで鳴らし続ける形は持たない（止める手が要るため）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Repeat {
+    Once,
+    Twice,
+    Thrice,
+}
+
+impl Repeat {
+    pub const ALL: [Self; 3] = [Self::Once, Self::Twice, Self::Thrice];
+
+    /// 回数（覚える値も、この数）。
+    pub fn times(self) -> u32 {
+        match self {
+            Self::Once => 1,
+            Self::Twice => 2,
+            Self::Thrice => 3,
+        }
+    }
+
+    /// 回ごとの始め（鳴らし始めからの秒）。2 回目からは、前の回の始めから [`Self::GAP`] 秒後。
+    pub fn starts(self) -> impl Iterator<Item = f64> {
+        (0..self.times()).map(|round| f64::from(round) * Self::GAP)
+    }
+
+    /// 回の始めから次の回の始めまで（秒）。1 回は 0.49 秒で鳴り終わるので、0.3 秒ほど空く。
+    pub const GAP: f64 = 0.8;
+
+    fn of(times: u64) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|repeat| u64::from(repeat.times()) == times)
+    }
+}
+
+/// 鳴らし方（大きさと回数）。鳴らす所（web の側）へ、これを渡す。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Tone {
+    pub volume: Volume,
+    pub repeat: Repeat,
 }
 
 /// 明暗。
@@ -121,6 +163,8 @@ pub struct Settings {
     /// 現況で、返事待ちが増えた時に鳴らす。
     pub sound: bool,
     pub volume: Volume,
+    /// 1 度に鳴らす回数。
+    pub repeat: Repeat,
     /// 鳴らす時: 返事待ちの確認のページが増えた時。
     pub ring_pages: bool,
     /// 鳴らす時: 手の操作の頼みが増えた時。
@@ -135,6 +179,8 @@ impl Default for Settings {
         Self {
             sound: true,
             volume: Volume::Middle,
+            // 前の版と同じ 1 回。
+            repeat: Repeat::Once,
             ring_pages: true,
             ring_hands: true,
             brightness: Brightness::System,
@@ -178,6 +224,13 @@ impl Settings {
         if let Some(n) = pick("crown", &Crown::ALL.map(Crown::id)) {
             self.crown = Crown::ALL[n];
         }
+        if let Some(repeat) = stored
+            .get("repeat")
+            .and_then(Value::as_u64)
+            .and_then(Repeat::of)
+        {
+            self.repeat = repeat;
+        }
         let flag = |name: &str| stored.get(name).and_then(Value::as_bool);
         if let Some(on) = flag("ringPages") {
             self.ring_pages = on;
@@ -191,6 +244,7 @@ impl Settings {
     pub fn saves(&self) -> [(&'static str, String); 2] {
         let mut stored = Map::new();
         stored.insert("volume".to_owned(), json!(self.volume.id()));
+        stored.insert("repeat".to_owned(), json!(self.repeat.times()));
         stored.insert("ringPages".to_owned(), json!(self.ring_pages));
         stored.insert("ringHands".to_owned(), json!(self.ring_hands));
         stored.insert("brightness".to_owned(), json!(self.brightness.id()));
@@ -201,6 +255,14 @@ impl Settings {
             (SOUND, sound.to_owned()),
             (SETTINGS, Value::Object(stored).to_string()),
         ]
+    }
+
+    /// 鳴らし方。
+    pub fn tone(&self) -> Tone {
+        Tone {
+            volume: self.volume,
+            repeat: self.repeat,
+        }
     }
 
     /// 新しく増えた待ちの名（[`crate::sound::Bell::heard`]）のうち、鳴らす物。

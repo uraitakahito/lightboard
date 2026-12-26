@@ -4,7 +4,7 @@ use egui::{Panel, RichText, ScrollArea, Ui};
 use lightboard_core::screen::{Screen as PageScreen, Topic};
 
 use super::saved::{self, Group, KEPT};
-use super::{Brightness, Crown, Motion, Settings, Volume};
+use super::{Brightness, Crown, Motion, Repeat, Settings, Volume};
 use crate::i18n::{Lang, t, t_with};
 use crate::link::{Follow, link, tab};
 use crate::parts::{Switch, heading, note, switch};
@@ -163,6 +163,12 @@ fn sound_topic(ui: &mut Ui, changes: &mut Changes, sound: Sound) {
     row(ui, &t("settings-volume"), |ui| {
         for (volume, label) in Volume::ALL.into_iter().zip(volumes()) {
             ui.selectable_value(&mut settings.volume, volume, label);
+        }
+    });
+    row(ui, &t("settings-repeat"), |ui| {
+        for repeat in Repeat::ALL {
+            let label = t_with("settings-repeat-times", [("count", repeat.times().into())]);
+            ui.selectable_value(&mut settings.repeat, repeat, label);
         }
     });
     let pages = t("settings-ring-pages");

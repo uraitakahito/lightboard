@@ -21,7 +21,7 @@ use crate::parts::{gear, heading, note, remote};
 use crate::remote::{Failure, Fetch, Remote};
 use crate::settings::saved::{self, Group};
 use crate::settings::screen::Forget;
-use crate::settings::{self, Settings, Volume};
+use crate::settings::{self, Settings, Tone};
 use crate::sound::{self, Sound};
 use crate::task;
 use crate::tasks;
@@ -50,11 +50,11 @@ pub enum Effect {
     Forget(&'static str),
     /// 手元の file を選ぶ窓を開く。値は、出す拡張子（`.png,.txt`）。選んだ物は [`App::chosen`] に渡す。
     Choose(String),
-    /// 現況で、返事待ちが新しく増えた（値は、その待ちの名と、大きさ）。ほかの tab がもう鳴らした待ち（[`sound::fresh`]）で
-    /// なければ、1 度鳴らす。
-    Ring(Vec<String>, Volume),
-    /// 試しに 1 度鳴らす（値は大きさ。ほかの tab の控えは見ない）。
-    Chime(Volume),
+    /// 現況で、返事待ちが新しく増えた（値は、その待ちの名と、鳴らし方）。ほかの tab がもう鳴らした待ち（[`sound::fresh`]）で
+    /// なければ、鳴らす（回数は設定に従う）。
+    Ring(Vec<String>, Tone),
+    /// 試しに鳴らす（値は鳴らし方。回数も設定に従う。ほかの tab の控えは見ない）。
+    Chime(Tone),
     /// この URL の図を読んで、見本の大きさに縮める。[`App::pictured`] に渡す。
     Picture(String),
     /// file を送る。答えは [`App::answered`] に渡す。
@@ -481,7 +481,7 @@ impl App {
         let rung = self.board.answered(id, &answer);
         let rung = self.settings.rings(rung);
         if !rung.is_empty() && self.screen == Some(Screen::Board) && self.sound() == Sound::On {
-            self.effects.push(Effect::Ring(rung, self.settings.volume));
+            self.effects.push(Effect::Ring(rung, self.settings.tone()));
         }
         self.network.answered(id, &answer);
         if self.messages.answered(id, &answer) && self.screen == Some(Screen::Messages) {
@@ -821,7 +821,7 @@ impl App {
             self.set_settings(changes.settings);
             chosen = changes.lang;
             if changes.chime {
-                self.effects.push(Effect::Chime(self.settings.volume));
+                self.effects.push(Effect::Chime(self.settings.tone()));
             }
             if let Some(asking) = changes.asking {
                 self.asking = asking;
