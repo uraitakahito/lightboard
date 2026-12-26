@@ -421,6 +421,30 @@ async fn director_の行は_key_の記録が無くても_班の_tpm_の問いを
 }
 
 #[tokio::test]
+async fn director_の行は_班の_tpm_の記録を読めなければ誤りにする() {
+    let director = json!({"key": "director"});
+    let keyed = vec![org("i", "instruct", "director", "tpm/ai", 5, director)];
+    let route = on_get(move |Query(query): Query<HashMap<String, String>>| {
+        let keyed = keyed.clone();
+        async move {
+            if query.get("heading").is_some_and(|h| h == "ask-director") {
+                return common::json(StatusCode::INTERNAL_SERVER_ERROR, "{}");
+            }
+            let messages = match query.get("key") {
+                Some(key) if key == "director" => keyed,
+                _ => Vec::new(),
+            };
+            common::json(StatusCode::OK, &json!({ "messages": messages }).to_string())
+        }
+    });
+    let routes = Router::new().route("/api/messages", route);
+    let message_records = Fake::start(routes.merge(fixed(FACETS, StatusCode::OK, facets()))).await;
+    let app = app(&message_records.url());
+    let (status, _, _) = send(&app, get("/api/tasks/director")).await;
+    assert!(status.is_server_error(), "{status}");
+}
+
+#[tokio::test]
 async fn ほかの_key_では_班の_tpm_の記録を見出しで読まない() {
     let message_records = Fake::start(pages(vec![vec![brief("b", "A-1", 5)]])).await;
     let _: Thread = read(&app(&message_records.url()), "/api/tasks/A-1").await;

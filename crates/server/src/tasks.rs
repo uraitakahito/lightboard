@@ -156,7 +156,8 @@ pub(crate) async fn find(
 /// Director の行（[`DIRECTOR_ROW`]）の、班の TPM が送った Key の無い記録（[`ASK_DIRECTOR`]・[`REPORT_DIRECTOR`]。置き場は Key に
 /// `/` を受けないので、班の TPM の Key `tpm/<班>` で引けない）。見出しで読み、[`Message::task`] が Director の行の物だけを残す。
 /// Key で引いた記録（Director の頼み）の有る無しに依らず読むので、Director の頼みがまだ無くても、班の TPM の問いが出る。
-/// ほかの Key では読まない。
+/// ほかの Key では読まない。Key の読みと同じく、読めなければ誤り、読み切れなければ `partial`（[`other_tpm_replies`] と違い、
+/// 足さずに返すと、答えのある Director の頼みがみな返事待ちに見えるため）。
 async fn team_tpm_routes(
     message_records: &Upstream<Client>,
     key: &str,
