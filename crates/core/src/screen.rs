@@ -15,8 +15,6 @@ pub enum Screen {
     Network,
     /// 使用量。
     Usage,
-    /// Four Keys。
-    FourKeys,
     /// メッセージの一覧。
     Messages,
     /// 課題の一覧。
@@ -65,7 +63,6 @@ impl Screen {
             "/board" => Self::Board,
             "/graph/network" => Self::Network,
             "/usage/" => Self::Usage,
-            "/four-keys/" => Self::FourKeys,
             "/messages" => Self::Messages,
             "/messages/tasks" => Self::Tasks,
             "/pages/" => Self::Pages,
@@ -88,7 +85,6 @@ impl Screen {
             Self::Board => "/board".to_owned(),
             Self::Network => "/graph/network".to_owned(),
             Self::Usage => "/usage/".to_owned(),
-            Self::FourKeys => "/four-keys/".to_owned(),
             Self::Messages => "/messages".to_owned(),
             Self::Tasks => "/messages/tasks".to_owned(),
             Self::Task(key) => format!("{TASK}{key}"),

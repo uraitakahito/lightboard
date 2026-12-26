@@ -7,7 +7,6 @@ pub mod board;
 pub mod clock;
 pub mod exchanges;
 pub mod find;
-pub mod four_keys;
 pub mod graph;
 pub mod home;
 pub mod links;

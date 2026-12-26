@@ -4,7 +4,7 @@
 // 字は LIGHTBOARD_E2E_SHOTS_LANG（ja・en）で選ぶ（英語の説明書の写しに、日本語の記録が写らないように）。
 // 待ちの字は、現況の球の下で切れない長さにする（英語は 20 字ほどで「…」になる）。
 import { test as setup } from '@playwright/test';
-import { CASTLIST, FOUR_KEYS, PROJECT, ago, mark, putMessage, putPage, send } from './helpers';
+import { CASTLIST, PROJECT, ago, mark, putMessage, putPage, send } from './helpers';
 
 const lang = process.env.LIGHTBOARD_E2E_SHOTS_LANG === 'en' ? 'en' : 'ja';
 const T = {
@@ -129,17 +129,6 @@ setup('写しの見本の記録を置く', async ({ request }) => {
         sentAt: ago(0),
       });
     }
-  }
-
-  await send(request, 'put', `${FOUR_KEYS}/api/repos/e2e/garden`, { deployFrom: 'container', image: 'ghcr.io/e2e/garden' });
-  for (const [n, minutes] of [
-    [1, 60 * 24 * 20],
-    [2, 60 * 24 * 13],
-    [3, 60 * 24 * 9],
-    [4, 60 * 24 * 4],
-    [5, 60 * 24 * 1],
-  ] as const) {
-    await send(request, 'put', `${FOUR_KEYS}/api/deployments/garden-${n}`, { repo: 'e2e/garden', version: `v1.${n}.0`, startedAt: ago(minutes), source: 'roster' });
   }
 
   const plan = await putPage(request, 'EA-1', 'plan', T.plan);

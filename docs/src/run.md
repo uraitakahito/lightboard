@@ -37,13 +37,12 @@ LIGHTBOARD_ARTIFACT_SHELF_URL=http://<host>:<port> \
 | `LIGHTBOARD_CASTLIST_URL` | castlist の URL（セッションと使用量の取得元） | 無い（要る） |
 | `LIGHTBOARD_MESSAGE_RECORDS_URL` | message-records の URL（メッセージの記録の取得元） | 無い（要る） |
 | `LIGHTBOARD_ARTIFACT_SHELF_URL` | artifact-shelf の URL（ページと file の取得元） | 無い（要る） |
-| `LIGHTBOARD_FOUR_KEYS_URL` | four-keys の URL（開発の 4 つの数の取得元） | 無い（Four Keys の画面に、設定の名を出す） |
 | `LIGHTBOARD_ACTIONS_STOPWATCH_URL` | actions-stopwatch の URL（CI の待ちと実行の時間の取得元） | 無い（相関図と現況に CI が出ない） |
 | `LIGHTBOARD_ARTIFACT_SHELF_LINK_URL` | ブラウザがページの本文と file を開く URL の頭 | `http://127.0.0.1:8801` |
 | `LIGHTBOARD_HEPTASCOPE_LINK_URL` | 上の帯から heptascope を開く URL の頭 | `http://127.0.0.1:8804` |
 | `LIGHTBOARD_AUTHZDESK_LINK_URL` | 上の帯から authzdesk を開く URL の頭 | `http://127.0.0.1:8805` |
 | `LIGHTBOARD_STOPWATCH_VIEW_LINK_URL` | 上の帯から stopwatch-view（CI の待ちと長さの画面）を開く URL の頭。無ければ link を出さない | 無い（任意） |
-| `LIGHTBOARD_FOUR_KEYS_VIEW_LINK_URL` | 上の帯から four-keys-view（開発の 4 つの数の画面）を開く URL の頭。無ければ link を出さない | 無い（任意） |
+| `LIGHTBOARD_FOUR_KEYS_VIEW_LINK_URL` | 上の帯から four-keys-view（開発の 4 つの数の画面）を開く URL の頭。前の Four Keys の画面の URL（`/four-keys/`）も、ここへ送る。無ければ link を出さず、送らない | 無い（任意） |
 | `LIGHTBOARD_EXCHANGES_SINCE` | メッセージを送る側が、返事の先を付け始めた時刻（RFC 3339）。これより前の頼みは、返事が無くても返事待ちにしない | 無い（どの頼みも数える） |
 | `LIGHTBOARD_DIRECTOR_PROJECT` | 前の版の行（役 `tpm` のまま上に立つ行）のための、上に立つ project（その TPM の席が Director）。roster の役 `director` の者は、この設定が無くても Director と読む（「画面」の現況の組織）。folder の最後の段（例 `hq`。`/` で切った段で、`-` では切らない）か、folder の path の全部。英数字と `.`・`_`・`-`・`/` だけ。2 つ以上の project に合う時は Director を置かない | 無い（組織の段を描かない） |
 
@@ -61,7 +60,7 @@ LIGHTBOARD_ARTIFACT_SHELF_URL=http://<host>:<port> \
 2. ブラウザで `http://127.0.0.1:<port>/` を開く。入口の「上流」に、つながっている物は版が、つながらない物は訳が出る。画面を開かずに見るなら `curl -s http://127.0.0.1:<port>/api/home`。上流（castlist・artifact-shelf・message-records など）を起こし直した直後は、上流の名が DNS に新しい IP で載るまで（1 分を超えることがある）、入口にその上流が届かない訳（`upstream-unreachable`・`Name does not resolve`）が出て、その上流の API（`/api/pages` など）が 503 を返す。上流の docs の「確かめる」の名の引きが通ってから、もう 1 度見る。
 3. LAN に開いていないかを見る: `lsof -nP -iTCP:<port> -sTCP:LISTEN` が `127.0.0.1:<port>` だけを出す。`*:<port>` なら、`-p` に `127.0.0.1:` を書き忘れている。
 
-**画面の URL は、上流が止まっていても、引数が誤っていても 200 を返す**（画面が起きてから読み、訳を中に出す）。状態の数で見張るなら、lightboard は `/healthz`、castlist は `/api/usage`、message-records は `/api/messages`、artifact-shelf は `/api/pages` を見る（上流から取得できなければ 503）。`/api/home`・`/api/board`・`/api/four-keys` は、上流が止まっていても 200 を返し、訳を本文に書く。
+**画面の URL は、上流が止まっていても、引数が誤っていても 200 を返す**（画面が起きてから読み、訳を中に出す）。状態の数で見張るなら、lightboard は `/healthz`、castlist は `/api/usage`、message-records は `/api/messages`、artifact-shelf は `/api/pages` を見る（上流から取得できなければ 503）。`/api/home`・`/api/board` は、上流が止まっていても 200 を返し、訳を本文に書く。
 
 ## 版を上げる
 

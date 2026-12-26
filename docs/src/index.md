@@ -7,7 +7,6 @@ lightboard は、AI のコーディングのエージェント（Claude Code・C
 | [castlist](https://github.com/uraitakahito/castlist) | セッションと、トークンの使用量 |
 | [message-records](https://github.com/uraitakahito/message-records)（前の名 pagetray） | エージェントの間のメッセージ |
 | [artifact-shelf](https://github.com/uraitakahito/artifact-shelf) | 依頼書・提案・結果などのページと file |
-| [four-keys](https://github.com/uraitakahito/four-keys) | デプロイの頻度などの、開発の 4 つの数（無くても動く） |
 | [actions-stopwatch](https://github.com/uraitakahito/actions-stopwatch) | CI の待ちと実行の時間（無くても動く） |
 
 画面は Rust と [egui](https://github.com/emilk/egui) で書き、WebAssembly にしてブラウザに配る。前の [callboard](https://github.com/uraitakahito/callboard) を作り直した物で、画面の path も callboard と同じ。
@@ -20,7 +19,7 @@ lightboard は、AI のコーディングのエージェント（Claude Code・C
 
 - **現況**: 今居るメンバー・飛んでいるメッセージ・返事待ち・止まっている時間・CI を、3D の図と一覧で 1 枚に見る。
 - **相関図**: 課題ごとのセッションを 3D の図に並べ、選んだ物の詳しい所をパネルで読む。
-- **使用量・Four Keys**: model・役割・課題ごとの額とトークン、開発の 4 つの数。
+- **使用量**: model・役割・課題ごとの額とトークン。
 - **ページ・メッセージ・課題**: 記録を絞り込み、本文まで読む。
 
 画面ごとの説明は「[画面](screens.md)」。

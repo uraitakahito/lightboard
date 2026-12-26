@@ -32,7 +32,6 @@ fn 聞く先の_3_つだけを書けば_ほかは既定() {
     // 後ろの / は落とす。
     assert_eq!(settings.message_records, "http://message-records.box:8080");
     assert_eq!(settings.artifact_shelf, "http://artifact-shelf.box:8080");
-    assert_eq!(settings.four_keys, None);
     assert_eq!(settings.actions_stopwatch, None);
     assert_eq!(settings.links.artifact_shelf, "http://127.0.0.1:8801");
     assert_eq!(settings.links.heptascope, "http://127.0.0.1:8804");
@@ -69,6 +68,13 @@ fn four_keys_view_の_link_は_書けば読み_形が違えば断る() {
 }
 
 #[test]
+fn 前の_four_keys_の聞く先は_もう読まない() {
+    // 1.16.1 までの設定が残っていても、形が違っても、起きて、同じ設定になる。
+    let left = read(&[("LIGHTBOARD_FOUR_KEYS_URL", "four-keys.box")]).unwrap();
+    assert_eq!(left, read(&[]).unwrap());
+}
+
+#[test]
 fn 聞く先が無いか空なら_その名を書いて断る() {
     for (name, _) in NEEDED {
         let error = read(&[(name, "")]).unwrap_err();
@@ -78,29 +84,18 @@ fn 聞く先が無いか空なら_その名を書いて断る() {
 
 #[test]
 fn 任意の聞く先は_書けば読み_形が違えば断る() {
-    let settings = read(&[
-        ("LIGHTBOARD_FOUR_KEYS_URL", "http://four-keys.box:8080"),
-        (
-            "LIGHTBOARD_ACTIONS_STOPWATCH_URL",
-            "http://actions-stopwatch.box:8809",
-        ),
-    ])
+    let settings = read(&[(
+        "LIGHTBOARD_ACTIONS_STOPWATCH_URL",
+        "http://actions-stopwatch.box:8809",
+    )])
     .unwrap();
-    assert_eq!(
-        settings.four_keys.as_deref(),
-        Some("http://four-keys.box:8080")
-    );
     assert_eq!(
         settings.actions_stopwatch.as_deref(),
         Some("http://actions-stopwatch.box:8809")
     );
-    for name in [
-        "LIGHTBOARD_FOUR_KEYS_URL",
-        "LIGHTBOARD_ACTIONS_STOPWATCH_URL",
-    ] {
-        let error = read(&[(name, "four-keys.box")]).unwrap_err();
-        assert!(error.starts_with(name), "{error}");
-    }
+    let name = "LIGHTBOARD_ACTIONS_STOPWATCH_URL";
+    let error = read(&[(name, "actions-stopwatch.box")]).unwrap_err();
+    assert!(error.starts_with(name), "{error}");
 }
 
 #[test]

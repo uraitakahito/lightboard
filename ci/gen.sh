@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# castlist・artifact-shelf・message-records・four-keys・actions-stopwatch の定義（Smithy）から、呼ぶ側の crate（crates/castlist-client/・
-# crates/artifact-shelf-client/・crates/message-records-client/・crates/four-keys-client/・crates/actions-stopwatch-client/）を作り直す。
-# lightboard は自分の定義を持たない（画面のサーバーで、API は castlist・artifact-shelf・message-records・four-keys・actions-stopwatch の物を呼ぶだけ）。
+# castlist・artifact-shelf・message-records・actions-stopwatch の定義（Smithy）から、呼ぶ側の crate（crates/castlist-client/・
+# crates/artifact-shelf-client/・crates/message-records-client/・crates/actions-stopwatch-client/）を作り直す。
+# lightboard は自分の定義を持たない（画面のサーバーで、API は castlist・artifact-shelf・message-records・actions-stopwatch の物を呼ぶだけ）。
 # 生成した物は repo に入れ、手で直さない。この script と model/ は、callboard（同じ持ち主の repo）の物を写した。
-#   ci/gen.sh           定義（model/ の下の、呼ぶ先ごとの folder）を下の tag から取り直し、5 つの crate を作り直して置き換える
+#   ci/gen.sh           定義（model/ の下の、呼ぶ先ごとの folder）を下の tag から取り直し、4 つの crate を作り直して置き換える
 #   ci/gen.sh --check   取った定義が下の digest と合うか、作り直した物と入れてある物が同じかを見る（CI が流す）。違えば exit 1。
 #                       呼ぶ先の repo には取りに行かない（入れてある物を digest で見る）
 #   ci/gen.sh --lock    生成器とその依存の jar の一覧（model/smithy-lock.json。smithy lock が書く）を作り直す。
@@ -15,7 +15,7 @@
 # 生成器とその依存の jar は、model/smithy-lock.json の一覧（版と sha1）のとおりに取って確かめ、Smithy の CLI に classpath で渡す
 # （下の 4。Smithy の CLI には Maven で依存を解かせない）。
 # 作るのは repo の中（model/build。git は無視）。字の並びは rust-toolchain.toml の版の rustfmt で整える（下の 5）。
-# 作り方は message-records の ci/gen.sh と同じ（違うのは、定義がみな外から取った物で、作るのが呼ぶ側の crate 5 つなこと。
+# 作り方は message-records の ci/gen.sh と同じ（違うのは、定義がみな外から取った物で、作るのが呼ぶ側の crate 4 つなこと。
 # 自分の定義が無いので、壊す変わりを見る --diff は無い）。
 # macOS の bash（3.2）でも動く書き方にする。
 set -euo pipefail
@@ -35,7 +35,7 @@ sha_for() {
   esac
 }
 # 取る定義を固める所。ここだけに書く。上げる時は tag と digest を一緒に替え、ci/gen.sh を流して、取った定義と
-# 5 つの crate を作り直し、同じ commit に入れる。
+# 4 つの crate を作り直し、同じ commit に入れる。
 # artifact-shelf と message-records の定義は ai.common（castlist の common.smithy）を使う。その版が固めている castlist の版と、
 # 下の castlist の版の common.smithy の形が合わない時は、smithy build が落ちる（その時は、castlist と 2 つの版を揃えて上げる）。
 # 今は、artifact-shelf 2.1.0・message-records 5.1.0 の固める castlist v5.1.1 と、下の v6.4.0 の common.smithy は、形が同じ（違うのは説明の字だけ）。
@@ -46,9 +46,7 @@ sha_for() {
 CASTLIST_TAG=v6.4.0
 ARTIFACT_SHELF_TAG=v2.1.0
 MESSAGE_RECORDS_TAG=v5.1.0
-# four-keys の定義は ai.common を使わない（castlist の版と揃える要は無い）。
-FOURKEYS_TAG=v0.3.0
-# actions-stopwatch の定義も ai.common を使わない。
+# actions-stopwatch の定義は ai.common を使わない（castlist の版と揃える要は無い）。
 ACTIONS_STOPWATCH_TAG=v0.1.0
 PINS="castlist:common.smithy:2f4365ed17ceaf400b2227b6a5dfa917d79c6da8d1872f86b59af90f2ee1f5c5
 castlist:castlist.smithy:944aba7c2131bc46bf855e074f0b0fa72031c61262164de1bffb9817f8330a07
@@ -56,16 +54,12 @@ castlist:sessions.smithy:028e4f822964e28cf8e4cf52ebcbf241ace1320b3dcf9e493d16e6c
 artifact-shelf:artifact-shelf.smithy:3160d0ec7aa74a4a73e119d337006d853ba3e274e6381a732f0ab040fba2565c
 message-records:message-records.smithy:b87c44b5061f7487a1f053cacd9cb285aea021f0ff610423bcfea9d7b20d5e2b
 actions-stopwatch:actions-stopwatch.smithy:890107500eb4affdda3afd553cbe0a234e704b88cb011e37b244396cbae2d1b1"
-# four-keys の行は、名の「keys」で gitleaks が digest を鍵と見違えるので、行の終わりに断りを書けるよう別に足す。
-PINS="$PINS
-four-keys:four-keys.smithy:4192a885c9074fc51cef9af0d134cb62582f6251bea68ebd1cae803569afb721" # gitleaks:allow
 # 取る所（folder の名 → その repo の、tag の model/model/）。
 raw_for() {
   case "$1" in
     castlist) echo "https://raw.githubusercontent.com/uraitakahito/castlist/$CASTLIST_TAG/model/model" ;;
     artifact-shelf) echo "https://raw.githubusercontent.com/uraitakahito/artifact-shelf/$ARTIFACT_SHELF_TAG/model/model" ;;
     message-records) echo "https://raw.githubusercontent.com/uraitakahito/message-records/$MESSAGE_RECORDS_TAG/model/model" ;;
-    four-keys) echo "https://raw.githubusercontent.com/uraitakahito/four-keys/$FOURKEYS_TAG/model/model" ;;
     actions-stopwatch) echo "https://raw.githubusercontent.com/uraitakahito/actions-stopwatch/$ACTIONS_STOPWATCH_TAG/model/model" ;;
     *) return 1 ;;
   esac
@@ -75,7 +69,6 @@ tag_for() {
     castlist) echo "$CASTLIST_TAG" ;;
     artifact-shelf) echo "$ARTIFACT_SHELF_TAG" ;;
     message-records) echo "$MESSAGE_RECORDS_TAG" ;;
-    four-keys) echo "$FOURKEYS_TAG" ;;
     actions-stopwatch) echo "$ACTIONS_STOPWATCH_TAG" ;;
     *) return 1 ;;
   esac
@@ -92,7 +85,7 @@ JAR_MAX_TIME=120
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 # 作る crate: 生成器の plugin の名（同じ plugin を 2 度使う物は、smithy-build.json の `<plugin>::<名>` の名）と、置き場。
-crates="rust-client-codegen:crates/castlist-client artifact-shelf-client:crates/artifact-shelf-client message-records-client:crates/message-records-client four-keys-client:crates/four-keys-client actions-stopwatch-client:crates/actions-stopwatch-client"
+crates="rust-client-codegen:crates/castlist-client artifact-shelf-client:crates/artifact-shelf-client message-records-client:crates/message-records-client actions-stopwatch-client:crates/actions-stopwatch-client"
 check=false
 lock_mode=false
 case "${1:-}" in
@@ -176,7 +169,7 @@ for pin in $PINS; do
   [ "$got" = "$want" ] || ng "model/$dir/$f が $dir の $(tag_for "$dir") の物と違う（${got}。$want のはず）"
 done
 # 固めた file のほかの物が、定義の folder に無いか（あれば、digest を見ないまま生成に入る）。
-for dir in castlist artifact-shelf message-records four-keys actions-stopwatch; do
+for dir in castlist artifact-shelf message-records actions-stopwatch; do
   for path in "$root/model/$dir"/*; do
     f=$(basename "$path")
     echo "$PINS" | grep -qx "$dir:$f:[0-9a-f]*" || ng "model/$dir/ に、取った定義のほかの file がある: $f"
@@ -380,7 +373,7 @@ for pair in $crates; do
   lib="$made/src/lib.rs"
   [ -f "$lib" ] || ng "$plugin の lib.rs が無い"
   { echo '#![allow(clippy::all)]'; cat "$lib"; } >"$lib.new" && mv "$lib.new" "$lib"
-  # 呼ぶ側の crate は、既定で https の client（rustls と aws-lc）を引く。lightboard が castlist・artifact-shelf・message-records・four-keys・actions-stopwatch を呼ぶのは、
+  # 呼ぶ側の crate は、既定で https の client（rustls と aws-lc）を引く。lightboard が castlist・artifact-shelf・message-records・actions-stopwatch を呼ぶのは、
   # 同じ host の中の http:// だけなので、既定の features から外し、その 2 つの features（rustls・default-https-client）も消す
   # （TLS の crate を build せず、license の見張りにも入れない）。features を残すと、workspace の member の features は
   # みな Cargo.lock の解決に入るので、build しない古い rustls（0.21。features の rustls が引く）の名が Cargo.lock に載り、

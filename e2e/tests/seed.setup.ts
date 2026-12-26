@@ -1,11 +1,10 @@
 // 見本の記録を、上流の API で置く（ほかの試験より先に 1 度だけ。lightboard の書く道は、file を上げる 1 つだけ）。どれも作り物。
 //   使用量と相関図: 登場したセッション 1 つ・数の行 1 つ（2 リクエスト・$1.50）
 //   現況: そのセッションの待ち 1 つ（道具の呼びは無い）
-//   Four Keys: repo 1 つ・デプロイ 2 つ
 //   ページ: EA-1 の計画（CEO の返事待ち）と、それを見たレビュー（よい）
 //   メッセージ: 課題 EA-1（依頼書 → 結果 → 片付け → 終わり）と EA-2（依頼書 → CEO への確認。返事待ち）
 import { test as setup } from '@playwright/test';
-import { CASTLIST, FOUR_KEYS, PROJECT, ago, mark, putMessage, putPage, send } from './helpers';
+import { CASTLIST, PROJECT, ago, mark, putMessage, putPage, send } from './helpers';
 
 setup('見本の記録を置く', async ({ request }) => {
   const by = 'claude.session:s-e2e';
@@ -51,14 +50,6 @@ setup('見本の記録を置く', async ({ request }) => {
     buckets: [{ bucket: 1, apiRequestCount: 2, costMicroUsd: 1_500_000 }],
     sentAt: ago(0),
   });
-
-  await send(request, 'put', `${FOUR_KEYS}/api/repos/e2e/demo`, { deployFrom: 'container', image: 'ghcr.io/e2e/demo' });
-  for (const [id, version, minutes] of [
-    ['e2e-1', 'v1.0.0', 2],
-    ['e2e-2', 'v1.1.0', 1],
-  ] as const) {
-    await send(request, 'put', `${FOUR_KEYS}/api/deployments/${id}`, { repo: 'e2e/demo', version, startedAt: ago(minutes), source: 'roster' });
-  }
 
   const plan = await putPage(request, 'EA-1', 'plan', '花壇の計画');
   await mark(request, plan, 'reply', { state: 'waiting' });

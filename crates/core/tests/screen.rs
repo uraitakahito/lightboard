@@ -9,7 +9,6 @@ fn path_から画面を決め_同じ_path_に戻る() {
         ("/board", Screen::Board),
         ("/graph/network", Screen::Network),
         ("/usage/", Screen::Usage),
-        ("/four-keys/", Screen::FourKeys),
         ("/messages", Screen::Messages),
         ("/messages/tasks", Screen::Tasks),
         ("/messages/tasks/EA-1", Screen::Task("EA-1".to_owned())),

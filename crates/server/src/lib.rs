@@ -6,7 +6,6 @@ pub mod config;
 mod errors;
 mod events;
 mod files;
-mod four_keys;
 mod guard;
 mod lang;
 mod messages;
@@ -107,7 +106,6 @@ pub fn app_with(settings: &Settings, config: &Config) -> Router {
         .route("/healthz", get(healthz))
         .route("/api/board", get(board::board))
         .route("/api/board/routes/{id}", get(routes::route))
-        .route("/api/four-keys", get(four_keys::four_keys))
         .route("/api/home", get(home))
         .route("/api/messages", get(messages::messages))
         .route("/api/network/lanes", get(network::lanes))
@@ -123,7 +121,10 @@ pub fn app_with(settings: &Settings, config: &Config) -> Router {
         .route("/api/tasks", get(tasks::tasks))
         .route("/api/tasks/{key}", get(tasks::thread))
         .route("/api/usage", get(usage::usage))
-        .fallback(page)
+        .fallback({
+            let links = settings.links.clone();
+            move |method: Method, uri: Uri, headers: HeaderMap| page(links, method, uri, headers)
+        })
         .with_state(Arc::new(Upstreams::new(settings)))
         .route("/api/events", get(events::events).with_state(feeds))
         .route("/api/links", get(links).with_state(settings.links.clone()))
@@ -185,11 +186,13 @@ async fn links(State(links): State<Links>) -> Json<Links> {
     Json(links)
 }
 
-/// API でない道: 画面と、画面が読む物。前の URL なら、今の URL へ送る。どれでもなければ 404（ブラウザが開いた時は、画面で知らせる）。
-async fn page(method: Method, uri: Uri, headers: HeaderMap) -> Response {
+/// API でない道: 画面と、画面が読む物。前の URL なら、今の URL（外へ移した画面は `links` の先）へ送る。どれでもなければ 404
+/// （ブラウザが開いた時は、画面で知らせる）。
+async fn page(links: Links, method: Method, uri: Uri, headers: HeaderMap) -> Response {
     if method == Method::GET {
         let now = clock::millis(OffsetDateTime::now_utc());
-        if let Some(to) = moved::moved(uri.path(), uri.query().unwrap_or_default(), now) {
+        let search = uri.query().unwrap_or_default();
+        if let Some(to) = moved::moved(uri.path(), search, now, &links) {
             let stay = [(header::CACHE_CONTROL, "no-store")];
             return (stay, Redirect::permanent(&to)).into_response();
         }

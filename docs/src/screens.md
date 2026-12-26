@@ -8,7 +8,6 @@
 | 現況 | `/board` | 今居るメンバー・飛んでいるメッセージ・返事待ち・待ちと止まっている時間・CI | |
 | 相関図 | `/graph/network` | 課題ごとのセッションの 3D の図と、選んだ物のパネル | `label`・`from`・`to`・`session`・`task` |
 | 使用量 | `/usage/` | model と役割・effort・課題・セッションごとの額とトークン | `label`（いくつでも）・`cli`・`from`・`to` |
-| Four Keys | `/four-keys/` | デプロイの頻度・リードタイム・変更障害率・復元時間 | `recorded=true`（記した物だけ） |
 | ページ | `/pages/` | 依頼書・提案・結果などの一覧と本文・Key の file | `project`・`key`・`kind`・`role`・`workspace`・`q`・`reply`・`on`・`verdict`・`session`・`open` |
 | メッセージ | `/messages` | 1 通ずつの一覧 | `project`・`key`・`to`・`from`・`state`・`q` |
 | 課題の一覧 | `/messages/tasks` | 課題ごとの様子（誰の返事待ちか） | `project`・`status`（`waiting`・`pm`・`staff`・`tpm`・`member`・`idle`・`done`）・`days` |
@@ -18,6 +17,7 @@
 - `label` は「鍵:値」、`from` と `to` は `2026-11-22 13:00` の形。使用量の期間は 31 日まで。
 - 画面にとって知らない引数は、無いのと同じに扱う。同じ引数を 2 度書いたら、初めの値を使う（使用量の `label` を除く）。
 - callboard の前の URL（`/actors`・`/graph/timeline`・`/graph/network/task/<Key>` など）は、今の URL へ 308 で送る。
+- 前の Four Keys の画面（`/four-keys/`）は、four-keys-view に移した。設定 `LIGHTBOARD_FOUR_KEYS_VIEW_LINK_URL` が在れば、その画面へ引数ごと 308 で送る（「[動かす](run.md)」の設定）。
 
 ## 画面の例
 
@@ -66,7 +66,6 @@
 - **ほかの project の TPM** への頼みと知らせは、記録では送り手も受け手も tpm なので、「<記録の project> の TPM → ほかの project の TPM」と出す（宛先の project は記録に無い）。返事はほかの project の記録に載るが、返事の先の頼みの課題にも入れ、その頼みを閉じる。課題の Key を付けずに送った物は、Key が tpm の行（その project の TPM メンバーの行）にまとまる。Director とのやりとりの見出し（`ask-director`・`director-notify`・`instruct`・`report-director`）も同じく読み、Director の側を「Director」と書く（上へ送る `ask-director`・`report-director` は受け手、下へ送る `instruct`・`director-notify` は送り手）。`instruct` は頼みで、受けた TPM への依頼になる。
 - **長い入力の割増**（使用量の画面の板）は、total input tokens が model の境を越えた API リクエストを、高い値段で数えた物（例: Claude Haiku 5.5 は 100k から 5 倍。Opus・Sonnet・Fable の 5 系には無い）。castlist 6.4.0 からの行は、送り手が値段の表で数えた数と余分を使う。それより前の行は、記録の段から境と倍の表で数えた近い値で、境が段の中に在る model（GPT-6.3 Astra の 272k）は越えたかもしれない回を別に出し、倍が欄ごとに違うので余分を出さない。表に無い model は「割増は分からない」と出す（0 とは出さない）。相関図のセッションのパネルでは、境を黄の破線で引き（名に倍を書く）、割増の在った時の線を太く赤くする。subagent に境の在る model の行が在れば、subagent の図を足す。
 - **レビューの判定**は、日本語の画面でも英語の字で出す（Approved・Concerns・Needs changes・Not assessed）。見分けるのは artifact-shelf の記録の判定の欄で、メッセージの本文の字は読まない。
-- **Four Keys** の「推し量り」は、デプロイの記録が無い release から推し量った数。`recorded=true` で外せる。
 
 ## 言葉
 
@@ -76,4 +75,4 @@
 | セッション | エージェントの CLI（Claude Code・Codex CLI）の session 1 つ |
 | 課題の Key | 課題 1 つを指す短い名。メンバーの名は `<Key>` か `<Key>.<役割>` |
 | 球 | 返事を待たせている事。球を持っている者が、次に動く |
-| 上流 | lightboard が記録を取得する server（castlist・artifact-shelf・message-records・four-keys・actions-stopwatch） |
+| 上流 | lightboard が記録を取得する server（castlist・artifact-shelf・message-records・actions-stopwatch） |

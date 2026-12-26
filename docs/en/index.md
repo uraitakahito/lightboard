@@ -7,7 +7,6 @@ lightboard is a server that shows, in the browser, the records of work that AI c
 | [castlist](https://github.com/uraitakahito/castlist) | Sessions and token usage |
 | [message-records](https://github.com/uraitakahito/message-records) (formerly pagetray) | Messages between the agents |
 | [artifact-shelf](https://github.com/uraitakahito/artifact-shelf) | Pages such as briefs, proposals and results, and their files |
-| [four-keys](https://github.com/uraitakahito/four-keys) | The four key metrics of delivery, such as deployment frequency (optional) |
 | [actions-stopwatch](https://github.com/uraitakahito/actions-stopwatch) | CI queue and run times (optional) |
 
 The screens are written in Rust with [egui](https://github.com/emilk/egui) and served to the browser as WebAssembly. It is a rewrite of [callboard](https://github.com/uraitakahito/callboard) and keeps callboard's paths.
@@ -20,7 +19,7 @@ The screens are written in Rust with [egui](https://github.com/emilk/egui) and s
 
 - **Board**: the members present, messages in flight, open requests, idle times and CI, on one screen with a 3D view and lists.
 - **Network**: the sessions of each task in a 3D view, with a panel for the one you select.
-- **Usage and Four Keys**: cost and tokens by model, role and task, and the four key metrics.
+- **Usage**: cost and tokens by model, role and task.
 - **Pages, Messages and tasks**: filter the records and read them in full.
 
 What each screen shows is in "[Screens](screens.md)".

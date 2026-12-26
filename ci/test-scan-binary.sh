@@ -30,7 +30,7 @@ expect() {
 # 作り物の home の path と mail（この file を走査しても当たらないように、組んで作る）。
 home="/ho""me/rose/garden"
 mail="rose""@garden.example"
-allowed=/api/four-keys/api/home/api/messages
+allowed=/api/board/routes/{id}/api/home/api/messages
 expect "当たる字が無い" 0 "fn main"
 expect "home の path" 1 "at $home/src"
 expect "mail の形" 1 "by $mail"

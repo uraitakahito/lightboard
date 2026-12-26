@@ -6,13 +6,12 @@
 //! | `LIGHTBOARD_CASTLIST_URL` | castlist に聞く先（セッションと使用量） | 無い（要る） |
 //! | `LIGHTBOARD_MESSAGE_RECORDS_URL` | message-records に聞く先（メッセージの記録） | 無い（要る） |
 //! | `LIGHTBOARD_ARTIFACT_SHELF_URL` | artifact-shelf に聞く先（ページと file） | 無い（要る） |
-//! | `LIGHTBOARD_FOUR_KEYS_URL` | four-keys に聞く先（開発の 4 つの数） | 無い（任意） |
 //! | `LIGHTBOARD_ACTIONS_STOPWATCH_URL` | actions-stopwatch に聞く先（CI の待ちと実行の時間） | 無い（任意） |
 //! | `LIGHTBOARD_ARTIFACT_SHELF_LINK_URL` | ブラウザがページの本文と file を開く URL の頭 | `http://127.0.0.1:8801` |
 //! | `LIGHTBOARD_HEPTASCOPE_LINK_URL` | 上の帯から heptascope を開く URL の頭 | `http://127.0.0.1:8804` |
 //! | `LIGHTBOARD_AUTHZDESK_LINK_URL` | 上の帯から authzdesk を開く URL の頭 | `http://127.0.0.1:8805` |
 //! | `LIGHTBOARD_STOPWATCH_VIEW_LINK_URL` | 上の帯から stopwatch-view を開く URL の頭（無ければ link を出さない） | 無い（任意） |
-//! | `LIGHTBOARD_FOUR_KEYS_VIEW_LINK_URL` | 上の帯から four-keys-view を開く URL の頭（無ければ link を出さない） | 無い（任意） |
+//! | `LIGHTBOARD_FOUR_KEYS_VIEW_LINK_URL` | 上の帯から four-keys-view を開く URL の頭。前の Four Keys の画面（`/four-keys/`）も、ここへ送る（無ければ link を出さず、送らない） | 無い（任意） |
 //! | `LIGHTBOARD_EXCHANGES_SINCE` | メッセージを送る側が、返事の先を付け始めた時刻（RFC 3339） | 無い |
 //! | `LIGHTBOARD_DIRECTOR_PROJECT` | 組織の段で上に立つ project（その TPM の席が Director。folder の最後の段か path の全部。無ければ組織の段を描かない） | 無い（任意） |
 //!
@@ -31,9 +30,8 @@ pub const NEEDED: [&str; 3] = [
     "LIGHTBOARD_MESSAGE_RECORDS_URL",
     "LIGHTBOARD_ARTIFACT_SHELF_URL",
 ];
-pub const OPTIONAL: [&str; 10] = [
+pub const OPTIONAL: [&str; 9] = [
     "LIGHTBOARD_LISTEN",
-    "LIGHTBOARD_FOUR_KEYS_URL",
     "LIGHTBOARD_ACTIONS_STOPWATCH_URL",
     "LIGHTBOARD_ARTIFACT_SHELF_LINK_URL",
     "LIGHTBOARD_HEPTASCOPE_LINK_URL",
@@ -59,8 +57,6 @@ pub struct Settings {
     /// message-records（前の名は pagetray）。
     pub message_records: String,
     pub artifact_shelf: String,
-    /// 任意の聞く先。
-    pub four_keys: Option<String>,
     /// 任意の聞く先。
     pub actions_stopwatch: Option<String>,
     /// ブラウザが開く URL の頭。
@@ -105,7 +101,6 @@ impl Settings {
             castlist: needed("LIGHTBOARD_CASTLIST_URL")?,
             message_records,
             artifact_shelf,
-            four_keys: optional("LIGHTBOARD_FOUR_KEYS_URL")?,
             actions_stopwatch: optional("LIGHTBOARD_ACTIONS_STOPWATCH_URL")?,
             links: Links {
                 artifact_shelf: link(
