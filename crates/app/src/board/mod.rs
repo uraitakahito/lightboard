@@ -59,6 +59,8 @@ pub struct Screen {
     save: Option<String>,
     /// 通った道（選んだ道・辿る光・古い道の取り寄せ）。
     pub trails: Trails,
+    /// 見える所まで送る一覧の行（図の線の札の「左の一覧で見る」）。
+    reveal: Option<String>,
 }
 
 impl Screen {
@@ -112,7 +114,8 @@ impl Screen {
         self.flown += news.len();
         // 読めなかった回は、図は前のメンバーのまま（`Map` が持つ）。
         if let Some(members) = board.members.ready() {
-            self.map.renew(members, news);
+            let turns: Vec<_> = turns::all(board).collect();
+            self.map.renew(members, news, &turns);
         }
         rung
     }
@@ -158,6 +161,15 @@ impl Screen {
             over(ui, None, around.cut);
         }
         let time = ui.input(|input| input.time);
+        // 図の線の札で「左の一覧で見る」を押した: 人を待っている物の板を開き、その行を新着と同じ光で灯して、見える所まで送る。
+        if let Some(row) = self.map.take_reveal() {
+            if self.folds.open(cards::Card::Waiting) {
+                self.save = Some(self.folds.saved());
+            }
+            self.lit.insert(row.clone(), None);
+            self.reveal = Some(row);
+            ui.ctx().request_repaint();
+        }
         for lit in self.lit.values_mut() {
             lit.get_or_insert(time);
         }
@@ -171,6 +183,7 @@ impl Screen {
             folds,
             save,
             trails,
+            reveal,
             ..
         } = self;
         if trails.picked.is_some() && ui.input(|input| input.key_pressed(egui::Key::Escape)) {
@@ -188,6 +201,7 @@ impl Screen {
                 follow,
                 cut: wide && around.cut,
                 trails,
+                reveal,
             };
             if !wide {
                 ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
