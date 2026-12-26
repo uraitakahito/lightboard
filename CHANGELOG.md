@@ -6,7 +6,7 @@
 
 ## 1.24.0
 
-上の帯に local-issues-view（課題の結びを見る画面）への link を足した版（roster の AI-121）。上流の要る版は 1.23.0 と同じ。設定は任意の `LIGHTBOARD_LOCAL_ISSUES_VIEW_LINK_URL`（local-issues-view の頭。無ければ link を出さない）が増えた。説明書の写し（現況・課題の日英）は、この版の branch で撮り直した（写しの見本は新しい link の設定を渡さないので、時刻のほかに違いは無い見込み）。
+上の帯に local-issues-view（課題の結びを見る画面）への link を足した版（roster の AI-121）。上流の要る版は 1.23.0 と同じ。設定は任意の `LIGHTBOARD_LOCAL_ISSUES_VIEW_LINK_URL`（local-issues-view の頭。無ければ link を出さない）が増えた。説明書の写し（現況・課題の日英）は、この版の branch で撮り直した（docs-shots の回 52000137755。写しの見本は新しい link の設定を渡さないので、1.23.0 の写しとの違いは時刻だけ）。
 
 - 上の帯に local-issues-view（課題の結びを見る画面）への link「課題の結び ↗」を token-usage-view の後に足した（roster の AI-121）。行き先は新しい任意の設定 `LIGHTBOARD_LOCAL_ISSUES_VIEW_LINK_URL`（`http://<host>:<port>`）で、無ければ link を出さない。
 
