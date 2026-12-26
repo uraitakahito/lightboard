@@ -996,7 +996,7 @@ impl Map {
         let open_rect = Rect::from_min_size(at, buttons[0]);
         let reveal_rect = Rect::from_min_size(at + vec2(buttons[0].x + 8.0, 0.0), buttons[1]);
         let pressed = |name: &str, button: Rect| {
-            let id = ui.id().with(("bead-card", name, &turn.id));
+            let id = ui.scope_id().with(("bead-card", name, &turn.id));
             let response = ui.interact(button, id, Sense::click());
             let fill = if response.hovered() || response.has_focus() {
                 color.gamma_multiply(0.35)
