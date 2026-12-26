@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- 上の帯に local-issues-view（課題の結びを見る画面）への link「課題の結び ↗」を token-usage-view の後に足した（roster の AI-121）。行き先は新しい任意の設定 `LIGHTBOARD_LOCAL_ISSUES_VIEW_LINK_URL`（`http://<host>:<port>`）で、無ければ link を出さない。
+
 ## 1.23.0
 
 現況の TPM・Director の札の CEO の待ちに、組織の返事待ちの確認の数を出した版（roster の t-baw9）。上流の要る版と動かし方（設定・image）は 1.22.0 と同じ。説明書の写し（現況・課題の日英）は、#129 の branch で撮り直してある（docs-shots の回 51982643872。課題の写しは時刻のほかに違いが無い）。
