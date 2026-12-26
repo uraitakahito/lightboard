@@ -5,6 +5,7 @@
 ## Unreleased
 
 - 設定 `LIGHTBOARD_GITHUB_MARK_FILE`（任意）と `GET /api/github-mark` を足した: 現況の「紋の看板」（この後の PR で描く）に描く GitHub の mark の SVG を、使う人の手元の file から起きる時に 1 度だけ読み（64 KiB までの普通の file。読む前に大きさと種類を見る）、輪郭の点を -1〜1 に揃えて返す。mark は GitHub, Inc. の商標なので、lightboard は配らない（repo・image に入れない。`ci/check-image.sh` が icon のほかの SVG を source に見つけたら落とす）。読めない時（知らない命令・evenodd でない塗り・回す変形・2,000 を越える点など）は起きた時の記録に訳を 1 行出して 404 を返す（server は止めない）。画面はまだ変えない（roster の t-c53r。plan-4 の PR 1）
+- 表の升の右クリックの menu から「TSV で写す」（英 Copy as TSV。表の全部をタブで分けた字で写す）を消した。残るのは「この升を写す」だけ。共通の表の部品を使う、時系列のセッションの欄の「model と effort の履歴」と「出来事」の 2 つの表から消える（課題の一覧・課題 1 つの画面の表は別の作りで、もともと無い）。上流の要る版と動かし方（設定・image）は変わらない（roster の t-57vj。CEO の頼み）
 
 ## 1.27.0
 

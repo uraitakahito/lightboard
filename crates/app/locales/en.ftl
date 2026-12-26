@@ -14,7 +14,6 @@ page-moment = { $at } (times on this screen are in Japan time)
 
 # Tables
 copy-cell = Copy this cell
-copy-table = Copy as TSV
 
 # The top bar
 nav-home = Home

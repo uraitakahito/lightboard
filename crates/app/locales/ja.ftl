@@ -16,7 +16,6 @@ page-moment = { $at }（画面の時刻は日本時間）
 
 # 表
 copy-cell = この升を写す
-copy-table = TSV で写す
 
 # 上の帯
 nav-home = 入口

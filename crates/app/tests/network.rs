@@ -761,6 +761,26 @@ fn セッションのパネルに_今の様子と_起こした線を出す() {
 }
 
 #[test]
+fn 表の升の右クリックは_その升を写すだけを出す() {
+    let mut harness = of_session(&session_panel());
+    harness.get_by_label("model と effort の履歴（2）").click();
+    harness.run();
+    let at = harness.get_by_label("実際（指定と違う）").rect().center();
+    for pressed in [true, false] {
+        harness.event(egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Secondary,
+            pressed,
+            modifiers: egui::Modifiers::default(),
+        });
+    }
+    harness.run();
+    harness.get_by_label("この升を写す");
+    // 表の全部を TSV で写すボタンは消した（roster の t-57vj）。
+    assert!(!has(&harness, "TSV で写す"));
+}
+
+#[test]
 fn 線を読めなくても_ほかの節は出す() {
     let mut panel = session_panel();
     panel.family = Section::Failed(Text::new("upstream-slow"));
