@@ -224,8 +224,9 @@ impl Map {
         words(&painter, lens, board, members.is_empty());
         self.arrows(&painter, &view, board, rects);
         let tags = self.tags(members, flow, board, now);
-        // 名札は、板を避ける。段の名は、名札と板を避ける。
-        let (on_tag, placed) = self.write(ui, &painter, &view, tags, rects, follow);
+        // 名札は、板と、立体と、Director の段の灯を避ける。段の名は、名札と板を避ける。
+        let lamps = self.lamps(&view, members, board);
+        let (on_tag, placed) = self.write(ui, &painter, &view, tags, (rects, &lamps), follow);
         self.tiers(&painter, &view, &placed);
         // 選んだ道の字は、名札の上に（名札に隠れないように、地を敷いて）。
         if let Some(route) = shown.as_ref().and_then(|shown| shown.picked) {
@@ -494,6 +495,27 @@ impl Map {
                 crown::crown(scene, self.crown, hub.at, hub.radius, floor, time, &counts);
             }
         }
+    }
+
+    /// 円盤と柱の時の、Director の段の縁の灯の画面の円（名札が灯を隠さないように、避ける物に入れる）。環の玉は回って
+    /// 動くので入れない（避けると名札が跳ねる）。
+    fn lamps(&self, view: &View, members: &[Member], board: &Board) -> Vec<(Pos2, f32)> {
+        let floor = self.plan.hubs.iter().map(|hub| hub.at[1]).reduce(f32::min);
+        let Some(hub) = self.plan.hubs.iter().find(|hub| {
+            self.crown == Crown::Disc
+                && hub.director
+                && floor.is_some_and(|floor| hub.at[1] > floor)
+        }) else {
+            return Vec::new();
+        };
+        let n = crown::Counts::of(board, members).requests.len();
+        let [x, y, z] = hub.at;
+        let spot = |a: f32| {
+            let at = [x + hub.radius * a.cos(), y + 1.0, z + hub.radius * a.sin()];
+            let unit = view.unit(view.depth(at));
+            view.place(at).map(|on| (on, (8.0 * unit).max(6.0)))
+        };
+        crown::lamps(n).into_iter().filter_map(spot).collect()
     }
 
     /// 片付いた仕事の粒（[`motes`]）。輪ごとに、その project の数から描く。
@@ -1120,54 +1142,83 @@ impl Map {
         tags
     }
 
-    /// 字を置く。前の字か板と重なるなら、上か、下へずらす（どこも重なるなら描かない）。指が、押せる字の上に在れば `true`。
+    /// 名札を置く（proposal-12 の案 1「引き出し線と輪」）: 立体を状態の色の細い輪で囲み、輪から同じ色の線で、札を立体の
+    /// 斜め上の横に出す。置き場は、前の札・板・どの立体の円・Director の段の灯（`lamps`）とも重ならない所を、右上・左上・
+    /// 右・左・下・上の順に選ぶ。どこも立体か灯に掛かるなら、札と板だけを避けた所に薄く出す（どこも札か板に掛かるなら
+    /// 描かない）。指が、押せる字の上に在れば `true`。
     fn write(
         &self,
         ui: &Ui,
         painter: &Painter,
         view: &View,
         tags: Vec<Tag>,
-        rects: &[Rect],
+        (rects, lamps): (&[Rect], &[(Pos2, f32)]),
         follow: &mut Vec<Follow>,
     ) -> (bool, Vec<Rect>) {
         let mut placed = rects.to_vec();
         let mut on = false;
+        // 立体の画面の円（真ん中と半径）。
+        let solid = |at: Point| {
+            let depth = view.depth(at);
+            let radius = view.unit(depth) * 20.0 * grow(depth);
+            view.place(at).map(|on| (on, radius))
+        };
+        let mut solids: Vec<(Pos2, f32)> = tags.iter().filter_map(|tag| solid(tag.at)).collect();
+        solids.extend_from_slice(lamps);
         for tag in tags {
-            let Some(at) = view.place(tag.at) else {
+            let Some((at, radius)) = solid(tag.at) else {
                 continue;
             };
             let small = FontId::proportional(11.0);
             let name = painter.layout_no_wrap(tag.name.clone(), FontId::proportional(13.0), INK);
-            let lines: Vec<_> = [tag.under.clone(), tag.more.clone()]
+            let parts: Vec<(String, Color32)> = [tag.under.clone(), tag.more.clone()]
                 .into_iter()
                 .flatten()
-                .map(|(text, color)| painter.layout_no_wrap(text, small.clone(), color))
                 .collect();
+            let lay = |fade: f32| {
+                let lay = |(text, color): &(String, Color32)| {
+                    painter.layout_no_wrap(text.clone(), small.clone(), color.gamma_multiply(fade))
+                };
+                parts.iter().map(lay).collect::<Vec<_>>()
+            };
+            let lines = lay(1.0);
             let wide = lines
                 .iter()
                 .map(|text| text.size().x)
                 .fold(name.size().x, f32::max);
             let tall = lines.iter().map(|text| text.size().y).sum::<f32>();
             let size = vec2(wide, name.size().y + tall);
-            let free = |rect: &Rect| !placed.iter().any(|other| other.intersects(*rect));
-            let drop = view.unit(view.depth(tag.at)) * 20.0 * grow(view.depth(tag.at)) + 6.0;
-            let below = Rect::from_min_size(at + vec2(-size.x / 2.0, drop), size);
-            let above = Rect::from_min_size(at - vec2(size.x / 2.0, drop + size.y), size);
-            let lower = below.translate(vec2(0.0, size.y + 6.0));
-            let spots = [below, above, lower].map(|rect| {
+            let spots = spots(at, radius, size).map(|rect| {
                 // 端では、内へ寄せる。
                 let rect = rect.expand2(vec2(5.0, 2.0));
                 let over = (rect.right() - view.rect.right()).max(0.0);
                 let under = (view.rect.left() - rect.left()).max(0.0);
                 rect.translate(vec2(under - over, 0.0))
             });
-            let Some(ground) = spots.into_iter().find(free) else {
-                continue;
+            let fits = |rect: &Rect| {
+                view.rect.contains_rect(*rect)
+                    && !placed.iter().any(|other| other.intersects(*rect))
             };
-            if !view.rect.contains_rect(ground) {
-                continue;
-            }
+            let clear = |rect: &Rect| !solids.iter().any(|(c, r)| touches(*rect, *c, *r));
+            let found = spots.iter().find(|rect| fits(rect) && clear(rect));
+            let (ground, faint) = match found {
+                Some(rect) => (*rect, false),
+                None => match spots.iter().find(|rect| fits(rect)) {
+                    Some(rect) => (*rect, true),
+                    None => continue,
+                },
+            };
             placed.push(ground);
+            // 輪と引き出し線（状態の色。動いている者の緑の輪より細く、離して）。
+            let state = tag.under.as_ref().map_or(INK, |(_, color)| *color);
+            let stroke = egui::Stroke::new(1.0, state.gamma_multiply(0.85));
+            let ring = radius + 5.0;
+            painter.circle_stroke(at, ring, stroke);
+            let near = ground.clamp(at);
+            let toward = (near - at).normalized();
+            if (near - at).length() > ring + 2.0 {
+                painter.line_segment([at + toward * ring, near], stroke);
+            }
             let mut ink = INK;
             if let Some(href) = &tag.href {
                 let id = ui.scope_id().with(("board-tag", &tag.name, href));
@@ -1180,7 +1231,10 @@ impl Map {
                     ui.set_cursor_icon(CursorIcon::PointingHand);
                 }
             }
-            painter.rect_filled(ground, 4.0, GROUND.gamma_multiply(0.72));
+            let fade = if faint { 0.45 } else { 1.0 };
+            ink = ink.gamma_multiply(fade);
+            let lines = if faint { lay(fade) } else { lines };
+            painter.rect_filled(ground, 4.0, GROUND.gamma_multiply(0.72 * fade));
             let inside = ground.shrink2(vec2(5.0, 2.0));
             let center = |width: f32| inside.center().x - width / 2.0;
             let left = center(name.size().x);
@@ -1257,6 +1311,27 @@ impl Map {
 
 /// メンバーが居ない・読めない時の訳（収める枠 `rect` の中。図が空なら真ん中、前の図が在れば上の端）。
 /// 図の見方の行は描かない（印の意味は docs の「画面」に書く。CEO の言葉で消した。roster の t-w6aq）。
+/// 名札の置き場の候補（字の大きさ `size`、立体の画面の円の真ん中 `at` と半径 `radius`）: 右上・左上（斜め上の横）・右・
+/// 左・下・上の順。
+fn spots(at: Pos2, radius: f32, size: Vec2) -> [Rect; 6] {
+    let gap = radius * 0.75 + 10.0;
+    let side = radius + 12.0;
+    let drop = radius + 6.0;
+    [
+        Rect::from_min_size(at + vec2(gap, -gap - size.y), size),
+        Rect::from_min_size(at + vec2(-gap - size.x, -gap - size.y), size),
+        Rect::from_min_size(at + vec2(side, -size.y / 2.0), size),
+        Rect::from_min_size(at + vec2(-side - size.x, -size.y / 2.0), size),
+        Rect::from_min_size(at + vec2(-size.x / 2.0, drop), size),
+        Rect::from_min_size(at - vec2(size.x / 2.0, drop + size.y), size),
+    ]
+}
+
+/// 四角が円（真ん中 `center`・半径 `radius`）に掛かるか。
+fn touches(rect: Rect, center: Pos2, radius: f32) -> bool {
+    rect.distance_sq_to_pos(center) < radius * radius
+}
+
 fn words(painter: &Painter, rect: Rect, board: &Board, empty: bool) {
     let wide = rect.width() - 24.0;
     let why = match &board.members {
@@ -1527,6 +1602,21 @@ mod tests {
     use lightboard_core::tasks::Status;
 
     use super::*;
+
+    #[test]
+    fn 名札の置き場は_斜め上の横から試し_立体の円に掛かる所を見分ける() {
+        let at = pos2(500.0, 400.0);
+        let size = vec2(80.0, 30.0);
+        let spots = spots(at, 20.0, size);
+        // 1 つ目は右上、2 つ目は左上（どちらも立体より上で、立体の円に掛からない）。
+        assert!(spots[0].left() > at.x && spots[0].bottom() < at.y);
+        assert!(spots[1].right() < at.x && spots[1].bottom() < at.y);
+        for rect in &spots {
+            assert!(!touches(*rect, at, 20.0), "{rect:?}");
+        }
+        // 隣の立体（右上に在る）には掛かる。
+        assert!(touches(spots[0], pos2(560.0, 360.0), 20.0));
+    }
 
     const NOW: i64 = 1_800_000_000_000;
     const MINUTE: i64 = 60_000;
