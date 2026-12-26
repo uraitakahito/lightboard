@@ -1,35 +1,25 @@
 //! 選んだ物のパネル: セッションか課題 1 つの中身と、ほかの画面への link。
-use egui::{
-    Align, Color32, Grid, Layout, Rect, Response, RichText, ScrollArea, Sense, Shape, Stroke,
-    TextStyle, Ui, WidgetInfo, pos2, vec2,
-};
-use lightboard_core::clock::{local, short};
+use egui::{Align, Grid, Layout, Response, RichText, ScrollArea, Sense, Ui, vec2};
+use lightboard_core::clock::local;
 use lightboard_core::graph::Graph;
 use lightboard_core::graph::lanes::fold as same;
 use lightboard_core::graph::panel::{
-    CompactWindow, Event, Family, Messages, Relative, SessionPanel, Setting, TaskPanel,
+    Event, Family, Messages, Relative, SessionPanel, Setting, TaskPanel,
 };
 use lightboard_core::number::{count, dollars, kilo};
 use lightboard_core::query;
 use lightboard_core::screen::Screen as PageScreen;
 use lightboard_core::section::Section;
-use lightboard_core::usage::long::Line;
-use lightboard_core::usage::summary::Peak;
 
 use super::describe;
 use super::icon;
 use super::stage::{Pick, Role};
-use crate::chart::ticks;
 use crate::i18n::{t, t_with, text};
 use crate::link::{Follow, link, link_as};
 use crate::parts::{heading, note, remote};
 use crate::remote::{Failure, Remote};
 use crate::table::{Cell, Column, Table};
 use crate::theme::colors;
-
-const HOUR: i64 = 3_600_000;
-/// 使用量の図の高さ。
-const HEIGHT: f32 = 150.0;
 
 #[derive(Default)]
 pub struct Panel {
@@ -41,6 +31,8 @@ pub struct Panel {
 pub struct Around<'a> {
     pub graph: Option<&'a Graph>,
     pub href: &'a dyn Fn(Option<&Pick>) -> String,
+    /// token-usage-view の URL の頭（設定に無ければ無い）。
+    pub usage_view: Option<&'a str>,
     pub follow: &'a mut Vec<Follow>,
 }
 
@@ -503,239 +495,13 @@ fn relatives(ui: &mut Ui, family: &Section<Family>, around: &mut Around<'_>) {
     }
 }
 
-/// 直近の使用量: 額と、文脈の伸び（main の total input tokens）。
+/// 使用量: token-usage-view の、このセッションの画面への link（新しいタブ）。頭が設定に無ければ、節ごと出さない。
 fn used(ui: &mut Ui, panel: &SessionPanel, around: &mut Around<'_>) {
+    let Some(view) = around.usage_view else {
+        return;
+    };
     heading(ui, t("panel-usage"));
-    let usage = match &panel.usage {
-        Section::Ready(usage) => usage,
-        Section::Failed(why) => {
-            return bad(ui, t_with("panel-unread", [("why", text(why).into())]));
-        }
-    };
-    let total = &usage.total;
-    if total.sessions == 0 {
-        note(ui, t("panel-no-usage"));
-        return;
-    }
-    let mut spent = t_with(
-        "panel-spent",
-        [
-            ("cost", dollars(total.cost).into()),
-            ("requests", count(total.api_request_count).into()),
-        ],
-    );
-    if total.helper_requests > 0 {
-        spent += &t_with(
-            "panel-helpers",
-            [
-                ("cost", dollars(total.helper_cost).into()),
-                ("requests", count(total.helper_requests).into()),
-            ],
-        );
-    }
-    ui.label(spent);
-    if usage.cut.is_some() {
-        warn(ui, t("panel-usage-cut"));
-    }
-    if let Some(largest) = usage.peaks.iter().map(|peak| peak.tokens).max() {
-        let largest = kilo(largest);
-        ui.label(t_with("panel-largest", [("tokens", largest.into())]));
-        let window = panel.compact_window();
-        let long = &usage.long;
-        let main = Chart {
-            peaks: &usage.peaks,
-            events: &panel.events,
-            window,
-            line: long.main_line.as_ref(),
-            hours: &long.main_hours,
-        };
-        context(ui, &main);
-        let keys = match window {
-            Some(_) => t("panel-context-keys"),
-            None => t("panel-context-keys-unwindowed"),
-        };
-        note(ui, keys);
-        // subagent に境の在る model の行が在れば、その図も出す。
-        if !long.helper.is_empty() {
-            ui.label(t("panel-helper-context"));
-            let helper = Chart {
-                peaks: &long.helper,
-                events: &[],
-                window: None,
-                line: long.helper_line.as_ref(),
-                hours: &long.helper_hours,
-            };
-            context(ui, &helper);
-        }
-        if long.main_line.is_some() || long.helper_line.is_some() {
-            note(ui, t("panel-long-keys"));
-        }
-    }
-    note(ui, t("panel-usage-note"));
-    let label = panel.key.iter();
-    let label = label.map(|key| ("label".to_owned(), format!("tpm.key:{key}")));
-    let pairs: Vec<_> = label.collect();
-    let href = query::url(&PageScreen::Usage.path(), &pairs);
+    let pairs = [("session".to_owned(), panel.id.clone())];
+    let href = query::url(&format!("{view}/"), &pairs);
     link(ui, &t("panel-to-usage"), &href, around.follow);
-}
-
-/// 文脈の伸びの図に描く物。
-#[derive(Clone, Copy)]
-struct Chart<'a> {
-    peaks: &'a [Peak],
-    /// 要約の時刻を拾う出来事（subagent の図には無い）。
-    events: &'a [Event],
-    window: Option<CompactWindow>,
-    /// 長い入力の割増の境。
-    line: Option<&'a Line>,
-    /// 割増のリクエストの在った時（時の初め）。
-    hours: &'a [i64],
-}
-
-/// 文脈の伸びの図: 時ごとの、最大の total input tokens の段と、要約の起きた時刻と、自動の圧縮の窓・割増の境（在れば）。
-fn context(ui: &mut Ui, chart: &Chart<'_>) {
-    let Chart {
-        peaks,
-        events,
-        window,
-        line,
-        hours,
-    } = *chart;
-    // 数の在る間だけを描く。離れた所の要約まで入れると、線が端に縮む。
-    let (Some(first), Some(last)) = (peaks.first(), peaks.last()) else {
-        return;
-    };
-    let (from, to) = (first.at, last.at + HOUR);
-    let inside = |event: &&Event| event.kind == "compacted" && (from..=to).contains(&event.at);
-    let squeezed: Vec<&Event> = events.iter().filter(inside).collect();
-    let largest = peaks.iter().map(|peak| peak.tokens).max().unwrap_or(0);
-    let (rect, response) =
-        ui.allocate_exact_size(vec2(ui.available_width(), HEIGHT), Sense::hover());
-    let about = t_with("panel-context-about", [("tokens", kilo(largest).into())]);
-    response.widget_info(|| WidgetInfo::labeled(egui::accesskit::Role::Image, true, &about));
-    let colors = colors(ui);
-    let font = TextStyle::Small.resolve(ui.style());
-    let painter = ui.painter_at(rect);
-    let layout = |text: String| painter.layout_no_wrap(text, font.clone(), colors.mute);
-    // 縦の目盛りは、窓の線を含める。
-    // 縦の目盛りは、窓の線と割増の境の線を含める。
-    let lines = window
-        .map_or(0, |w| w.tokens)
-        .max(line.map_or(0, |l| l.tokens));
-    let (step, steps) = ticks(largest.max(lines) as f64);
-    let labels: Vec<_> = (0..=steps)
-        .map(|n| layout(kilo((step * f64::from(n)) as i64)))
-        .collect();
-    let gutter = labels.iter().map(|l| l.size().x).fold(0.0, f32::max) + 8.0;
-    let area = Rect::from_min_max(rect.min + vec2(gutter, 8.0), rect.max - vec2(8.0, 20.0));
-    let x = |at: i64| {
-        area.left() + area.width() * ((at - from) as f64 / (to - from).max(1) as f64) as f32
-    };
-    let top = step * f64::from(steps);
-    let y = |tokens: f64| area.bottom() - area.height() * (tokens / top) as f32;
-    for (n, label) in labels.into_iter().enumerate() {
-        let at = y(step * n as f64);
-        let ink = if n == 0 { colors.mute } else { colors.line };
-        painter.hline(area.x_range(), at, Stroke::new(1.0, ink));
-        let corner = pos2(
-            area.left() - 8.0 - label.size().x,
-            at - label.size().y / 2.0,
-        );
-        painter.galley(corner, label, colors.mute);
-    }
-    let (start, end) = (layout(short(from)), layout(short(to)));
-    painter.galley(pos2(area.left(), area.bottom() + 4.0), start, colors.mute);
-    let corner = pos2(area.right() - end.size().x, area.bottom() + 4.0);
-    painter.galley(corner, end, colors.mute);
-    let dashed = |ends: [egui::Pos2; 2], color: Color32| {
-        painter.extend(Shape::dashed_line(&ends, Stroke::new(1.0, color), 4.0, 3.0));
-    };
-    if let Some(window) = window {
-        let limit = y(window.tokens as f64);
-        // 赤の実線（同じ図の破線とは別の意味）。
-        painter.hline(area.x_range(), limit, Stroke::new(1.5, colors.bad));
-        // 渡していないセッションの窓は推しなので、名で分ける。
-        let tokens = kilo(window.tokens);
-        let name = if window.set {
-            t_with("panel-context-window", [("tokens", tokens.into())])
-        } else {
-            t_with("panel-context-window-default", [("tokens", tokens.into())])
-        };
-        let name = painter.layout_no_wrap(name, font.clone(), colors.bad);
-        // 線の上に入らなければ（線が図の上の端に在る時）、線の下に書く。
-        let above = limit - name.size().y - 1.0;
-        let top = if above < rect.top() {
-            limit + 2.0
-        } else {
-            above
-        };
-        painter.galley(pos2(area.right() - name.size().x, top), name, colors.bad);
-    }
-    // 境の名は、段の線に隠れないよう、線の後に地を敷いて描く。
-    let mut long_name = None;
-    if let Some(line) = line {
-        // 黄の破線（圧縮の窓の赤い実線とは、形と名でも分ける）。
-        let at = y(line.tokens as f64);
-        dashed([pos2(area.left(), at), pos2(area.right(), at)], colors.warn);
-        let tokens = kilo(line.tokens);
-        let name = match line.terms.as_str() {
-            "usage-long-terms-haiku" => {
-                t_with("panel-long-line-haiku", [("tokens", tokens.into())])
-            }
-            "usage-long-terms-astra" => {
-                t_with("panel-long-line-astra", [("tokens", tokens.into())])
-            }
-            _ => t_with("panel-long-line-plain", [("tokens", tokens.into())]),
-        };
-        let name = painter.layout_no_wrap(name, font.clone(), colors.warn);
-        let above = at - name.size().y - 1.0;
-        let top = if above < rect.top() { at + 2.0 } else { above };
-        long_name = Some((pos2(area.left() + 4.0, top), name));
-    }
-    // 記録の無い時では、線を切る。割増のリクエストの在った時は赤。
-    for run in peaks.chunk_by(|a, b| a.at + HOUR == b.at) {
-        let points = run.iter().flat_map(|peak| {
-            let y = y(peak.tokens as f64);
-            [pos2(x(peak.at), y), pos2(x(peak.at + HOUR), y)]
-        });
-        painter.line(points.collect(), Stroke::new(2.0, colors.cost));
-        for peak in run.iter().filter(|peak| hours.contains(&peak.at)) {
-            let y = y(peak.tokens as f64);
-            let ends = [pos2(x(peak.at), y), pos2(x(peak.at + HOUR), y)];
-            painter.line_segment(ends, Stroke::new(3.0, colors.bad));
-        }
-    }
-    if let Some((at, name)) = long_name {
-        let ground = egui::Rect::from_min_size(at, name.size()).expand(1.0);
-        painter.rect_filled(ground, 2.0, ui.visuals().panel_fill);
-        painter.galley(at, name, colors.warn);
-    }
-    for event in &squeezed {
-        let x = x(event.at);
-        dashed([pos2(x, area.top()), pos2(x, area.bottom())], colors.mute);
-    }
-    let Some(at) = response.hover_pos() else {
-        return;
-    };
-    let near = |event: &&&Event| (x(event.at) - at.x).abs() < 4.0;
-    let tip = if let Some(event) = squeezed.iter().find(near) {
-        let tokens = event.tokens.map(shrunk).unwrap_or_default();
-        Some([
-            format!("{} {tokens}", happened(&event.kind)),
-            local(event.at),
-        ])
-    } else {
-        let inside = |peak: &&_| {
-            let peak: &lightboard_core::usage::summary::Peak = peak;
-            (x(peak.at)..=x(peak.at + HOUR)).contains(&at.x)
-        };
-        let peak = peaks.iter().find(inside);
-        peak.map(|peak| [kilo(peak.tokens), short(peak.at)])
-    };
-    if let Some([value, head]) = tip {
-        response.on_hover_ui_at_pointer(|ui| {
-            ui.label(RichText::new(value).size(15.0));
-            ui.label(RichText::new(head).small().color(colors.mute));
-        });
-    }
 }

@@ -182,6 +182,14 @@ async fn 外の画面の_url_の頭は_設定の値を返す() {
     let links: serde_json::Value = read(&app, "/api/links").await;
     assert_eq!(links["fourKeysView"], "http://127.0.0.1:9021");
     assert_eq!(links.get("stopwatchView"), None);
+    // token-usage-view も、書いた時だけ答えに載る。
+    let app = lightboard::app(&settings_with(&[(
+        "LIGHTBOARD_TOKEN_USAGE_VIEW_LINK_URL",
+        "http://127.0.0.1:9022",
+    )]));
+    let links: serde_json::Value = read(&app, "/api/links").await;
+    assert_eq!(links["tokenUsageView"], "http://127.0.0.1:9022");
+    assert_eq!(links.get("fourKeysView"), None);
 }
 
 #[test]

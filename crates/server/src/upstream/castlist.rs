@@ -86,23 +86,8 @@ impl Upstream<Client> {
     ///
     /// 待つのは、全部のページで [`TIMEOUT`] まで。初めのページが間に合わなければ誤り、2 ページ目より後なら、読めた分を返す。
     pub async fn usage(&self, window: Window, labels: &[String]) -> Result<UsageRows, Failure> {
-        self.usage_of(window, labels, None).await
-    }
-
-    /// [`Upstream::usage`] を、セッション `id` の行だけにした物。
-    pub async fn session_usage(&self, window: Window, id: &str) -> Result<UsageRows, Failure> {
-        self.usage_of(window, &[], Some(id)).await
-    }
-
-    async fn usage_of(
-        &self,
-        window: Window,
-        labels: &[String],
-        session: Option<&str>,
-    ) -> Result<UsageRows, Failure> {
         let deadline = Instant::now() + TIMEOUT - DEADLINE_MARGIN;
-        let Ok(first) = timeout_at(deadline, self.usage_page(window, labels, session, None)).await
-        else {
+        let Ok(first) = timeout_at(deadline, self.usage_page(window, labels, None)).await else {
             self.log("ListUsage", "timeout");
             return Err(Failure::Unavailable(slow()));
         };
@@ -134,7 +119,7 @@ impl Upstream<Client> {
                 out.cut = Some(Cut::Rows);
                 break;
             }
-            let next = self.usage_page(window, labels, session, Some(token));
+            let next = self.usage_page(window, labels, Some(token));
             page = match timeout_at(deadline, next).await {
                 Ok(Ok(next)) => next,
                 // 次のページの印を断られた: 人の打った問いの誤りではない。
@@ -158,7 +143,6 @@ impl Upstream<Client> {
         &self,
         window: Window,
         labels: &[String],
-        session: Option<&str>,
         token: Option<String>,
     ) -> Result<ListUsageOutput, Failure> {
         self.client
@@ -166,7 +150,6 @@ impl Upstream<Client> {
             .from(DateTime::from_millis(window.from))
             .to(DateTime::from_millis(window.to))
             .set_label((!labels.is_empty()).then(|| labels.to_vec()))
-            .set_session_id(session.map(str::to_owned))
             .max_results(USAGE_PAGE_SIZE)
             .set_next_token(token)
             .customize()

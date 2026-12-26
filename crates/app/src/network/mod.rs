@@ -283,7 +283,8 @@ impl Screen {
     }
 
     /// 選んだ物のパネル（右。狭い画面では、下）。読み直すを押したら `true`。
-    pub fn beside(&self, ui: &mut Ui, follow: &mut Vec<Follow>) -> bool {
+    /// `usage_view` は、token-usage-view の URL の頭（設定に無ければ無い）。
+    pub fn beside(&self, ui: &mut Ui, usage_view: Option<&str>, follow: &mut Vec<Follow>) -> bool {
         let Some(pick) = &self.pick else {
             return false;
         };
@@ -292,6 +293,7 @@ impl Screen {
         let around = Around {
             graph,
             href: &|pick: Option<&Pick>| kept.url(pick),
+            usage_view,
             follow,
         };
         let size = ui.available_size();

@@ -701,7 +701,11 @@ impl App {
             Some(Screen::Usage) => self.usage.filters(ui, now, &mut follow),
             Some(Screen::Network) => {
                 self.network.filters(ui, now, &mut follow);
-                reload = self.network.beside(ui, &mut follow);
+                let usage_view = self
+                    .links
+                    .data()
+                    .and_then(|l| l.token_usage_view.as_deref());
+                reload = self.network.beside(ui, usage_view, &mut follow);
                 self.renew(ui, self.network.pauses()[1]);
             }
             Some(Screen::Board) => self.renew(ui, board::PAUSES[1]),
@@ -880,7 +884,12 @@ impl App {
         if let Some(links) = self.links.data() {
             ui.separator();
             for (name, href) in outside(links) {
-                link(ui, &format!("{name} ↗"), &format!("{href}/"), follow);
+                // token-usage-view は、移す前の使用量の画面と同じ名で出す。
+                let label = match name {
+                    TOKEN_USAGE_VIEW => t("nav-token-usage-view"),
+                    _ => format!("{name} ↗"),
+                };
+                link(ui, &label, &format!("{href}/"), follow);
             }
         }
     }
@@ -1005,11 +1014,15 @@ fn outside(links: &Links) -> Vec<(&'static str, &str)> {
     outside
 }
 
+/// 使用量の画面を移した先の名。
+const TOKEN_USAGE_VIEW: &str = "token-usage-view";
+
 /// 外の画面のうち、設定に無ければ link を出さない物（名と URL の頭）。並びは上の帯と同じ。
 fn optional(links: &Links) -> impl Iterator<Item = (&'static str, Option<&str>)> {
     [
         ("stopwatch-view", links.stopwatch_view.as_deref()),
         ("four-keys-view", links.four_keys_view.as_deref()),
+        (TOKEN_USAGE_VIEW, links.token_usage_view.as_deref()),
     ]
     .into_iter()
 }

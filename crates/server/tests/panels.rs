@@ -4,7 +4,7 @@ mod common;
 use axum::Router;
 use axum::http::StatusCode;
 use axum::routing::get as route;
-use common::castlist::{asked, page, refusal, row, usage_route};
+use common::castlist::{asked, refusal};
 use common::message_records::{FACETS, facets, fixed, list, message};
 use common::network::{PM, STAFF, STRAY, SWE, TPM, drawn, link, ok, session, sessions_route};
 use common::{Fake, NOWHERE, get, problem, read, send, settings_with};
@@ -128,23 +128,13 @@ fn lineage_route() -> Router {
     Router::new().route(&format!("/api/sessions/{SWE}/lineage"), answer)
 }
 
-fn used() -> Router {
-    let rows = vec![
-        row(SWE, None, &iso("01:10"), (3, 500, 61_000), &[]),
-        row(SWE, None, &iso("01:40"), (1, 200, 230_000), &[]),
-        row(SWE, Some("Explore"), &iso("02:10"), (4, 50, 900_000), &[]),
-    ];
-    let session = json!({"id": SWE, "name": "app-12-swe.1", "labels": {}});
-    usage_route(vec![page(rows, vec![session], None)], None)
-}
-
 fn path() -> String {
     format!("/api/network/sessions/{SWE}")
 }
 
 #[tokio::test]
 async fn セッションの記録を_表示の字に組まずに返す() {
-    let castlist = Fake::start(of_session(detail()).merge(lineage_route()).merge(used())).await;
+    let castlist = Fake::start(of_session(detail()).merge(lineage_route())).await;
     let panel: SessionPanel = read(&app(&castlist.url(), NOWHERE), &path()).await;
     assert_eq!(
         (&*panel.id, &*panel.name, &*panel.kind, &*panel.issuer),
@@ -225,7 +215,7 @@ async fn 分身で始まったセッションの最初の登場は_分身の時�
 
 #[tokio::test]
 async fn 起こした人を根から並べ_名の分からない物は_id_だけにする() {
-    let castlist = Fake::start(of_session(detail()).merge(lineage_route()).merge(used())).await;
+    let castlist = Fake::start(of_session(detail()).merge(lineage_route())).await;
     let panel: SessionPanel = read(&app(&castlist.url(), NOWHERE), &path()).await;
     let family = panel.family.ready().unwrap();
     let names = |relatives: &[Relative]| -> Vec<Option<String>> {
@@ -243,34 +233,24 @@ async fn 起こした人を根から並べ_名の分からない物は_id_だけ
 }
 
 #[tokio::test]
-async fn 使用量は_直近_31_日のそのセッションの行から_数と時ごとの最大を返す() {
-    let castlist = Fake::start(of_session(detail()).merge(lineage_route()).merge(used())).await;
-    let panel: SessionPanel = read(&app(&castlist.url(), NOWHERE), &path()).await;
-    let usage = panel.usage.ready().unwrap();
-    assert_eq!(usage.window.to - usage.window.from, 31 * 24 * HOUR);
-    assert_eq!(usage.window.to % HOUR, 0);
-    let total = &usage.total;
-    assert_eq!((total.cost, total.helper_cost), (750, 50));
-    assert_eq!((total.api_request_count, total.helper_requests), (8, 4));
-    let peaks: Vec<_> = usage.peaks.iter().map(|p| (p.at, p.tokens)).collect();
-    assert_eq!(peaks, [(at("01:00"), 230_000)]);
-    assert_eq!(usage.cut, None);
-    let asked = asked(&castlist, "/api/usage");
-    assert_eq!(asked.len(), 1);
-    assert_eq!(one(&asked[0], "sessionId"), Some(SWE));
-    assert_eq!(one(&asked[0], "label"), None);
+async fn 使用量は聞かず_答えに使用量の欄を載せない() {
+    // 使用量は token-usage-view で見る（パネルは link だけを出す）。
+    let castlist = Fake::start(of_session(detail()).merge(lineage_route())).await;
+    let panel: Value = read(&app(&castlist.url(), NOWHERE), &path()).await;
+    assert_eq!(panel["id"], SWE);
+    assert_eq!(panel.get("usage"), None);
+    assert!(asked(&castlist, "/api/usage").is_empty());
 }
 
 #[tokio::test]
-async fn 線の先と使用量を読めなければ_その節にだけ訳を入れる() {
+async fn 線の先を読めなければ_その節にだけ訳を入れる() {
     let castlist = Fake::start(of_session(detail())).await;
     let panel: SessionPanel = read(&app(&castlist.url(), NOWHERE), &path()).await;
     let missing = why(
         "castlist",
         Text::new("upstream-returned").with("status", 404),
     );
-    assert_eq!(panel.family, Section::Failed(missing.clone()));
-    assert_eq!(panel.usage, Section::Failed(missing));
+    assert_eq!(panel.family, Section::Failed(missing));
     assert_eq!(panel.events.len(), 3);
 }
 

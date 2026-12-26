@@ -5,7 +5,7 @@
 use egui_kittest::Harness;
 use lightboard_app::{App, Effect, Failure, Lang};
 
-/// 外の画面の URL の頭（`/api/links` の答え）。任意の stopwatch-view・four-keys-view は無い時。
+/// 外の画面の URL の頭（`/api/links` の答え）。任意の stopwatch-view・four-keys-view・token-usage-view は無い時。
 pub const LINKS: &str = r#"{
     "artifactShelf": "http://127.0.0.1:8801",
     "heptascope": "http://127.0.0.1:8804",
@@ -50,13 +50,14 @@ pub const LINKS_WITH_STOPWATCH: &str = r#"{
     "stopwatchView": "http://127.0.0.1:9020"
 }"#;
 
-/// 外の画面の URL の頭に stopwatch-view と four-keys-view も在る時（上の帯の link がいちばん多い時）。
+/// 外の画面の URL の頭に stopwatch-view・four-keys-view・token-usage-view も在る時（上の帯の link がいちばん多い時）。
 pub const LINKS_WITH_VIEWS: &str = r#"{
     "artifactShelf": "http://127.0.0.1:8801",
     "heptascope": "http://127.0.0.1:8804",
     "authzdesk": "http://127.0.0.1:8805",
     "stopwatchView": "http://127.0.0.1:9020",
-    "fourKeysView": "http://127.0.0.1:9021"
+    "fourKeysView": "http://127.0.0.1:9021",
+    "tokenUsageView": "http://127.0.0.1:9022"
 }"#;
 
 /// [`answer_fetch`] の、外の画面の URL の頭（`/api/links` の答え）を選べる物。

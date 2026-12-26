@@ -43,6 +43,7 @@ LIGHTBOARD_ARTIFACT_SHELF_URL=http://<host>:<port> \
 | `LIGHTBOARD_AUTHZDESK_LINK_URL` | 上の帯から authzdesk を開く URL の頭 | `http://127.0.0.1:8805` |
 | `LIGHTBOARD_STOPWATCH_VIEW_LINK_URL` | 上の帯から stopwatch-view（CI の待ちと長さの画面）を開く URL の頭。無ければ link を出さない | 無い（任意） |
 | `LIGHTBOARD_FOUR_KEYS_VIEW_LINK_URL` | 上の帯から four-keys-view（開発の 4 つの数の画面）を開く URL の頭。前の Four Keys の画面の URL（`/four-keys/`）も、ここへ送る。無ければ link を出さず、送らない | 無い（任意） |
+| `LIGHTBOARD_TOKEN_USAGE_VIEW_LINK_URL` | 上の帯と、相関図のセッションのパネルから token-usage-view（使用量の画面）を開く URL の頭。上の帯の字は「使用量 ↗」、パネルはそのセッションの画面（`/?session=<セッションの id>`）を開く。無ければ link を出さない | 無い（任意） |
 | `LIGHTBOARD_EXCHANGES_SINCE` | メッセージを送る側が、返事の先を付け始めた時刻（RFC 3339）。これより前の頼みは、返事が無くても返事待ちにしない | 無い（どの頼みも数える） |
 | `LIGHTBOARD_DIRECTOR_PROJECT` | 前の版の行（役 `tpm` のまま上に立つ行）のための、上に立つ project（その TPM の席が Director）。roster の役 `director` の者は、この設定が無くても Director と読む（「画面」の現況の組織）。folder の最後の段（例 `hq`。`/` で切った段で、`-` では切らない）か、folder の path の全部。英数字と `.`・`_`・`-`・`/` だけ。2 つ以上の project に合う時は Director を置かない | 無い（組織の段を描かない） |
 

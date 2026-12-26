@@ -44,6 +44,9 @@ const urls = [
     ? 'LIGHTBOARD_ARTIFACT_SHELF_LINK_URL="http://127.0.0.1:8801"'
     : 'LIGHTBOARD_ARTIFACT_SHELF_LINK_URL="http://127.0.0.1:$E2E_ARTIFACT_SHELF_PORT"',
   'LIGHTBOARD_MESSAGE_RECORDS_URL="http://127.0.0.1:$E2E_MESSAGE_RECORDS_PORT"',
+  // 試験では、token-usage-view の link の頭を書く（相関図のセッションのパネルの link を見る）。起こさないので、開いても届かない。
+  // 写しでは書かない（上の帯の並びが、説明書の写しと変わらないように）。
+  ...(process.env.LIGHTBOARD_E2E_SHOTS ? [] : ['LIGHTBOARD_TOKEN_USAGE_VIEW_LINK_URL="http://127.0.0.1:8822"']),
   // 写しでは、組織の段を描く（見本の記録の上に立つ project。e2e/tests/shots.setup.ts）。
   ...(process.env.LIGHTBOARD_E2E_SHOTS ? ['LIGHTBOARD_DIRECTOR_PROJECT="e2e-hq"'] : []),
 ].join(' ');

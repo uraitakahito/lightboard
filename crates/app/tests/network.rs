@@ -12,13 +12,12 @@ use lightboard_app::{App, Effect, Lang, Notice};
 use lightboard_core::graph::ci::{self, Attempt, Ci, State};
 use lightboard_core::graph::lanes::{Edge, Lane, Session, Span, Spend};
 use lightboard_core::graph::panel::{
-    Event, Family, Member, Messages, Relative, SessionPanel, Setting, TaskLane, TaskPanel, Usage,
+    Event, Family, Member, Messages, Relative, SessionPanel, Setting, TaskLane, TaskPanel,
 };
 use lightboard_core::graph::{Cost, Graph};
 use lightboard_core::period::Window;
 use lightboard_core::section::Section;
 use lightboard_core::text::Text;
-use lightboard_core::usage::summary::{Peak, Total};
 
 const HOUR: i64 = 3_600_000;
 const FROM: i64 = NOW - 24 * HOUR;
@@ -667,28 +666,6 @@ fn session_panel() -> SessionPanel {
             children: vec![relative(None, "id-lost")],
             ..Family::default()
         }),
-        usage: Section::Ready(Usage {
-            window: graph().window,
-            total: Total {
-                sessions: 1,
-                api_request_count: 40,
-                cost: 5_000_000,
-                helper_requests: 10,
-                helper_cost: 1_000_000,
-            },
-            peaks: vec![
-                Peak {
-                    at: at(7),
-                    tokens: 900_000,
-                },
-                Peak {
-                    at: at(8),
-                    tokens: 120_000,
-                },
-            ],
-            long: Default::default(),
-            cut: None,
-        }),
     }
 }
 
@@ -697,10 +674,20 @@ fn of_session(panel: &SessionPanel) -> Harness<'static, App> {
     of_session_in(&graph(), panel)
 }
 
-/// 図 `graph` の、`panel` のセッションのパネルを開いた画面。
+/// 図 `graph` の、`panel` のセッションのパネルを開いた画面（外の画面の URL の頭は [`common::LINKS`]）。
 fn of_session_in(graph: &Graph, panel: &SessionPanel) -> Harness<'static, App> {
+    of_session_with(Lang::Ja, graph, panel, common::LINKS)
+}
+
+/// [`of_session_in`] の、言葉と、外の画面の URL の頭（`/api/links` の答え）を選べる物。
+fn of_session_with(
+    lang: Lang,
+    graph: &Graph,
+    panel: &SessionPanel,
+    links: &str,
+) -> Harness<'static, App> {
     let search = format!("?from={SINCE}&session={}", panel.id);
-    let mut app = App::new(Lang::Ja, "/graph/network", &search);
+    let mut app = App::new(lang, "/graph/network", &search);
     app.calm(true);
     let effects = app.take_effects();
     for effect in effects {
@@ -711,6 +698,8 @@ fn of_session_in(graph: &Graph, panel: &SessionPanel) -> Harness<'static, App> {
             app.answered(fetch.id, json(graph));
         } else if fetch.url.starts_with("/api/network/sessions/") {
             app.answered(fetch.id, json(panel));
+        } else if fetch.url == "/api/links" {
+            app.answered(fetch.id, Ok(links.as_bytes().to_vec()));
         }
     }
     common::harness(app)
@@ -741,31 +730,14 @@ fn director_の印の付いたセッションのパネルは_図と同じく_dir
 }
 
 #[test]
-fn 使用量の図の横の線は_claude_code_のセッションの圧縮の窓() {
-    let keys = "横の赤い線: 会話が自動で要約される目安";
-    let harness = of_session(&session_panel());
-    assert!(has(&harness, keys));
-    // Codex のセッションには、Claude Code の窓が当たらないので、線を引かない（注もそう言う）。
-    let codex = SessionPanel {
-        cli: Some("codex".to_owned()),
-        ..session_panel()
-    };
-    let harness = of_session(&codex);
-    assert!(!has(&harness, keys));
-    assert!(has(&harness, "要約の目安の線を引かない"));
-}
-
-#[test]
-fn セッションのパネルに_今の様子と_使用量と_起こした線を出す() {
+fn セッションのパネルに_今の様子と_起こした線を出す() {
     let mut harness = of_session(&session_panel());
     for text in [
         // 今の値が、指定か実際かと、いつの物かも。
         "opus-5-6・high（実際。2026-11-22 18:34:56 に受けた）",
-        "最大の total input tokens 900k",
         "claude",
         "最新: 登場",
         "時計のずれ",
-        "額 $5.00・40 リクエスト（subagent の $1.00・10 リクエストを含む）",
         "起こした人から",
         "model と effort の履歴（2）",
         "出来事（1）",
@@ -789,32 +761,48 @@ fn セッションのパネルに_今の様子と_使用量と_起こした線�
 }
 
 #[test]
-fn 線と使用量を読めなくても_ほかの節は出す() {
+fn 線を読めなくても_ほかの節は出す() {
     let mut panel = session_panel();
-    let failed = Text::new("upstream-slow");
-    panel.family = Section::Failed(failed.clone());
-    panel.usage = Section::Failed(failed);
+    panel.family = Section::Failed(Text::new("upstream-slow"));
     let harness = of_session(&panel);
     let why = "読めません（時間内に答えがありません）";
-    assert_eq!(harness.query_all_by_label_contains(why).count(), 2);
+    assert_eq!(harness.query_all_by_label_contains(why).count(), 1);
     harness.get_by_label_contains("opus-5-6・high");
 }
 
 #[test]
-fn 起こした人の鎖は_後を継いだ所を書き分け_使用量へは_課題で絞って移る() {
+fn 起こした人の鎖は_後を継いだ所を書き分ける() {
     let mut panel = session_panel();
     let Section::Ready(family) = &mut panel.family else {
         unreachable!()
     };
     family.ancestors[0].link = "continued".to_owned();
-    let mut harness = of_session(&panel);
+    let harness = of_session(&panel);
     assert!(has(&harness, "→（引き継ぎ）→"));
-    asked(&mut harness);
-    let link = harness.get_by_role_and_label(Kind::Link, "使用量の画面");
-    link.click();
-    harness.run();
-    let (_, moved) = asked(&mut harness);
-    assert_eq!(moved, ["/usage/?label=tpm.key:APP-12"]);
+}
+
+#[test]
+fn 使用量の節は_token_usage_view_のそのセッションを新しいタブで開く_link_だけで_頭が無ければ出さない()
+ {
+    // 頭が設定に無ければ、節ごと出さない（見出しの字は、上の帯の使用量の画面の項目と同じ）。
+    for (lang, heading, label) in [
+        (Lang::Ja, "使用量", "使用量を開く ↗"),
+        (Lang::En, "Usage", "Open usage ↗"),
+    ] {
+        let headings = |harness: &Harness<'_, App>| harness.query_all_by_label(heading).count();
+        let harness = of_session_with(lang, &graph(), &session_panel(), common::LINKS);
+        assert!(!has(&harness, label), "{lang:?}");
+        let unset = headings(&harness);
+        let mut harness =
+            of_session_with(lang, &graph(), &session_panel(), common::LINKS_WITH_VIEWS);
+        assert_eq!(headings(&harness), unset + 1, "{lang:?}");
+        harness.state_mut().take_effects();
+        harness.get_by_role_and_label(Kind::Link, label).click();
+        harness.run();
+        let effects = harness.state_mut().take_effects();
+        let url = "http://127.0.0.1:9022/?session=id-app-12-swe.1".to_owned();
+        assert!(effects.contains(&Effect::Open(url)), "{lang:?} {effects:?}");
+    }
 }
 
 #[test]
@@ -957,37 +945,6 @@ fn 図の右のボタンのメニューは_指が離れても残り_押した物
     let url = format!("/graph/network?from={SINCE}&session={id}");
     let effects = harness.state_mut().take_effects();
     assert!(effects.contains(&Effect::Open(url)), "{effects:?}");
-}
-
-#[test]
-fn subagent_に割増の境の在る_model_が在れば_その図と黄の破線の注を出す() {
-    use lightboard_core::usage::long::{Line, Panel};
-    let heading = "subagent の、時ごとの最大の total input tokens";
-    let keys = "黄の破線: 長い入力の割増の境";
-    // 割増の境の在る行が無ければ、図も注も出さない。
-    let harness = of_session(&session_panel());
-    assert!(!has(&harness, heading));
-    assert!(!has(&harness, keys));
-    let mut panel = session_panel();
-    let Section::Ready(usage) = &mut panel.usage else {
-        unreachable!()
-    };
-    usage.long = Panel {
-        helper: vec![Peak {
-            at: at(7),
-            tokens: 120_000,
-        }],
-        helper_line: Some(Line {
-            model: "claude-haiku-5-5".to_owned(),
-            tokens: 100_000,
-            terms: "usage-long-terms-haiku".to_owned(),
-        }),
-        helper_hours: vec![at(7)],
-        ..Panel::default()
-    };
-    let harness = of_session(&panel);
-    assert!(has(&harness, heading));
-    assert!(has(&harness, keys));
 }
 
 #[test]

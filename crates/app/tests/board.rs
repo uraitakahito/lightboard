@@ -1496,6 +1496,47 @@ fn four_keys_view_の_link_は設定に在る時だけ_stopwatch_view_の後に�
     }
 }
 
+#[test]
+fn token_usage_view_の_link_は設定に在る時だけ_four_keys_view_の後に使用量の名で出し_狭い帯でも歯車を押し出さない()
+ {
+    use egui::accesskit::Role;
+    // 設定に無ければ出さない。
+    let harness = opened(&board());
+    assert!(!has(&harness, "使用量 ↗"));
+    for (lang, label, gear) in [
+        (Lang::Ja, "使用量 ↗", "設定"),
+        (Lang::En, "Usage ↗", "Settings"),
+    ] {
+        for width in [1280.0, 375.0] {
+            let mut app = App::new(lang, "/board", "");
+            app.calm(true);
+            common::answer_fetch_with(&mut app, BOARD, json(&board()), common::LINKS_WITH_VIEWS);
+            let mut harness = common::sized(app, vec2(width, 900.0));
+            harness.run();
+            let four_keys = harness
+                .get_by_role_and_label(Role::Link, "four-keys-view ↗")
+                .rect();
+            let link = harness.get_by_role_and_label(Role::Link, label);
+            let rects = [four_keys, link.rect(), harness.get_by_label(gear).rect()];
+            for rect in rects {
+                assert!(
+                    rect.max.x <= width && rect.height() < 30.0,
+                    "{width} {rect:?}"
+                );
+            }
+            // 並びは four-keys-view の後（同じ行の右か、入らなければ項目ごと次の行）。
+            assert!(
+                four_keys.max.x <= link.rect().min.x || four_keys.max.y <= link.rect().min.y,
+                "{width} {four_keys:?} {:?}",
+                link.rect()
+            );
+            link.click();
+            harness.run();
+            assert_eq!(left(&mut harness), ["http://127.0.0.1:9022/"]);
+        }
+    }
+}
+
 /// 道 `id`: swe → tpm の 1 段（`age` は分）。
 fn walked(id: &str, age: i64, old: bool) -> Route {
     let end = |id: &str, name: &str| End {
