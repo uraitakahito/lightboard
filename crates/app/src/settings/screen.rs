@@ -1,4 +1,4 @@
-//! 設定の画面: 左に分類、右に 1 つ（音・言葉と見た目・現況・覚えている物・この画面について）。値は [`super::Settings`] と
+//! 設定の画面: 左に分類、右に 1 つ（音・言語・見た目・現況・覚えている物・この画面について）。値は [`super::Settings`] と
 //! 覚えている物の行（[`saved::Line`]）を読み、替えた値と押した物を返すだけで、覚えるのも消すのも画面の外（[`crate::App`]）。
 use egui::{Panel, RichText, ScrollArea, Ui};
 use lightboard_core::screen::{Screen as PageScreen, Topic};
@@ -91,6 +91,7 @@ pub fn body(
         ui.add_space(6.0);
         match topic {
             Topic::Sound => sound_topic(ui, &mut changes, now.sound),
+            Topic::Language => language_topic(ui, &mut changes),
             Topic::Look => look_topic(ui, &mut changes),
             Topic::Board => board_topic(ui, &mut changes, now.saved),
             Topic::Saved => saved_topic(ui, &mut changes, now),
@@ -111,6 +112,7 @@ pub fn body(
 pub fn name(topic: Topic) -> String {
     match topic {
         Topic::Sound => t("settings-sound"),
+        Topic::Language => t("settings-language"),
         Topic::Look => t("settings-look"),
         Topic::Board => t("settings-board"),
         Topic::Saved => t("settings-saved"),
@@ -194,14 +196,18 @@ fn sound_topic(ui: &mut Ui, changes: &mut Changes, sound: Sound) {
     });
 }
 
-fn look_topic(ui: &mut Ui, changes: &mut Changes) {
-    heading(ui, t("settings-look"));
-    // 間違えて替えた人が戻れるよう、どちらの言葉でも同じ字で出す（訳さない）。
-    row(ui, "言葉 / Language", |ui| {
+fn language_topic(ui: &mut Ui, changes: &mut Changes) {
+    heading(ui, t("settings-language"));
+    // 間違えて替えた人が戻れるよう、どちらの言語でも同じ字で出す（訳さない）。
+    row(ui, "言語 / Language", |ui| {
         for lang in Lang::ALL {
             ui.selectable_value(&mut changes.lang, lang, lang.name());
         }
     });
+}
+
+fn look_topic(ui: &mut Ui, changes: &mut Changes) {
+    heading(ui, t("settings-look"));
     let settings = &mut changes.settings;
     row(ui, &t("settings-brightness"), |ui| {
         let names = [

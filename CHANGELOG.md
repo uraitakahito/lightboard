@@ -4,6 +4,7 @@
 
 ## Unreleased
 
+- 設定（⚙）の「言葉と見た目」を「言語」と「見た目」の 2 つの分類に分けた（左の並びは 音・言語・見た目・現況・覚えている物・この画面について）。「言語」（`/settings/language`）は言語だけ（項の名は、どちらの言語でも「言語 / Language」）、「見た目」（`/settings/look`。前の path のまま）は明暗と動き。設定の画面の「言葉」の字も「言語」にした。覚える所（cookie `callboard-lang` と `lightboard-settings`）は替えていないので、前に選んだ言語・明暗・動きはそのまま効く（roster の t-2973）
 ## 1.21.0
 
 設定の音に回数を足し、相関図で Director・TPM・DevOps が重ならないようにした版（roster の t-8qhh と t-nast）。上流の要る版と動かし方（設定・image）は 1.20.0 と同じ。説明書の写しは、現況・課題（日英）をこの版の branch で、設定を #122 の branch で撮り直してある。

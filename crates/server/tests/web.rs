@@ -56,6 +56,7 @@ async fn 画面の_path_には_どれも同じ_html_を返し_csp_を付ける()
         "/messages/tasks/EA-1",
         "/pages/",
         "/settings/sound",
+        "/settings/language",
         "/settings/look",
     ] {
         let (status, headers, body) = fetch(path, &[]).await;

@@ -19,7 +19,7 @@ pub enum Group {
     Density,
     /// 現況のたたんだ板。
     Folded,
-    /// 設定（音・言葉と見た目）。
+    /// 設定（音・言語・見た目）。
     Settings,
 }
 

@@ -17,6 +17,7 @@ fn path_から画面を決め_同じ_path_に戻る() {
         ),
         ("/pages/", Screen::Pages),
         ("/settings/sound", Screen::Settings(Topic::Sound)),
+        ("/settings/language", Screen::Settings(Topic::Language)),
         ("/settings/look", Screen::Settings(Topic::Look)),
         ("/settings/board", Screen::Settings(Topic::Board)),
         ("/settings/saved", Screen::Settings(Topic::Saved)),

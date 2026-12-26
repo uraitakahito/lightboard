@@ -1,6 +1,7 @@
-//! 設定: 値の読み書き（前の版の値の引き継ぎ・壊れた値）と、設定の画面（分類・戻る道・入り切り・回数・言葉・明暗・動き・試しに鳴らす）。
+//! 設定: 値の読み書き（前の版の値の引き継ぎ・壊れた値）と、設定の画面（分類・戻る道・入り切り・回数・言語・明暗・動き・試しに鳴らす）。
 mod common;
 
+use egui::accesskit::Toggled;
 use egui::{Key, ThemePreference};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable};
@@ -140,7 +141,7 @@ fn 鳴らす時と_動きと_明暗は_設定に従う() {
 }
 
 #[test]
-fn 設定の画面は_5_つの分類を左に出し_歯車と_esc_で元の画面へ戻る() {
+fn 設定の画面は_6_つの分類を左に出し_歯車と_esc_で元の画面へ戻る() {
     // 歯車で開くと、音の分類。元の画面へ戻る行き先は、開く前の画面。
     let mut harness = open("/messages");
     harness.run();
@@ -150,9 +151,11 @@ fn 設定の画面は_5_つの分類を左に出し_歯車と_esc_で元の画�
     assert_eq!(pushed(&mut harness), ["/settings/sound"]);
     harness.run();
     assert_eq!(harness.state().status()["screen"], "/settings/sound");
-    for topic in ["音", "言葉と見た目", "覚えている物", "この画面について"] {
+    // 言語と見た目は、別の分類（前の版の「言葉と見た目」は無い）。
+    for topic in ["音", "言語", "見た目", "覚えている物", "この画面について"] {
         harness.get_by_role_and_label(egui::accesskit::Role::Link, topic);
     }
+    assert_eq!(harness.query_all_by_label("言葉と見た目").count(), 0);
     // 「現況」は、上の帯の札と分類の 2 つ。
     let board = harness.query_all_by_role_and_label(egui::accesskit::Role::Link, "現況");
     assert_eq!(board.count(), 2);
@@ -244,9 +247,10 @@ fn 音の項は_設定と_今の状態を分けて出し_替えた値を覚え�
 }
 
 #[test]
-fn 言葉と見た目の項は_明暗と動きが_その場で効く() {
+fn 見た目の項は_明暗と動きが_その場で効き_言語は出さない() {
     let mut harness = open("/settings/look");
     harness.run();
+    assert_eq!(harness.query_all_by_label("言語 / Language").count(), 0);
     harness.get_by_label("明るい").click();
     harness.run();
     let preference = harness.ctx.options(|options| options.theme_preference);
@@ -266,8 +270,57 @@ fn 言葉と見た目の項は_明暗と動きが_その場で効く() {
     );
 }
 
+/// 釦が選ばれているか。
+fn chosen(harness: &Harness<'_, App>, name: &str) -> bool {
+    let node = harness.get_by_label(name).accesskit_node();
+    node.toggled() == Some(Toggled::True) || node.is_selected() == Some(true)
+}
+
 #[test]
-fn ほかの_tab_で替えた設定と言葉は_この_tab_にも届く() {
+fn 言語の項は_言語だけを出し_選ぶと替える() {
+    let mut harness = open("/settings/language");
+    harness.run();
+    harness.state_mut().take_effects();
+    harness.get_by_label("言語 / Language");
+    // 明暗と動きは、見た目の項へ移した。
+    for name in ["明暗", "動き"] {
+        assert_eq!(harness.query_all_by_label(name).count(), 0, "{name}");
+    }
+    assert!(chosen(&harness, "日本語"));
+    harness.get_by_label("English").click();
+    harness.run();
+    let effects = harness.state_mut().take_effects();
+    assert!(effects.contains(&Effect::Lang(Lang::En)), "{effects:?}");
+    // 英語でも、分類の名は「Language」と「Look」。
+    harness.get_by_role_and_label(egui::accesskit::Role::Link, "Language");
+    harness.get_by_role_and_label(egui::accesskit::Role::Link, "Look");
+    harness.get_by_label("言語 / Language");
+}
+
+#[test]
+fn 分ける前に覚えた言語と明暗と動きは_分けた後の項でも効く() {
+    // 前の版（「言葉と見た目」が 1 つの項だった 1.21.0）が覚えた値を、そのまま渡す。覚える所の名（cookie と
+    // lightboard-settings・lightboard-lang）は替えていない。言語は cookie から App::new に渡る。
+    let before = r#"{"volume":"middle","repeat":1,"ringPages":true,"ringHands":true,"brightness":"dark","motion":"calm","crown":"rings"}"#;
+    for path in ["/settings/language", "/settings/look"] {
+        let mut harness = common::harness(App::new(Lang::En, path, ""));
+        harness.state_mut().restore(SETTINGS, before);
+        harness.run();
+        assert_eq!(harness.state().status()["lang"], "en", "{path}");
+        assert_eq!(harness.state().settings().brightness, Brightness::Dark);
+        assert_eq!(harness.state().settings().motion, Motion::Calm);
+        let preference = harness.ctx.options(|options| options.theme_preference);
+        assert_eq!(preference, ThemePreference::Dark, "{path}");
+        if path == "/settings/language" {
+            assert!(chosen(&harness, "English"));
+        } else {
+            assert!(chosen(&harness, "Dark") && chosen(&harness, "Reduced"));
+        }
+    }
+}
+
+#[test]
+fn ほかの_tab_で替えた設定と言語は_この_tab_にも届く() {
     let mut harness = open("/settings/look");
     harness.run();
     harness.state_mut().restore("lightboard-lang", "en");
@@ -282,8 +335,8 @@ fn ほかの_tab_で替えた設定と言葉は_この_tab_にも届く() {
 }
 
 #[test]
-fn 言葉は_keyboard_だけでも替えられる() {
-    let mut harness = open("/settings/look");
+fn 言語は_keyboard_だけでも替えられる() {
+    let mut harness = open("/settings/language");
     harness.run();
     harness.state_mut().take_effects();
     let mut focused = false;
@@ -307,6 +360,7 @@ fn 押すと鳴らせるようにするのは_現況と_設定の音の項だけ
     for (path, wants) in [
         ("/board", true),
         ("/settings/sound", true),
+        ("/settings/language", false),
         ("/settings/look", false),
         ("/messages", false),
     ] {
