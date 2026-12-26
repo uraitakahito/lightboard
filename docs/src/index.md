@@ -9,7 +9,7 @@ lightboard は、AI のコーディングのエージェント（Claude Code・C
 | [artifact-shelf](https://github.com/uraitakahito/artifact-shelf) | 依頼書・提案・結果などのページと file |
 | [actions-stopwatch](https://github.com/uraitakahito/actions-stopwatch) | CI の待ちと実行の時間（無くても動く） |
 
-画面は Rust と [egui](https://github.com/emilk/egui) で書き、WebAssembly にしてブラウザに配る。前の [callboard](https://github.com/uraitakahito/callboard) を作り直した物で、画面の path も callboard と同じ。
+画面は Rust と [egui](https://github.com/emilk/egui) で書き、WebAssembly にしてブラウザに配る。前の [callboard](https://github.com/uraitakahito/callboard) を作り直した物で、画面の path は、時系列（`/timeline`。前の名は相関図）のほかは callboard と同じ。
 
 ![現況の画面。中に TPM、上に CEO、まわりに課題ごとのメンバーの球を 3D で描き、飛んでいるメッセージと返事待ちの線を出す。段の高さが読めるように、格子の床と段の板を敷き、影を落とす。左に返事待ちの一覧、右に今の流れ、下にメンバー・CI・片付いた物の板](images/board.webp)
 

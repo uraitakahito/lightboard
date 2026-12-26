@@ -9,7 +9,7 @@ lightboard is a server that shows, in the browser, the records of work that AI c
 | [artifact-shelf](https://github.com/uraitakahito/artifact-shelf) | Pages such as briefs, proposals and results, and their files |
 | [actions-stopwatch](https://github.com/uraitakahito/actions-stopwatch) | CI queue and run times (optional) |
 
-The screens are written in Rust with [egui](https://github.com/emilk/egui) and served to the browser as WebAssembly. It is a rewrite of [callboard](https://github.com/uraitakahito/callboard) and keeps callboard's paths.
+The screens are written in Rust with [egui](https://github.com/emilk/egui) and served to the browser as WebAssembly. It is a rewrite of [callboard](https://github.com/uraitakahito/callboard) and keeps callboard's paths except for the Timeline (`/timeline`, formerly called Network).
 
 ![The Board screen. A 3D view with the TPM in the middle, the CEO above and a sphere for each task's member around them, with messages in flight and lines for open requests. A grid floor, tier discs and shadows show how high each tier is. Lists of open requests on the left, what is happening now on the right, and panels for members, CI and finished work below](images/board.webp)
 
