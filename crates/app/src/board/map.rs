@@ -989,6 +989,12 @@ impl Map {
             let name = hub.project.strip_prefix(shared).unwrap_or(&hub.project);
             let lead = hub.leads.last().map(|n| &members[*n]);
             let id = lead.map(|lead| lead.id.as_str());
+            // 席の字の色は、席の持ち手の役の色（Director の段なら Director の色）。
+            let seat = if hub.director {
+                Role::Director
+            } else {
+                Role::Tpm
+            };
             // 答える番が在れば、project の名に添える。
             let owed = turns
                 .iter()
@@ -1003,7 +1009,7 @@ impl Map {
                 } else {
                     format!("{name}・{count}")
                 };
-                ink = Role::Tpm.color();
+                ink = seat.color();
             }
             // TPM メンバー自身の待ち: ほかの project の TPM への開いた問い（いちばん古い物）か、自分で言う待ち。
             let asking = turns.iter().find(|turn| {
@@ -1019,7 +1025,7 @@ impl Map {
                             ("lasted", lasted(now - turn.since).into()),
                         ],
                     );
-                    Some((text, Role::Tpm.color()))
+                    Some((text, seat.color()))
                 }
                 None => lead.and_then(|lead| waits::brief(lead, now, INK)),
             };
@@ -2146,6 +2152,65 @@ mod tests {
         assert_eq!(role(&old), Role::Director);
         let director = member("director", "director", "engineering", None, None);
         assert_eq!(role(&director), Role::Director);
+        // 役のラベルが無く、宛先が `tpm` の前の版の行は TPM、段が Director なら Director。
+        let mut bare = member("bare", "tpm", "engineering", None, None);
+        bare.role = None;
+        assert_eq!(role(&bare), Role::Tpm);
+        bare.tier = Some(Tier::Director);
+        assert_eq!(role(&bare), Role::Director);
+    }
+
+    /// Director の輪（engineering）に、Director と共通の DevOps が居る現況。
+    fn director_board(turns: Vec<Turn>) -> (Vec<Member>, Board) {
+        let (mut members, board) = scene_board(turns);
+        let mut director = member("director", "director", "engineering", None, None);
+        director.tier = Some(Tier::Director);
+        director.lead = None;
+        members.push(director);
+        let mut devops = member("devops", "devops-engineer", "engineering", None, None);
+        devops.lead = Some("director".to_owned());
+        members.push(devops);
+        let board = Board {
+            members: Section::Ready(members.clone()),
+            ..board
+        };
+        (members, board)
+    }
+
+    #[test]
+    fn director_の段の席の依頼の数は_director_の色() {
+        crate::i18n::set(crate::Lang::Ja);
+        let asked = vec![turn(
+            "q1",
+            Answerer::Director,
+            "w-garden-tpm",
+            Some("director"),
+            None,
+        )];
+        let (members, board) = director_board(asked);
+        let (map, _) = drawn(&members, &board);
+        let tags = map.tags(&members, board.messages.ready(), &board, NOW);
+        let seat = tags.iter().find(|tag| tag.name == "Director").unwrap();
+        let ink = seat.under.as_ref().map(|under| under.1);
+        assert_eq!(ink, Some(Role::Director.color()));
+        let tpm = tags.iter().find(|tag| tag.name == "TPM").unwrap();
+        assert_ne!(
+            tpm.under.as_ref().map(|under| under.1),
+            Some(Role::Director.color())
+        );
+    }
+
+    #[test]
+    fn director_の輪の_devops_は_director_の左に置き_前後に重ねない() {
+        let (members, board) = director_board(Vec::new());
+        let (map, _) = drawn(&members, &board);
+        let director = map.spot("director").unwrap();
+        let devops = map.spot("devops").unwrap();
+        assert!(devops[0] < director[0] - 100.0, "{devops:?} {director:?}");
+        assert!(
+            (devops[2] - director[2]).abs() < 1.0,
+            "{devops:?} {director:?}"
+        );
     }
 
     #[test]

@@ -2,6 +2,12 @@
 
 版ごとに、画面と、上流（castlist・artifact-shelf・message-records・actions-stopwatch。1.16.1 までは four-keys も）の要る版と、動かし方（設定・image）が変わったかを書く。release の workflow は、tag の版の節（`## <版>`）が無いと何も出さない（`ci/check-release-version.sh`）。出す前の変更は `## Unreleased` の節に書き、出す時にその節を版の節にする。
 
+## Unreleased
+
+- 現況: Director の段の席の「依頼 N」を、TPM の黄でなく Director の色（濃い黄）にした（roster の t-nast。1.18.0 の残り）
+- 現況: 役のラベルが無く宛先が `tpm` の、前の版の行が球（役の分からない者）で描かれていたのを直した（TPM 側の行として、段が Director なら Director の宝石、ほかは TPM の立方体。roster の t-nast。1.18.0 の残り）
+- 現況: Director の輪の島（共通の DevOps など）を、真ん中の奥でなく Director の左に置くようにした（前は Director と前後に重なり、名札も重なった。roster の t-nast。CEO の「director・tpm・devops が重なりすぎて見づらい」）
+
 ## 1.18.0
 
 Director を宝石の形にした版（roster の t-nast）。上流の要る版と動かし方（設定・image）は 1.17.0 と同じ。説明書の現況の写しは、この変更の branch で撮り直してある。

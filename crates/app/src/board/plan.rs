@@ -7,7 +7,7 @@
 //!   ほかの輪と CEO の間の段に上げる。CEO の横に居る者（Auditor）は、輪に入れず、CEO の横に並べる。Director が居なければ、今までどおり。
 //! - 島の中は、課題のメンバーが内、ほか（レビューのメンバーなど）が外。
 use std::collections::BTreeMap;
-use std::f32::consts::TAU;
+use std::f32::consts::{PI, TAU};
 
 use lightboard_core::board::Member;
 use lightboard_core::org::Tier;
@@ -62,11 +62,17 @@ pub struct Plan {
     pub beside: Vec<usize>,
 }
 
-/// 役割。役 `tpm` でも、段が Director の行（設定 `LIGHTBOARD_DIRECTOR_PROJECT` で上に立つ前の版の行）は Director
-/// とする（相関図の [`Role::of`] と同じ）。
+/// 役割。段が Director の行（設定 `LIGHTBOARD_DIRECTOR_PROJECT` で上に立つ前の版の行）は、役が `tpm` でも、役の
+/// ラベルが無くても Director とする（段は TPM 側の行にしか付かない）。役のラベルが無く、宛先が `tpm` の前の版の行は
+/// TPM とする（core の TPM 側の行の見分けと同じ）。
 pub fn role(member: &Member) -> Role {
+    if member.tier == Some(Tier::Director) {
+        return Role::Director;
+    }
     match Role::named("ai", member.role.as_deref()) {
-        Role::Tpm if member.tier == Some(Tier::Director) => Role::Director,
+        Role::Unknown if member.role.is_none() && member.address.as_deref() == Some("tpm") => {
+            Role::Tpm
+        }
         role => role,
     }
 }
@@ -139,8 +145,10 @@ fn place(hub: &Hub, spots: &mut [Point]) {
         spots[*lead] = [x, y, z + STEP * n as f32];
     }
     for (n, island) in hub.islands.iter().enumerate() {
-        // 1 つ目は手前の左から。真上（奥）には、CEO への線が通る。
-        let angle = TAU * (n as f32 + 0.5) / hub.islands.len() as f32;
+        // 1 つ目は手前の左から。真上（奥）には、CEO への線が通る。Director の輪は、左の半分だけに置く（真ん中の奥に
+        // 置くと、Director と前後に重なる。右は名札の出る側）。
+        let sweep = if hub.director { PI } else { TAU };
+        let angle = sweep * (n as f32 + 0.5) / hub.islands.len() as f32;
         let (out, side) = ([-angle.sin(), angle.cos()], [angle.cos(), angle.sin()]);
         for (k, member) in island.members.iter().enumerate() {
             // 2 人目からは、外へ少し、左右に振り分ける。
