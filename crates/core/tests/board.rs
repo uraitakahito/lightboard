@@ -460,6 +460,55 @@ fn 片付いた物は_種類ごとに数え_思わぬ出来事は並べない() 
 }
 
 #[test]
+fn 片付いた物は_project_と種類ごとに_1_時間ごとに数え_60_件を越えても数える() {
+    const HOUR: i64 = 60 * 60 * 1000;
+    let now = 100 * HOUR;
+    let work = |n: usize, kind: &str, project: Option<&str>, ago: i64| Work {
+        id: format!("w{n}"),
+        kind: kind.to_owned(),
+        at: now - ago,
+        project: project.map(str::to_owned),
+        ..Work::default()
+    };
+    // 70 件の merge（60 件を越える）を 0〜1 時間前に、ほかの種類と project を少し。
+    let mut all: Vec<Work> = (0..70)
+        .map(|n| work(n, "merged", Some("-p-ai"), 10))
+        .collect();
+    all.push(work(70, "review", Some("-p-ai"), 23 * HOUR + 5));
+    all.push(work(71, "done", Some("-p-web"), 2 * HOUR));
+    all.push(work(72, "incident", Some("-p-ai"), 10));
+    all.push(work(73, "merged", None, 10));
+    all.push(work(74, "merged", Some("-p-ai"), 25 * HOUR));
+    let board = build(Source {
+        now,
+        sessions: Section::Failed(Text::new("upstream-slow")),
+        messages: Section::Failed(Text::new("upstream-slow")),
+        since: None,
+        left: Left::default(),
+        pages: Section::Failed(Text::new("upstream-slow")),
+        ci: None,
+        work: Section::Ready((all, false)),
+        org: Org::default(),
+    });
+    let done = board.work.ready().unwrap();
+    assert_eq!(done.recent.len(), 60);
+    let find = |project: &str, kind: &str| {
+        let row = done
+            .tally
+            .iter()
+            .find(|t| t.project == project && t.kind == kind);
+        row.map(|t| t.hours.clone())
+    };
+    let ai = find("-p-ai", "merged").unwrap();
+    assert_eq!((ai.len(), ai[0], ai.iter().sum::<usize>()), (24, 70, 70));
+    assert_eq!(find("-p-ai", "review").unwrap()[23], 1);
+    assert_eq!(find("-p-web", "done").unwrap()[2], 1);
+    // 思わぬ出来事と、project の分からない行は数えない（24 時間より古い行も）。
+    assert!(find("-p-ai", "incident").is_none());
+    assert_eq!(done.tally.len(), 3);
+}
+
+#[test]
 fn 道は_最後に動いたのが_2_時間の内の物だけを載せ_端を今居るメンバーに結ぶ() {
     let on = |message: Message, route: &str, by: &str| Message {
         route_id: Some(route.to_owned()),

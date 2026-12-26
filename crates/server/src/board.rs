@@ -13,7 +13,7 @@ use lightboard_core::graph::ci::{self, Ci};
 use lightboard_core::messages::WAITING;
 use lightboard_core::period::Window;
 use lightboard_core::section::Section;
-use lightboard_core::tasks::{DAY_MS, DEFAULT_DAYS};
+use lightboard_core::tasks::{DAY_MS, DEFAULT_DAYS, folder_name};
 use lightboard_core::text::Text;
 use lightboard_core::{clock, pages};
 use time::OffsetDateTime;
@@ -195,8 +195,18 @@ async fn recent_work(
 }
 
 fn works(read: WorkRows) -> Vec<Work> {
-    let WorkRows { rows, names } = read;
+    let WorkRows {
+        rows,
+        names,
+        projects,
+    } = read;
     let work = |record: Record| Work {
+        // 輪の project の名は、メンバーの行と同じく、folder の path から作る。
+        project: record
+            .session_id
+            .as_ref()
+            .and_then(|id| projects.get(id))
+            .map(|folder| folder_name(folder)),
         by: record.session_id.and_then(|id| names.get(&id).cloned()),
         id: record.id,
         kind: record.kind,

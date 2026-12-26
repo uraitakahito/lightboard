@@ -147,7 +147,9 @@ fn board() -> Board {
                 at: NOW - 3 * MINUTE,
                 verdict: None,
                 target: Some("https://github.com/example/garden/pull/7".to_owned()),
+                project: None,
             }],
+            tally: Vec::new(),
         }),
     }
 }

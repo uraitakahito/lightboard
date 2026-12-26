@@ -31,6 +31,8 @@ const SESSIONS_PAGE_SIZE: i32 = 1000;
 
 /// ListWork の 1 ページの行の数（castlist の上限）。
 const WORK_PAGE_SIZE: i32 = 1000;
+/// セッションの居た project（folder の path）のラベル。
+const PROJECT: &str = "tpm.project";
 
 /// 相関図のセッションを引くページの上限。
 const LANES_MAX_PAGES: usize = 10;
@@ -71,6 +73,8 @@ pub struct WorkRows {
     pub rows: Vec<Work>,
     /// 行に出てきたセッションの id と、その名。
     pub names: HashMap<String, String>,
+    /// 行に出てきたセッションの id と、そのラベル `tpm.project`（居た folder の path）。
+    pub projects: HashMap<String, String>,
 }
 
 /// 期間に登録されたセッションの、線と出来事（GetTimeline）。
@@ -254,7 +258,12 @@ impl Upstream<Client> {
             let page = asked.customize().mutate_request(ask()).send().await;
             let page = page.map_err(|e| self.failure(&e))?;
             let sessions = page.sessions.unwrap_or_default().into_iter();
-            out.names.extend(sessions.map(|s| (s.id, s.name)));
+            for session in sessions {
+                if let Some(folder) = session.labels.get(PROJECT) {
+                    out.projects.insert(session.id.clone(), folder.clone());
+                }
+                out.names.insert(session.id, session.name);
+            }
             out.rows.extend(page.work);
             token = page.next_token;
             if token.is_none() {

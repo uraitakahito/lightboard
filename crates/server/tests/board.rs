@@ -74,7 +74,7 @@ fn work(query: &HashMap<String, String>) -> Value {
     let rows: Vec<Value> = rows.into_iter().filter(inside).collect();
     json!({
         "asOf": ago(0), "work": rows,
-        "sessions": [{ "id": MAKER, "name": "t-1-swe.1", "labels": {} }],
+        "sessions": [{ "id": MAKER, "name": "t-1-swe.1", "labels": { "tpm.project": "/w/garden" } }],
     })
 }
 
@@ -191,6 +191,13 @@ async fn 今居るメンバーと_流れと_待つ物と_片付いた物を_1_�
     let done = board.work.ready().unwrap();
     assert_eq!((done.merged, done.done, done.cut), (2, 1, false));
     assert_eq!(done.recent[0].by.as_deref(), Some("t-1-swe.1"));
+    // 送ったセッションのラベル tpm.project から、輪の名（folder の path を名にした物）を付け、1 時間ごとに数える。
+    assert_eq!(done.recent[0].project.as_deref(), Some("-w-garden"));
+    let merged = done.tally.iter().find(|t| t.kind == "merged").unwrap();
+    assert_eq!(
+        (merged.project.as_str(), merged.hours[0], merged.hours[20]),
+        ("-w-garden", 1, 1)
+    );
     // 聞く先の設定が無い。
     assert_eq!(board.ci, None);
 
