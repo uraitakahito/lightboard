@@ -308,7 +308,7 @@ pub struct Shelf {
     pub waiting: Vec<Page>,
     /// レビューのメンバーの返事を待つ物（古い順）。
     pub reviews: Vec<Page>,
-    /// TPM メンバーの返事を待つ物（レビューの「直すべき」を上げた物。古い順）。
+    /// TPM メンバーの返事を待つ物（レビューの「Needs changes」を上げた物。古い順）。
     pub escalated: Vec<Page>,
     /// 新しく置かれた物（新しい順）。
     pub recent: Vec<Page>,
