@@ -19,7 +19,6 @@ The screens are written in Rust with [egui](https://github.com/emilk/egui) and s
 
 - **Board**: the members present, messages in flight, open requests, idle times and CI, on one screen with a 3D view and lists.
 - **Network**: the sessions of each task in a 3D view, with a panel for the one you select.
-- **Usage**: cost and tokens by model, role and task.
 - **Pages, Messages and tasks**: filter the records and read them in full.
 
 What each screen shows is in "[Screens](screens.md)".

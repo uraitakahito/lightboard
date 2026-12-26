@@ -27,7 +27,6 @@ use crate::task;
 use crate::tasks;
 use crate::theme::colors;
 use crate::unread;
-use crate::usage;
 use lightboard_core::screen::Topic;
 
 /// 画面の外に頼むこと。
@@ -126,7 +125,6 @@ pub struct App {
     screen: Option<Screen>,
     home: Remote<Home>,
     links: Remote<Links>,
-    usage: usage::Screen,
     messages: messages::Screen,
     board: board::Screen,
     network: network::Screen,
@@ -170,7 +168,6 @@ impl App {
             screen: None,
             home: Remote::default(),
             links: Remote::default(),
-            usage: usage::Screen::default(),
             messages: messages::Screen::default(),
             board: board::Screen::default(),
             network: network::Screen::default(),
@@ -479,7 +476,6 @@ impl App {
     pub fn answered(&mut self, id: u64, answer: Result<Vec<u8>, Failure>) {
         self.home.answered(id, &answer);
         self.links.answered(id, &answer);
-        self.usage.answered(id, &answer);
         self.tasks.tasks.answered(id, &answer);
         self.task.answered(id, &answer);
         let rung = self.board.answered(id, &answer);
@@ -532,7 +528,6 @@ impl App {
         }
         match &self.screen {
             Some(Screen::Board) => self.board.moved(),
-            Some(Screen::Usage) => self.usage.moved(&self.query),
             Some(Screen::Messages) => self.messages.moved(&self.query),
             Some(Screen::Network) => self.network.moved(&self.query, here),
             Some(Screen::Pages) => self.pages.moved(&self.query),
@@ -558,11 +553,6 @@ impl App {
                 self.fetch("/api/home", |app| &mut app.home);
             }
             Some(Screen::Board) => self.fetch("/api/board", |app| &mut app.board.board),
-            // 絞りの引数は、そのまま server に渡す（確かめるのは server）。
-            Some(Screen::Usage) => {
-                let url = query::url("/api/usage", &self.query);
-                self.fetch(&url, |app| &mut app.usage.usage);
-            }
             Some(Screen::Messages) => {
                 let url = self.messages.url();
                 self.fetch(&url, |app| &mut app.messages.feed.first);
@@ -629,7 +619,6 @@ impl App {
             ("screen", screen),
             ("lang", self.lang.id().to_owned()),
             ("home", self.home.state().to_owned()),
-            ("usage", self.usage.usage.state().to_owned()),
             ("messages", self.messages.feed.first.state().to_owned()),
             ("board", self.board.board.state().to_owned()),
             ("flown", self.board.flown().to_string()),
@@ -698,7 +687,6 @@ impl App {
         }
         let mut reload = false;
         match self.screen {
-            Some(Screen::Usage) => self.usage.filters(ui, now, &mut follow),
             Some(Screen::Network) => {
                 self.network.filters(ui, now, &mut follow);
                 let usage_view = self
@@ -775,7 +763,6 @@ impl App {
                     });
                 });
             }
-            Some(Screen::Usage) => reload = remote(ui, &self.usage.usage, usage::show),
             Some(Screen::Network) => {
                 reload |= self.network.show(ui, self.cut, self.calm, &mut follow);
             }
@@ -884,7 +871,7 @@ impl App {
         if let Some(links) = self.links.data() {
             ui.separator();
             for (name, href) in outside(links) {
-                // token-usage-view は、移す前の使用量の画面と同じ名で出す。
+                // token-usage-view は、移した使用量の画面の名で出す。
                 let label = match name {
                     TOKEN_USAGE_VIEW => t("nav-token-usage-view"),
                     _ => format!("{name} ↗"),
@@ -939,7 +926,6 @@ fn name(screen: &Screen) -> String {
         Screen::Home => t("nav-home"),
         Screen::Board => t("nav-board"),
         Screen::Network => t("nav-network"),
-        Screen::Usage => t("nav-usage"),
         Screen::Messages => t("nav-messages"),
         Screen::Tasks | Screen::Task(_) => t("nav-tasks"),
         Screen::Pages => t("nav-pages"),
@@ -948,22 +934,20 @@ fn name(screen: &Screen) -> String {
 }
 
 /// 上の帯の画面（出す順）。
-const SCREENS: [Screen; 6] = [
+const SCREENS: [Screen; 5] = [
     Screen::Home,
     Screen::Board,
     Screen::Network,
-    Screen::Usage,
     Screen::Pages,
     Screen::Messages,
 ];
 
 /// 入口に出す、[`SCREENS`] の画面の説明。
-fn about() -> [String; 6] {
+fn about() -> [String; 5] {
     [
         String::new(),
         t("about-board"),
         t("about-network"),
-        t("about-usage"),
         t("about-pages"),
         t("about-messages"),
     ]
@@ -1068,7 +1052,7 @@ mod tests {
             app.follow(Follow::Open(href.to_owned()));
         }
         assert_eq!(app.take_effects(), []);
-        for href in ["https://example.com/", "http://127.0.0.1:8804/", "/usage/"] {
+        for href in ["https://example.com/", "http://127.0.0.1:8804/", "/pages/"] {
             app.follow(Follow::Open(href.to_owned()));
             assert_eq!(app.take_effects(), [Effect::Open(href.to_owned())]);
         }

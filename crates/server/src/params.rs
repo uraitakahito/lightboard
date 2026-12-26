@@ -50,16 +50,6 @@ impl Params {
         (!value.is_empty()).then(|| value.to_owned())
     }
 
-    /// 名の引数（castlist の名の形）。
-    pub fn name(&self, name: &str) -> Result<Option<String>, Refusal> {
-        match self.text(name) {
-            Some(value) if !is_name(&value) => {
-                Err(invalid(Text::new("params-name").with("value", value)))
-            }
-            value => Ok(value),
-        }
-    }
-
     /// 時刻の引数（UNIX のミリ秒）。
     pub fn time(&self, name: &str) -> Result<Option<i64>, Refusal> {
         let Some(value) = query::one(&self.0, name) else {

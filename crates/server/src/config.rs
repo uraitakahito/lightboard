@@ -12,7 +12,7 @@
 //! | `LIGHTBOARD_AUTHZDESK_LINK_URL` | 上の帯から authzdesk を開く URL の頭 | `http://127.0.0.1:8805` |
 //! | `LIGHTBOARD_STOPWATCH_VIEW_LINK_URL` | 上の帯から stopwatch-view を開く URL の頭（無ければ link を出さない） | 無い（任意） |
 //! | `LIGHTBOARD_FOUR_KEYS_VIEW_LINK_URL` | 上の帯から four-keys-view を開く URL の頭。前の Four Keys の画面（`/four-keys/`）も、ここへ送る（無ければ link を出さず、送らない） | 無い（任意） |
-//! | `LIGHTBOARD_TOKEN_USAGE_VIEW_LINK_URL` | 上の帯と、相関図のセッションのパネルから token-usage-view を開く URL の頭（無ければ link を出さない） | 無い（任意） |
+//! | `LIGHTBOARD_TOKEN_USAGE_VIEW_LINK_URL` | 上の帯と、相関図のセッションのパネルから token-usage-view を開く URL の頭。前の使用量の画面（`/usage/`）も、ここへ送る（無ければ link を出さず、送らない） | 無い（任意） |
 //! | `LIGHTBOARD_EXCHANGES_SINCE` | メッセージを送る側が、返事の先を付け始めた時刻（RFC 3339） | 無い |
 //! | `LIGHTBOARD_DIRECTOR_PROJECT` | 組織の段で上に立つ project（その TPM の席が Director。folder の最後の段か path の全部。無ければ組織の段を描かない） | 無い（任意） |
 //!

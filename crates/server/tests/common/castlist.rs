@@ -41,43 +41,6 @@ pub fn row(
     row
 }
 
-/// 見本の行。額の計は $7.26、リクエストは 16。se.1 の main は同じ時・同じ種類の行が 2 つ在る。
-pub fn rows() -> Vec<Value> {
-    let hour = "2026-11-22T01:40:00Z";
-    vec![
-        row(
-            SE1,
-            None,
-            hour,
-            (3, 1_500_000, 61_000),
-            &[(1, 1, 500_000), (2, 2, 1_000_000)],
-        ),
-        row(SE1, None, hour, (2, 500_000, 230_000), &[(9, 2, 500_000)]),
-        row(
-            SE1,
-            Some("Explore"),
-            hour,
-            (4, 250_000, 30_000),
-            &[(1, 4, 250_000)],
-        ),
-        row(
-            SE2,
-            None,
-            "2026-11-22T02:10:00Z",
-            (5, 2_000_000, 120_000),
-            &[(0, 1, 100_000), (4, 4, 1_900_000)],
-        ),
-        row(
-            TPM,
-            None,
-            hour,
-            (1, 3_000_000, 990_000),
-            &[(39, 1, 3_000_000)],
-        ),
-        row(PM, None, hour, (1, 10_000, 10_000), &[(0, 1, 10_000)]),
-    ]
-}
-
 /// 行に出てきたセッション。se.1 は課題のラベルが 2 つ、se.2 は `tpm.key` だけ、tpm.1 は役割だけ、pm.1 は無し。
 pub fn sessions() -> Vec<Value> {
     [
@@ -199,20 +162,6 @@ pub fn sessions_route(page: Value, delay: Duration) -> Router {
             }
         }),
     )
-}
-
-pub fn active_page() -> Value {
-    json!({"asOf": "2026-11-22T06:00:00Z", "sessions": active()})
-}
-
-/// `pages` を返す偽の castlist（セッションは [`active`]）。
-pub async fn start(pages: Vec<Value>) -> Fake {
-    Fake::start(usage_route(pages, None).merge(sessions_route(active_page(), Duration::ZERO))).await
-}
-
-/// 見本の 1 ページを返す偽の castlist。
-pub async fn sample() -> Fake {
-    start(vec![page(rows(), sessions(), None)]).await
 }
 
 /// `path` が受けた問いの引数を、問いごとに。

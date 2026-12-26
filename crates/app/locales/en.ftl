@@ -11,7 +11,6 @@ no-record = No record
 as-of = Shown at: { $at } (times are in Japan time)
 sent-moment = { $at } (times on screen are in Japan time, as written by the sender)
 page-moment = { $at } (times on this screen are in Japan time)
-tokens-from = { $low }–
 
 # Tables
 copy-cell = Copy this cell
@@ -21,7 +20,6 @@ copy-table = Copy as TSV
 nav-home = Home
 nav-board = Board
 nav-network = Network
-nav-usage = Usage
 # Where the usage screen moved (token-usage-view). Opens in a new tab.
 nav-token-usage-view = Usage ↗
 nav-messages = Messages
@@ -119,7 +117,6 @@ link-copy = Copy the URL
 home-services = Upstreams
 about-board = Members at work, messages in flight, and who has been waiting how long
 about-network = Sessions of each task, who launched or took over from whom, and CI
-about-usage = Cost and tokens by model, effort and task
 about-pages = Briefs, proposals, results and other pages, and replies still waiting
 about-messages = Messages between members, and the exchange of each task
 home-up = Connected (version { $version })
@@ -152,7 +149,6 @@ params-unknown = Unknown parameter: { $name } (use { $known })
 params-once = Give { $name } only once
 params-days = { $name } is one of { $known }
 params-label = Write a label as “key:value” ({ $value })
-params-name = Write a name with up to 64 lowercase letters, digits, “.” or “-” ({ $value })
 params-time = Cannot read the date and time of { $name ->
     [from] “From”
     [to] “To”
@@ -182,13 +178,6 @@ filters = Filters
 filters-all = All
 filters-apply = Apply
 filters-clear = Clear filters
-filters-other = Other labels
-filters-other-choices = Known labels
-filters-search = Filter by name
-filters-choice = { $name } ({ $count ->
-    [one] { $count } session
-   *[other] { $count } sessions
-})
 
 # Period
 period-from = Period (from)
@@ -203,127 +192,6 @@ period-month = { $year }-{ $month }
 period-month-before = Previous month
 period-month-after = Next month
 period-weekdays = Su Mo Tu We Th Fr Sa
-
-# Usage
-usage-window = Collected period: { $from } to { $to } (Japan time; the period is aligned to the hour)
-usage-window-defaulted = . No period was set, so this shows the last { $days } days
-usage-helper = { $requests } (cost { $cost })
-usage-helper-share = { $requests } (cost { $cost }; { $share } of the total cost)
-usage-agent = Subagent: { $name }
-usage-trend = Cost over time ({ $hours ->
-    [1] per hour
-    [24] per day
-   *[other] per { $hours } hours
-})
-usage-trend-value = { $cost } ({ $requests })
-usage-trend-about = { $title }. The largest is { $cost }, from { $at }
-usage-count-requests = { $count ->
-    [one] { $shown } request
-   *[other] { $shown } requests
-}
-usage-per-request-of = { $cost } per request
-usage-effort-sessions = { $effort } ({ $count ->
-    [one] { $count } session
-   *[other] { $count } sessions
-})
-usage-note-models = Cell shading shows the cell's share of the total cost. Hover over a cell to see the cost per request. Hover over a name with a dotted underline to see what it does.
-usage-note-groups = Roles are grouped by the label tpm.role, issues by the label tpm.subject (or tpm.key if missing).
-usage-empty = No usage records in this period.
-usage-total = Overall
-usage-total-note = API requests: the number of requests the CLI running a session (Claude Code or Codex CLI) sent to the AI model, each getting one response back. One instruction takes many requests, so this is far more than the number of instructions. Requests from subagents count too.
-usage-models = By model and role
-usage-efforts = By effort
-usage-roles = By role
-usage-contexts = total input tokens by role (main agent)
-usage-subjects = By issue
-usage-sessions = Sessions
-usage-requests = API requests
-usage-cost = Cost
-usage-per-request-all = Cost per request (main + subagents)
-usage-helper-requests = Subagent requests
-usage-role-or-agent = Role / agent type
-usage-sum = Total
-usage-share = Share of total cost
-usage-per-request = Per request
-usage-role = Role
-usage-cli = CLI
-usage-cli-unknown = Rows with an unknown CLI: { $rows } (included only in “All”)
-usage-effort = Effort
-usage-main-requests = Requests (main)
-usage-main-cost = Cost (main)
-usage-main-per-request = Per request (main)
-usage-helper-cost = Subagent cost
-usage-median = Median total input tokens
-usage-p90 = Top 10%
-usage-peak = Max total input tokens
-usage-over-requests = Requests ≥ 200k
-usage-over-requests-share = Share of requests ≥ 200k
-usage-over-cost = Cost of requests ≥ 200k
-usage-over-cost-share = Share of cost of requests ≥ 200k
-usage-subject = Issue
-usage-all-requests = Requests (main + subagents)
-usage-all-input = Total input tokens (main + subagents)
-usage-all-output = Output tokens (main + subagents)
-usage-all-cost = Cost (main + subagents)
-usage-all-per-request = Per request (main + subagents)
-usage-no-name = (none)
-usage-no-about = No description yet
-usage-heat-high = Dark: { $high }% or more
-usage-heat-mid = Medium: { $low }% to under { $high }%
-usage-heat-low = Light: under { $low }%
-usage-effort-unread = Could not read the sessions' latest effort. Only effort recorded on the rows is shown.
-usage-effort-partial = Rows without a recorded effort are filled in for only the { $sessions } most recently entered sessions (more sessions were active in the period).
-usage-cut-rows = There were too many records to read them all (read { $read } rows). The numbers below cover only what was read. Narrow the period.
-usage-cut-time = Could not read all records in time (read { $read } rows). The numbers below cover only what was read. Narrow the period.
-usage-note-effort = Effort in the role rows is the value recorded on main requests (rows without one fall back to the session's latest value). A session that changed effort counts under each.
-usage-note-efforts = Effort is the value recorded on each row of numbers. Rows sent before castlist 6.1.0 and requests without an effort go under “No record”. A session that changed effort counts under each. Total input tokens are input plus cache reads and writes. Codex CLI models (gpt-*) are not in the price table and cost $0, so compare them by tokens.
-usage-note-helper-model = A subagent's model is set either by the agent type's own setting or inherited from the main agent that started it. Filter by role to see which role's sessions the subagents belong to.
-usage-note-context = total input tokens (median, top 10%, max, requests ≥ 200k) count the main agent's API requests only (subagent requests run in their own short contexts, so they are left out).
-usage-note-bands = The median and top 10% are approximations from bands of { $width } (the lower edge of the band the request falls in; "225k–" means at least 225k and under 250k).
-usage-note-cost = Cost is an estimate of usage at API prices, not an amount paid.
-usage-note-delay = Numbers for running sessions can lag by up to about an hour.
-usage-long = Long input surcharge
-usage-long-about = Requests over each model's threshold
-usage-long-models = By model
-usage-long-model = Model
-usage-long-terms = Threshold and rate
-usage-long-terms-haiku = From 100k, 5× on every item
-usage-long-terms-astra = From 272k, 2× input and cache, 1.5× output
-usage-long-terms-plain = From { $tokens } (rate unknown)
-usage-long-partial = { $extra } (only rows that can be counted)
-usage-long-over = Over
-usage-long-share = Share
-usage-long-extra = Extra
-usage-long-straddle = { $count } more may be over
-usage-long-near = { $tokens } to go
-usage-long-payers = Who paid the extra
-usage-long-payer = Agent type @ role, task
-usage-long-main = main
-usage-long-rest = Others
-usage-long-subject = Task { $name }
-usage-long-note-cost = Amounts are estimates at API prices, not what is paid (Codex runs within the plan's limits).
-usage-long-note-extra = Extra is the cost at surcharge prices minus the cost at normal prices. For older rows without the sender's counts, it is not shown (—) for models whose rate differs by item (gpt-6.3-astra), since the records do not split items.
-usage-long-note-straddle = Where a 25k band crosses the threshold, it is unknown whether a request went over (gpt-6.3-astra, 250k–275k).
-usage-long-note-bands = Older rows without the sender's counts are approximated from the recorded bands ("over" is decided at band edges, and extra applies the rate to the band's cost).
-usage-long-unknown = Models with unknown surcharge (not in the threshold table): { $models }
-usage-long-empty = No requests to models with a threshold in this period.
-
-# What the roles and the agent types do
-role-tpm = Works with the CEO: assigns issues to sessions and relays their messages. There is only one session, but it stays up and runs on every message, so it has many requests.
-role-software-engineer = Owns one issue: investigates, proposes, plans, implements and tests. It has the most sessions and runs implementation and tests over long contexts, so its cost tends to be large.
-role-staff-engineer = Reviews the plans, proposals and PRs the issue's session asks for and returns a verdict (does not fix). Its effort is high and it reads diffs deeply, so each request tends to cost more.
-role-tech-lead = Coordinates an issue that spans several repositories: writes the plan and the agreements between repositories, starts a session per repository, and reviews their plans and PRs.
-role-devops-engineer = Builds, deploys and maintains the shared environments (containers, the page store, the screen server and so on). Runs only when asked.
-role-sustaining-engineer = Owns one Dependabot PR: checks the time since the release, fixes CI, and asks for the merge.
-role-auditor = Examines how the sessions work, with evidence, and makes recommendations to the CEO (does not fix or decide). Runs only when the CEO starts it.
-agent-general-purpose = A catch-all subagent the main agent hands research or multi-step work to. The bigger the task handed over, the bigger the cost.
-agent-explore = A read-only subagent that searches files and text and returns where things are, with excerpts. It repeats searches many times, so its requests tend to be many.
-agent-plan = A read-only subagent that drafts implementation plans.
-agent-web-fetch = A subagent that fetches and reads web pages and returns a summarized answer.
-agent-claude-code-guide = A subagent that answers questions about using Claude Code and the Claude API by reading the docs.
-agent-statusline-setup = A subagent that configures Claude Code's status line.
-agent-audit-reader = A read-only subagent used only when the Auditor collects evidence for a case (the audit-evidence skill).
-agent-figure-fixer = A subagent that draws a document figure from the writer's draft and, looking at Archify visual-check captures, adjusts positions only (the figure-fix skill; Haiku).
 
 # Network
 network-cost-rows = Too many usage rows to read them all
