@@ -2,7 +2,9 @@
 
 版ごとに、画面と、上流（castlist・artifact-shelf・message-records・actions-stopwatch。1.16.1 までは four-keys も）の要る版と、動かし方（設定・image）が変わったかを書く。release の workflow は、tag の版の節（`## <版>`）が無いと何も出さない（`ci/check-release-version.sh`）。出す前の変更は `## Unreleased` の節に書き、出す時にその節を版の節にする。
 
-## Unreleased
+## 1.17.0
+
+Four Keys の画面を four-keys-view へ移し終え、lightboard から消した版（roster の AI-114）。前の URL `/four-keys/` は、設定 `LIGHTBOARD_FOUR_KEYS_VIEW_LINK_URL` の頭へ 308 で送る。上流は four-keys を外して 4 つ（castlist・artifact-shelf・message-records・actions-stopwatch）になり、要る版は 1.16.1 と同じ。設定 `LIGHTBOARD_FOUR_KEYS_URL` は読まなくなった（残しても害は無い）。ほかに、現況の許し待ちの印（roster の t-9eh8）と、利用者の前の名を「CEO」に替えた直し（roster の t-5gqy）を含む。説明書の画面の写しは、この版の画面で撮り直した（上の帯から Four Keys が消え、利用者の名が CEO になり、現況の写しの種が替わった）。
 
 - Four Keys の画面（`/four-keys/`）と、その API（`GET /api/four-keys`）を消した（roster の AI-114）。画面は four-keys-view に移した（上の帯の link は 1.16.1 から）。上の帯・入口の画面の並びと説明・訳の字・e2e・docs からも外した
 - 前の Four Keys の画面の URL（`/four-keys/` と `/four-keys`）は、設定 `LIGHTBOARD_FOUR_KEYS_VIEW_LINK_URL` が在れば、その頭の `/` へ、引数（`?` の後ろ）を字のまま付けて 308 で送る（`Cache-Control: no-store`。four-keys-view は引数 `recorded` を同じ名で読む）。設定が無ければ送らず、ほかの知らない道と同じく 404。下の道（`/four-keys/<何か>`）は、前の版でも画面でなかったので送らない
@@ -10,7 +12,7 @@
 - 上流: four-keys を外し、4 つ（castlist・artifact-shelf・message-records・actions-stopwatch）にした。入口と設定の「この画面について」の上流の並び（`GET /api/home` の `services`）も 4 つになる。four-keys の定義と、それから作った client の crate（`crates/four-keys-client`）も消した。ほかの上流の要る版は 1.16.1 と同じ
 - 現況: CPU負荷が高い試し（前の名「重い試し」）の許し待ちに印を出すようにした（roster の t-9eh8。CEO が選んだ案 C）。roster の待ちの字が「許し待ち（返事待ち／順番待ち／環境が混んでいる）: 」で始まる時（返事待ちは「回答待ち(TPM): 」の後）、メンバーの一覧の行に「許し待ち・順番待ち」などの印を出し、字からは頭を外す。図の名の下の 1 行は、頭を印に替え、印と残りを合わせて 24 字で切り（1 行は前と同じ長さまで）、TPM の待ちの色でなく、ふつうの字の色にする（許すかを判じるのは DevOps なので、CEO の手は要らない）。字の頭を書くのは roster の t-9eh8 の PR ①（uraitakahito/roster#704）からで、前の roster の字には印は付かない
 - docs: 本の中の絵の上限を越えた時の字を「重い」から「大きい」にした
-- 説明書の現況の写しの種の 1 人（EA-3）を許し待ちにした。**この版を切る前に `ci/docs-shots.sh` で写しを撮り直す**（撮り直すまで、写しは前の「作業中: 肥料を比べる」のまま）
+- 説明書の現況の写しの種の 1 人（EA-3）を許し待ちにした。写しは、この版を切る前に `ci/docs-shots.sh` で撮り直した
 - 画面の字と comment に残っていた利用者の前の名「Product Manager」を、今の名「CEO」に替えた（roster の t-5gqy）。画面では、使用量の役割の名に重ねると出る説明（TPM・Auditor。日本語と英語）が替わる。ほかに docs の「画面」の音の節・code の comment・試験の comment と名。上流の定義から作った crate（`crates/*-client/`）と `model/` の定義は、上流の字のまま（`ci/gen.sh` で作り直す物で、手で直さない）
 
 ## 1.16.1
