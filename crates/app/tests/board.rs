@@ -542,12 +542,14 @@ fn 流れは_ほかの_project_の_tpm_へ送った物を_記録の_project_の_
     let harness = opened(&board);
     for text in [
         "w-garden の TPM → ほかの project の TPM",
-        "ほかの TPM への知らせ",
+        // 送り手 → 受け手の行の種類は、宛先の名を書かない（CEO の決め、t-nast confirm-9）。
+        "知らせ",
         // ほかの見出しは、記録の名のまま。
         "APP-12 → tpm",
     ] {
         assert!(has(&harness, text), "{text}");
     }
+    assert!(!has(&harness, "ほかの TPM への知らせ"));
 }
 
 /// `id` のメンバーに、待ちと、最後に道具を呼んだ時刻（今から何分前か）を付ける。
