@@ -302,6 +302,25 @@ kind-ask-director = Ask the Director
 kind-director-notify = Answer or notice from the Director
 kind-instruct = Instruction from the Director
 kind-report-director = Answer or notice to the Director
+
+# 現況の飛ぶ光の札（日本語の画面でも英語。宛先の名を書かない。CEO の決め、t-nast confirm-6）
+comet-ask = Ask
+comet-answer-or-notice = Answer or notice
+comet-instruction = Instruction
+comet-notice = Notice
+comet-brief = Brief
+comet-dismiss = Wrap-up
+comet-ask-review = Ask for review
+comet-done = Result
+comet-end = Wrapped up
+comet-review = Verdict
+comet-answer = Answer
+comet-merged = Merged
+comet-doc-fix = Doc fix
+comet-incident = Incident
+comet-note = Note
+comet-copy = Copy
+
 # The sender and recipient of a message to another project's TPM (both are tpm in the record).
 way-tpm-of = { $project } TPM
 way-other-tpm = another project's TPM

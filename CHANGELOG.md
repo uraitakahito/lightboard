@@ -5,6 +5,9 @@
 ## Unreleased
 
 - 上の帯に local-issues-view（課題の結びを見る画面）への link「課題の結び ↗」を token-usage-view の後に足した（roster の AI-121）。行き先は新しい任意の設定 `LIGHTBOARD_LOCAL_ISSUES_VIEW_LINK_URL`（`http://<host>:<port>`）で、無ければ link を出さない。
+- 現況: 答えを待つメンバーを、待つ相手で輪の面から浮かせた（レビュー待ち 1 段・TPM と Tech Lead 待ち 2 段・CEO の答えと手の待ち 3 段。1 段 40）。浮いた者から輪の面へ、待つ相手の色の細い糸を下ろす。手を動かしている者・作業中・許し待ち・ほかの待ちと、輪の真ん中の TPM・CEO の横・Director の輪の島は浮かない。目の大きさは浮く前の置き場で決め、浮いた分では引かない（roster の t-nast。CEO が選んだ proposal-30 の案 3・plan-13）
+- 現況: 飛ぶ光の札を、日本語の画面でも英語にし、宛先の名を外した（頼みはみな「Ask」、Director との答え・知らせは「Answer or notice」、Director の指示は「Instruction」、ほかの TPM への知らせは「Notice」、note・copy は「Note」「Copy」。名の無い見出しは今の英の字のまま）。一覧と課題の画面の字は替えない（roster の t-nast。CEO が選んだ proposal-31 の B・plan-13）
+- 説明の注: 光の強さ（`Ink`）の注を、滲ませる明るさの線（`finish.wgsl` の 0.25）に合わせた（roster の t-nast）
 
 ## 1.23.0
 

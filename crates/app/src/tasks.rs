@@ -474,6 +474,31 @@ pub fn kind(heading: &str) -> String {
     }
 }
 
+/// 現況の飛ぶ光の札の字。送りの種類だけを英語で言い、宛先の名を書かない（宛先は尾の行き先で読む。日本語の画面でも英語。
+/// CEO の決め、t-nast confirm-6）。一覧の字は [`kind`] のまま。知らない見出しは、書かれた字のまま。
+pub fn comet(heading: &str) -> String {
+    match heading {
+        "ask-pm" | "ask-ceo" | "ask-tpm" | "ask-devops" | "ask-lead" | ASK_OTHER_TPM
+        | ASK_DIRECTOR => t("comet-ask"),
+        DIRECTOR_NOTIFY | REPORT_DIRECTOR => t("comet-answer-or-notice"),
+        INSTRUCT => t("comet-instruction"),
+        "notify" | NOTIFY_OTHER_TPM => t("comet-notice"),
+        "brief" => t("comet-brief"),
+        "dismiss" => t("comet-dismiss"),
+        "ask-review" => t("comet-ask-review"),
+        "done" => t("comet-done"),
+        "end" => t("comet-end"),
+        "review" => t("comet-review"),
+        "answer" => t("comet-answer"),
+        "merged" => t("comet-merged"),
+        "doc-fix" => t("comet-doc-fix"),
+        "incident" => t("comet-incident"),
+        "note" => t("comet-note"),
+        "copy" => t("comet-copy"),
+        other => other.to_owned(),
+    }
+}
+
 /// 送り手と受け手の名。ほかの project の TPM メンバーへ送った物は、記録ではどちらも `tpm` なので、記録の project の TPM から、ほかの
 /// project の TPM へと書く（宛先の project は、記録に無い）。Director との見出しは、Director の側を「Director」と書く（上へ送る
 /// 物は受け手、下へ送る物は送り手）。`shared` は、project の名から省く頭。
@@ -585,5 +610,54 @@ impl Table<'_> {
             let head = marked(ui, &task.head, self.needle, colors.mute);
             ui.add(Label::new(head).truncate());
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Lang;
+
+    #[test]
+    fn 光の札は日英とも同じ英語で_宛先の名を書かない() {
+        let headings = [
+            ("ask-ceo", "Ask"),
+            ("ask-pm", "Ask"),
+            ("ask-tpm", "Ask"),
+            ("ask-devops", "Ask"),
+            ("ask-lead", "Ask"),
+            (ASK_OTHER_TPM, "Ask"),
+            (ASK_DIRECTOR, "Ask"),
+            (DIRECTOR_NOTIFY, "Answer or notice"),
+            (REPORT_DIRECTOR, "Answer or notice"),
+            (INSTRUCT, "Instruction"),
+            ("notify", "Notice"),
+            (NOTIFY_OTHER_TPM, "Notice"),
+            ("brief", "Brief"),
+            ("dismiss", "Wrap-up"),
+            ("ask-review", "Ask for review"),
+            ("done", "Result"),
+            ("end", "Wrapped up"),
+            ("review", "Verdict"),
+            ("answer", "Answer"),
+            ("merged", "Merged"),
+            ("doc-fix", "Doc fix"),
+            ("incident", "Incident"),
+            ("note", "Note"),
+            ("copy", "Copy"),
+        ];
+        for lang in [Lang::Ja, Lang::En] {
+            crate::i18n::set(lang);
+            for (heading, label) in headings {
+                let got = comet(heading);
+                assert_eq!(got, label, "{heading}");
+                for name in ["Director", "TPM", "DevOps", "CEO", "Tech Lead"] {
+                    assert!(!got.contains(name), "{heading}: {got}");
+                }
+            }
+            // 一覧の字は替えない。
+            assert_ne!(kind(ASK_DIRECTOR), comet(ASK_DIRECTOR));
+            assert_eq!(comet("unknown-heading"), "unknown-heading");
+        }
     }
 }
