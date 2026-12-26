@@ -9,12 +9,33 @@ use crate::scene::{Ink, Point, Scene, Spark};
 
 /// 1 つの輪に描く粒の数の上限。越えたら、粒 1 つを 2 件（ほか）にする。
 pub const MOST: usize = 120;
-/// 粒の昇る高さ（24 時間分）。
-const RISE: f32 = 260.0;
+/// 粒の昇る高さ（24 時間分）。Director の段（[`super::plan`] の高さ 175）に届かないように。
+const RISE: f32 = 120.0;
 
-/// 輪 1 つの粒の割り: 何件で粒 1 つか（1 か、上限を越えた時の件数）。
-pub fn per(total: usize) -> usize {
-    total.div_ceil(MOST).max(1)
+/// 輪 1 つの粒の割り: 何件で粒 1 つか。粒は種類と時間の升ごとに切り上げて数えるので、升ごとの粒の和が [`MOST`] 以下になる
+/// いちばん小さい割りにする（升は高々 72 なので、回しても軽い）。
+pub fn per(tally: &[&Tally]) -> usize {
+    let cells: Vec<usize> = tally.iter().flat_map(|t| t.hours.iter().copied()).collect();
+    let grains = |per: usize| cells.iter().map(|c| c.div_ceil(per)).sum::<usize>();
+    let total: usize = cells.iter().sum();
+    let mut per = total.div_ceil(MOST).max(1);
+    while grains(per) > MOST {
+        per += 1;
+    }
+    per
+}
+
+/// 輪のどれかで粒 1 つが 2 件以上になっていれば、その割りのいちばん大きい物（片付いた物の板の注に出す）。
+pub fn widest(tally: &[Tally]) -> Option<usize> {
+    let mut projects: Vec<&str> = tally.iter().map(|t| t.project.as_str()).collect();
+    projects.dedup();
+    let per = |project: &str| {
+        per(&tally
+            .iter()
+            .filter(|t| t.project == project)
+            .collect::<Vec<_>>())
+    };
+    projects.into_iter().map(per).max().filter(|per| *per > 1)
 }
 
 /// 種類の色。
@@ -28,8 +49,7 @@ fn color(kind: &str) -> Color32 {
 
 /// 輪（真ん中・半径）の上に、`tally` の粒を描く。`cut` は読み切れていない時（粒を淡くする）。
 pub fn draw(scene: &mut Scene, [x, y, z]: Point, radius: f32, tally: &[&Tally], cut: bool) {
-    let total: usize = tally.iter().flat_map(|t| &t.hours).sum();
-    let per = per(total);
+    let per = per(tally);
     let mut k = 0u32;
     for row in tally {
         let ink = Ink::new(color(&row.kind), if cut { 0.45 } else { 1.0 }, 2.2);
@@ -82,13 +102,30 @@ mod tests {
         let rows: Vec<&Tally> = rows.iter().collect();
         draw(&mut scene, [0.0; 3], 150.0, &rows, false);
         assert_eq!(scene.sparks.len(), 96);
-        assert_eq!(per(120), 1);
-        assert_eq!(per(121), 2);
+
         let mut many = Scene::default();
         let rows = [tally("merged", vec![10; 24])];
         let rows: Vec<&Tally> = rows.iter().collect();
         draw(&mut many, [0.0; 3], 150.0, &rows, false);
         assert_eq!(many.sparks.len(), 24 * 5);
+    }
+
+    #[test]
+    fn 升が等しく分かれていなくても_粒は上限を越えない() {
+        // 240 件を、3 種類 × 24 時間の 72 升に、48 升は 3 件・24 升は 4 件で。総数だけで割りを決めると 144 粒になる。
+        let three = |kind: &str| tally(kind, vec![3; 24]);
+        let rows = [three("merged"), three("done"), tally("review", vec![4; 24])];
+        let rows: Vec<&Tally> = rows.iter().collect();
+        let per = per(&rows);
+        let mut scene = Scene::default();
+        draw(&mut scene, [0.0; 3], 150.0, &rows, false);
+        assert!(scene.sparks.len() <= MOST, "{} {per}", scene.sparks.len());
+        assert_eq!(per, 3);
+        let mut few = tally("merged", vec![0; 24]);
+        few.hours[0] = 120;
+        assert_eq!(widest(&[few.clone()]), None);
+        few.hours[1] = 1;
+        assert_eq!(widest(&[few]), Some(2));
     }
 
     #[test]
@@ -101,7 +138,7 @@ mod tests {
         let rows: Vec<&Tally> = rows.iter().collect();
         draw(&mut scene, [0.0; 3], 150.0, &rows, true);
         let [new, old] = [&scene.sparks[0], &scene.sparks[1]];
-        assert!(old.from[1] > new.from[1] + 200.0);
+        assert!(old.from[1] > new.from[1] + 100.0);
         let faint = Ink::new(color("review"), 0.45, 2.2);
         assert_eq!(bytemuck::bytes_of(&new.ink), bytemuck::bytes_of(&faint));
     }

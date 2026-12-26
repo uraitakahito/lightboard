@@ -740,3 +740,4 @@ board-fold = { $name }をたたむ
 board-unfold = { $name }を開く
 board-ci-short = 走っている { $live }・落ちた { $failed }
 board-done-short = merge { $merged }・成果 { $done }
+board-done-grain = 図の粒は、多い輪では 1 つで { $per } 件まで

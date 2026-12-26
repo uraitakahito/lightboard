@@ -485,6 +485,10 @@ impl<'a> Lists<'a> {
         if done.cut {
             note(ui, t("board-cut"));
         }
+        // 図の粒が 1 件＝1 粒でない輪があれば、その割り（粒の数を件数と読み違えないように）。
+        if let Some(per) = super::motes::widest(&done.tally) {
+            note(ui, t_with("board-done-grain", [("per", per.into())]));
+        }
         for work in &done.recent {
             self.work(ui, work);
         }

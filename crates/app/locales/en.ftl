@@ -748,3 +748,4 @@ board-fold = Fold { $name }
 board-unfold = Open { $name }
 board-ci-short = { $live } running, { $failed } failed
 board-done-short = { $merged } merged, { $done } reports
+board-done-grain = On busy rings, one speck in the graph stands for up to { $per } items
