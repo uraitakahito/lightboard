@@ -234,6 +234,16 @@ impl ::aws_smithy_runtime_api::client::interceptors::Intercept
                 captured.insert("sessionRef", value);
             }
         }
+        if requested.should_capture("originalSha256") {
+            if let ::std::option::Option::Some(value) = input.original_sha256.as_deref() {
+                captured.insert("originalSha256", value);
+            }
+        }
+        if requested.should_capture("originalType") {
+            if let ::std::option::Option::Some(value) = input.original_type.as_deref() {
+                captured.insert("originalType", value);
+            }
+        }
 
         cfg.interceptor_state().store_put(captured);
         ::std::result::Result::Ok(())
@@ -420,6 +430,38 @@ impl ::aws_smithy_runtime_api::client::ser_de::SerializeRequest for CreateFileRe
                         query.push_kv(
                             "sessionRef",
                             &::aws_smithy_http::query::fmt_string(inner_11),
+                        );
+                    }
+                }
+                if let ::std::option::Option::Some(inner_12) = &_input.shrunk {
+                    {
+                        query.push_kv(
+                            "shrunk",
+                            ::aws_smithy_types::primitive::Encoder::from(*inner_12).encode(),
+                        );
+                    }
+                }
+                if let ::std::option::Option::Some(inner_13) = &_input.original_size {
+                    {
+                        query.push_kv(
+                            "originalSize",
+                            ::aws_smithy_types::primitive::Encoder::from(*inner_13).encode(),
+                        );
+                    }
+                }
+                if let ::std::option::Option::Some(inner_14) = &_input.original_sha256 {
+                    {
+                        query.push_kv(
+                            "originalSha256",
+                            &::aws_smithy_http::query::fmt_string(inner_14),
+                        );
+                    }
+                }
+                if let ::std::option::Option::Some(inner_15) = &_input.original_type {
+                    {
+                        query.push_kv(
+                            "originalType",
+                            &::aws_smithy_http::query::fmt_string(inner_15),
                         );
                     }
                 }
@@ -778,6 +820,26 @@ mod create_file_test {
             parsed.location,
             expected_output.location,
             "Unexpected value for `location`"
+        );
+        ::pretty_assertions::assert_eq!(
+            parsed.shrunk_at,
+            expected_output.shrunk_at,
+            "Unexpected value for `shrunk_at`"
+        );
+        ::pretty_assertions::assert_eq!(
+            parsed.original_size,
+            expected_output.original_size,
+            "Unexpected value for `original_size`"
+        );
+        ::pretty_assertions::assert_eq!(
+            parsed.original_sha256,
+            expected_output.original_sha256,
+            "Unexpected value for `original_sha256`"
+        );
+        ::pretty_assertions::assert_eq!(
+            parsed.original_type,
+            expected_output.original_type,
+            "Unexpected value for `original_type`"
         );
     }
 }

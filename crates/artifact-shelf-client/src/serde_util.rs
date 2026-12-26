@@ -281,6 +281,39 @@ pub(crate) fn get_page_facets_output_output_correct_errors(
     builder
 }
 
+pub(crate) fn get_shrink_status_output_output_correct_errors(
+    mut builder: crate::operation::get_shrink_status::builders::GetShrinkStatusOutputBuilder,
+) -> crate::operation::get_shrink_status::builders::GetShrinkStatusOutputBuilder {
+    if builder.enabled.is_none() {
+        builder.enabled = Some(Default::default())
+    }
+    if builder.running.is_none() {
+        builder.running = Some(Default::default())
+    }
+    if builder.threshold_bytes.is_none() {
+        builder.threshold_bytes = Some(Default::default())
+    }
+    if builder.quality.is_none() {
+        builder.quality = Some(Default::default())
+    }
+    if builder.age_days.is_none() {
+        builder.age_days = Some(Default::default())
+    }
+    if builder.pending_count.is_none() {
+        builder.pending_count = Some(Default::default())
+    }
+    if builder.pending_bytes.is_none() {
+        builder.pending_bytes = Some(Default::default())
+    }
+    if builder.shrunk_count.is_none() {
+        builder.shrunk_count = Some(Default::default())
+    }
+    if builder.saved_bytes.is_none() {
+        builder.saved_bytes = Some(Default::default())
+    }
+    builder
+}
+
 pub(crate) fn list_files_output_output_correct_errors(
     mut builder: crate::operation::list_files::builders::ListFilesOutputBuilder,
 ) -> crate::operation::list_files::builders::ListFilesOutputBuilder {
@@ -352,6 +385,30 @@ pub(crate) fn sender_correct_errors(
     }
     if builder.r#ref.is_none() {
         builder.r#ref = Some(Default::default())
+    }
+    builder
+}
+
+pub(crate) fn shrink_run_correct_errors(
+    mut builder: crate::types::builders::ShrinkRunBuilder,
+) -> crate::types::builders::ShrinkRunBuilder {
+    if builder.started_at.is_none() {
+        builder.started_at = Some(::aws_smithy_types::DateTime::from_fractional_secs(0, 0_f64))
+    }
+    if builder.finished_at.is_none() {
+        builder.finished_at = Some(::aws_smithy_types::DateTime::from_fractional_secs(0, 0_f64))
+    }
+    if builder.shrunk.is_none() {
+        builder.shrunk = Some(Default::default())
+    }
+    if builder.saved_bytes.is_none() {
+        builder.saved_bytes = Some(Default::default())
+    }
+    if builder.skipped.is_none() {
+        builder.skipped = Some(Default::default())
+    }
+    if builder.failed.is_none() {
+        builder.failed = Some(Default::default())
     }
     builder
 }

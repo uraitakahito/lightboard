@@ -17,6 +17,80 @@ pub struct Pages {
     pub counts: Option<Section<Counts>>,
     /// Key の file。project と Key を 1 つずつ選んだ、初めの答えにだけ在る。
     pub files: Option<Section<Files>>,
+    /// 置き場の縮め（古い画像を WebP にする。artifact-shelf 2.3.0 から）。初めの答えにだけ在る。縮めを持たない前の版の置き場では、
+    /// 読めなかった訳になる。
+    #[serde(default)]
+    pub shrink: Option<Section<Shrink>>,
+}
+
+/// 縮めが進んでいないと見る長さ（前に縮めた時刻から 2 日）。
+pub const SHRINK_STALE_MS: i64 = 2 * 24 * 60 * 60 * 1000;
+
+/// 置き場の縮めの今（artifact-shelf の `GET /api/shrink`）。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Shrink {
+    pub enabled: bool,
+    /// 縮め始める線（候補の大きさの合計）。
+    pub threshold_bytes: i64,
+    /// 今の候補（置いて日のたった、縮めていない png・jpg）の数と大きさ。
+    pub pending_count: i64,
+    pub pending_bytes: i64,
+    /// これまでに縮めた数と、減った大きさ。
+    pub shrunk_count: i64,
+    pub saved_bytes: i64,
+    /// 前に縮めた時刻。まだ縮めていなければ無い。
+    pub last_shrunk_at: Option<i64>,
+    /// 置き場が起きてから終えた、いちばん新しい回（起こし直すと無くなる）。
+    pub last_run: Option<ShrinkRun>,
+    /// 見立て（[`ShrinkState::judge`]。答えを組んだ時の時刻で）。
+    pub state: ShrinkState,
+}
+
+/// 縮めの 1 回。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ShrinkRun {
+    pub finished_at: i64,
+    pub shrunk: i64,
+    pub skipped: i64,
+    pub failed: i64,
+    /// 見終える前に止めた訳（`time-limit`・`closing`・`db: …`・`spawn: …`・`wait: …`）。
+    pub stopped: Option<String>,
+}
+
+/// 縮めの見立て。画面は、`Failed` と `Behind` を目立たせる。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ShrinkState {
+    /// 縮めを止めてある（設定）。
+    Off,
+    /// 前の回が落ちた（子が落ちた・DB や子の起こしの誤りで止まった）。
+    Failed,
+    /// 候補が線を越えているのに、2 日より長く縮めていない（Mac が止まっていた・縮めが動かない）。
+    Behind,
+    /// 動いている（候補が線の下なら、縮めないのが正しい）。
+    Fine,
+}
+
+impl ShrinkState {
+    /// 見立てる。`now` は UNIX のミリ秒。前に縮めた時刻が古いだけでは目立たせない（縮めは候補が線を越えた時だけ動くので、
+    /// 線の下なら何日も縮めないのが正しい）。
+    pub fn judge(shrink: &Shrink, now: i64) -> Self {
+        let broke = |run: &ShrinkRun| {
+            let stopped = run.stopped.as_deref();
+            run.failed > 0 || stopped.is_some_and(|why| why != "time-limit" && why != "closing")
+        };
+        let stale = shrink
+            .last_shrunk_at
+            .is_none_or(|at| now.saturating_sub(at) > SHRINK_STALE_MS);
+        match () {
+            _ if !shrink.enabled => Self::Off,
+            _ if shrink.last_run.as_ref().is_some_and(broke) => Self::Failed,
+            _ if shrink.pending_bytes > shrink.threshold_bytes && stale => Self::Behind,
+            _ => Self::Fine,
+        }
+    }
 }
 
 /// ページ 1 枚（本文は無い）。`path` で 1 つに決まる。

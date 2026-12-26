@@ -52,6 +52,7 @@ fn json(files: Option<Section<Files>>) -> Result<Vec<u8>, Failure> {
         reviews: Section::Ready(Vec::new()),
         counts: None,
         files,
+        shrink: None,
     };
     Ok(serde_json::to_vec(&answer).unwrap())
 }

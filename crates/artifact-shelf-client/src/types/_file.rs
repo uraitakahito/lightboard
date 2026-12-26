@@ -38,6 +38,14 @@ pub struct File {
     pub path: ::std::string::String,
     /// 送り手。付随する id を書いて置いた時だけ。
     pub sender: ::std::option::Option<crate::types::Sender>,
+    /// 置き場が縮めた時刻（2.3.0 から。置いて日のたった png・jpg を WebP にした物だけ）。縮めた file の `type`・`size`・`sha256` は 縮めた物（`type` は `image/webp`）。名・拡張子・番号・URL は替わらない。
+    pub shrunk_at: ::std::option::Option<::aws_smithy_types::DateTime>,
+    /// 縮めた file の、縮める前の byte の数（分かる物だけ）。
+    pub original_size: ::std::option::Option<i64>,
+    /// 縮めた file の、縮める前の SHA-256（分かる物だけ）。
+    pub original_sha256: ::std::option::Option<::std::string::String>,
+    /// 縮めた file の、縮める前の `Content-Type`（分かる物だけ）。
+    pub original_type: ::std::option::Option<::std::string::String>,
 }
 impl File {
     /// URL の 1 段になる字（project・key）: 英数字と `.`・`_`・`-` で 255 字まで。
@@ -110,6 +118,22 @@ impl File {
     pub fn sender(&self) -> ::std::option::Option<&crate::types::Sender> {
         self.sender.as_ref()
     }
+    /// 置き場が縮めた時刻（2.3.0 から。置いて日のたった png・jpg を WebP にした物だけ）。縮めた file の `type`・`size`・`sha256` は 縮めた物（`type` は `image/webp`）。名・拡張子・番号・URL は替わらない。
+    pub fn shrunk_at(&self) -> ::std::option::Option<&::aws_smithy_types::DateTime> {
+        self.shrunk_at.as_ref()
+    }
+    /// 縮めた file の、縮める前の byte の数（分かる物だけ）。
+    pub fn original_size(&self) -> ::std::option::Option<i64> {
+        self.original_size
+    }
+    /// 縮めた file の、縮める前の SHA-256（分かる物だけ）。
+    pub fn original_sha256(&self) -> ::std::option::Option<&str> {
+        self.original_sha256.as_deref()
+    }
+    /// 縮めた file の、縮める前の `Content-Type`（分かる物だけ）。
+    pub fn original_type(&self) -> ::std::option::Option<&str> {
+        self.original_type.as_deref()
+    }
 }
 impl File {
     /// Creates a new builder-style object to manufacture [`File`](crate::types::File).
@@ -137,6 +161,10 @@ pub struct FileBuilder {
     pub(crate) created_at: ::std::option::Option<::aws_smithy_types::DateTime>,
     pub(crate) path: ::std::option::Option<::std::string::String>,
     pub(crate) sender: ::std::option::Option<crate::types::Sender>,
+    pub(crate) shrunk_at: ::std::option::Option<::aws_smithy_types::DateTime>,
+    pub(crate) original_size: ::std::option::Option<i64>,
+    pub(crate) original_sha256: ::std::option::Option<::std::string::String>,
+    pub(crate) original_type: ::std::option::Option<::std::string::String>,
 }
 impl FileBuilder {
     /// URL の 1 段になる字（project・key）: 英数字と `.`・`_`・`-` で 255 字まで。
@@ -360,6 +388,77 @@ impl FileBuilder {
     pub fn get_sender(&self) -> &::std::option::Option<crate::types::Sender> {
         &self.sender
     }
+    /// 置き場が縮めた時刻（2.3.0 から。置いて日のたった png・jpg を WebP にした物だけ）。縮めた file の `type`・`size`・`sha256` は 縮めた物（`type` は `image/webp`）。名・拡張子・番号・URL は替わらない。
+    pub fn shrunk_at(mut self, input: ::aws_smithy_types::DateTime) -> Self {
+        self.shrunk_at = ::std::option::Option::Some(input);
+        self
+    }
+    /// 置き場が縮めた時刻（2.3.0 から。置いて日のたった png・jpg を WebP にした物だけ）。縮めた file の `type`・`size`・`sha256` は 縮めた物（`type` は `image/webp`）。名・拡張子・番号・URL は替わらない。
+    pub fn set_shrunk_at(
+        mut self,
+        input: ::std::option::Option<::aws_smithy_types::DateTime>,
+    ) -> Self {
+        self.shrunk_at = input;
+        self
+    }
+    /// 置き場が縮めた時刻（2.3.0 から。置いて日のたった png・jpg を WebP にした物だけ）。縮めた file の `type`・`size`・`sha256` は 縮めた物（`type` は `image/webp`）。名・拡張子・番号・URL は替わらない。
+    pub fn get_shrunk_at(&self) -> &::std::option::Option<::aws_smithy_types::DateTime> {
+        &self.shrunk_at
+    }
+    /// 縮めた file の、縮める前の byte の数（分かる物だけ）。
+    pub fn original_size(mut self, input: i64) -> Self {
+        self.original_size = ::std::option::Option::Some(input);
+        self
+    }
+    /// 縮めた file の、縮める前の byte の数（分かる物だけ）。
+    pub fn set_original_size(mut self, input: ::std::option::Option<i64>) -> Self {
+        self.original_size = input;
+        self
+    }
+    /// 縮めた file の、縮める前の byte の数（分かる物だけ）。
+    pub fn get_original_size(&self) -> &::std::option::Option<i64> {
+        &self.original_size
+    }
+    /// 縮めた file の、縮める前の SHA-256（分かる物だけ）。
+    pub fn original_sha256(
+        mut self,
+        input: impl ::std::convert::Into<::std::string::String>,
+    ) -> Self {
+        self.original_sha256 = ::std::option::Option::Some(input.into());
+        self
+    }
+    /// 縮めた file の、縮める前の SHA-256（分かる物だけ）。
+    pub fn set_original_sha256(
+        mut self,
+        input: ::std::option::Option<::std::string::String>,
+    ) -> Self {
+        self.original_sha256 = input;
+        self
+    }
+    /// 縮めた file の、縮める前の SHA-256（分かる物だけ）。
+    pub fn get_original_sha256(&self) -> &::std::option::Option<::std::string::String> {
+        &self.original_sha256
+    }
+    /// 縮めた file の、縮める前の `Content-Type`（分かる物だけ）。
+    pub fn original_type(
+        mut self,
+        input: impl ::std::convert::Into<::std::string::String>,
+    ) -> Self {
+        self.original_type = ::std::option::Option::Some(input.into());
+        self
+    }
+    /// 縮めた file の、縮める前の `Content-Type`（分かる物だけ）。
+    pub fn set_original_type(
+        mut self,
+        input: ::std::option::Option<::std::string::String>,
+    ) -> Self {
+        self.original_type = input;
+        self
+    }
+    /// 縮めた file の、縮める前の `Content-Type`（分かる物だけ）。
+    pub fn get_original_type(&self) -> &::std::option::Option<::std::string::String> {
+        &self.original_type
+    }
     /// Consumes the builder and constructs a [`File`](crate::types::File).
     /// This method will fail if any of the following fields are not set:
     /// - [`project`](crate::types::builders::FileBuilder::project)
@@ -452,6 +551,10 @@ impl FileBuilder {
                 )
             })?,
             sender: self.sender,
+            shrunk_at: self.shrunk_at,
+            original_size: self.original_size,
+            original_sha256: self.original_sha256,
+            original_type: self.original_type,
         })
     }
 }

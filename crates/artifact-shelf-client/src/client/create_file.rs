@@ -16,6 +16,10 @@ impl super::Client {
     ///   - [`body(Blob)`](crate::operation::create_file::builders::CreateFileFluentBuilder::body) / [`set_body(Option<Blob>)`](crate::operation::create_file::builders::CreateFileFluentBuilder::set_body):<br>required: **true**<br>file の中身（空は 400。16 MiB まで）。<br>
     ///   - [`session_issuer(impl Into<String>)`](crate::operation::create_file::builders::CreateFileFluentBuilder::session_issuer) / [`set_session_issuer(Option<String>)`](crate::operation::create_file::builders::CreateFileFluentBuilder::set_session_issuer):<br>required: **false**<br>付随する id を出した物（`sessionRef` と組。片方だけは 400）。<br>
     ///   - [`session_ref(impl Into<String>)`](crate::operation::create_file::builders::CreateFileFluentBuilder::session_ref) / [`set_session_ref(Option<String>)`](crate::operation::create_file::builders::CreateFileFluentBuilder::set_session_ref):<br>required: **false**<br>付随する id（`種類:値`。`sessionIssuer` と組。片方だけは 400）。<br>
+    ///   - [`shrunk(bool)`](crate::operation::create_file::builders::CreateFileFluentBuilder::shrunk) / [`set_shrunk(Option<bool>)`](crate::operation::create_file::builders::CreateFileFluentBuilder::set_shrunk):<br>required: **false**<br>取り込みの時だけ: 置き場が縮めた file（名は `.png`・`.jpg`・`.jpeg`、中身は WebP）を、縮めた物のまま置く。 `true` の時は、`Content-Type` が `image/webp` で中身の頭が WebP の物だけを受ける（ほかは 415）。返す時の `Content-Type` は `image/webp` で、縮めた印（`shrunkAt`）が付き、二度と縮めない。`false` か無ければ、今までどおり拡張子の種類で見る。<br>
+    ///   - [`original_size(i64)`](crate::operation::create_file::builders::CreateFileFluentBuilder::original_size) / [`set_original_size(Option<i64>)`](crate::operation::create_file::builders::CreateFileFluentBuilder::set_original_size):<br>required: **false**<br>`shrunk` の時だけ: 縮める前の byte の数（分かれば）。<br>
+    ///   - [`original_sha256(impl Into<String>)`](crate::operation::create_file::builders::CreateFileFluentBuilder::original_sha256) / [`set_original_sha256(Option<String>)`](crate::operation::create_file::builders::CreateFileFluentBuilder::set_original_sha256):<br>required: **false**<br>`shrunk` の時だけ: 縮める前の SHA-256（16 進の小文字。分かれば）。<br>
+    ///   - [`original_type(impl Into<String>)`](crate::operation::create_file::builders::CreateFileFluentBuilder::original_type) / [`set_original_type(Option<String>)`](crate::operation::create_file::builders::CreateFileFluentBuilder::set_original_type):<br>required: **false**<br>`shrunk` の時だけ: 縮める前の `Content-Type`（`image/png` か `image/jpeg`。分かれば）。<br>
     /// - On success, responds with [`CreateFileOutput`](crate::operation::create_file::CreateFileOutput) with field(s):
     ///   - [`project(String)`](crate::operation::create_file::CreateFileOutput::project): URL の 1 段になる字（project・key）: 英数字と `.`・`_`・`-` で 255 字まで。
     ///   - [`key(String)`](crate::operation::create_file::CreateFileOutput::key): URL の 1 段になる字（project・key）: 英数字と `.`・`_`・`-` で 255 字まで。
@@ -32,6 +36,10 @@ impl super::Client {
     ///   - [`sender(Option<Sender>)`](crate::operation::create_file::CreateFileOutput::sender): 送り手。付随する id を書いて置いた時だけ。
     ///   - [`url(String)`](crate::operation::create_file::CreateFileOutput::url): 要求の `Host` で組んだ、file の URL。
     ///   - [`location(String)`](crate::operation::create_file::CreateFileOutput::location): `url` と同じ。
+    ///   - [`shrunk_at(Option<DateTime>)`](crate::operation::create_file::CreateFileOutput::shrunk_at): 置き場が縮めた時刻（2.3.0 から。置いて日のたった png・jpg を WebP にした物だけ）。縮めた file の `type`・`size`・`sha256` は 縮めた物（`type` は `image/webp`）。名・拡張子・番号・URL は替わらない。
+    ///   - [`original_size(Option<i64>)`](crate::operation::create_file::CreateFileOutput::original_size): 縮めた file の、縮める前の byte の数（分かる物だけ）。
+    ///   - [`original_sha256(Option<String>)`](crate::operation::create_file::CreateFileOutput::original_sha256): 縮めた file の、縮める前の SHA-256（分かる物だけ）。
+    ///   - [`original_type(Option<String>)`](crate::operation::create_file::CreateFileOutput::original_type): 縮めた file の、縮める前の `Content-Type`（分かる物だけ）。
     /// - On failure, responds with [`SdkError<CreateFileError>`](crate::operation::create_file::CreateFileError)
     pub fn create_file(&self) -> crate::operation::create_file::builders::CreateFileFluentBuilder {
         crate::operation::create_file::builders::CreateFileFluentBuilder::new(self.handle.clone())

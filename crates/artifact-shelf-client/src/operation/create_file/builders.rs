@@ -311,4 +311,72 @@ impl CreateFileFluentBuilder {
     pub fn get_session_ref(&self) -> &::std::option::Option<::std::string::String> {
         self.inner.get_session_ref()
     }
+    /// 取り込みの時だけ: 置き場が縮めた file（名は `.png`・`.jpg`・`.jpeg`、中身は WebP）を、縮めた物のまま置く。 `true` の時は、`Content-Type` が `image/webp` で中身の頭が WebP の物だけを受ける（ほかは 415）。返す時の `Content-Type` は `image/webp` で、縮めた印（`shrunkAt`）が付き、二度と縮めない。`false` か無ければ、今までどおり拡張子の種類で見る。
+    pub fn shrunk(mut self, input: bool) -> Self {
+        self.inner = self.inner.shrunk(input);
+        self
+    }
+    /// 取り込みの時だけ: 置き場が縮めた file（名は `.png`・`.jpg`・`.jpeg`、中身は WebP）を、縮めた物のまま置く。 `true` の時は、`Content-Type` が `image/webp` で中身の頭が WebP の物だけを受ける（ほかは 415）。返す時の `Content-Type` は `image/webp` で、縮めた印（`shrunkAt`）が付き、二度と縮めない。`false` か無ければ、今までどおり拡張子の種類で見る。
+    pub fn set_shrunk(mut self, input: ::std::option::Option<bool>) -> Self {
+        self.inner = self.inner.set_shrunk(input);
+        self
+    }
+    /// 取り込みの時だけ: 置き場が縮めた file（名は `.png`・`.jpg`・`.jpeg`、中身は WebP）を、縮めた物のまま置く。 `true` の時は、`Content-Type` が `image/webp` で中身の頭が WebP の物だけを受ける（ほかは 415）。返す時の `Content-Type` は `image/webp` で、縮めた印（`shrunkAt`）が付き、二度と縮めない。`false` か無ければ、今までどおり拡張子の種類で見る。
+    pub fn get_shrunk(&self) -> &::std::option::Option<bool> {
+        self.inner.get_shrunk()
+    }
+    /// `shrunk` の時だけ: 縮める前の byte の数（分かれば）。
+    pub fn original_size(mut self, input: i64) -> Self {
+        self.inner = self.inner.original_size(input);
+        self
+    }
+    /// `shrunk` の時だけ: 縮める前の byte の数（分かれば）。
+    pub fn set_original_size(mut self, input: ::std::option::Option<i64>) -> Self {
+        self.inner = self.inner.set_original_size(input);
+        self
+    }
+    /// `shrunk` の時だけ: 縮める前の byte の数（分かれば）。
+    pub fn get_original_size(&self) -> &::std::option::Option<i64> {
+        self.inner.get_original_size()
+    }
+    /// `shrunk` の時だけ: 縮める前の SHA-256（16 進の小文字。分かれば）。
+    pub fn original_sha256(
+        mut self,
+        input: impl ::std::convert::Into<::std::string::String>,
+    ) -> Self {
+        self.inner = self.inner.original_sha256(input.into());
+        self
+    }
+    /// `shrunk` の時だけ: 縮める前の SHA-256（16 進の小文字。分かれば）。
+    pub fn set_original_sha256(
+        mut self,
+        input: ::std::option::Option<::std::string::String>,
+    ) -> Self {
+        self.inner = self.inner.set_original_sha256(input);
+        self
+    }
+    /// `shrunk` の時だけ: 縮める前の SHA-256（16 進の小文字。分かれば）。
+    pub fn get_original_sha256(&self) -> &::std::option::Option<::std::string::String> {
+        self.inner.get_original_sha256()
+    }
+    /// `shrunk` の時だけ: 縮める前の `Content-Type`（`image/png` か `image/jpeg`。分かれば）。
+    pub fn original_type(
+        mut self,
+        input: impl ::std::convert::Into<::std::string::String>,
+    ) -> Self {
+        self.inner = self.inner.original_type(input.into());
+        self
+    }
+    /// `shrunk` の時だけ: 縮める前の `Content-Type`（`image/png` か `image/jpeg`。分かれば）。
+    pub fn set_original_type(
+        mut self,
+        input: ::std::option::Option<::std::string::String>,
+    ) -> Self {
+        self.inner = self.inner.set_original_type(input);
+        self
+    }
+    /// `shrunk` の時だけ: 縮める前の `Content-Type`（`image/png` か `image/jpeg`。分かれば）。
+    pub fn get_original_type(&self) -> &::std::option::Option<::std::string::String> {
+        self.inner.get_original_type()
+    }
 }

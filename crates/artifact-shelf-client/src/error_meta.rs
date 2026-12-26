@@ -487,6 +487,54 @@ impl From<crate::operation::get_page_facets::GetPageFacetsError> for Error {
 impl<R>
     From<
         ::aws_smithy_runtime_api::client::result::SdkError<
+            crate::operation::get_shrink_status::GetShrinkStatusError,
+            R,
+        >,
+    > for Error
+where
+    R: Send + Sync + std::fmt::Debug + 'static,
+{
+    fn from(
+        err: ::aws_smithy_runtime_api::client::result::SdkError<
+            crate::operation::get_shrink_status::GetShrinkStatusError,
+            R,
+        >,
+    ) -> Self {
+        match err {
+            ::aws_smithy_runtime_api::client::result::SdkError::ServiceError(context) => {
+                Self::from(context.into_err())
+            }
+            _ => Error::Unhandled(crate::error::sealed_unhandled::Unhandled {
+                meta: ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(&err).clone(),
+                source: err.into(),
+            }),
+        }
+    }
+}
+impl From<crate::operation::get_shrink_status::GetShrinkStatusError> for Error {
+    fn from(err: crate::operation::get_shrink_status::GetShrinkStatusError) -> Self {
+        match err {
+            crate::operation::get_shrink_status::GetShrinkStatusError::Unavailable(inner) => {
+                Error::Unavailable(inner)
+            }
+            crate::operation::get_shrink_status::GetShrinkStatusError::InternalError(inner) => {
+                Error::InternalError(inner)
+            }
+            crate::operation::get_shrink_status::GetShrinkStatusError::Forbidden(inner) => {
+                Error::Forbidden(inner)
+            }
+            crate::operation::get_shrink_status::GetShrinkStatusError::PayloadTooLarge(inner) => {
+                Error::PayloadTooLarge(inner)
+            }
+            crate::operation::get_shrink_status::GetShrinkStatusError::Unhandled(inner) => {
+                Error::Unhandled(inner)
+            }
+        }
+    }
+}
+impl<R>
+    From<
+        ::aws_smithy_runtime_api::client::result::SdkError<
             crate::operation::list_files::ListFilesError,
             R,
         >,

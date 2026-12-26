@@ -149,6 +149,8 @@ mod get_health;
 
 mod get_page_facets;
 
+mod get_shrink_status;
+
 mod list_files;
 
 mod list_pages;
