@@ -1,0 +1,108 @@
+//! 片付いた仕事の粒（roster の t-nast。CEO が選んだ proposal-14 の案 2）: 直近 24 時間に片付いた物 1 件につき、その班の輪の
+//! 上に光の粒 1 つ。色は種類（merge は緑・成果は青・判定は紫）、高さは古さ（古いほど高い）。
+use std::f32::consts::TAU;
+
+use egui::Color32;
+use lightboard_core::board::Tally;
+
+use crate::scene::{Ink, Point, Scene, Spark};
+
+/// 1 つの輪に描く粒の数の上限。越えたら、粒 1 つを 2 件（ほか）にする。
+pub const MOST: usize = 120;
+/// 粒の昇る高さ（24 時間分）。
+const RISE: f32 = 260.0;
+
+/// 輪 1 つの粒の割り: 何件で粒 1 つか（1 か、上限を越えた時の件数）。
+pub fn per(total: usize) -> usize {
+    total.div_ceil(MOST).max(1)
+}
+
+/// 種類の色。
+fn color(kind: &str) -> Color32 {
+    match kind {
+        "merged" => Color32::from_rgb(90, 230, 150),
+        "done" => Color32::from_rgb(130, 190, 255),
+        _ => Color32::from_rgb(190, 150, 255),
+    }
+}
+
+/// 輪（真ん中・半径）の上に、`tally` の粒を描く。`cut` は読み切れていない時（粒を淡くする）。
+pub fn draw(scene: &mut Scene, [x, y, z]: Point, radius: f32, tally: &[&Tally], cut: bool) {
+    let total: usize = tally.iter().flat_map(|t| &t.hours).sum();
+    let per = per(total);
+    let mut k = 0u32;
+    for row in tally {
+        let ink = Ink::new(color(&row.kind), if cut { 0.45 } else { 1.0 }, 2.2);
+        for (hour, count) in row.hours.iter().enumerate() {
+            for _ in 0..count.div_ceil(per) {
+                k += 1;
+                let (a, d) = (rand(k) * TAU, radius * 0.7 * rand(k + 7).sqrt());
+                let age = (hour as f32 + rand(k + 11)) / 24.0;
+                let h = y + 30.0 + RISE * age;
+                let from = [x + d * a.cos(), h, z + d * a.sin()];
+                scene.sparks.push(Spark {
+                    from,
+                    phase: rand(k + 3),
+                    bend: [from[0], h + 6.0, from[2]],
+                    radius: 3.4,
+                    to: [from[0], h + 10.0, from[2]],
+                    speed: 0.05,
+                    ink,
+                });
+            }
+        }
+    }
+}
+
+/// 決まった並びの 0〜1（粒の置き場が、描くたびに替わらないように）。
+fn rand(n: u32) -> f32 {
+    let mut x = n.wrapping_mul(0x9E37_79B9) ^ 0x85EB_CA6B;
+    x ^= x >> 15;
+    x = x.wrapping_mul(0x2C1B_3C6D);
+    x ^= x >> 12;
+    (x & 0xFFFF) as f32 / 65535.0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tally(kind: &str, hours: Vec<usize>) -> Tally {
+        Tally {
+            project: "p".to_owned(),
+            kind: kind.to_owned(),
+            hours,
+        }
+    }
+
+    #[test]
+    fn 片付いた物_1_件につき粒_1_つで_上限を越えたら_1_粒を_2_件にする() {
+        let mut scene = Scene::default();
+        let rows = [tally("merged", vec![3; 24]), tally("done", vec![1; 24])];
+        let rows: Vec<&Tally> = rows.iter().collect();
+        draw(&mut scene, [0.0; 3], 150.0, &rows, false);
+        assert_eq!(scene.sparks.len(), 96);
+        assert_eq!(per(120), 1);
+        assert_eq!(per(121), 2);
+        let mut many = Scene::default();
+        let rows = [tally("merged", vec![10; 24])];
+        let rows: Vec<&Tally> = rows.iter().collect();
+        draw(&mut many, [0.0; 3], 150.0, &rows, false);
+        assert_eq!(many.sparks.len(), 24 * 5);
+    }
+
+    #[test]
+    fn 古い物ほど高く_読み切れていない時は淡い() {
+        let mut scene = Scene::default();
+        let mut hours = vec![0; 24];
+        hours[0] = 1;
+        hours[23] = 1;
+        let rows = [tally("review", hours)];
+        let rows: Vec<&Tally> = rows.iter().collect();
+        draw(&mut scene, [0.0; 3], 150.0, &rows, true);
+        let [new, old] = [&scene.sparks[0], &scene.sparks[1]];
+        assert!(old.from[1] > new.from[1] + 200.0);
+        let faint = Ink::new(color("review"), 0.45, 2.2);
+        assert_eq!(bytemuck::bytes_of(&new.ink), bytemuck::bytes_of(&faint));
+    }
+}

@@ -17,6 +17,7 @@ use lightboard_core::tasks::{Answerer, Status};
 use super::crown;
 use super::href;
 use super::lists::Lists;
+use super::motes;
 use super::plan::{Hub, Island, Plan, plan, role};
 use super::routes::{Run, Shown};
 use super::turns;
@@ -437,6 +438,7 @@ impl Map {
         let flow = board.messages.ready();
         self.ground(&mut scene, members);
         self.crowns(&mut scene, members, board, time);
+        self.motes(&mut scene, board);
         for hub in &self.plan.hubs {
             ring(
                 &mut scene,
@@ -491,6 +493,21 @@ impl Map {
             if top {
                 crown::crown(scene, self.crown, hub.at, hub.radius, floor, time, &counts);
             }
+        }
+    }
+
+    /// 片付いた仕事の粒（[`motes`]）。輪ごとに、その project の数から描く。
+    fn motes(&self, scene: &mut Scene, board: &Board) {
+        let Some(done) = board.work.ready() else {
+            return;
+        };
+        for hub in &self.plan.hubs {
+            let rows: Vec<_> = done
+                .tally
+                .iter()
+                .filter(|row| row.project == hub.project)
+                .collect();
+            motes::draw(scene, hub.at, hub.radius, &rows, done.cut);
         }
     }
 

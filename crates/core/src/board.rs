@@ -14,7 +14,7 @@
 //! - **待ち**は、メンバーが自分で言う、今していることか待っている物の字（castlist が、セッションごとに最後の 1 つを持つ）。**止まって
 //!   いる時間**は、最後に道具を呼んだ時刻と、待ちを替えた時刻の、新しい方から数える（[`still`]）。
 //! - **返事待ち**は、課題の一覧と同じ期間・同じ計算（[`crate::tasks::summarize`]）。メンバーの居る課題だけを返す。
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use serde::{Deserialize, Serialize};
 
@@ -30,6 +30,8 @@ use crate::tasks::{Answerer, Left, Status, folder_name, line, summarize};
 /// 流れに出すメッセージの数と、片付いた物の数。
 const FLOW: usize = 80;
 const DONE: usize = 60;
+/// 1 時間（ミリ秒）。
+const HOUR_MS: i64 = 60 * 60 * 1000;
 
 /// TPM の宛先の名と、役割の名。
 const TPM: &str = "tpm";
@@ -327,6 +329,20 @@ pub struct Done {
     pub cut: bool,
     /// 新しい順。`incident` は入れない（片付いた物ではない）。
     pub recent: Vec<Work>,
+    /// project ごと・種類ごとの、1 時間ごとの数（`recent` は 60 件までなので、1 日分の粒はこれで描く）。切る前の全部の行から
+    /// 数える。`incident` と、project の分からない行は入れない。
+    pub tally: Vec<Tally>,
+}
+
+/// 片付いた物の、project と種類ごとの数。
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Tally {
+    /// 輪の project の名（メンバーの `project` と同じ形）。
+    pub project: String,
+    pub kind: String,
+    /// 1 時間ごとの数（24 個。0 が今から 1 時間前まで、23 が 23〜24 時間前）。
+    pub hours: Vec<usize>,
 }
 
 /// 仕事の記録 1 つ。
@@ -344,6 +360,8 @@ pub struct Work {
     pub verdict: Option<String>,
     /// PR かページの URL。
     pub target: Option<String>,
+    /// 送ったセッションの居た project（輪の project の名の形）。前の記録・ラベルの無い行は無い。
+    pub project: Option<String>,
 }
 
 /// 読んだ物。読めなければ、その訳。
@@ -393,7 +411,7 @@ pub fn build(source: Source) -> Board {
         members,
         pages: source.pages,
         ci: source.ci,
-        work: source.work.map(|(work, cut)| done(work, cut)),
+        work: source.work.map(|(work, cut)| done(work, cut, source.now)),
     }
 }
 
@@ -735,11 +753,12 @@ fn other_tpm(people: &People, project: &str, to: &str, to_project: Option<&str>)
     to_project.and_then(|p| people.find(p, TPM))
 }
 
-fn done(mut work: Vec<Work>, cut: bool) -> Done {
+fn done(mut work: Vec<Work>, cut: bool, now: i64) -> Done {
     let count = |kind: &str| work.iter().filter(|row| row.kind == kind).count();
     let (merged, done) = (count("merged"), count("done"));
     let (reviews, incidents) = (count("review"), count("incident"));
     work.retain(|row| row.kind != "incident");
+    let tally = tally(&work, now);
     work.sort_by(|a, b| (b.at, &b.id).cmp(&(a.at, &a.id)));
     work.truncate(DONE);
     Done {
@@ -749,5 +768,28 @@ fn done(mut work: Vec<Work>, cut: bool) -> Done {
         incidents,
         cut,
         recent: work,
+        tally,
     }
+}
+
+/// project・種類ごとの、1 時間ごとの数（[`Done::tally`]）。直近 24 時間の外の行は数えない。
+fn tally(work: &[Work], now: i64) -> Vec<Tally> {
+    let mut out = BTreeMap::<(&str, &str), Vec<usize>>::new();
+    for row in work {
+        let Some(project) = row.project.as_deref() else {
+            continue;
+        };
+        let hour = (now - row.at).max(0) / HOUR_MS;
+        let Ok(hour @ 0..24) = usize::try_from(hour) else {
+            continue;
+        };
+        out.entry((project, &row.kind))
+            .or_insert_with(|| vec![0; 24])[hour] += 1;
+    }
+    let tally = out.into_iter().map(|((project, kind), hours)| Tally {
+        project: project.to_owned(),
+        kind: kind.to_owned(),
+        hours,
+    });
+    tally.collect()
 }

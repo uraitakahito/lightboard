@@ -4,6 +4,7 @@
 
 ## Unreleased
 
+- 現況: 輪の上に、その班の直近 24 時間に片付いた物（merge・成果・判定）1 件につき光の粒 1 つを浮かべる（色は種類、古いほど高い。roster の t-nast。CEO が選んだ proposal-14 の案 2）。`GET /api/board` の片付いた物（`work`）に、project・種類ごとの 1 時間ごとの数 `tally` と、記録 1 つずつの `project`（送ったセッションのラベル `tpm.project` から）を足した。`recent` は今までどおり 60 件までで、粒は `tally` から描く
 - 現況: 目の角度を下げた（見下ろす角を浅くし、段の上下が読めるように。roster の t-nast。proposal-4 の A）。Director の段の板を明るくした
 - 現況: 輪ごとに、縁の少し外に陣の円を 1 本引く（Director の段は金、ほかは青。目盛り・星形は描かない。roster の t-nast）
 - 現況: Director の段に形を重ねる。既定は「天球儀の環」（環の上の光の玉が手を動かしている者の数。5 人を超えたら 5 人ごとに大きい玉）、設定（⚙）の「現況」で「円盤と柱」（縁の灯が Director への依頼の数。古いほど橙）に替えられる（円盤の縁は灯の所を切り、円盤と柱の時は Director の段に陣の円を重ねない）。選んだ形は、この browser の設定に覚える（roster の t-nast。CEO が選んだ proposal-11 の案 1・3 と proposal-18 の 1-A(iii)・3-B(ii)）

@@ -7,6 +7,7 @@ mod crown;
 mod dest;
 mod lists;
 mod map;
+mod motes;
 pub mod plan;
 mod routes;
 mod turns;
