@@ -1007,8 +1007,11 @@ impl Map {
         time: f64,
     ) {
         // 先に飛び立った物の札を先に置き、後の札が重なるなら出さない（遅く飛ぶと、同じ時に飛ぶ物が増えるため）。
+        // 並びは届いた束の順なので、飛び立った時で並べ直す。
+        let mut flights: Vec<&Flight> = self.flights.iter().collect();
+        flights.sort_by(|a, b| a.start.total_cmp(&b.start));
         let mut placed: Vec<Rect> = Vec::new();
-        for flight in &self.flights {
+        for flight in flights {
             let share = (time - flight.start) / FLY;
             if !(0.0..1.0).contains(&share) {
                 continue;
@@ -1027,10 +1030,7 @@ impl Map {
             if rects.iter().any(|card| card.intersects(rect.expand(6.0))) {
                 continue;
             }
-            if placed
-                .iter()
-                .any(|other| other.intersects(rect.expand(4.0)))
-            {
+            if !clear_of(rect, &placed) {
                 continue;
             }
             placed.push(rect);
@@ -1537,6 +1537,13 @@ fn arc(scene: &mut Scene, [from, bend, to]: [Point; 3], radius: f32, ink: Ink, d
     scene.beams.extend(pieces);
 }
 
+/// 飛ぶ光の札 `rect` が、先に置いた札 `placed` のどれとも重ならないか（間を 4px 空ける）。
+fn clear_of(rect: Rect, placed: &[Rect]) -> bool {
+    !placed
+        .iter()
+        .any(|other| other.intersects(rect.expand(4.0)))
+}
+
 /// ゆっくり出て、ゆっくり着く。
 fn ease(t: f32) -> f32 {
     t * t * (3.0 - 2.0 * t)
@@ -1642,6 +1649,22 @@ mod tests {
     use lightboard_core::tasks::Status;
 
     use super::*;
+
+    #[test]
+    fn 飛ぶ光の札は_先に置いた札と重なれば出さず_離れていれば出す() {
+        let first = Rect::from_min_size(pos2(100.0, 100.0), vec2(40.0, 16.0));
+        let near = first.translate(vec2(20.0, 6.0));
+        let touching = first.translate(vec2(42.0, 0.0));
+        let far = first.translate(vec2(80.0, 0.0));
+        assert!(clear_of(first, &[]));
+        assert!(!clear_of(near, &[first]));
+        assert!(
+            !clear_of(touching, &[first]),
+            "4px より近ければ重なりと見る"
+        );
+        assert!(clear_of(far, &[first]));
+        assert!(!clear_of(far, &[first, far.translate(vec2(10.0, 0.0))]));
+    }
 
     #[test]
     fn 名札の置き場は_斜め上の横から試し_立体の円に掛かる所を見分ける() {
