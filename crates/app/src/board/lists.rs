@@ -70,7 +70,7 @@ impl<'a> Lists<'a> {
         shared_head(&projects)
     }
 
-    /// 人を待っている物: Product Manager・レビューのメンバー・TPM が答える番と、TPM が待つ物・控え・まだ届いていないメッセージ。
+    /// 人を待っている物: CEO への確認・レビュー依頼・Director と TPM への依頼と、TPM からの依頼・控え・まだ届いていないメッセージ。
     pub fn waiting(&mut self, ui: &mut Ui) {
         let board = self.board;
         let tpm = turns_of(board, Answerer::Tpm);
@@ -191,7 +191,7 @@ impl<'a> Lists<'a> {
         n.filter(|n| *n > 0 || !partial)
     }
 
-    /// 人を待っている物の数: Product Manager・レビュー・TPM・まだ届いていないメッセージ（分からなければ `None`）。
+    /// 人を待っている物の数: CEO・レビュー・TPM・まだ届いていないメッセージ（分からなければ `None`）。
     pub fn waiting_counts(&self) -> [Option<usize>; 4] {
         let shelf = self.board.pages.ready();
         let flow = self.board.messages.ready();
@@ -366,7 +366,7 @@ impl<'a> Lists<'a> {
         (n > 0).then(|| t_with("board-routes-short", [("count", (n as i64).into())]))
     }
 
-    /// メンバーと、その待ち・止まっている時間。Product Manager の手待ちと、長く止まっている者を先に、ほかは来た順。
+    /// メンバーと、その待ち・止まっている時間。CEO の手待ちと、長く止まっている者を先に、ほかは来た順。
     pub fn members(&mut self, ui: &mut Ui) {
         let board = self.board;
         let count = board.members.ready().map(Vec::len);

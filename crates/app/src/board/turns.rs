@@ -57,7 +57,7 @@ pub fn is_standby(board: &Board, member: &Member) -> bool {
     complete(board) && waits && !asking && !busy && role(member) != Role::Tpm
 }
 
-/// 答える者が `answerer`（Product Manager かレビュー）の番のうち、同じ課題の返事待ちのページ（`pages`）が無い物。数と一覧は、
+/// 答える者が `answerer`（CEO かレビュー）の番のうち、同じ課題の返事待ちのページ（`pages`）が無い物。数と一覧は、
 /// ページ（答える者が読む物）と、ページの無い番を合わせて数える（ふだんは頼みにページが付くので、ページだけになる）。
 pub fn without_page<'a>(
     board: &'a Board,
@@ -76,7 +76,7 @@ pub fn without_page<'a>(
     found.collect()
 }
 
-/// Product Manager が答える番の数（返事待ちのページと、ページの無い PM への問い）。
+/// CEO が答える番の数（返事待ちのページと、ページの無い CEO への問い）。
 pub fn pm_owed(board: &Board) -> usize {
     let pages = board
         .pages

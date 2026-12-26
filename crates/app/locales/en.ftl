@@ -760,14 +760,18 @@ board-wait-review = Waiting for review
 board-wait-lead = Waiting for the Tech Lead
 board-wait-other = Waiting for something else
 board-late = { $count } undelivered messages
-board-pm = For the CEO to answer
-board-reviews = To review
-board-director = For the Director to answer
-board-tpm = For the TPM to answer
-board-tpm-waits = The TPM is waiting
+board-pm = For the CEO to confirm
+board-reviews = Review requests
+board-director = Requests to the Director
+board-tpm = Requests to the TPM
+board-tpm-waits = Requests from the TPM
 board-standby = Standing by (no rush)
 board-standby-short = Standing by for the next brief
-board-turns = { $count } to answer
+board-turns = { $count ->
+    [one] { $count } request
+   *[other] { $count } requests
+}
+board-turns-pm = { $count } to confirm
 board-routes = Routes taken
 board-routes-short = { $count } routes
 board-routes-more = { $count } more (not drawn)

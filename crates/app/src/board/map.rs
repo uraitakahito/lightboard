@@ -638,7 +638,7 @@ impl Map {
                 ink: Ink::new(color, 1.0, 2.0),
             });
         }
-        // 答える番の在る者は、答える者の色で光る（Product Manager は [`Self::person`]）。光は、ゆっくりふくらむ。
+        // 答える番の在る者は、答える者の色で光る（CEO は [`Self::person`]）。光は、ゆっくりふくらむ。
         for (at, answerer) in owed {
             let glow = Ink::new(turns::color(answerer), 0.4, 1.4);
             scene
@@ -652,7 +652,7 @@ impl Map {
         HALO * self.swell(time)
     }
 
-    /// 答える番の光の、ふくらみの倍率（1 の前後 1 割。止める時は 1）。Product Manager の光も同じ倍率でふくらむ。
+    /// 答える番の光の、ふくらみの倍率（1 の前後 1 割。止める時は 1）。CEO の光も同じ倍率でふくらむ。
     fn swell(&self, time: f64) -> f32 {
         if self.still {
             return 1.0;
@@ -683,7 +683,7 @@ impl Map {
         self.beads = beads;
     }
 
-    /// 道の段の両端（Product Manager は人の所）。どちらかの居ない段は無い。
+    /// 道の段の両端（CEO は人の所）。どちらかの居ない段は無い。
     fn step_ends(&self, step: &Step) -> Option<[Point; 2]> {
         let at = |end: &End| {
             if end.pm {
@@ -972,7 +972,7 @@ impl Map {
     fn tags(&self, members: &[Member], flow: Option<&Flow>, board: &Board, now: i64) -> Vec<Tag> {
         let waiting = turns::pm_owed(board);
         let under = (waiting > 0).then(|| {
-            let text = t_with("board-turns", [("count", waiting.into())]);
+            let text = t_with("board-turns-pm", [("count", waiting.into())]);
             (text, Role::Human.color())
         });
         let mut tags = vec![Tag {
@@ -1948,21 +1948,35 @@ mod tests {
             Some("控え・次の依頼まで")
         );
         let (tpm, asking) = under("TPM", Some("w-garden-tpm"));
-        assert_eq!(tpm.as_deref(), Some("w-garden・答える番 1"));
+        assert_eq!(tpm.as_deref(), Some("w-garden・依頼 1"));
         assert_eq!(
             asking.as_deref(),
             Some("待つ → TPM w-orchard: ほかの TPM に頼む・5 分")
         );
         // ほかの project の TPM メンバーも、答える番を持つ。
         let far = under("TPM", Some("w-orchard-tpm")).0;
-        assert_eq!(far.as_deref(), Some("w-orchard・答える番 1"));
+        assert_eq!(far.as_deref(), Some("w-orchard・依頼 1"));
         // 答える番の無い TPM は、project の名だけ。
         let (_, quiet) = scene_board(Vec::new());
         let tags = map.tags(&members, quiet.messages.ready(), &quiet, NOW);
         let tpm = tags.iter().find(|tag| tag.name == "TPM").unwrap();
         assert!(
-            matches!(&tpm.under, Some((text, _)) if text.starts_with("w-") && !text.contains("番"))
+            matches!(&tpm.under, Some((text, _)) if text.starts_with("w-") && !text.contains("依頼"))
         );
+    }
+
+    #[test]
+    fn ceo_の名札は_確認の数を出し_無い時は出さない() {
+        crate::i18n::set(crate::Lang::Ja);
+        let (members, board) = scene_board(vec![turn("q9", Answerer::Pm, "swe", None, None)]);
+        let (map, _) = drawn(&members, &board);
+        let tags = map.tags(&members, board.messages.ready(), &board, NOW);
+        let ceo = tags.iter().find(|tag| tag.name == "CEO").unwrap();
+        assert_eq!(ceo.under.as_ref().map(|u| u.0.as_str()), Some("確認 1"));
+        let (_, quiet) = scene_board(Vec::new());
+        let tags = map.tags(&members, quiet.messages.ready(), &quiet, NOW);
+        let ceo = tags.iter().find(|tag| tag.name == "CEO").unwrap();
+        assert!(ceo.under.is_none());
     }
 
     /// 道 `id`: swe → w-garden-tpm → w-orchard-tpm の 2 段（`age` は分）。

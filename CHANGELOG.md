@@ -2,6 +2,10 @@
 
 版ごとに、画面と、上流（castlist・artifact-shelf・message-records・four-keys・actions-stopwatch）の要る版と、動かし方（設定・image）が変わったかを書く。release の workflow は、tag の版の節（`## <版>`）が無いと何も出さない（`ci/check-release-version.sh`）。出す前の変更は `## Unreleased` の節に書き、出す時にその節を版の節にする。
 
+## Unreleased
+
+- 現況: 左の板の見出しと図の名札の言い方を替えた（roster の t-qurn。CEO が選んだ言い方）。「CEO が答える番」「レビューする番」「Director が答える番」「TPM が答える番」「TPM が待つ」を「CEO への確認」「レビュー依頼」「Director への依頼」「TPM への依頼」「TPM からの依頼」に、名札の「答える番 N」を、CEO は「確認 N」、Director と TPM は「依頼 N」にした。英語も「For the CEO to confirm」「Review requests」「Requests to the Director」「Requests to the TPM」「Requests from the TPM」と「N to confirm」「N requests」にそろえた
+
 ## 1.16.0
 
 現況に床と影を描き（roster の t-w8ts。CEO が選んだ案 A）、下の板をたたんで開くと元に戻らなかったのを直す（roster の t-w6aq）版。上流の要る版と、動かし方（設定・image）は 1.15.0 と同じ。

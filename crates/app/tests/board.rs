@@ -618,7 +618,7 @@ fn 記録を読み切れていなければ_返事待ちが無いとは言わず_
         flow.from = NOW - 3 * 60 * MINUTE;
         flow.tasks.clear();
     }
-    // 「TPM が答える番」「TPM が待つ」「控え」は、0 と見せない（前の答えで 0 だった「TPM が待つ」と「控え」の 0 も消える）。
+    // 「TPM への依頼」「TPM からの依頼」「控え」は、0 と見せない（前の答えで 0 だった「TPM からの依頼」と「控え」の 0 も消える）。
     assert_eq!(zeros(&board), before - 2);
     assert!(has(&opened(&board), "より後だけを読みました"));
     if let Section::Ready(flow) = &mut board.messages {
@@ -1242,15 +1242,15 @@ fn 左の板の見出しは_答える番と_tpm_が待つ物と_控えに分け�
     );
     let harness = opened(&board);
     for name in [
-        "CEO が答える番",
-        "レビューする番",
-        "TPM が答える番",
-        "TPM が待つ",
+        "CEO への確認",
+        "レビュー依頼",
+        "TPM への依頼",
+        "TPM からの依頼",
         "控え（急がない）",
     ] {
         assert!(has(&harness, name), "{name}");
     }
-    // 控えの行は ops だけ。TPM が答える番の行は、問うている課題。
+    // 控えの行は ops だけ。TPM への依頼の行は、問うている課題。
     let below = |label: &str| harness.get_by_label(label).rect().top();
     let standby = below("控え（急がない）");
     assert!(
@@ -1290,12 +1290,12 @@ fn ページの無い_pm_への問いも_pm_が答える番に数え_行を出�
     });
     // APP-40 のメンバーが居ないと、現況の答えに課題が載らない作りだが、画面は載った物をそのまま描く。
     let harness = opened(&board);
-    let head = harness.get_by_label("CEO が答える番").rect();
+    let head = harness.get_by_label("CEO への確認").rect();
     // 数はページ 1 と、ページの無い問い 1。
     let two = harness
         .query_all_by_label("2")
         .any(|n| (n.rect().center().y - head.center().y).abs() < 4.0);
-    assert!(two, "CEO が答える番の数が 2 でない");
+    assert!(two, "CEO への確認の数が 2 でない");
     assert!(has(&harness, "APP-40"));
 }
 
@@ -1510,10 +1510,10 @@ fn 古い道を選ぶと_道_1_つを取り寄せ_取り寄せられなければ
 #[test]
 fn director_が居れば_左の板に_director_が答える番を出し_居なければ出さない() {
     let harness = opened(&company());
-    assert!(has(&harness, "Director が答える番"));
+    assert!(has(&harness, "Director への依頼"));
     let harness = opened(&board());
-    assert!(!has(&harness, "Director が答える番"));
-    assert!(has(&harness, "TPM が答える番"));
+    assert!(!has(&harness, "Director への依頼"));
+    assert!(has(&harness, "TPM への依頼"));
 }
 
 #[test]
@@ -1549,5 +1549,5 @@ fn director_が居ない間も_director_の番が在れば_左の板に出す() 
         to_project: None,
     });
     let harness = opened(&board);
-    assert!(has(&harness, "Director が答える番"));
+    assert!(has(&harness, "Director への依頼"));
 }
