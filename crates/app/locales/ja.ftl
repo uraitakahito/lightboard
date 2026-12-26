@@ -295,13 +295,13 @@ usage-long-unknown = 割増が分からない model（境の表に無い）: { $
 usage-long-empty = この期間に、境の在る model のリクエストはありません。
 
 # 役割と agent type の説明
-role-tpm = Product Manager の相手。課題をメンバーに振り、メンバーからの知らせを受けて伝える。セッションは 1 つだが、ずっと起きていて知らせのたびに回るので、リクエストが多い。
+role-tpm = CEO の相手。課題をメンバーに振り、メンバーからの知らせを受けて伝える。セッションは 1 つだが、ずっと起きていて知らせのたびに回るので、リクエストが多い。
 role-software-engineer = 課題 1 つを受け持ち、調べ・提案・計画・実装・試験をする。セッションがいちばん多く、長い文脈で実装と試験を回すので、額が大きくなりやすい。
 role-staff-engineer = 課題のメンバーが頼んだ計画・提案・PR をレビューし、判定を返す（直さない）。effort が高く、差分を深く読むので、1 リクエストの額が高めになりやすい。
 role-tech-lead = いくつもの repo に渡る課題をまとめる。計画と repo の境の取り決めを書き、repo ごとのセッションを起こして、その計画と PR をレビューする。
 role-devops-engineer = 共有の環境（container・ページの置き場・画面のサーバーなど）のビルド・デプロイ・整備をする。頼まれた時だけ動く。
 role-sustaining-engineer = Dependabot の PR 1 本を受け持ち、公開からの時間の確かめと CI の直しをして、merge を頼む。
-role-auditor = メンバーの仕組みを証拠で調べ、Product Manager に勧告する（直さない・決めない）。Product Manager が起こした時だけ動く。
+role-auditor = メンバーの仕組みを証拠で調べ、CEO に勧告する（直さない・決めない）。CEO が起こした時だけ動く。
 agent-general-purpose = main が、調べ物や数段の作業をまとめて任せる何でも屋の subagent。任せた仕事が大きいと額も大きい。
 agent-explore = file や字を探して、在り処と抜き書きを返す、読むだけの subagent。探しを何度も繰り返すので、リクエストが多くなりやすい。
 agent-plan = 実装の計画を立てる、読むだけの subagent。

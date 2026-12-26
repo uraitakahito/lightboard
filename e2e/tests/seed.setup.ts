@@ -2,8 +2,8 @@
 //   使用量と相関図: 登場したセッション 1 つ・数の行 1 つ（2 リクエスト・$1.50）
 //   現況: そのセッションの待ち 1 つ（道具の呼びは無い）
 //   Four Keys: repo 1 つ・デプロイ 2 つ
-//   ページ: EA-1 の計画（Product Manager の返事待ち）と、それを見たレビュー（よい）
-//   メッセージ: 課題 EA-1（依頼書 → 結果 → 片付け → 終わり）と EA-2（依頼書 → PM への確認。返事待ち）
+//   ページ: EA-1 の計画（CEO の返事待ち）と、それを見たレビュー（よい）
+//   メッセージ: 課題 EA-1（依頼書 → 結果 → 片付け → 終わり）と EA-2（依頼書 → CEO への確認。返事待ち）
 import { test as setup } from '@playwright/test';
 import { CASTLIST, FOUR_KEYS, PROJECT, ago, mark, putMessage, putPage, send } from './helpers';
 

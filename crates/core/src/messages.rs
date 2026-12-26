@@ -70,8 +70,8 @@ pub struct Message {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub to_project: Option<String>,
     /// 道の欄（pagetray 4.2.0 から。前の記録と前の版の pagetray には無い）: 道の id（道を開いた頼みの id）・元の頼みの id
-    /// （名指した・命令が選んだ時だけ）・道への入り方（`opened`・`reply`・`named`・`picked`・`outside`）・TPM が Product Manager
-    /// に伝えた時刻（`ask-pm` の行だけ）・Product Manager が答えた時刻の見立て（`answer` の行だけ）。
+    /// （名指した・命令が選んだ時だけ）・道への入り方（`opened`・`reply`・`named`・`picked`・`outside`）・TPM が CEO
+    /// に伝えた時刻（`ask-pm` の行だけ）・CEO が答えた時刻の見立て（`answer` の行だけ）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub route_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -118,12 +118,12 @@ pub fn is_other_tpm_reply(heading: &str) -> bool {
 /// 返事か知らせの見出しのみな（返した側の project の記録に載るので、server が見出しごとに読む）。
 pub const OTHER_TPM_REPLIES: [&str; 3] = [NOTIFY_OTHER_TPM, DIRECTOR_NOTIFY, REPORT_DIRECTOR];
 
-/// Product Manager への問いの見出し（roster の `roster ask pm`）。roster は、利用者の呼び名を CEO に替えると、新しい問いを
+/// CEO への問いの前の見出し（roster の前の命令 `roster ask pm`）。roster は、利用者の呼び名を CEO に替えてから、新しい問いを
 /// [`ASK_CEO`] で書く。前の記録には [`ASK_PM`] が残るので、どちらも同じ問いとして読む（[`is_ask_pm`]）。
 pub const ASK_PM: &str = "ask-pm";
 pub const ASK_CEO: &str = "ask-ceo";
 
-/// Product Manager（CEO）への問いの見出し（[`ASK_PM`]・[`ASK_CEO`]）か。
+/// CEO への問いの見出し（[`ASK_PM`]・[`ASK_CEO`]）か。
 pub fn is_ask_pm(heading: &str) -> bool {
     heading == ASK_PM || heading == ASK_CEO
 }

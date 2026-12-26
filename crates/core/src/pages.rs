@@ -137,7 +137,7 @@ pub enum Party {
 }
 
 impl Party {
-    /// URL の引数 `on` の値（Product Manager は書かない）。
+    /// URL の引数 `on` の値（CEO は書かない）。
     pub fn param(self) -> Option<&'static str> {
         match self {
             Self::ProductManager => None,
@@ -146,7 +146,7 @@ impl Party {
         }
     }
 
-    /// 上流の字から。無い時と知らない字は、Product Manager（上流の既定）。
+    /// 上流の字から。無い時と知らない字は、CEO（上流の既定）。
     pub fn read(text: Option<&str>) -> Self {
         match text {
             Some("review") => Self::Review,
@@ -169,7 +169,7 @@ pub struct Review {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Counts {
-    /// Product Manager の返事を待つ物と、答えた物。
+    /// CEO の返事を待つ物と、答えた物。
     pub waiting: i64,
     pub answered: i64,
     pub review_waiting: i64,

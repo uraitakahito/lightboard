@@ -77,7 +77,7 @@ pub struct Turn {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Answerer {
-    /// Product Manager（`ask-pm`・`ask-ceo`）。
+    /// CEO（`ask-pm`・`ask-ceo`）。
     Pm,
     /// Staff Engineer メンバー（レビュー）。
     Review,

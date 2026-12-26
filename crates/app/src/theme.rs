@@ -30,7 +30,7 @@ pub struct Colors {
     pub inferred_ground: Color32,
     /// 探した字の地。
     pub found: Color32,
-    /// 球の持ち手（Product Manager・Staff・TPM・課題のメンバー）。
+    /// 球の持ち手（CEO・Staff・TPM・課題のメンバー）。
     pub holders: [Color32; 4],
     /// 額の濃さの段（薄い・中ほど・濃い）。
     heat: [Color32; 3],
