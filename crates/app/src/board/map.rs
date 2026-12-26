@@ -1145,7 +1145,8 @@ impl Map {
     /// 名札を置く（proposal-12 の案 1「引き出し線と輪」）: 立体を状態の色の細い輪で囲み、輪から同じ色の線で、札を立体の
     /// 斜め上の横に出す。置き場は、前の札・板・どの立体の円・Director の段の灯（`lamps`）とも重ならない所を、右上・左上・
     /// 右・左・下・上の順に選ぶ。どこも立体か灯に掛かるなら、札と板だけを避けた所に薄く出す（どこも札か板に掛かるなら
-    /// 描かない）。指が、押せる字の上に在れば `true`。
+    /// 描かない）。立体の円に掛からない所が無ければ、先に、立体の芯（半径の半分）を隠さない所を濃いまま選ぶ。指が、押せる字
+    /// の上に在れば `true`。
     fn write(
         &self,
         ui: &Ui,
@@ -1199,14 +1200,9 @@ impl Map {
                 view.rect.contains_rect(*rect)
                     && !placed.iter().any(|other| other.intersects(*rect))
             };
-            let clear = |rect: &Rect| !solids.iter().any(|(c, r)| touches(*rect, *c, *r));
-            let found = spots.iter().find(|rect| fits(rect) && clear(rect));
-            let (ground, faint) = match found {
-                Some(rect) => (*rect, false),
-                None => match spots.iter().find(|rect| fits(rect)) {
-                    Some(rect) => (*rect, true),
-                    None => continue,
-                },
+            let open: Vec<Rect> = spots.into_iter().filter(fits).collect();
+            let Some((ground, faint)) = pick(&open, &solids) else {
+                continue;
             };
             placed.push(ground);
             // 輪と引き出し線（状態の色。動いている者の緑の輪より細く、離して）。
@@ -1323,6 +1319,22 @@ fn spots(at: Pos2, radius: f32, size: Vec2) -> [Rect; 6] {
         Rect::from_min_size(at + vec2(-size.x / 2.0, drop), size),
         Rect::from_min_size(at - vec2(size.x / 2.0, drop + size.y), size),
     ]
+}
+
+/// 札と板に掛からない候補 `open`（順に）から置き場を選ぶ: 立体の円（`solids`）に掛からない所、無ければ立体の芯
+/// （半径の半分）を隠さない所を濃く、それも無ければ初めの候補を薄く（`true`）。
+fn pick(open: &[Rect], solids: &[(Pos2, f32)]) -> Option<(Rect, bool)> {
+    let clear = |share: f32| {
+        move |rect: &&Rect| !solids.iter().any(|(c, r)| touches(**rect, *c, r * share))
+    };
+    let found = open
+        .iter()
+        .find(clear(1.0))
+        .or_else(|| open.iter().find(clear(0.5)));
+    match found {
+        Some(rect) => Some((*rect, false)),
+        None => open.first().map(|rect| (*rect, true)),
+    }
 }
 
 /// 四角が円（真ん中 `center`・半径 `radius`）に掛かるか。
@@ -1616,6 +1628,21 @@ mod tests {
         }
         // 隣の立体（右上に在る）には掛かる。
         assert!(touches(spots[0], pos2(560.0, 360.0), 20.0));
+    }
+
+    #[test]
+    fn 名札は立体を避け_避けられなければ芯を隠さない所を濃く_それも無ければ薄く() {
+        let a = Rect::from_min_size(pos2(0.0, 0.0), vec2(40.0, 20.0));
+        let b = Rect::from_min_size(pos2(100.0, 0.0), vec2(40.0, 20.0));
+        // b だけが立体に掛からない。
+        assert_eq!(pick(&[a, b], &[(pos2(20.0, 30.0), 15.0)]), Some((b, false)));
+        // どちらも縁に掛かるが、b は芯（半径の半分）を隠さない。
+        let solids = [(pos2(20.0, 10.0), 20.0), (pos2(120.0, 32.0), 20.0)];
+        assert_eq!(pick(&[a, b], &solids), Some((b, false)));
+        // どちらも芯を隠すなら、初めの候補を薄く。
+        let solids = [(pos2(20.0, 10.0), 20.0), (pos2(120.0, 10.0), 20.0)];
+        assert_eq!(pick(&[a, b], &solids), Some((a, true)));
+        assert_eq!(pick(&[], &solids), None);
     }
 
     const NOW: i64 = 1_800_000_000_000;
