@@ -5,6 +5,11 @@
 ## Unreleased
 
 - 現況: 名札を「引き出し線と輪」にした。立体を状態の色の細い輪で囲み、同じ色の線で札を立体の斜め上の横に出す。置き場は、ほかの名札と板のほか、立体と（円盤と柱の時は）Director の段の縁の灯も避け、避けられない時は立体の芯を隠さない所に出し、それも無い時だけ札を薄くする（roster の t-nast。CEO が選んだ proposal-12 の案 1）
+
+## 1.19.0
+
+使用量を token-usage-view へ開く link を足し、現況の Director の段と片付いた物の粒を足した版（roster の AI-118 と t-nast）。上流の要る版は 1.18.0 と同じ。設定は任意の `LIGHTBOARD_TOKEN_USAGE_VIEW_LINK_URL`（token-usage-view の頭。無ければ link を出さない）が増えた。相関図のセッションのパネルの答え（`GET /api/network/sessions/{id}`）から使用量の欄 `usage` を外した（パネルは castlist に使用量を聞かない）。使用量の画面（`/usage/`）は残っている（次の版で token-usage-view へ移し終える）。
+
 - 現況: 輪の上に、その班の直近 24 時間に片付いた物（merge・成果・判定）1 件につき光の粒 1 つを浮かべる（色は種類、古いほど高い。roster の t-nast。CEO が選んだ proposal-14 の案 2）。`GET /api/board` の片付いた物（`work`）に、project・種類ごとの 1 時間ごとの数 `tally` と、記録 1 つずつの `project`（送ったセッションのラベル `tpm.project` から）を足した。`recent` は今までどおり 60 件までで、粒は `tally` から描く。1 つの輪の粒は 120 までで、越える日は 1 粒を何件かにし、片付いた物の板にその割りを出す
 - 現況: 目の角度を下げた（見下ろす角を浅くし、段の上下が読めるように。roster の t-nast。proposal-4 の A）。Director の段の板を明るくした
 - 現況: 輪ごとに、縁の少し外に陣の円を 1 本引く（Director の段は金、ほかは青。目盛り・星形は描かない。roster の t-nast）
