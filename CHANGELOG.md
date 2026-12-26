@@ -4,6 +4,10 @@
 
 ## Unreleased
 
+## 1.21.0
+
+設定の音に回数を足し、相関図で Director・TPM・DevOps が重ならないようにした版（roster の t-8qhh と t-nast）。上流の要る版と動かし方（設定・image）は 1.20.0 と同じ。説明書の写し（現況・課題・設定、日英）は、この版の branch で撮り直してある。
+
 - 設定（⚙）の「音」に「回数」（1 回・2 回・3 回）を足した。現況で鳴る音も「試しに鳴らす」も、その回数だけ「上がる 2 音」を続ける（2 回目からは前の回の始めから 0.8 秒ごと）。初めは前の版と同じ 1 回で、選んだ回数は、この browser の設定（`lightboard-settings` の欄 `repeat`）に覚える（roster の t-8qhh）
 - 相関図: 軸の上の役の高さの差を広げ（人 150・Director 80・TPM 0・DevOps −90・Auditor 240）、同じ役で始まりの時刻が近い者は 2 人目から左右へ 45 ずつ交互にずらす（Director・TPM・DevOps の立体と名札が重ならないように。roster の t-nast。proposal-20 の案 1）
 
