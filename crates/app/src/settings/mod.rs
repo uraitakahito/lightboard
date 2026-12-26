@@ -139,7 +139,7 @@ impl Motion {
 /// 現況の Director の段の形。既定は天球儀の環（CEO が選んだ。roster の t-nast の confirm-1）。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Crown {
-    /// 天球儀の環（手を動かしている者の数を、環の上の光の玉で）。
+    /// 天球儀の環（手を動かしている者の数を、環の上の金の粒で）。
     #[default]
     Rings,
     /// 浮かぶ円盤と光の柱（Director への依頼の数を、円盤の縁の灯で）。
