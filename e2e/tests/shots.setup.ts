@@ -1,6 +1,7 @@
 // 説明書（docs/）の画面の写しの、見本の記録を上流の API で置く（pnpm shots の時だけ。ふだんの試験は seed.setup.ts）。どれも作り物。
 // 画面が初めて見る人に何の道具かを伝えられるよう、seed.setup.ts より多めに置く: 課題 3 つ・メンバー 5 人・やりとり・返事待ち・使用量。
 // 組織の段も描けるよう、上に立つ project（e2e-hq。写しの時の設定 LIGHTBOARD_DIRECTOR_PROJECT）の Director（roster の役 director）と共通の DevOps、Auditor も置く。
+// Director と班の TPM には、roster と同じくラベル tpm.org（ページを置く project の名）を付ける。Director は CEO の待ちを持ち、現況の札に返事待ちの確認の数が出る（t-baw9）。
 // 字は LIGHTBOARD_E2E_SHOTS_LANG（ja・en）で選ぶ（英語の説明書の写しに、日本語の記録が写らないように）。
 // 待ちの字は、現況の球の下で切れない長さにする（英語は 20 字ほどで「…」になる）。
 import { test as setup } from '@playwright/test';
@@ -37,7 +38,8 @@ const T = {
   en: {
     plant: 'Working: planting',
     review: 'Reviewing: the plan',
-    pm: 'Waiting (CEO): watering',
+    // CEO の待ちの頭も roster の字のまま（現況は TPM・Director の札で頭を確認の数に替える。t-baw9）。
+    pm: '回答待ち(CEO): watering',
     next: 'Waiting (TPM): next',
     // roster の字の頭は日本語のまま（現況は頭を印に替え、残りの字だけを出す）。
     compare: '許し待ち（順番待ち）: fertilizer trial ×5. Ask again after the earlier slot.',
@@ -65,12 +67,12 @@ const T = {
 // メンバー: 名の頭・課題の Key・役割・model と effort・待ち・来た時刻（何分前）・使用量（1 時間あたりのリクエストの数と額）。
 // 使用量は、来てから今までの 1 時間ごとに置く（額の移りが線になるように）。
 const MEMBERS = [
-  { id: 'tpm', key: '', role: 'tpm', model: 'claude-opus-5-5', effort: 'high', kind: 'pm', text: T.pm, came: 600, requests: 4, cost: 320_000 },
+  { id: 'tpm', key: '', role: 'tpm', org: PROJECT, model: 'claude-opus-5-5', effort: 'high', kind: 'work', text: T.director, came: 600, requests: 4, cost: 320_000 },
   { id: 'ea-2-swe', key: 'EA-2', role: 'software-engineer', model: 'claude-sonnet-5-6', effort: 'medium', kind: 'tpm', text: T.next, came: 480, requests: 8, cost: 240_000 },
   { id: 'ea-1-swe', key: 'EA-1', role: 'software-engineer', model: 'claude-opus-5-5', effort: 'high', kind: 'work', text: T.plant, came: 300, requests: 24, cost: 1_900_000 },
   { id: 'ea-1-staff', key: 'EA-1', role: 'staff-engineer', model: 'claude-opus-5-5', effort: 'high', kind: 'work', text: T.review, came: 170, requests: 10, cost: 800_000 },
   { id: 'ea-3-swe', key: 'EA-3', role: 'software-engineer', model: 'claude-sonnet-5-6', effort: 'medium', kind: 'other', text: T.compare, came: 110, requests: 16, cost: 520_000 },
-  { id: 'hq-director', key: 'director', role: 'director', project: 'e2e-hq', model: 'claude-opus-5-5', effort: 'high', kind: 'work', text: T.director, came: 660, requests: 3, cost: 260_000 },
+  { id: 'hq-director', key: 'director', role: 'director', project: 'e2e-hq', org: PROJECT, model: 'claude-opus-5-5', effort: 'high', kind: 'pm', text: T.pm, came: 660, requests: 3, cost: 260_000 },
   { id: 'hq-devops', key: 'devops', role: 'devops-engineer', project: 'e2e-hq', model: 'claude-opus-5-5', effort: 'high', kind: 'tpm', text: T.next, came: 640, requests: 2, cost: 120_000 },
   { id: 'audit', key: 'audit', role: 'auditor', model: 'claude-opus-5-5', effort: 'high', kind: 'work', text: T.audit, came: 90, requests: 5, cost: 300_000 },
 ] as const;
@@ -85,7 +87,7 @@ setup('写しの見本の記録を置く', async ({ request }) => {
       issuer: 'tpm',
       kind: 'ai',
       namePrefix: m.id,
-      labels: { project: PROJECT, 'tpm.project': 'project' in m ? m.project : PROJECT, 'tpm.role': m.role, ...(m.key ? { 'tpm.key': m.key } : {}) },
+      labels: { project: PROJECT, 'tpm.project': 'project' in m ? m.project : PROJECT, 'tpm.role': m.role, ...(m.key ? { 'tpm.key': m.key } : {}), ...('org' in m ? { 'tpm.org': m.org } : {}) },
       bindings: [{ type: 'claude.session', value: `s-${m.id}` }],
       settings: { model: m.model, effort: m.effort },
       sentAt: ago(m.came),

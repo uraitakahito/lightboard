@@ -576,6 +576,9 @@ board-turns = { $count ->
    *[other] { $count } requests
 }
 board-turns-pm = { $count } to confirm
+board-ceo-owed = { $count } to confirm
+board-ceo-hand = CEO to act
+board-ceo-line = { $head } · { $what }
 board-routes = Routes taken
 board-routes-short = { $count } routes
 board-routes-more = { $count } more (not drawn)
