@@ -1,7 +1,7 @@
 //! 相関図で選んだ物のパネル: `GET /api/network/sessions/{id}`（セッション）と `GET /api/network/tasks/{key}?label=…&from=…&to=…`
 //! （課題。期間とラベルは、図と同じ物）。
 //!
-//! - セッション: 線を辿った先と、直近の使用量は、読めなければ、その節に訳を入れて返す。
+//! - セッション: 線を辿った先は、読めなければ、その節に訳を入れて返す。使用量は token-usage-view で見るので、聞かない。
 //! - 課題: 筋は図と同じ計算で、メッセージの数は課題 1 つのやりとりと同じ読み方で出す。メッセージを読めなければ、その節に訳を入れて
 //!   返す。形の合う Key なら、筋も記録も無くても 200。
 use std::collections::{BTreeMap, HashMap};
@@ -18,16 +18,13 @@ use castlist_client::types::{Event as EventRow, Link, Setting as SettingRow};
 use lightboard_core::clock;
 use lightboard_core::graph::lanes::{self, Costs, Edge, Place, Row, fold};
 use lightboard_core::graph::panel::{
-    Binding, Event, Family, Member, Messages, SessionPanel, Setting, TaskLane, TaskPanel, Usage,
-    family, mark_mismatches,
+    Binding, Event, Family, Member, Messages, SessionPanel, Setting, TaskLane, TaskPanel, family,
+    mark_mismatches,
 };
-use lightboard_core::period::{MAX_DAYS, Window};
 use lightboard_core::screen::is_task_key;
 use lightboard_core::section::Section;
-use lightboard_core::tasks::{DAY_MS, Thread};
+use lightboard_core::tasks::Thread;
 use lightboard_core::text::Text;
-use lightboard_core::usage::long;
-use lightboard_core::usage::summary::{peaks, summarize};
 use serde_json::Value;
 use time::OffsetDateTime;
 
@@ -35,9 +32,7 @@ use crate::errors::Refusal;
 use crate::network::{self, PARAMS};
 use crate::params::Params;
 use crate::tasks;
-use crate::upstream::castlist::UsageRows;
 use crate::upstream::{Failure, Upstreams, by, deadline, millis};
-use crate::usage;
 
 type Key = Result<Path<String>, PathRejection>;
 
@@ -64,34 +59,16 @@ pub async fn session(
     };
     let id = last(path, &uri).map_err(|raw| none(&raw))?;
     let castlist = &upstreams.castlist;
-    let to = clock::millis(OffsetDateTime::now_utc());
-    let to = to + (-to).rem_euclid(HOUR);
-    let window = Window {
-        from: to - MAX_DAYS * DAY_MS,
-        to,
-    };
-    let (session, lineage, usage) = tokio::join!(
-        castlist.session(&id),
-        castlist.lineage(&id),
-        castlist.session_usage(window, &id),
-    );
-    let why = |e: Failure| e.refusal(castlist.name).why;
+    let (session, lineage) = tokio::join!(castlist.session(&id), castlist.lineage(&id));
     let session = session.map_err(|e| e.refusal(castlist.name))?;
     let session = session.ok_or_else(|| none(&id))?;
     let family = lineage
-        .map_err(why)
+        .map_err(|e: Failure| e.refusal(castlist.name).why)
         .map(|lineage| relatives(&session, lineage));
-    let usage = usage.map_err(why).map(|rows| used(window, rows));
-    Ok(Json(panel(session, family.into(), usage.into())))
+    Ok(Json(panel(session, family.into())))
 }
 
-const HOUR: i64 = 3_600_000;
-
-fn panel(
-    session: GetSessionOutput,
-    family: Section<Family>,
-    usage: Section<Usage>,
-) -> SessionPanel {
+fn panel(session: GetSessionOutput, family: Section<Family>) -> SessionPanel {
     let entered = network::entered(&session);
     let state = session.state;
     // 置き場は、図と同じ決まりで引く。
@@ -141,7 +118,6 @@ fn panel(
         bindings: session.bindings.into_iter().map(binding).collect(),
         events,
         family,
-        usage,
     }
 }
 
@@ -212,18 +188,6 @@ fn relatives(session: &GetSessionOutput, lineage: GetSessionLineageOutput) -> Fa
     let nodes = lineage.nodes.into_iter();
     let names: HashMap<_, _> = nodes.map(|n| (n.id, (n.name, n.kind))).collect();
     family(&session.id, &edges, &names)
-}
-
-fn used(window: Window, read: UsageRows) -> Usage {
-    let cut = read.cut;
-    let rows: Vec<_> = read.rows.into_iter().map(usage::row).collect();
-    Usage {
-        window,
-        total: summarize(&rows, &[]).total,
-        peaks: peaks(&rows),
-        long: long::panel(&rows),
-        cut,
-    }
 }
 
 pub async fn task(

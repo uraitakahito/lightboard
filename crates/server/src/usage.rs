@@ -128,7 +128,7 @@ fn tables(
     (tables, clis)
 }
 
-pub(crate) fn row((session_id, row): (String, castlist_client::types::Usage)) -> summary::Row {
+fn row((session_id, row): (String, castlist_client::types::Usage)) -> summary::Row {
     summary::Row {
         session_id,
         from_at: millis(row.from_at),

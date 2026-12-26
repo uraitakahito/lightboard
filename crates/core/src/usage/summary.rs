@@ -425,28 +425,6 @@ pub fn by_hour(rows: &[Row]) -> Vec<Hour> {
         .collect()
 }
 
-/// 時 1 つの、main の API リクエストの、最大の total input tokens。
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Peak {
-    /// 時の初め。
-    pub at: i64,
-    pub tokens: i64,
-}
-
-/// 時ごとの、最大の total input tokens（時の順）。main の API リクエストの無い時は入れない。
-pub fn peaks(rows: &[Row]) -> Vec<Peak> {
-    let mut hours: BTreeMap<i64, i64> = BTreeMap::new();
-    for row in rows.iter().filter(|row| !row.helper()) {
-        let tokens = hours.entry(hour(row)).or_default();
-        *tokens = row.peak_total_input_tokens.max(*tokens);
-    }
-    hours
-        .into_iter()
-        .map(|(at, tokens)| Peak { at, tokens })
-        .collect()
-}
-
 /// 図の区切り 1 つ（`from <= 時刻 < to`）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Span {

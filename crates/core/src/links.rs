@@ -15,4 +15,7 @@ pub struct Links {
     /// four-keys-view（開発の 4 つの数の画面）。設定に無ければ無く、上の帯に link を出さない（前の版の server にも無い）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub four_keys_view: Option<String>,
+    /// token-usage-view（使用量の画面）。設定に無ければ無く、上の帯と相関図のパネルに link を出さない（前の版の server にも無い）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub token_usage_view: Option<String>,
 }

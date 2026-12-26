@@ -129,9 +129,14 @@ test('相関図で選んだ課題とセッションは、右に開き、図は�
   await expectState(page, 'panel', '');
   expect(new URL(page.url()).searchParams.get('task')).toBeNull();
   const session = page.waitForResponse((r) => new URL(r.url()).pathname.startsWith('/api/network/sessions/'));
+  const links = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/links');
   await page.goto(`/graph/network?session=${panel.lane.sessions[0].id}`);
   await expectState(page, 'panel', 'ready');
-  expect((await (await session).json()).usage.data.total.cost).toBe(1_500_000);
+  // 使用量は token-usage-view で見る。パネルの答えに使用量の欄は無く、link の頭は /api/links から読む。
+  const answer = await (await session).json();
+  expect(answer.id).toBe(panel.lane.sessions[0].id);
+  expect(answer).not.toHaveProperty('usage');
+  expect((await (await links).json()).tokenUsageView).toBe('http://127.0.0.1:8822');
   expect(lanes.length).toBe(2);
   expect(problems).toEqual([]);
 });
