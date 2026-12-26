@@ -5,7 +5,7 @@ use egui::{
     Color32, CornerRadius, Label, Margin, Rect, Response, RichText, Sense, TextWrapMode, Ui,
     UiBuilder, vec2,
 };
-use lightboard_core::board::{Board, Flow, Hop, Member, Pace, Task, Turn, Work};
+use lightboard_core::board::{Board, Flow, Hop, Member, Pace, Task, Turn, Wait, Work};
 use lightboard_core::clock;
 use lightboard_core::exchanges::Holder;
 use lightboard_core::graph::ci::Attempt;
@@ -27,6 +27,7 @@ use super::turns;
 use super::waits;
 use crate::i18n::{lasted, t, t_with, text};
 use crate::link::{Follow, act};
+use crate::network::stage::Role;
 use crate::network::{describe, records};
 use crate::pages::{verdict_color, verdict_name};
 use crate::parts::{heading, note};
@@ -391,6 +392,7 @@ impl<'a> Lists<'a> {
 
     fn member(&mut self, ui: &mut Ui, member: &Member, project: Option<&str>) {
         let now = self.now;
+        let board = self.board;
         let href = href(&PageScreen::Network, "session", &member.id);
         self.row(ui, ("member", &member.id), 2, &href, |ui| {
             ui.horizontal(|ui| {
@@ -415,7 +417,10 @@ impl<'a> Lists<'a> {
                     still.on_hover_text(t_with("board-active", [("at", at.into())]));
                 }
             });
-            let wait = member.wait.as_ref().map(waits::words);
+            let wait = member
+                .wait
+                .as_ref()
+                .map(|wait| lead_words(board, member, wait));
             // 折らずに切るので、重ねると全部を出す。
             let wait = wait.unwrap_or_else(|| t("board-wait-none"));
             under(ui, &wait).on_hover_text(wait);
@@ -825,4 +830,16 @@ fn title(page: &Page) -> &str {
     } else {
         &page.title
     }
+}
+
+/// 一覧の行の待ちの字。TPM・Director の行の CEO の待ちは、図の札と同じく、その組織の返事待ちの確認の数を添える（手の頼みは
+/// 行に印が既にあるので「何を」だけ）。メンバーの行と、ほかの待ちは、今までどおり（t-baw9）。
+fn lead_words(board: &Board, member: &Member, wait: &Wait) -> String {
+    let lead = matches!(role(member), Role::Tpm | Role::Director);
+    let ceo = match (lead, wait.hand) {
+        (false, _) => None,
+        (true, true) => waits::ceo_what(wait).map(str::to_owned),
+        (true, false) => waits::ceo(wait, turns::pm_owed_by(board, member)).map(|(line, _)| line),
+    };
+    ceo.unwrap_or_else(|| waits::words(wait))
 }

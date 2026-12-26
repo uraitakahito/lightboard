@@ -89,6 +89,31 @@ pub fn pm_owed(board: &Board) -> usize {
     pages.len() + without_page(board, Answerer::Pm, pages).len()
 }
 
+/// TPM・Director の札に添える、CEO が答える番の数（t-baw9）。[`pm_owed`] と同じ定めを、札のメンバーの組織の名
+/// （`Member.org`。roster は組織でない project でも状態の folder の名を書き、それは置き場のページの project と同じ名）で絞る。
+/// 同じ組織の上のメンバー（Director）を持つ者（組織の部下の TPM）は、CEO への確認が上を通るので 0。org の無い行（前の版）も 0。
+pub fn pm_owed_by(board: &Board, member: &Member) -> usize {
+    let Some(org) = member.org.as_deref() else {
+        return 0;
+    };
+    let members = board.members.ready().map_or(&[][..], Vec::as_slice);
+    let under = member.lead.as_deref().is_some_and(|lead| {
+        members
+            .iter()
+            .any(|boss| boss.id == lead && boss.org.as_deref() == Some(org))
+    });
+    if under {
+        return 0;
+    }
+    let pages = board
+        .pages
+        .ready()
+        .map_or(&[][..], |shelf| shelf.waiting.as_slice());
+    let own = pages.iter().filter(|page| page.project == org).count();
+    let bare = without_page(board, Answerer::Pm, pages);
+    own + bare.iter().filter(|(task, _)| task.project == org).count()
+}
+
 /// ほかの project の TPM メンバーの呼び名（宛先の project が記録に無ければ「ほかの project の TPM」。答える者が組織の段の
 /// Director なら「Director」）。`shared` は、project の名の省く頭。
 pub fn other_name(turn: &Turn, shared: &str, board: &Board) -> String {
