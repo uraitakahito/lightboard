@@ -475,7 +475,7 @@ mod list_files_test {
         ::pretty_assertions::assert_eq!(uri.path(), "/api/files", "path was incorrect");
     }
 
-    /// file の記録（中身と url は無い）。送り手は、ある時だけ。次の頁があれば nextToken
+    /// file の記録（中身と url は無い）。送り手は、ある時だけ。次のページがあれば nextToken
     /// Test ID: ArtifactShelfListFilesResponse
     #[::tokio::test]
     #[::tracing_test::traced_test]

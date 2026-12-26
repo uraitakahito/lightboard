@@ -38,20 +38,20 @@ sha_for() {
 # 4 つの crate を作り直し、同じ commit に入れる。
 # artifact-shelf と message-records の定義は ai.common（castlist の common.smithy）を使う。その版が固めている castlist の版と、
 # 下の castlist の版の common.smithy の形が合わない時は、smithy build が落ちる（その時は、castlist と 2 つの版を揃えて上げる）。
-# 今は、artifact-shelf 2.1.0・message-records 5.1.0 の固める castlist v5.1.1 と、下の v6.4.0 の common.smithy は、形が同じ（違うのは説明の字だけ）。
+# 今は、artifact-shelf 2.2.0・message-records 5.1.0 の固める castlist v5.1.1 と、下の v6.5.0 の common.smithy は、形が同じ（違うのは説明の字だけ）。
 # ページと file は artifact-shelf に、メッセージの記録は pagetray 3.0.0 に分かれた（pagetray は 5.0.0 で message-records に改名）。
 # 並びは「置く folder:file:digest」。
 # artifact-shelf と message-records の tag の model/model/ には diff-suppressions.smithy（smithy diff だけが読む metadata）も在るが、
 # 取らない（API の定義でなく、同じ名の file が 2 つの folder に在ると smithy build の sources が名の重なりで落ちる）。
-CASTLIST_TAG=v6.4.0
-ARTIFACT_SHELF_TAG=v2.1.0
+CASTLIST_TAG=v6.5.0
+ARTIFACT_SHELF_TAG=v2.2.0
 MESSAGE_RECORDS_TAG=v5.1.0
 # actions-stopwatch の定義は ai.common を使わない（castlist の版と揃える要は無い）。
 ACTIONS_STOPWATCH_TAG=v0.1.0
-PINS="castlist:common.smithy:2f4365ed17ceaf400b2227b6a5dfa917d79c6da8d1872f86b59af90f2ee1f5c5
-castlist:castlist.smithy:944aba7c2131bc46bf855e074f0b0fa72031c61262164de1bffb9817f8330a07
-castlist:sessions.smithy:028e4f822964e28cf8e4cf52ebcbf241ace1320b3dcf9e493d16e6c9681f5da3
-artifact-shelf:artifact-shelf.smithy:3160d0ec7aa74a4a73e119d337006d853ba3e274e6381a732f0ab040fba2565c
+PINS="castlist:common.smithy:dfd55562ccdbad04c4d84f4507160e69057101785c8a76b0d9ccd27affd07d31
+castlist:castlist.smithy:fbd52d14cc81f5f95f1fa1d264dad0ae1e7db60de7e726c51ecb271305f24380
+castlist:sessions.smithy:90cee3d4d104360fd187b60dc7b6ea0cbb1325a1d4d50932d0bbaa96fabfb993
+artifact-shelf:artifact-shelf.smithy:04c9a961fc37ba806040fa6a4df4871e70e62edcf43fd09c692461bea2e5bb2e
 message-records:message-records.smithy:b87c44b5061f7487a1f053cacd9cb285aea021f0ff610423bcfea9d7b20d5e2b
 actions-stopwatch:actions-stopwatch.smithy:890107500eb4affdda3afd553cbe0a234e704b88cb011e37b244396cbae2d1b1"
 # 取る所（folder の名 → その repo の、tag の model/model/）。

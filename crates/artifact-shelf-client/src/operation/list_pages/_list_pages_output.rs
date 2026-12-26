@@ -5,7 +5,7 @@
 pub struct ListPagesOutput {
     #[allow(missing_docs)] // documentation missing in model
     pub pages: ::std::vec::Vec<crate::types::Page>,
-    /// 次の頁の印。終わりなら無い。
+    /// 次のページの印。終わりなら無い。
     pub next_token: ::std::option::Option<::std::string::String>,
 }
 impl ListPagesOutput {
@@ -14,7 +14,7 @@ impl ListPagesOutput {
         use std::ops::Deref;
         self.pages.deref()
     }
-    /// 次の頁の印。終わりなら無い。
+    /// 次のページの印。終わりなら無い。
     pub fn next_token(&self) -> ::std::option::Option<&str> {
         self.next_token.as_deref()
     }
@@ -58,17 +58,17 @@ impl ListPagesOutputBuilder {
     pub fn get_pages(&self) -> &::std::option::Option<::std::vec::Vec<crate::types::Page>> {
         &self.pages
     }
-    /// 次の頁の印。終わりなら無い。
+    /// 次のページの印。終わりなら無い。
     pub fn next_token(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
         self.next_token = ::std::option::Option::Some(input.into());
         self
     }
-    /// 次の頁の印。終わりなら無い。
+    /// 次のページの印。終わりなら無い。
     pub fn set_next_token(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
         self.next_token = input;
         self
     }
-    /// 次の頁の印。終わりなら無い。
+    /// 次のページの印。終わりなら無い。
     pub fn get_next_token(&self) -> &::std::option::Option<::std::string::String> {
         &self.next_token
     }

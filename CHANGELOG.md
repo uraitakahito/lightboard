@@ -8,6 +8,7 @@
 - 現況で、Director が TPM より小さく描かれていたのを直した（TPM と同じ大きさ。立体・緑の輪・影・指の当たりがみな揃う）
 - 現況で、前の版の行（設定 `LIGHTBOARD_DIRECTOR_PROJECT` で上に立つ、役 `tpm` の行）が TPM の色と形で描かれていたのを直した（Director の宝石・色・大きさになる）
 - 現況で、Director を控え（灰の字）に数えないようにした。前は、役 `director` の行が TPM の答えを待つ時に、控えに出ることがあった
+- 呼ぶ側の crate の元にする上流の定義を、castlist v6.4.0 から v6.5.0 へ、artifact-shelf v2.1.0 から v2.2.0 へ上げた（roster の t-5gqy）。替わったのは、待ちの種類 `ceo`（castlist）と返事の待ちの相手 `ceo`（artifact-shelf）を受ける形と、説明の字（前の名 Product Manager を CEO に など）。作り直した crate の差は説明の字だけで、画面と振る舞いは変わらない（lightboard は前から `ceo` を `pm` と同じ CEO として読む）。上流の要る版も変わらない。試験と smoke が相手にする上流の image（`ci/upstream.env`）も同じ版へ上げた
 
 ## 1.17.0
 

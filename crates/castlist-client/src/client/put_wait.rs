@@ -7,16 +7,16 @@ impl super::Client {
     ///   - [`issuer(impl Into<String>)`](crate::operation::put_wait::builders::PutWaitFluentBuilder::issuer) / [`set_issuer(Option<String>)`](crate::operation::put_wait::builders::PutWaitFluentBuilder::set_issuer):<br>required: **true**<br>出し手。`by` は出し手の中で引く。<br>
     ///   - [`by(impl Into<String>)`](crate::operation::put_wait::builders::PutWaitFluentBuilder::by) / [`set_by(Option<String>)`](crate::operation::put_wait::builders::PutWaitFluentBuilder::set_by):<br>required: **true**<br>待ちを替えたセッション（鍵の付随する id）。<br>
     ///   - [`n(i32)`](crate::operation::put_wait::builders::PutWaitFluentBuilder::n) / [`set_n(Option<i32>)`](crate::operation::put_wait::builders::PutWaitFluentBuilder::set_n):<br>required: **true**<br>セッションごとの待ちの通し番号（1 から）。<br>
-    ///   - [`kind(impl Into<String>)`](crate::operation::put_wait::builders::PutWaitFluentBuilder::kind) / [`set_kind(Option<String>)`](crate::operation::put_wait::builders::PutWaitFluentBuilder::set_kind):<br>required: **true**<br>待ちの種類（`work`・`pm`・`tpm`・`review`・`lead`・`other`）。<br>
+    ///   - [`kind(impl Into<String>)`](crate::operation::put_wait::builders::PutWaitFluentBuilder::kind) / [`set_kind(Option<String>)`](crate::operation::put_wait::builders::PutWaitFluentBuilder::set_kind):<br>required: **true**<br>待ちの種類（`work`・`pm`・`ceo`・`tpm`・`review`・`lead`・`other`。`ceo` は 6.5.0 から）。<br>
     ///   - [`text(impl Into<String>)`](crate::operation::put_wait::builders::PutWaitFluentBuilder::text) / [`set_text(Option<String>)`](crate::operation::put_wait::builders::PutWaitFluentBuilder::set_text):<br>required: **false**<br>待ちの字。種類だけの時は付けない。<br>
-    ///   - [`hand(bool)`](crate::operation::put_wait::builders::PutWaitFluentBuilder::hand) / [`set_hand(Option<bool>)`](crate::operation::put_wait::builders::PutWaitFluentBuilder::set_hand):<br>required: **true**<br>Product Manager の手を待っているか。<br>
+    ///   - [`hand(bool)`](crate::operation::put_wait::builders::PutWaitFluentBuilder::hand) / [`set_hand(Option<bool>)`](crate::operation::put_wait::builders::PutWaitFluentBuilder::set_hand):<br>required: **true**<br>CEO の手を待っているか。<br>
     ///   - [`changed_at(DateTime)`](crate::operation::put_wait::builders::PutWaitFluentBuilder::changed_at) / [`set_changed_at(Option<DateTime>)`](crate::operation::put_wait::builders::PutWaitFluentBuilder::set_changed_at):<br>required: **true**<br>送り手が待ちを替えた時刻（送り手の時計）。<br>
     ///   - [`sent_at(DateTime)`](crate::operation::put_wait::builders::PutWaitFluentBuilder::sent_at) / [`set_sent_at(Option<DateTime>)`](crate::operation::put_wait::builders::PutWaitFluentBuilder::set_sent_at):<br>required: **true**<br>送り手の時刻。<br>
     /// - On success, responds with [`PutWaitOutput`](crate::operation::put_wait::PutWaitOutput) with field(s):
     ///   - [`id(String)`](crate::operation::put_wait::PutWaitOutput::id): 送り手の id。
     ///   - [`issuer(String)`](crate::operation::put_wait::PutWaitOutput::issuer): 出し手。
     ///   - [`n(i32)`](crate::operation::put_wait::PutWaitOutput::n): 待ちの通し番号（1 以上）。
-    ///   - [`kind(String)`](crate::operation::put_wait::PutWaitOutput::kind): 待ちの種類（6 種）: `work`（作業中）・`pm`（Product Manager の答え待ち）・`tpm`（TPM メンバーの答え待ち）・`review`（レビュー待ち）・ `lead`（Tech Lead メンバーの答え待ち）・`other`（ほか。メッセージキューが応えない時の表示など）。
+    ///   - [`kind(String)`](crate::operation::put_wait::PutWaitOutput::kind): 待ちの種類（7 種）: `work`（作業中）・`ceo`（CEO の答え待ち。6.5.0 から）・`pm`（`ceo` の前の名。同じ意味で受け続ける）・ `tpm`（TPM メンバーの答え待ち）・`review`（レビュー待ち）・`lead`（Tech Lead メンバーの答え待ち）・`other`（ほか。メッセージキューが 応えない時の表示など）。castlist は送られた字をそのまま残して返し、`pm` を `ceo` に読み替えない。
     ///   - [`text(Option<String>)`](crate::operation::put_wait::PutWaitOutput::text): 待ちの字（送られた時だけ）。
     ///   - [`hand(bool)`](crate::operation::put_wait::PutWaitOutput::hand): (undocumented)
     ///   - [`changed_at(DateTime)`](crate::operation::put_wait::PutWaitOutput::changed_at): 送り手が待ちを替えた時刻（ミリ秒まで）。

@@ -23,7 +23,7 @@ impl super::Client {
     ///   - [`sender(Option<Sender>)`](crate::operation::set_reply_state::SetReplyStateOutput::sender): 送り手。付随する id を書いて置いた時だけ。
     ///   - [`asked_at(Option<DateTime>)`](crate::operation::set_reply_state::SetReplyStateOutput::asked_at): 返事待ちにした時刻。返事を求めていなければ無い。
     ///   - [`answered_at(Option<DateTime>)`](crate::operation::set_reply_state::SetReplyStateOutput::answered_at): 答えた時刻。まだ答えていなければ無い。
-    ///   - [`waits_on(Option<String>)`](crate::operation::set_reply_state::SetReplyStateOutput::waits_on): 誰の返事を待つか（`review`・`tpm`）。Product Manager を待つ・返事を求めていないページには無い。
+    ///   - [`waits_on(Option<String>)`](crate::operation::set_reply_state::SetReplyStateOutput::waits_on): 誰の返事を待つか（`review`・`tpm`）。CEO を待つ・返事を求めていないページには無い。
     ///   - [`verdict(Option<String>)`](crate::operation::set_reply_state::SetReplyStateOutput::verdict): レビューの判定。書いていなければ無い。
     ///   - [`targets(Option<Vec::<String>>)`](crate::operation::set_reply_state::SetReplyStateOutput::targets): 見た物・見てほしい物（書いた順）。無ければ欄が無い。
     /// - On failure, responds with [`SdkError<SetReplyStateError>`](crate::operation::set_reply_state::SetReplyStateError)

@@ -9,9 +9,9 @@ pub struct CreatePageInput {
     pub key: ::std::option::Option<::std::string::String>,
     /// 種類（brief・confirm・plan …。名の一覧は持たない）。
     pub kind: ::std::option::Option<::std::string::String>,
-    /// 置いた担当の役割。
+    /// 置いたメンバーの役割。
     pub role: ::std::option::Option<::std::string::String>,
-    /// 置いた担当の workspace の ID（無ければ空）。
+    /// 置いたメンバーの workspace の ID（無ければ空）。
     pub workspace: ::std::option::Option<::std::string::String>,
     /// 取り込みの時だけ: 番号。無ければ server が決める。
     pub n: ::std::option::Option<::std::string::String>,
@@ -43,11 +43,11 @@ impl CreatePageInput {
     pub fn kind(&self) -> ::std::option::Option<&str> {
         self.kind.as_deref()
     }
-    /// 置いた担当の役割。
+    /// 置いたメンバーの役割。
     pub fn role(&self) -> ::std::option::Option<&str> {
         self.role.as_deref()
     }
-    /// 置いた担当の workspace の ID（無ければ空）。
+    /// 置いたメンバーの workspace の ID（無ければ空）。
     pub fn workspace(&self) -> ::std::option::Option<&str> {
         self.workspace.as_deref()
     }
@@ -154,32 +154,32 @@ impl CreatePageInputBuilder {
     pub fn get_kind(&self) -> &::std::option::Option<::std::string::String> {
         &self.kind
     }
-    /// 置いた担当の役割。
+    /// 置いたメンバーの役割。
     /// This field is required.
     pub fn role(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
         self.role = ::std::option::Option::Some(input.into());
         self
     }
-    /// 置いた担当の役割。
+    /// 置いたメンバーの役割。
     pub fn set_role(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
         self.role = input;
         self
     }
-    /// 置いた担当の役割。
+    /// 置いたメンバーの役割。
     pub fn get_role(&self) -> &::std::option::Option<::std::string::String> {
         &self.role
     }
-    /// 置いた担当の workspace の ID（無ければ空）。
+    /// 置いたメンバーの workspace の ID（無ければ空）。
     pub fn workspace(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
         self.workspace = ::std::option::Option::Some(input.into());
         self
     }
-    /// 置いた担当の workspace の ID（無ければ空）。
+    /// 置いたメンバーの workspace の ID（無ければ空）。
     pub fn set_workspace(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
         self.workspace = input;
         self
     }
-    /// 置いた担当の workspace の ID（無ければ空）。
+    /// 置いたメンバーの workspace の ID（無ければ空）。
     pub fn get_workspace(&self) -> &::std::option::Option<::std::string::String> {
         &self.workspace
     }

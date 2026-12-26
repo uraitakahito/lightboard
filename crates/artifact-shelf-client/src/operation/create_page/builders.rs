@@ -159,31 +159,31 @@ impl CreatePageFluentBuilder {
     pub fn get_kind(&self) -> &::std::option::Option<::std::string::String> {
         self.inner.get_kind()
     }
-    /// 置いた担当の役割。
+    /// 置いたメンバーの役割。
     pub fn role(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
         self.inner = self.inner.role(input.into());
         self
     }
-    /// 置いた担当の役割。
+    /// 置いたメンバーの役割。
     pub fn set_role(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
         self.inner = self.inner.set_role(input);
         self
     }
-    /// 置いた担当の役割。
+    /// 置いたメンバーの役割。
     pub fn get_role(&self) -> &::std::option::Option<::std::string::String> {
         self.inner.get_role()
     }
-    /// 置いた担当の workspace の ID（無ければ空）。
+    /// 置いたメンバーの workspace の ID（無ければ空）。
     pub fn workspace(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
         self.inner = self.inner.workspace(input.into());
         self
     }
-    /// 置いた担当の workspace の ID（無ければ空）。
+    /// 置いたメンバーの workspace の ID（無ければ空）。
     pub fn set_workspace(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
         self.inner = self.inner.set_workspace(input);
         self
     }
-    /// 置いた担当の workspace の ID（無ければ空）。
+    /// 置いたメンバーの workspace の ID（無ければ空）。
     pub fn get_workspace(&self) -> &::std::option::Option<::std::string::String> {
         self.inner.get_workspace()
     }

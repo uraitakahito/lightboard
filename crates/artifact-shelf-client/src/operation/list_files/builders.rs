@@ -22,7 +22,7 @@ impl crate::operation::list_files::builders::ListFilesInputBuilder {
 }
 /// Fluent builder constructing a request to `ListFiles`.
 ///
-/// file を探す（新しい順が既定）。どの条件も、書いた物だけで絞る（重ねれば、どれにも合う物）。 - `q` は前後の空白を落とし、空なら絞らない。名（`&lt;語&gt;.&lt;拡張子&gt;`）に、小文字にした `q` を含む物。 - `session` は送り手の castlist のセッションの id（castlist の答えの無い送り手の file には当たらない）。1.x の古い名 `actor` は、2.0.0 から、あれば 400 で断る。 - 頁は `createdAt` と行の順で続ける（ListPages と同じ）。`nextToken` は同じ `sort` の答えの物を渡す。
+/// file を探す（新しい順が既定）。どの条件も、書いた物だけで絞る（重ねれば、どれにも合う物）。 - `q` は前後の空白を落とし、空なら絞らない。名（`&lt;語&gt;.&lt;拡張子&gt;`）に、小文字にした `q` を含む物。 - `session` は送り手の castlist のセッションの id（castlist の答えの無い送り手の file には当たらない）。1.x の古い名 `actor` は、2.0.0 から、あれば 400 で断る。 - ページは `createdAt` と行の順で続ける（ListPages と同じ）。`nextToken` は同じ `sort` の答えの物を渡す。
 #[derive(::std::clone::Clone, ::std::fmt::Debug)]
 pub struct ListFilesFluentBuilder {
     handle: ::std::sync::Arc<crate::client::Handle>,
@@ -204,17 +204,17 @@ impl ListFilesFluentBuilder {
     pub fn get_sort(&self) -> &::std::option::Option<::std::string::String> {
         self.inner.get_sort()
     }
-    /// 1 頁の数（既定 100）。
+    /// 1 ページの数（既定 100）。
     pub fn max_results(mut self, input: i32) -> Self {
         self.inner = self.inner.max_results(input);
         self
     }
-    /// 1 頁の数（既定 100）。
+    /// 1 ページの数（既定 100）。
     pub fn set_max_results(mut self, input: ::std::option::Option<i32>) -> Self {
         self.inner = self.inner.set_max_results(input);
         self
     }
-    /// 1 頁の数（既定 100）。
+    /// 1 ページの数（既定 100）。
     pub fn get_max_results(&self) -> &::std::option::Option<i32> {
         self.inner.get_max_results()
     }

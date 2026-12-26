@@ -11,11 +11,11 @@ pub struct PutWaitInput {
     pub by: ::std::option::Option<::std::string::String>,
     /// セッションごとの待ちの通し番号（1 から）。
     pub n: ::std::option::Option<i32>,
-    /// 待ちの種類（`work`・`pm`・`tpm`・`review`・`lead`・`other`）。
+    /// 待ちの種類（`work`・`pm`・`ceo`・`tpm`・`review`・`lead`・`other`。`ceo` は 6.5.0 から）。
     pub kind: ::std::option::Option<::std::string::String>,
     /// 待ちの字。種類だけの時は付けない。
     pub text: ::std::option::Option<::std::string::String>,
-    /// Product Manager の手を待っているか。
+    /// CEO の手を待っているか。
     pub hand: ::std::option::Option<bool>,
     /// 送り手が待ちを替えた時刻（送り手の時計）。
     pub changed_at: ::std::option::Option<::aws_smithy_types::DateTime>,
@@ -39,7 +39,7 @@ impl PutWaitInput {
     pub fn n(&self) -> ::std::option::Option<i32> {
         self.n
     }
-    /// 待ちの種類（`work`・`pm`・`tpm`・`review`・`lead`・`other`）。
+    /// 待ちの種類（`work`・`pm`・`ceo`・`tpm`・`review`・`lead`・`other`。`ceo` は 6.5.0 から）。
     pub fn kind(&self) -> ::std::option::Option<&str> {
         self.kind.as_deref()
     }
@@ -47,7 +47,7 @@ impl PutWaitInput {
     pub fn text(&self) -> ::std::option::Option<&str> {
         self.text.as_deref()
     }
-    /// Product Manager の手を待っているか。
+    /// CEO の手を待っているか。
     pub fn hand(&self) -> ::std::option::Option<bool> {
         self.hand
     }
@@ -144,18 +144,18 @@ impl PutWaitInputBuilder {
     pub fn get_n(&self) -> &::std::option::Option<i32> {
         &self.n
     }
-    /// 待ちの種類（`work`・`pm`・`tpm`・`review`・`lead`・`other`）。
+    /// 待ちの種類（`work`・`pm`・`ceo`・`tpm`・`review`・`lead`・`other`。`ceo` は 6.5.0 から）。
     /// This field is required.
     pub fn kind(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
         self.kind = ::std::option::Option::Some(input.into());
         self
     }
-    /// 待ちの種類（`work`・`pm`・`tpm`・`review`・`lead`・`other`）。
+    /// 待ちの種類（`work`・`pm`・`ceo`・`tpm`・`review`・`lead`・`other`。`ceo` は 6.5.0 から）。
     pub fn set_kind(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
         self.kind = input;
         self
     }
-    /// 待ちの種類（`work`・`pm`・`tpm`・`review`・`lead`・`other`）。
+    /// 待ちの種類（`work`・`pm`・`ceo`・`tpm`・`review`・`lead`・`other`。`ceo` は 6.5.0 から）。
     pub fn get_kind(&self) -> &::std::option::Option<::std::string::String> {
         &self.kind
     }
@@ -173,18 +173,18 @@ impl PutWaitInputBuilder {
     pub fn get_text(&self) -> &::std::option::Option<::std::string::String> {
         &self.text
     }
-    /// Product Manager の手を待っているか。
+    /// CEO の手を待っているか。
     /// This field is required.
     pub fn hand(mut self, input: bool) -> Self {
         self.hand = ::std::option::Option::Some(input);
         self
     }
-    /// Product Manager の手を待っているか。
+    /// CEO の手を待っているか。
     pub fn set_hand(mut self, input: ::std::option::Option<bool>) -> Self {
         self.hand = input;
         self
     }
-    /// Product Manager の手を待っているか。
+    /// CEO の手を待っているか。
     pub fn get_hand(&self) -> &::std::option::Option<bool> {
         &self.hand
     }

@@ -22,7 +22,7 @@ impl crate::operation::put_wait::builders::PutWaitInputBuilder {
 }
 /// Fluent builder constructing a request to `PutWait`.
 ///
-/// メンバーの待ちを 1 行足す（6.2.0 から。t-5f7p）。待ちは、セッションが今何をしているか・何を待っているかの短い字（roster の `roster wait` などが替える）。 同じ id で同じ本文なら 200（足さない）、同じ id で本文が違えば 409（前の行はそのまま）。同じ id かは、`by` を引くより先に見る。 - `n` はセッションごとの待ちの通し番号（送り手が採る。1 から）。セッションの最後の待ちは、`n` のいちばん大きい行（受けた順ではない）。 送り直しで古い待ちが後から届いても、最後の待ちは前に戻らない。同じセッションの同じ `n` が別の id で在れば 409。 - `kind` は待ちの種類（`work`・`pm`・`tpm`・`review`・`lead`・`other`）。`text` は待ちの字で、種類だけを送る時は付けない。 - `hand` は Product Manager の手を待っているか。 - `changedAt` は送り手が待ちを替えた時刻（送り手の時計。ミリ秒まで残し、それより下は切る）。先の時刻でも断らない （送り直しは長く遅れて届くため）。受けた時刻より 5 分を越えて後の物は、読む時に `skewed` を立てる。
+/// メンバーの待ちを 1 行足す（6.2.0 から。t-5f7p）。待ちは、セッションが今何をしているか・何を待っているかの短い字（roster の `roster wait` などが替える）。 同じ id で同じ本文なら 200（足さない）、同じ id で本文が違えば 409（前の行はそのまま）。同じ id かは、`by` を引くより先に見る。 - `n` はセッションごとの待ちの通し番号（送り手が採る。1 から）。セッションの最後の待ちは、`n` のいちばん大きい行（受けた順ではない）。 送り直しで古い待ちが後から届いても、最後の待ちは前に戻らない。同じセッションの同じ `n` が別の id で在れば 409。 - `kind` は待ちの種類（`work`・`pm`・`ceo`・`tpm`・`review`・`lead`・`other`。`ceo` は 6.5.0 から）。`text` は待ちの字で、種類だけを送る時は付けない。 - `hand` は CEO の手を待っているか。 - `changedAt` は送り手が待ちを替えた時刻（送り手の時計。ミリ秒まで残し、それより下は切る）。先の時刻でも断らない （送り直しは長く遅れて届くため）。受けた時刻より 5 分を越えて後の物は、読む時に `skewed` を立てる。
 #[derive(::std::clone::Clone, ::std::fmt::Debug)]
 pub struct PutWaitFluentBuilder {
     handle: ::std::sync::Arc<crate::client::Handle>,
@@ -170,17 +170,17 @@ impl PutWaitFluentBuilder {
     pub fn get_n(&self) -> &::std::option::Option<i32> {
         self.inner.get_n()
     }
-    /// 待ちの種類（`work`・`pm`・`tpm`・`review`・`lead`・`other`）。
+    /// 待ちの種類（`work`・`pm`・`ceo`・`tpm`・`review`・`lead`・`other`。`ceo` は 6.5.0 から）。
     pub fn kind(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
         self.inner = self.inner.kind(input.into());
         self
     }
-    /// 待ちの種類（`work`・`pm`・`tpm`・`review`・`lead`・`other`）。
+    /// 待ちの種類（`work`・`pm`・`ceo`・`tpm`・`review`・`lead`・`other`。`ceo` は 6.5.0 から）。
     pub fn set_kind(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
         self.inner = self.inner.set_kind(input);
         self
     }
-    /// 待ちの種類（`work`・`pm`・`tpm`・`review`・`lead`・`other`）。
+    /// 待ちの種類（`work`・`pm`・`ceo`・`tpm`・`review`・`lead`・`other`。`ceo` は 6.5.0 から）。
     pub fn get_kind(&self) -> &::std::option::Option<::std::string::String> {
         self.inner.get_kind()
     }
@@ -198,17 +198,17 @@ impl PutWaitFluentBuilder {
     pub fn get_text(&self) -> &::std::option::Option<::std::string::String> {
         self.inner.get_text()
     }
-    /// Product Manager の手を待っているか。
+    /// CEO の手を待っているか。
     pub fn hand(mut self, input: bool) -> Self {
         self.inner = self.inner.hand(input);
         self
     }
-    /// Product Manager の手を待っているか。
+    /// CEO の手を待っているか。
     pub fn set_hand(mut self, input: ::std::option::Option<bool>) -> Self {
         self.inner = self.inner.set_hand(input);
         self
     }
-    /// Product Manager の手を待っているか。
+    /// CEO の手を待っているか。
     pub fn get_hand(&self) -> &::std::option::Option<bool> {
         self.inner.get_hand()
     }

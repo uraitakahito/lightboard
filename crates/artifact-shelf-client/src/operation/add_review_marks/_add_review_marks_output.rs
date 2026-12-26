@@ -42,7 +42,7 @@ pub struct AddReviewMarksOutput {
     pub asked_at: ::std::option::Option<::aws_smithy_types::DateTime>,
     /// 答えた時刻。まだ答えていなければ無い。
     pub answered_at: ::std::option::Option<::aws_smithy_types::DateTime>,
-    /// 誰の返事を待つか（`review`・`tpm`）。Product Manager を待つ・返事を求めていないページには無い。
+    /// 誰の返事を待つか（`review`・`tpm`）。CEO を待つ・返事を求めていないページには無い。
     pub waits_on: ::std::option::Option<::std::string::String>,
     /// レビューの判定。書いていなければ無い。
     pub verdict: ::std::option::Option<::std::string::String>,
@@ -122,7 +122,7 @@ impl AddReviewMarksOutput {
     pub fn answered_at(&self) -> ::std::option::Option<&::aws_smithy_types::DateTime> {
         self.answered_at.as_ref()
     }
-    /// 誰の返事を待つか（`review`・`tpm`）。Product Manager を待つ・返事を求めていないページには無い。
+    /// 誰の返事を待つか（`review`・`tpm`）。CEO を待つ・返事を求めていないページには無い。
     pub fn waits_on(&self) -> ::std::option::Option<&str> {
         self.waits_on.as_deref()
     }
@@ -405,17 +405,17 @@ impl AddReviewMarksOutputBuilder {
     pub fn get_answered_at(&self) -> &::std::option::Option<::aws_smithy_types::DateTime> {
         &self.answered_at
     }
-    /// 誰の返事を待つか（`review`・`tpm`）。Product Manager を待つ・返事を求めていないページには無い。
+    /// 誰の返事を待つか（`review`・`tpm`）。CEO を待つ・返事を求めていないページには無い。
     pub fn waits_on(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
         self.waits_on = ::std::option::Option::Some(input.into());
         self
     }
-    /// 誰の返事を待つか（`review`・`tpm`）。Product Manager を待つ・返事を求めていないページには無い。
+    /// 誰の返事を待つか（`review`・`tpm`）。CEO を待つ・返事を求めていないページには無い。
     pub fn set_waits_on(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
         self.waits_on = input;
         self
     }
-    /// 誰の返事を待つか（`review`・`tpm`）。Product Manager を待つ・返事を求めていないページには無い。
+    /// 誰の返事を待つか（`review`・`tpm`）。CEO を待つ・返事を求めていないページには無い。
     pub fn get_waits_on(&self) -> &::std::option::Option<::std::string::String> {
         &self.waits_on
     }

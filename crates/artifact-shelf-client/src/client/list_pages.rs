@@ -14,13 +14,13 @@ impl super::Client {
     ///   - [`on(impl Into<String>)`](crate::operation::list_pages::builders::ListPagesFluentBuilder::on) / [`set_on(Option<String>)`](crate::operation::list_pages::builders::ListPagesFluentBuilder::set_on):<br>required: **false**<br>`reply` の待ちの相手（既定 `pm`）。`reply` と一緒にだけ書く。<br>
     ///   - [`verdict(impl Into<String>)`](crate::operation::list_pages::builders::ListPagesFluentBuilder::verdict) / [`set_verdict(Option<String>)`](crate::operation::list_pages::builders::ListPagesFluentBuilder::set_verdict):<br>required: **false**<br>レビューの判定。<br>
     ///   - [`sort(impl Into<String>)`](crate::operation::list_pages::builders::ListPagesFluentBuilder::sort) / [`set_sort(Option<String>)`](crate::operation::list_pages::builders::ListPagesFluentBuilder::set_sort):<br>required: **false**<br>`-createdAt`（新しい順。既定）か `createdAt`（古い順）。同じ時刻は置いた順（新しい順なら後に置いた物が先）。<br>
-    ///   - [`max_results(i32)`](crate::operation::list_pages::builders::ListPagesFluentBuilder::max_results) / [`set_max_results(Option<i32>)`](crate::operation::list_pages::builders::ListPagesFluentBuilder::set_max_results):<br>required: **false**<br>1 頁の数（既定 100）。<br>
+    ///   - [`max_results(i32)`](crate::operation::list_pages::builders::ListPagesFluentBuilder::max_results) / [`set_max_results(Option<i32>)`](crate::operation::list_pages::builders::ListPagesFluentBuilder::set_max_results):<br>required: **false**<br>1 ページの数（既定 100）。<br>
     ///   - [`next_token(impl Into<String>)`](crate::operation::list_pages::builders::ListPagesFluentBuilder::next_token) / [`set_next_token(Option<String>)`](crate::operation::list_pages::builders::ListPagesFluentBuilder::set_next_token):<br>required: **false**<br>前の答えの `nextToken`。<br>
     ///   - [`session(impl Into<String>)`](crate::operation::list_pages::builders::ListPagesFluentBuilder::session) / [`set_session(Option<String>)`](crate::operation::list_pages::builders::ListPagesFluentBuilder::set_session):<br>required: **false**<br>送り手の castlist のセッションの id。<br>
     ///   - [`actor(impl Into<String>)`](crate::operation::list_pages::builders::ListPagesFluentBuilder::actor) / [`set_actor(Option<String>)`](crate::operation::list_pages::builders::ListPagesFluentBuilder::set_actor):<br>required: **false**<br>古い名（今の `session`）。2.0.0 から、あれば 400 で断る（断るために形だけ残す）。<br>
     /// - On success, responds with [`ListPagesOutput`](crate::operation::list_pages::ListPagesOutput) with field(s):
     ///   - [`pages(Vec::<Page>)`](crate::operation::list_pages::ListPagesOutput::pages): (undocumented)
-    ///   - [`next_token(Option<String>)`](crate::operation::list_pages::ListPagesOutput::next_token): 次の頁の印。終わりなら無い。
+    ///   - [`next_token(Option<String>)`](crate::operation::list_pages::ListPagesOutput::next_token): 次のページの印。終わりなら無い。
     /// - On failure, responds with [`SdkError<ListPagesError>`](crate::operation::list_pages::ListPagesError)
     pub fn list_pages(&self) -> crate::operation::list_pages::builders::ListPagesFluentBuilder {
         crate::operation::list_pages::builders::ListPagesFluentBuilder::new(self.handle.clone())

@@ -22,7 +22,7 @@ impl crate::operation::list_pages::builders::ListPagesInputBuilder {
 }
 /// Fluent builder constructing a request to `ListPages`.
 ///
-/// ページを探す（新しい順が既定）。どの条件も、書いた物だけで絞る（重ねれば、どれにも合う物）。 - `q` は前後の空白を落とし、空なら絞らない。どの語も 3 字以上なら、語ごとに題と本文の全文の索引（trigram）で探す （どの語も含む物。大小を問わない。記号はただの字）。3 字に満たない語があれば、`q` 全体を題と本文の字で探す（大小を分ける）。 - `reply` は返事の状態（`waiting`・`answered`）で、`on` はその待ちの相手（既定 `pm`。`reply` と一緒にだけ書く）。 - `session` は送り手の castlist のセッションの id（castlist の答えの無い送り手のページには当たらない）。1.x の古い名 `actor` は、2.0.0 から、あれば 400 で断る。 - 頁は `createdAt` と行の順で続ける（同じ時刻の行が頁の境に並んでも、抜けず重ならない）。 `nextToken` は同じ `sort` の答えの物を渡す（違えば 400。ほかの条件は見ない）。
+/// ページを探す（新しい順が既定）。どの条件も、書いた物だけで絞る（重ねれば、どれにも合う物）。 - `q` は前後の空白を落とし、空なら絞らない。どの語も 3 字以上なら、語ごとに題と本文の全文の索引（trigram）で探す （どの語も含む物。大小を問わない。記号はただの字）。3 字に満たない語があれば、`q` 全体を題と本文の字で探す（大小を分ける）。 - `reply` は返事の状態（`waiting`・`answered`）で、`on` はその待ちの相手（既定 `pm`。`reply` と一緒にだけ書く）。 - `session` は送り手の castlist のセッションの id（castlist の答えの無い送り手のページには当たらない）。1.x の古い名 `actor` は、2.0.0 から、あれば 400 で断る。 - ページは `createdAt` と行の順で続ける（同じ時刻の行がページの境に並んでも、抜けず重ならない）。 `nextToken` は同じ `sort` の答えの物を渡す（違えば 400。ほかの条件は見ない）。
 #[derive(::std::clone::Clone, ::std::fmt::Debug)]
 pub struct ListPagesFluentBuilder {
     handle: ::std::sync::Arc<crate::client::Handle>,
@@ -260,17 +260,17 @@ impl ListPagesFluentBuilder {
     pub fn get_sort(&self) -> &::std::option::Option<::std::string::String> {
         self.inner.get_sort()
     }
-    /// 1 頁の数（既定 100）。
+    /// 1 ページの数（既定 100）。
     pub fn max_results(mut self, input: i32) -> Self {
         self.inner = self.inner.max_results(input);
         self
     }
-    /// 1 頁の数（既定 100）。
+    /// 1 ページの数（既定 100）。
     pub fn set_max_results(mut self, input: ::std::option::Option<i32>) -> Self {
         self.inner = self.inner.set_max_results(input);
         self
     }
-    /// 1 頁の数（既定 100）。
+    /// 1 ページの数（既定 100）。
     pub fn get_max_results(&self) -> &::std::option::Option<i32> {
         self.inner.get_max_results()
     }
