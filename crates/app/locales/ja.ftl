@@ -300,6 +300,13 @@ kind-ask-director = Director に頼む
 kind-director-notify = Director からの答え・知らせ
 kind-instruct = Director の指示
 kind-report-director = Director への答え・知らせ
+kind-note = 一言
+kind-copy = 写し
+way-ask-pm = 確認
+way-ask-tpm = 相談
+way-ask = 頼み
+way-answer-or-notice = 答え・知らせ
+way-instruct = 指示
 
 # 現況の飛ぶ光の札（日本語の画面でも英語。宛先の名を書かない。CEO の決め、t-nast confirm-6）
 comet-ask = Ask

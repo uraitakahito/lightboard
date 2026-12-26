@@ -302,6 +302,13 @@ kind-ask-director = Ask the Director
 kind-director-notify = Answer or notice from the Director
 kind-instruct = Instruction from the Director
 kind-report-director = Answer or notice to the Director
+kind-note = Note
+kind-copy = Copy
+way-ask-pm = Ask
+way-ask-tpm = Ask
+way-ask = Ask
+way-answer-or-notice = Answer or notice
+way-instruct = Instruction
 
 # 現況の飛ぶ光の札（日本語の画面でも英語。宛先の名を書かない。CEO の決め、t-nast confirm-6）
 comet-ask = Ask

@@ -32,7 +32,7 @@ use crate::network::{describe, records};
 use crate::pages::{verdict_color, verdict_name};
 use crate::parts::{heading, note};
 use crate::task;
-use crate::tasks::{dot, kind, way};
+use crate::tasks::{dot, kind, way, way_kind};
 use crate::theme::colors;
 
 /// 新しい行の地を光らせる長さ（秒）。
@@ -226,7 +226,7 @@ impl<'a> Lists<'a> {
         }
         hop.map(|hop| {
             let [from, to] = [&hop.from, &hop.to].map(|name| super::plan::called(name));
-            format!("{from} → {to} {}", kind(&hop.heading))
+            format!("{from} → {to} {}", way_kind(&hop.heading))
         })
     }
 
@@ -675,7 +675,7 @@ impl<'a> Lists<'a> {
                 if let Some(color) = from {
                     inked(ui, &way, color);
                 }
-                ui.label(RichText::new(kind(&hop.heading)).small().strong());
+                ui.label(RichText::new(way_kind(&hop.heading)).small().strong());
                 if hop.waiting && part != "late" {
                     let waiting = RichText::new(t("state-waiting")).small();
                     ui.label(waiting.color(colors(ui).warn));
