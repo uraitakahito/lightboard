@@ -8,6 +8,7 @@ mod events;
 mod files;
 mod guard;
 mod lang;
+pub mod mark;
 mod messages;
 mod moved;
 mod network;
@@ -67,7 +68,7 @@ pub const BODY_LIMIT: usize = 2 * 1024 * 1024;
 /// 上げる file と、中継する図の上限（artifact-shelf の受ける大きさと同じ）。
 pub const UPLOAD_LIMIT: usize = 16 * 1024 * 1024;
 
-/// 守りの層の設定。
+/// 守りの層の設定と、起きる時に 1 度読む物。
 #[derive(Clone, Debug)]
 pub struct Config {
     /// 1 つの問い合わせにかけてよい長さ（既定は [`REQUEST_TIMEOUT`]。試験は短くする）。
@@ -78,6 +79,8 @@ pub struct Config {
     pub events_wait: Duration,
     /// 止める合図。流し続ける答え（新着の知らせ）は、これで閉じる（閉じないと、ブラウザが切るまで server が終われない）。
     pub closing: Closing,
+    /// 現況の「紋の看板」の mark の輪郭（[`mark::start`] で起きる時に読む。無ければ `GET /api/github-mark` は 404）。
+    pub github_mark: Option<Arc<lightboard_core::mark::Mark>>,
 }
 
 impl Config {
@@ -88,6 +91,7 @@ impl Config {
             csp: HeaderValue::from_str(&csp).expect("設定の URL は header に書ける字だけ"),
             events_wait: upstream::TIMEOUT,
             closing: Closing::new(),
+            github_mark: None,
         }
     }
 }
@@ -125,6 +129,10 @@ pub fn app_with(settings: &Settings, config: &Config) -> Router {
         .with_state(Arc::new(Upstreams::new(settings)))
         .route("/api/events", get(events::events).with_state(feeds))
         .route("/api/links", get(links).with_state(settings.links.clone()))
+        .route(
+            "/api/github-mark",
+            get(mark::mark).with_state(config.github_mark.clone()),
+        )
         // 画面の言語を決めて、上流への頼みに付けられるようにする（道のすぐ外）。
         .layer(middleware::from_fn(lang::scope));
     protect(routes, config)

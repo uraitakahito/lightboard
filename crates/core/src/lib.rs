@@ -10,6 +10,7 @@ pub mod find;
 pub mod graph;
 pub mod home;
 pub mod links;
+pub mod mark;
 pub mod messages;
 pub mod number;
 pub mod org;

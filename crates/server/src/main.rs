@@ -48,7 +48,8 @@ async fn serve() -> Result<(), Box<dyn std::error::Error>> {
         settings.artifact_shelf,
         settings.actions_stopwatch.as_deref().unwrap_or("-"),
     );
-    let config = lightboard::Config::new(&settings);
+    let mut config = lightboard::Config::new(&settings);
+    config.github_mark = lightboard::mark::start(settings.github_mark_file.as_deref()).await;
     let closing = config.closing.clone();
     axum::serve(listener, lightboard::app_with(&settings, &config))
         .with_graceful_shutdown(async move {
