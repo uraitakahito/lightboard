@@ -1211,7 +1211,8 @@ impl Map {
             placed.push(ground);
             // 輪と引き出し線（状態の色。動いている者の緑の輪より細く、離して）。
             let state = tag.under.as_ref().map_or(INK, |(_, color)| *color);
-            let stroke = egui::Stroke::new(1.0, state.gamma_multiply(0.85));
+            let fade = if faint { 0.45 } else { 1.0 };
+            let stroke = egui::Stroke::new(1.0, state.gamma_multiply(0.85 * fade));
             let ring = radius + 5.0;
             painter.circle_stroke(at, ring, stroke);
             let near = ground.clamp(at);
@@ -1231,7 +1232,6 @@ impl Map {
                     ui.set_cursor_icon(CursorIcon::PointingHand);
                 }
             }
-            let fade = if faint { 0.45 } else { 1.0 };
             ink = ink.gamma_multiply(fade);
             let lines = if faint { lay(fade) } else { lines };
             painter.rect_filled(ground, 4.0, GROUND.gamma_multiply(0.72 * fade));
@@ -1309,8 +1309,6 @@ impl Map {
     }
 }
 
-/// メンバーが居ない・読めない時の訳（収める枠 `rect` の中。図が空なら真ん中、前の図が在れば上の端）。
-/// 図の見方の行は描かない（印の意味は docs の「画面」に書く。CEO の言葉で消した。roster の t-w6aq）。
 /// 名札の置き場の候補（字の大きさ `size`、立体の画面の円の真ん中 `at` と半径 `radius`）: 右上・左上（斜め上の横）・右・
 /// 左・下・上の順。
 fn spots(at: Pos2, radius: f32, size: Vec2) -> [Rect; 6] {
@@ -1332,6 +1330,8 @@ fn touches(rect: Rect, center: Pos2, radius: f32) -> bool {
     rect.distance_sq_to_pos(center) < radius * radius
 }
 
+/// メンバーが居ない・読めない時の訳（収める枠 `rect` の中。図が空なら真ん中、前の図が在れば上の端）。
+/// 図の見方の行は描かない（印の意味は docs の「画面」に書く。CEO の言葉で消した。roster の t-w6aq）。
 fn words(painter: &Painter, rect: Rect, board: &Board, empty: bool) {
     let wide = rect.width() - 24.0;
     let why = match &board.members {
