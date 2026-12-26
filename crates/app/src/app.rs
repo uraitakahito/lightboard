@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use egui::{CentralPanel, ColorImage, Panel, RichText, ScrollArea, TextWrapMode, Ui};
+use egui::{CentralPanel, ColorImage, Frame, Panel, RichText, ScrollArea, TextWrapMode, Ui};
 use lightboard_core::clock;
 use lightboard_core::home::{Home, Service, Status};
 use lightboard_core::links::Links;
@@ -14,6 +14,7 @@ use lightboard_core::screen::Screen;
 use crate::board;
 use crate::i18n::{self, Lang, t, t_with, text};
 use crate::link::{self, Follow, link, tab};
+use crate::mark;
 use crate::messages;
 use crate::network::{self, stage::Pick};
 use crate::pages;
@@ -730,7 +731,9 @@ impl App {
         let mut changed = None;
         let (sound_now, back) = (self.sound(), self.back_href());
         let saved = self.saved_lines();
-        CentralPanel::default().show(ui, |ui| match &self.screen {
+        // 下に透かしの余白を取る（巻き物の終わりの行が、透かしの下に入らないように）。
+        let central = mark::roomy(Frame::central_panel(ui.style()));
+        CentralPanel::default().frame(central).show(ui, |ui| match &self.screen {
             Some(Screen::Settings(topic)) => {
                 let now = settings::screen::Now {
                     settings: &self.settings,
@@ -805,6 +808,8 @@ impl App {
                 link::link(ui, &t("no-screen-home"), "/", &mut follow);
             }
         });
+        // どの画面にも、右下の角に版の透かし。
+        mark::show(ui.ctx());
         if reload {
             self.reload();
         }

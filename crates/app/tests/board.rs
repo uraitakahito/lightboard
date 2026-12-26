@@ -8,6 +8,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use lightboard_app::board::cards::FOLDED;
 use lightboard_app::board::plan::{RISE, called, lift, plan};
+use lightboard_app::mark;
 use lightboard_app::network::stage::Role;
 use lightboard_app::settings::{Repeat, SETTINGS};
 use lightboard_app::sound::{Bell, REMEMBER, fresh};
@@ -1124,13 +1125,13 @@ fn 音を鳴らせる現況は_隠れたタブでも_時々読み直す() {
     assert_eq!(reads(&mut app), 0);
 }
 
-/// 図の上に浮かべた板と札の枠（egui の `Area`。上の帯と、ほかの重ねた物は真ん中の層に無い）。
+/// 図の上に浮かべた板と札の枠（egui の `Area`。上の帯と、ほかの重ねた物は真ん中の層に無い。右下の版の透かしは除く）。
 fn cards(harness: &Harness<'_, App>) -> Vec<Rect> {
     harness.ctx.memory(|memory| {
         let layers = memory.layer_ids();
         // 描いた板と札だけ（板と札は別の Area なので、たたんだ板・開いた札の Area も memory に残る）。
         let shown = layers.filter(|layer| memory.areas().visible_last_frame(layer));
-        let middle = shown.filter(|layer| layer.order == Order::Middle);
+        let middle = shown.filter(|layer| layer.order == Order::Middle && layer.id != mark::id());
         middle
             .filter_map(|layer| memory.area_rect(layer.id))
             .collect()
@@ -1944,4 +1945,50 @@ fn director_が居ない間も_director_の番が在れば_左の板に出す() 
     });
     let harness = opened(&board);
     assert!(has(&harness, "Director への依頼"));
+}
+
+/// 右下の版の透かしの枠。
+fn mark_rect(harness: &Harness<'_, App>) -> Rect {
+    harness
+        .ctx
+        .memory(|memory| memory.area_rect(mark::id()))
+        .expect("透かしが在る")
+}
+
+#[test]
+fn 広い窓の下の板は_右下の透かしの分を空け_上の板との隙間も残す() {
+    // roster の t-6hm3: 下の 3 枚の板を、窓の下の端から透かしの高さだけ上げる（板を置く所と floor の両方）。
+    let size = vec2(1280.0, 800.0);
+    let mut harness = opened_in(&board(), Lang::Ja, size);
+    let check = |harness: &Harness<'_, App>, what: &str| {
+        let mark = mark_rect(harness);
+        let rects = cards(harness);
+        assert_eq!(rects.len(), 5, "{what}");
+        let (top, low): (Vec<Rect>, Vec<Rect>) =
+            rects.into_iter().partition(|rect| rect.top() < size.y / 2.0);
+        assert_eq!((top.len(), low.len()), (2, 3), "{what}");
+        for card in top.iter().chain(&low) {
+            assert!(!card.intersects(mark), "{what}: 板 {card:?} が透かし {mark:?} に重なる");
+        }
+        for card in &low {
+            // 下の板の下の端は、窓の下の端から透かしの高さだけ上。
+            assert!(
+                (card.bottom() - (size.y - mark::ROOM)).abs() < 1.0,
+                "{what}: 下の板 {card:?}"
+            );
+            // 上の板と下の板の間に、板どうしの隙間（12px）が残る。
+            for upper in &top {
+                if upper.max.x > card.min.x && upper.min.x < card.max.x {
+                    assert!(card.top() - upper.bottom() >= 11.5, "{what}: {upper:?} と {card:?}");
+                }
+            }
+        }
+    };
+    check(&harness, "開いた板");
+    for name in ["メンバー", "CI（直近 3 時間）", "片付いた物（直近 24 時間）"] {
+        harness.get_by_label(&format!("{name}をたたむ")).click();
+        harness.run();
+        harness.run();
+    }
+    check(&harness, "たたんだ札");
 }

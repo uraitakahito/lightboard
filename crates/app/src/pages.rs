@@ -419,7 +419,10 @@ impl Screen {
         if let Some(path) = open
             && !self.alone
         {
+            // 下に透かしの余白を取る（開いたページの終わりの行が、窓の右下の透かしの下に入らないように）。
+            let frame = crate::mark::roomy(egui::Frame::side_top_panel(ui.style()));
             Panel::right("pages-open")
+                .frame(frame)
                 .default_size(width * 0.6)
                 .size_range(LIST..=width - LIST)
                 .show(ui, |ui| self.opened(ui, path, links, follow));
