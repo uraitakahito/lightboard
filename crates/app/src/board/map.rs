@@ -1164,8 +1164,7 @@ impl Map {
             let radius = view.unit(depth) * 20.0 * grow(depth);
             view.place(at).map(|on| (on, radius))
         };
-        let mut solids: Vec<(Pos2, f32)> = tags.iter().filter_map(|tag| solid(tag.at)).collect();
-        solids.extend_from_slice(lamps);
+        let solids: Vec<(Pos2, f32)> = tags.iter().filter_map(|tag| solid(tag.at)).collect();
         for tag in tags {
             let Some((at, radius)) = solid(tag.at) else {
                 continue;
@@ -1201,7 +1200,7 @@ impl Map {
                     && !placed.iter().any(|other| other.intersects(*rect))
             };
             let open: Vec<Rect> = spots.into_iter().filter(fits).collect();
-            let Some((ground, faint)) = pick(&open, &solids) else {
+            let Some((ground, faint)) = pick(&open, &solids, lamps) else {
                 continue;
             };
             placed.push(ground);
@@ -1322,10 +1321,14 @@ fn spots(at: Pos2, radius: f32, size: Vec2) -> [Rect; 6] {
 }
 
 /// 札と板に掛からない候補 `open`（順に）から置き場を選ぶ: 立体の円（`solids`）に掛からない所、無ければ立体の芯
-/// （半径の半分）を隠さない所を濃く、それも無ければ初めの候補を薄く（`true`）。
-fn pick(open: &[Rect], solids: &[(Pos2, f32)]) -> Option<(Rect, bool)> {
+/// （半径の半分）を隠さない所を濃く、それも無ければ初めの候補を薄く（`true`）。灯（`lamps`）は小さいので、2 段目でも
+/// 円のまま避ける（半分にすると、灯の半ばが札に隠れる）。
+fn pick(open: &[Rect], solids: &[(Pos2, f32)], lamps: &[(Pos2, f32)]) -> Option<(Rect, bool)> {
     let clear = |share: f32| {
-        move |rect: &&Rect| !solids.iter().any(|(c, r)| touches(**rect, *c, r * share))
+        move |rect: &&Rect| {
+            let solid = solids.iter().any(|(c, r)| touches(**rect, *c, r * share));
+            !solid && !lamps.iter().any(|(c, r)| touches(**rect, *c, *r))
+        }
     };
     let found = open
         .iter()
@@ -1635,14 +1638,20 @@ mod tests {
         let a = Rect::from_min_size(pos2(0.0, 0.0), vec2(40.0, 20.0));
         let b = Rect::from_min_size(pos2(100.0, 0.0), vec2(40.0, 20.0));
         // b だけが立体に掛からない。
-        assert_eq!(pick(&[a, b], &[(pos2(20.0, 30.0), 15.0)]), Some((b, false)));
+        assert_eq!(
+            pick(&[a, b], &[(pos2(20.0, 30.0), 15.0)], &[]),
+            Some((b, false))
+        );
         // どちらも縁に掛かるが、b は芯（半径の半分）を隠さない。
         let solids = [(pos2(20.0, 10.0), 20.0), (pos2(120.0, 32.0), 20.0)];
-        assert_eq!(pick(&[a, b], &solids), Some((b, false)));
+        assert_eq!(pick(&[a, b], &solids, &[]), Some((b, false)));
+        // 灯は 2 段目でも円のまま避ける（b の縁の灯で、b は芯の段でも選ばれず、薄い a になる）。
+        let lamp = [(pos2(120.0, 26.0), 8.0)];
+        assert_eq!(pick(&[a, b], &solids, &lamp), Some((a, true)));
         // どちらも芯を隠すなら、初めの候補を薄く。
         let solids = [(pos2(20.0, 10.0), 20.0), (pos2(120.0, 10.0), 20.0)];
-        assert_eq!(pick(&[a, b], &solids), Some((a, true)));
-        assert_eq!(pick(&[], &solids), None);
+        assert_eq!(pick(&[a, b], &solids, &[]), Some((a, true)));
+        assert_eq!(pick(&[], &solids, &[]), None);
     }
 
     const NOW: i64 = 1_800_000_000_000;
