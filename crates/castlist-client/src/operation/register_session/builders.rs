@@ -120,17 +120,17 @@ impl RegisterSessionFluentBuilder {
         self.config_override = config_override;
         self
     }
-    /// 出し手（tpm・pagetray など）。名の番号と鍵は、出し手ごとに分かれる。
+    /// 出し手（tpm など）。名の番号と鍵は、出し手ごとに分かれる。
     pub fn issuer(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
         self.inner = self.inner.issuer(input.into());
         self
     }
-    /// 出し手（tpm・pagetray など）。名の番号と鍵は、出し手ごとに分かれる。
+    /// 出し手（tpm など）。名の番号と鍵は、出し手ごとに分かれる。
     pub fn set_issuer(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
         self.inner = self.inner.set_issuer(input);
         self
     }
-    /// 出し手（tpm・pagetray など）。名の番号と鍵は、出し手ごとに分かれる。
+    /// 出し手（tpm など）。名の番号と鍵は、出し手ごとに分かれる。
     pub fn get_issuer(&self) -> &::std::option::Option<::std::string::String> {
         self.inner.get_issuer()
     }

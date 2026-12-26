@@ -1,6 +1,6 @@
 $version: "2"
 
-// artifact-shelf（ページの置き場）の API。決まりは docs/src/api.md。共通の形（ai.common）は castlist の release の tag で固めて取った
+// artifact-shelf（ページと file の置き場）の API。決まりは docs/src/api.md。共通の形（ai.common）は castlist の release の tag で固めて取った
 // model/castlist/common.smithy（ci/gen.sh が版と digest を見る）。
 // 例（@httpRequestTests・@httpResponseTests）の id は、castlist の定義と 1 つの model に入って重なれないので、頭に ArtifactShelf を付ける。
 namespace ai.artifactshelf
@@ -239,12 +239,12 @@ operation CreatePage {
         @httpLabel
         kind: Name
 
-        /// 置いた担当の役割。
+        /// 置いたメンバーの役割。
         @required
         @httpQuery("role")
         role: Name
 
-        /// 置いた担当の workspace の ID（無ければ空）。
+        /// 置いたメンバーの workspace の ID（無ければ空）。
         @httpQuery("workspace")
         workspace: Workspace
 
@@ -304,7 +304,7 @@ operation CreatePage {
 ///   （どの語も含む物。大小を問わない。記号はただの字）。3 字に満たない語があれば、`q` 全体を題と本文の字で探す（大小を分ける）。
 /// - `reply` は返事の状態（`waiting`・`answered`）で、`on` はその待ちの相手（既定 `pm`。`reply` と一緒にだけ書く）。
 /// - `session` は送り手の castlist のセッションの id（castlist の答えの無い送り手のページには当たらない）。1.x の古い名 `actor` は、2.0.0 から、あれば 400 で断る。
-/// - 頁は `createdAt` と行の順で続ける（同じ時刻の行が頁の境に並んでも、抜けず重ならない）。
+/// - ページは `createdAt` と行の順で続ける（同じ時刻の行がページの境に並んでも、抜けず重ならない）。
 ///   `nextToken` は同じ `sort` の答えの物を渡す（違えば 400。ほかの条件は見ない）。
 @readonly
 @paginated(inputToken: "nextToken", outputToken: "nextToken", pageSize: "maxResults", items: "pages")
@@ -360,7 +360,7 @@ operation CreatePage {
 @httpResponseTests([
     {
         id: "ArtifactShelfListPagesResponse"
-        documentation: "ページの記録（本文と url は無い）。返事・判定・見た物・送り手は、ある時だけ。次の頁があれば nextToken"
+        documentation: "ページの記録（本文と url は無い）。返事・判定・見た物・送り手は、ある時だけ。次のページがあれば nextToken"
         protocol: restJson1
         code: 200
         headers: { "Content-Type": "application/json" }
@@ -429,7 +429,7 @@ operation ListPages {
         @httpQuery("sort")
         sort: PageSort
 
-        /// 1 頁の数（既定 100）。
+        /// 1 ページの数（既定 100）。
         @httpQuery("maxResults")
         maxResults: MaxResults
 
@@ -451,7 +451,7 @@ operation ListPages {
         @required
         pages: Pages
 
-        /// 次の頁の印。終わりなら無い。
+        /// 次のページの印。終わりなら無い。
         nextToken: NextToken
     }
 
@@ -494,7 +494,7 @@ operation ListPages {
 @httpResponseTests([
     {
         id: "ArtifactShelfSetReplyStateResponse"
-        documentation: "答えはページの記録。Product Manager の待ちには waitsOn が無い"
+        documentation: "答えはページの記録。CEO（前の名 PM。pm と ceo は同じ）の待ちには waitsOn が無い"
         protocol: restJson1
         code: 200
         headers: { "Content-Type": "application/json" }
@@ -709,7 +709,7 @@ operation DeletePages {
 /// 書けば（取り込み）その番号で置き、置いた・消した番号なら 409（何も替えない）。
 /// 送り手は CreatePage と同じ（castlist には、ほかの検査（400・415）の後に聞く）。
 /// `role` は、いつも要る（無ければ 400）。browser の中のページからは置けない（守りの層が `Origin` の付いた要求を断る）。
-/// 画面（callboard）の form から上げた file は、callboard が `Origin` を付けずに、役割 `product-manager` で置く。
+/// 画面（lightboard）の form から上げた file は、lightboard が `Origin` を付けずに、役割 `product-manager` で置く。
 @http(method: "POST", uri: "/api/projects/{project}/keys/{key}/files", code: 201)
 @httpRequestTests([
     {
@@ -802,11 +802,11 @@ operation CreateFile {
         @httpQuery("name")
         name: FileName
 
-        /// 置いた担当の役割。要る（無ければ server が 400）。
+        /// 置いたメンバーの役割。要る（無ければ server が 400）。
         @httpQuery("role")
         role: Name
 
-        /// 置いた担当の workspace の ID（無ければ空）。
+        /// 置いたメンバーの workspace の ID（無ければ空）。
         @httpQuery("workspace")
         workspace: Workspace
 
@@ -870,7 +870,7 @@ operation CreateFile {
 /// file を探す（新しい順が既定）。どの条件も、書いた物だけで絞る（重ねれば、どれにも合う物）。
 /// - `q` は前後の空白を落とし、空なら絞らない。名（`<語>.<拡張子>`）に、小文字にした `q` を含む物。
 /// - `session` は送り手の castlist のセッションの id（castlist の答えの無い送り手の file には当たらない）。1.x の古い名 `actor` は、2.0.0 から、あれば 400 で断る。
-/// - 頁は `createdAt` と行の順で続ける（ListPages と同じ）。`nextToken` は同じ `sort` の答えの物を渡す。
+/// - ページは `createdAt` と行の順で続ける（ListPages と同じ）。`nextToken` は同じ `sort` の答えの物を渡す。
 @readonly
 @paginated(inputToken: "nextToken", outputToken: "nextToken", pageSize: "maxResults", items: "files")
 @http(method: "GET", uri: "/api/files")
@@ -908,7 +908,7 @@ operation CreateFile {
 @httpResponseTests([
     {
         id: "ArtifactShelfListFilesResponse"
-        documentation: "file の記録（中身と url は無い）。送り手は、ある時だけ。次の頁があれば nextToken"
+        documentation: "file の記録（中身と url は無い）。送り手は、ある時だけ。次のページがあれば nextToken"
         protocol: restJson1
         code: 200
         headers: { "Content-Type": "application/json" }
@@ -959,7 +959,7 @@ operation ListFiles {
         @httpQuery("sort")
         sort: PageSort
 
-        /// 1 頁の数（既定 100）。
+        /// 1 ページの数（既定 100）。
         @httpQuery("maxResults")
         maxResults: MaxResults
 
@@ -981,7 +981,7 @@ operation ListFiles {
         @required
         files: Files
 
-        /// 次の頁の印。終わりなら無い。
+        /// 次のページの印。終わりなら無い。
         nextToken: NextToken
     }
 
@@ -1053,10 +1053,10 @@ operation DeleteFiles {
     ]
 }
 
-/// ページの、絞り込みの候補と件数・待ちの数（callboard のページの一覧の画面が、絞り込みの列と操作の帯の数に使う）。
+/// ページの、絞り込みの候補と件数・待ちの数（lightboard のページの一覧の画面が、絞り込みと待ちの数に使う）。
 /// どれも、置き場の全部を数える（絞らない）。引数は無い。件数が 0 の値は出さない。
-/// - `waiting`・`answered`: Product Manager の返事待ち・答えたページの数。`reviewWaiting`: レビュー待ちのページの数。
-///   `escalated`: TPM 担当に上げて、まだ決まっていないページの数。
+/// - `waiting`・`answered`: CEO の返事待ち・答えたページの数。`reviewWaiting`: レビュー待ちのページの数。
+///   `escalated`: TPM メンバーに上げて、まだ決まっていないページの数。
 /// - `senders`: 送り手ごとの数。castlist の答えのある送り手だけ。`value` はセッションの id、`note` はその名。新しくページを置いた順に 100 まで。
 /// - `roles`・`kinds`・`projects`・`verdicts`: 役割・種類・project・レビューの判定ごとの数。件数の多い順（同じなら名の順）。
 /// - `workspaces`: workspace の ID ごとの数（書かずに置いた物は空の値）。新しく置かれた順に 100 まで。`note` は、その ID で
@@ -1116,11 +1116,11 @@ operation GetPageFacets {
     input := {}
 
     output := {
-        /// Product Manager の返事待ちのページの数。
+        /// CEO の返事待ちのページの数。
         @required
         waiting: Long
 
-        /// Product Manager が答えたページの数。
+        /// CEO が答えたページの数。
         @required
         answered: Long
 
@@ -1128,7 +1128,7 @@ operation GetPageFacets {
         @required
         reviewWaiting: Long
 
-        /// TPM 担当に上げて、まだ決まっていないページ（レビューのページ）の数。
+        /// TPM メンバーに上げて、まだ決まっていないページ（レビューのページ）の数。
         @required
         escalated: Long
 
@@ -1168,7 +1168,7 @@ operation GetPageFacets {
 }
 
 /// 名指したページ（`target`。ページの path）を見たレビューのページ（種類が `review` で、見た物にその path を書いた物）。
-/// 置いた古い順。callboard のページの一覧の画面が、行の下に「レビュー」の link と判定を出すのに使う。
+/// 置いた古い順。lightboard のページの一覧の画面が、行の下に「レビュー」の link と判定を出すのに使う。
 /// - `target` は 1 つから 200 まで（無ければ・超えれば 400）。path の形は見ない（置き場に無い path には、何も返さない）。
 @readonly
 @http(method: "GET", uri: "/api/reviews")
@@ -1226,7 +1226,7 @@ operation ListReviews {
     ]
 }
 
-/// 受ける file の種類と、1 つの大きさの上限（callboard のページの一覧の画面の、file を上げる枠が、送る前に見る）。
+/// 受ける file の種類と、1 つの大きさの上限（lightboard のページの一覧の画面が、file を受ける前に見る）。
 /// 並びは、置き場が種類を断る時の文と同じ。
 @readonly
 @http(method: "GET", uri: "/api/files/rules")
@@ -1407,7 +1407,7 @@ structure PageState {
     /// 答えた時刻。まだ答えていなければ無い。
     answeredAt: DateTime
 
-    /// 誰の返事を待つか（`review`・`tpm`）。Product Manager を待つ・返事を求めていないページには無い。
+    /// 誰の返事を待つか（`review`・`tpm`）。CEO を待つ・返事を求めていないページには無い。
     waitsOn: Party
 
     /// レビューの判定。書いていなければ無い。
@@ -1493,8 +1493,8 @@ list Targets {
 @pattern("^(waiting|answered)$")
 string ReplyState
 
-/// 返事の待ちの相手: `pm`（Product Manager）・`review`・`tpm`。
-@pattern("^(pm|review|tpm)$")
+/// 返事の待ちの相手: `ceo`（CEO。前の名 `pm`。`pm` と `ceo` は同じ）・`pm`・`review`・`tpm`。
+@pattern("^(pm|ceo|review|tpm)$")
 string Party
 
 /// レビューの判定。

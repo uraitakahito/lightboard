@@ -15,7 +15,7 @@ pub struct ListFilesInput {
     pub q: ::std::option::Option<::std::string::String>,
     /// `-createdAt`（新しい順。既定）か `createdAt`（古い順）。同じ時刻は置いた順。
     pub sort: ::std::option::Option<::std::string::String>,
-    /// 1 頁の数（既定 100）。
+    /// 1 ページの数（既定 100）。
     pub max_results: ::std::option::Option<i32>,
     /// 前の答えの `nextToken`。
     pub next_token: ::std::option::Option<::std::string::String>,
@@ -50,7 +50,7 @@ impl ListFilesInput {
     pub fn sort(&self) -> ::std::option::Option<&str> {
         self.sort.as_deref()
     }
-    /// 1 頁の数（既定 100）。
+    /// 1 ページの数（既定 100）。
     pub fn max_results(&self) -> ::std::option::Option<i32> {
         self.max_results
     }
@@ -177,17 +177,17 @@ impl ListFilesInputBuilder {
     pub fn get_sort(&self) -> &::std::option::Option<::std::string::String> {
         &self.sort
     }
-    /// 1 頁の数（既定 100）。
+    /// 1 ページの数（既定 100）。
     pub fn max_results(mut self, input: i32) -> Self {
         self.max_results = ::std::option::Option::Some(input);
         self
     }
-    /// 1 頁の数（既定 100）。
+    /// 1 ページの数（既定 100）。
     pub fn set_max_results(mut self, input: ::std::option::Option<i32>) -> Self {
         self.max_results = input;
         self
     }
-    /// 1 頁の数（既定 100）。
+    /// 1 ページの数（既定 100）。
     pub fn get_max_results(&self) -> &::std::option::Option<i32> {
         &self.max_results
     }

@@ -3,7 +3,7 @@
 #[non_exhaustive]
 #[derive(::std::clone::Clone, ::std::cmp::PartialEq, ::std::fmt::Debug)]
 pub struct RegisterSessionInput {
-    /// 出し手（tpm・pagetray など）。名の番号と鍵は、出し手ごとに分かれる。
+    /// 出し手（tpm など）。名の番号と鍵は、出し手ごとに分かれる。
     pub issuer: ::std::option::Option<::std::string::String>,
     /// セッションの種類: `ai` か `human`。 enum にしないのは、smithy-rs（codegen-server 0.1.40）が、答えに要る enum のある操作の要求の例（`@httpRequestTests`）から、 空の字の enum を作って落ちる試験を作るため。wire の形は enum と同じ字。ただし smithy diff は、string から enum への型の替えを 壊す変わり（ERROR。ChangedShapeType）とする（2026-11-24 に確かめた）ので、enum に替えるなら v1.0.0 を出す前にする。
     pub kind: ::std::option::Option<::std::string::String>,
@@ -23,7 +23,7 @@ pub struct RegisterSessionInput {
     pub cli: ::std::option::Option<::std::string::String>,
 }
 impl RegisterSessionInput {
-    /// 出し手（tpm・pagetray など）。名の番号と鍵は、出し手ごとに分かれる。
+    /// 出し手（tpm など）。名の番号と鍵は、出し手ごとに分かれる。
     pub fn issuer(&self) -> ::std::option::Option<&str> {
         self.issuer.as_deref()
     }
@@ -87,18 +87,18 @@ pub struct RegisterSessionInputBuilder {
     pub(crate) cli: ::std::option::Option<::std::string::String>,
 }
 impl RegisterSessionInputBuilder {
-    /// 出し手（tpm・pagetray など）。名の番号と鍵は、出し手ごとに分かれる。
+    /// 出し手（tpm など）。名の番号と鍵は、出し手ごとに分かれる。
     /// This field is required.
     pub fn issuer(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
         self.issuer = ::std::option::Option::Some(input.into());
         self
     }
-    /// 出し手（tpm・pagetray など）。名の番号と鍵は、出し手ごとに分かれる。
+    /// 出し手（tpm など）。名の番号と鍵は、出し手ごとに分かれる。
     pub fn set_issuer(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
         self.issuer = input;
         self
     }
-    /// 出し手（tpm・pagetray など）。名の番号と鍵は、出し手ごとに分かれる。
+    /// 出し手（tpm など）。名の番号と鍵は、出し手ごとに分かれる。
     pub fn get_issuer(&self) -> &::std::option::Option<::std::string::String> {
         &self.issuer
     }

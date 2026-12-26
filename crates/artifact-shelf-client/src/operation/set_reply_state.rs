@@ -492,7 +492,7 @@ mod set_reply_state_test {
         );
     }
 
-    /// 答えはページの記録。Product Manager の待ちには waitsOn が無い
+    /// 答えはページの記録。CEO（前の名 PM。pm と ceo は同じ）の待ちには waitsOn が無い
     /// Test ID: ArtifactShelfSetReplyStateResponse
     #[::tokio::test]
     #[::tracing_test::traced_test]

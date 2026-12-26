@@ -555,7 +555,7 @@ mod list_pages_test {
         ::pretty_assertions::assert_eq!(uri.path(), "/api/pages", "path was incorrect");
     }
 
-    /// ページの記録（本文と url は無い）。返事・判定・見た物・送り手は、ある時だけ。次の頁があれば nextToken
+    /// ページの記録（本文と url は無い）。返事・判定・見た物・送り手は、ある時だけ。次のページがあれば nextToken
     /// Test ID: ArtifactShelfListPagesResponse
     #[::tokio::test]
     #[::tracing_test::traced_test]

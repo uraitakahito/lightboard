@@ -4,11 +4,11 @@
 #[non_exhaustive]
 #[derive(::std::clone::Clone, ::std::cmp::PartialEq, ::std::fmt::Debug)]
 pub struct SessionWait {
-    /// 待ちの種類（6 種）: `work`（作業中）・`pm`（Product Manager の答え待ち）・`tpm`（TPM メンバーの答え待ち）・`review`（レビュー待ち）・ `lead`（Tech Lead メンバーの答え待ち）・`other`（ほか。メッセージキューが応えない時の表示など）。
+    /// 待ちの種類（7 種）: `work`（作業中）・`ceo`（CEO の答え待ち。6.5.0 から）・`pm`（`ceo` の前の名。同じ意味で受け続ける）・ `tpm`（TPM メンバーの答え待ち）・`review`（レビュー待ち）・`lead`（Tech Lead メンバーの答え待ち）・`other`（ほか。メッセージキューが 応えない時の表示など）。castlist は送られた字をそのまま残して返し、`pm` を `ceo` に読み替えない。
     pub kind: ::std::string::String,
     /// 待ちの字（送られた時だけ）。
     pub text: ::std::option::Option<::std::string::String>,
-    /// Product Manager の手を待っているか。
+    /// CEO の手を待っているか。
     pub hand: bool,
     /// 送り手が待ちを替えた時刻。
     pub changed_at: ::aws_smithy_types::DateTime,
@@ -16,7 +16,7 @@ pub struct SessionWait {
     pub skewed: bool,
 }
 impl SessionWait {
-    /// 待ちの種類（6 種）: `work`（作業中）・`pm`（Product Manager の答え待ち）・`tpm`（TPM メンバーの答え待ち）・`review`（レビュー待ち）・ `lead`（Tech Lead メンバーの答え待ち）・`other`（ほか。メッセージキューが応えない時の表示など）。
+    /// 待ちの種類（7 種）: `work`（作業中）・`ceo`（CEO の答え待ち。6.5.0 から）・`pm`（`ceo` の前の名。同じ意味で受け続ける）・ `tpm`（TPM メンバーの答え待ち）・`review`（レビュー待ち）・`lead`（Tech Lead メンバーの答え待ち）・`other`（ほか。メッセージキューが 応えない時の表示など）。castlist は送られた字をそのまま残して返し、`pm` を `ceo` に読み替えない。
     pub fn kind(&self) -> &str {
         use std::ops::Deref;
         self.kind.deref()
@@ -25,7 +25,7 @@ impl SessionWait {
     pub fn text(&self) -> ::std::option::Option<&str> {
         self.text.as_deref()
     }
-    /// Product Manager の手を待っているか。
+    /// CEO の手を待っているか。
     pub fn hand(&self) -> bool {
         self.hand
     }
@@ -58,18 +58,18 @@ pub struct SessionWaitBuilder {
     pub(crate) skewed: ::std::option::Option<bool>,
 }
 impl SessionWaitBuilder {
-    /// 待ちの種類（6 種）: `work`（作業中）・`pm`（Product Manager の答え待ち）・`tpm`（TPM メンバーの答え待ち）・`review`（レビュー待ち）・ `lead`（Tech Lead メンバーの答え待ち）・`other`（ほか。メッセージキューが応えない時の表示など）。
+    /// 待ちの種類（7 種）: `work`（作業中）・`ceo`（CEO の答え待ち。6.5.0 から）・`pm`（`ceo` の前の名。同じ意味で受け続ける）・ `tpm`（TPM メンバーの答え待ち）・`review`（レビュー待ち）・`lead`（Tech Lead メンバーの答え待ち）・`other`（ほか。メッセージキューが 応えない時の表示など）。castlist は送られた字をそのまま残して返し、`pm` を `ceo` に読み替えない。
     /// This field is required.
     pub fn kind(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
         self.kind = ::std::option::Option::Some(input.into());
         self
     }
-    /// 待ちの種類（6 種）: `work`（作業中）・`pm`（Product Manager の答え待ち）・`tpm`（TPM メンバーの答え待ち）・`review`（レビュー待ち）・ `lead`（Tech Lead メンバーの答え待ち）・`other`（ほか。メッセージキューが応えない時の表示など）。
+    /// 待ちの種類（7 種）: `work`（作業中）・`ceo`（CEO の答え待ち。6.5.0 から）・`pm`（`ceo` の前の名。同じ意味で受け続ける）・ `tpm`（TPM メンバーの答え待ち）・`review`（レビュー待ち）・`lead`（Tech Lead メンバーの答え待ち）・`other`（ほか。メッセージキューが 応えない時の表示など）。castlist は送られた字をそのまま残して返し、`pm` を `ceo` に読み替えない。
     pub fn set_kind(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
         self.kind = input;
         self
     }
-    /// 待ちの種類（6 種）: `work`（作業中）・`pm`（Product Manager の答え待ち）・`tpm`（TPM メンバーの答え待ち）・`review`（レビュー待ち）・ `lead`（Tech Lead メンバーの答え待ち）・`other`（ほか。メッセージキューが応えない時の表示など）。
+    /// 待ちの種類（7 種）: `work`（作業中）・`ceo`（CEO の答え待ち。6.5.0 から）・`pm`（`ceo` の前の名。同じ意味で受け続ける）・ `tpm`（TPM メンバーの答え待ち）・`review`（レビュー待ち）・`lead`（Tech Lead メンバーの答え待ち）・`other`（ほか。メッセージキューが 応えない時の表示など）。castlist は送られた字をそのまま残して返し、`pm` を `ceo` に読み替えない。
     pub fn get_kind(&self) -> &::std::option::Option<::std::string::String> {
         &self.kind
     }
@@ -87,18 +87,18 @@ impl SessionWaitBuilder {
     pub fn get_text(&self) -> &::std::option::Option<::std::string::String> {
         &self.text
     }
-    /// Product Manager の手を待っているか。
+    /// CEO の手を待っているか。
     /// This field is required.
     pub fn hand(mut self, input: bool) -> Self {
         self.hand = ::std::option::Option::Some(input);
         self
     }
-    /// Product Manager の手を待っているか。
+    /// CEO の手を待っているか。
     pub fn set_hand(mut self, input: ::std::option::Option<bool>) -> Self {
         self.hand = input;
         self
     }
-    /// Product Manager の手を待っているか。
+    /// CEO の手を待っているか。
     pub fn get_hand(&self) -> &::std::option::Option<bool> {
         &self.hand
     }
