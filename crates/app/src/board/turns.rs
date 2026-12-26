@@ -54,7 +54,11 @@ pub fn is_standby(board: &Board, member: &Member) -> bool {
         .is_some_and(|wait| wait.kind == WaitKind::Tpm);
     let asking = all(board).any(|turn| turn.from_id.as_deref() == Some(&member.id));
     let busy = member.pace == Pace::Busy;
-    complete(board) && waits && !asking && !busy && role(member) != Role::Tpm
+    complete(board)
+        && waits
+        && !asking
+        && !busy
+        && !matches!(role(member), Role::Tpm | Role::Director)
 }
 
 /// 答える者が `answerer`（CEO かレビュー）の番のうち、同じ課題の返事待ちのページ（`pages`）が無い物。数と一覧は、

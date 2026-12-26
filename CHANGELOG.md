@@ -2,6 +2,13 @@
 
 版ごとに、画面と、上流（castlist・artifact-shelf・message-records・actions-stopwatch。1.16.1 までは four-keys も）の要る版と、動かし方（設定・image）が変わったかを書く。release の workflow は、tag の版の節（`## <版>`）が無いと何も出さない（`ci/check-release-version.sh`）。出す前の変更は `## Unreleased` の節に書き、出す時にその節を版の節にする。
 
+## Unreleased
+
+- 現況・相関図・見本の印で、Director を宝石の形（冠が高く、横に短い帯の付いた、下のとがりの短い形。濃い黄は前のまま）にした（roster の t-nast。CEO が選んだ proposal-3 の案 1）。前は TPM と同じ立方体で、組織の上下を見分けられなかった。下向きの四角錐の Auditor とは、冠の高さと横の帯で分ける
+- 現況で、Director が TPM より小さく描かれていたのを直した（TPM と同じ大きさ。立体・緑の輪・影・指の当たりがみな揃う）
+- 現況で、前の版の行（設定 `LIGHTBOARD_DIRECTOR_PROJECT` で上に立つ、役 `tpm` の行）が TPM の色と形で描かれていたのを直した（Director の宝石・色・大きさになる）
+- 現況で、Director を控え（灰の字）に数えないようにした。前は、役 `director` の行が TPM の答えを待つ時に、控えに出ることがあった
+
 ## 1.17.0
 
 Four Keys の画面を four-keys-view へ移し終え、lightboard から消した版（roster の AI-114）。前の URL `/four-keys/` は、設定 `LIGHTBOARD_FOUR_KEYS_VIEW_LINK_URL` の頭へ 308 で送る。上流は four-keys を外して 4 つ（castlist・artifact-shelf・message-records・actions-stopwatch）になり、要る版は 1.16.1 と同じ。設定 `LIGHTBOARD_FOUR_KEYS_URL` は読まなくなった（残しても害は無い）。ほかに、現況の許し待ちの印（roster の t-9eh8）と、利用者の前の名を「CEO」に替えた直し（roster の t-5gqy）を含む。説明書の画面の写しは、この版の画面で撮り直した（上の帯から Four Keys が消え、利用者の名が CEO になり、現況の写しの種が替わった）。
