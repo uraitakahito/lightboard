@@ -751,9 +751,10 @@ fn セッションのパネルに_今の様子と_起こした線を出す() {
     harness.run();
     assert!(has(&harness, "実際（指定と違う）"));
     asked(&mut harness);
-    harness
-        .get_by_role_and_label(Kind::Link, "person.1")
-        .click();
+    // 図の軸の人の名札も同じ字の link なので（相関図の高さの差を広げて、人の札が出るようになった）、パネルの方（右）を押す。
+    let links = harness.query_all_by_role_and_label(Kind::Link, "person.1");
+    let panel = links.max_by(|a, b| a.rect().left().total_cmp(&b.rect().left()));
+    panel.unwrap().click();
     harness.run();
     let (read, moved) = asked(&mut harness);
     assert!(moved[0].ends_with("&session=id-person.1"), "{moved:?}");
