@@ -202,6 +202,15 @@ pub fn lift(member: &Member) -> Option<(u8, Role)> {
     }
 }
 
+/// 宛先の名（名簿の Key）を、画面で呼ぶ名にする。共通の DevOps の Key `devops` は「DevOps」と書く（CEO の決め、t-nast
+/// brief-133）。ほかの Key はそのまま。
+pub fn called(address: &str) -> &str {
+    match address {
+        "devops" => "DevOps",
+        other => other,
+    }
+}
+
 /// 課題ごとに分ける。並びは、島のいちばん古いメンバーの来た順（`own` の並び）。
 fn islands(members: &[Member], project: &str, own: &[usize]) -> Vec<Island> {
     let mut islands = Vec::<Island>::new();
@@ -213,11 +222,14 @@ fn islands(members: &[Member], project: &str, own: &[usize]) -> Vec<Island> {
             island.members.push(*n);
             continue;
         }
-        let name = task.or(member.address.as_ref()).unwrap_or(&member.name);
+        let name = match task {
+            Some(task) => task.as_str(),
+            None => member.address.as_deref().map_or(&*member.name, called),
+        };
         islands.push(Island {
             project: project.to_owned(),
             task: task.cloned(),
-            name: name.clone(),
+            name: name.to_owned(),
             members: vec![*n],
         });
     }

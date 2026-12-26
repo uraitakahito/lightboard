@@ -222,7 +222,10 @@ impl<'a> Lists<'a> {
             let name = t_with("board-placed", [("page", name(page).into())]);
             return Some(format!("{} {name}", page.key));
         }
-        hop.map(|hop| format!("{} → {} {}", hop.from, hop.to, kind(&hop.heading)))
+        hop.map(|hop| {
+            let [from, to] = [&hop.from, &hop.to].map(|name| super::plan::called(name));
+            format!("{from} → {to} {}", kind(&hop.heading))
+        })
     }
 
     /// CI の数の字（設定に無い・読めなければ `None`）。
@@ -657,6 +660,8 @@ impl<'a> Lists<'a> {
                 when(ui, now, hop.sent_at);
                 let [sender, recipient] =
                     way(&hop.heading, &hop.project, &hop.from, &hop.to, shared);
+                let [sender, recipient] =
+                    [&sender, &recipient].map(|name| super::plan::called(name));
                 let way = RichText::new(format!("{sender} → {recipient}"));
                 let way = ui.label(way).on_hover_text(&hop.project);
                 if let Some(color) = from {
@@ -793,7 +798,10 @@ fn faint(ui: &mut Ui, text: String) -> Response {
 
 /// メンバーを呼ぶ名。
 fn called(member: &Member) -> &str {
-    member.address.as_deref().unwrap_or(&member.name)
+    member
+        .address
+        .as_deref()
+        .map_or(&member.name, super::plan::called)
 }
 
 /// 名の下に、役割の色の線を引く。
