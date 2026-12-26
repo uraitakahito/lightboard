@@ -4,6 +4,9 @@
 
 ## Unreleased
 
+- 現況: 目の角度を下げた（見下ろす角を浅くし、段の上下が読めるように。roster の t-nast。proposal-4 の A）。Director の段の板を明るくした
+- 現況: 輪ごとに、縁の少し外に陣の円を 1 本引く（Director の段は金、ほかは青。目盛り・星形は描かない。roster の t-nast）
+- 現況: Director の段に形を重ねる。既定は「天球儀の環」（環の上の光の玉が手を動かしている者の数。5 人を超えたら 5 人ごとに大きい玉）、設定（⚙）の「現況」で「円盤と柱」（縁の灯が Director への依頼の数。古いほど橙）に替えられる。選んだ形は、この browser の設定に覚える（roster の t-nast。CEO が選んだ proposal-11 の案 1・3 と proposal-18 の 1-A(iii)・3-B(ii)）
 - 現況: Director の段の席の「依頼 N」を、TPM の黄でなく Director の色（濃い黄）にした（roster の t-nast。1.18.0 の残り）
 - 現況: 役のラベルが無く宛先が `tpm` の、前の版の行が球（役の分からない者）で描かれていたのを直した（TPM 側の行として、段が Director なら Director の宝石、ほかは TPM の立方体。roster の t-nast。1.18.0 の残り）
 - 現況: Director の輪の島（共通の DevOps など）を、真ん中の奥でなく Director の左に置くようにした（前は Director と前後に重なり、名札も重なった。roster の t-nast。CEO の「director・tpm・devops が重なりすぎて見づらい」）

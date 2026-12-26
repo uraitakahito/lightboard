@@ -6,7 +6,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable};
 use lightboard_app::board::cards::FOLDED;
 use lightboard_app::settings::saved::Group;
-use lightboard_app::settings::{Brightness, LANG, Motion, SETTINGS, Settings, Volume};
+use lightboard_app::settings::{Brightness, Crown, LANG, Motion, SETTINGS, Settings, Volume};
 use lightboard_app::{App, Effect, Lang};
 
 fn open(path: &str) -> Harness<'static, App> {
@@ -41,6 +41,8 @@ fn 値は_前の版の音の入り切りを引き継ぎ_壊れた欄だけ既定
         (settings.brightness, settings.motion),
         (Brightness::System, Motion::System)
     );
+    // Director の段の形の既定は天球儀の環（CEO が選んだ）。
+    assert_eq!(settings.crown, Crown::Rings);
     // 前の版の名のまま。
     settings.restore("sound", "off");
     assert!(!settings.sound);
@@ -52,6 +54,7 @@ fn 値は_前の版の音の入り切りを引き継ぎ_壊れた欄だけ既定
         ring_hands: true,
         brightness: Brightness::Light,
         motion: Motion::Calm,
+        crown: Crown::Disc,
     };
     let mut read = Settings::default();
     for (name, value) in changed.saves() {
@@ -65,8 +68,9 @@ fn 値は_前の版の音の入り切りを引き継ぎ_壊れた欄だけ既定
     };
     read.restore(
         SETTINGS,
-        r#"{"volume":"loud","brightness":"light","ringPages":"no","motion":3}"#,
+        r#"{"volume":"loud","brightness":"light","ringPages":"no","motion":3,"crown":"cube"}"#,
     );
+    assert_eq!(read.crown, Crown::Rings);
     assert_eq!(read.volume, Volume::Middle);
     assert_eq!(read.brightness, Brightness::Light);
     assert!(read.ring_pages);
@@ -295,6 +299,25 @@ fn 現況の項は_たたんだ板の名を出し_みな開くで覚えた値を
     assert_eq!(forgot(&mut harness), [FOLDED]);
     harness.get_by_label("無し");
     assert_eq!(harness.state().status()["folded"], "");
+}
+
+#[test]
+fn 現況の項で_director_の段の形を替え_覚える() {
+    let mut harness = open("/settings/board");
+    harness.run();
+    harness.state_mut().take_effects();
+    assert_eq!(harness.state().settings().crown, Crown::Rings);
+    harness.get_by_label("天球儀の環");
+    harness.get_by_label("円盤と柱").click();
+    harness.run();
+    assert_eq!(harness.state().settings().crown, Crown::Disc);
+    let saves = saved(&mut harness);
+    let last = saves
+        .iter()
+        .rev()
+        .find(|(name, _)| *name == SETTINGS)
+        .unwrap();
+    assert!(last.1.contains(r#""crown":"disc""#), "{last:?}");
 }
 
 #[test]

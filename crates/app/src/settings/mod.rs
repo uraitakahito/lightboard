@@ -94,6 +94,27 @@ impl Motion {
     }
 }
 
+/// 現況の Director の段の形。既定は天球儀の環（CEO が選んだ。roster の t-nast の confirm-1）。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Crown {
+    /// 天球儀の環（手を動かしている者の数を、環の上の光の玉で）。
+    #[default]
+    Rings,
+    /// 浮かぶ円盤と光の柱（Director への依頼の数を、円盤の縁の灯で）。
+    Disc,
+}
+
+impl Crown {
+    pub const ALL: [Self; 2] = [Self::Rings, Self::Disc];
+
+    fn id(self) -> &'static str {
+        match self {
+            Self::Rings => "rings",
+            Self::Disc => "disc",
+        }
+    }
+}
+
 /// 設定の全部。既定は、覚えた値が無い時の物。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Settings {
@@ -106,6 +127,7 @@ pub struct Settings {
     pub ring_hands: bool,
     pub brightness: Brightness,
     pub motion: Motion,
+    pub crown: Crown,
 }
 
 impl Default for Settings {
@@ -117,6 +139,7 @@ impl Default for Settings {
             ring_hands: true,
             brightness: Brightness::System,
             motion: Motion::System,
+            crown: Crown::default(),
         }
     }
 }
@@ -152,6 +175,9 @@ impl Settings {
         if let Some(n) = pick("motion", &Motion::ALL.map(Motion::id)) {
             self.motion = Motion::ALL[n];
         }
+        if let Some(n) = pick("crown", &Crown::ALL.map(Crown::id)) {
+            self.crown = Crown::ALL[n];
+        }
         let flag = |name: &str| stored.get(name).and_then(Value::as_bool);
         if let Some(on) = flag("ringPages") {
             self.ring_pages = on;
@@ -169,6 +195,7 @@ impl Settings {
         stored.insert("ringHands".to_owned(), json!(self.ring_hands));
         stored.insert("brightness".to_owned(), json!(self.brightness.id()));
         stored.insert("motion".to_owned(), json!(self.motion.id()));
+        stored.insert("crown".to_owned(), json!(self.crown.id()));
         let sound = if self.sound { "on" } else { "off" };
         [
             (SOUND, sound.to_owned()),

@@ -4,7 +4,7 @@ use egui::{Panel, RichText, ScrollArea, Ui};
 use lightboard_core::screen::{Screen as PageScreen, Topic};
 
 use super::saved::{self, Group, KEPT};
-use super::{Brightness, Motion, Settings, Volume};
+use super::{Brightness, Crown, Motion, Settings, Volume};
 use crate::i18n::{Lang, t, t_with};
 use crate::link::{Follow, link, tab};
 use crate::parts::{Switch, heading, note, switch};
@@ -234,18 +234,28 @@ fn line(saved: &[saved::Line], group: Group) -> Option<&saved::Line> {
 
 fn board_topic(ui: &mut Ui, changes: &mut Changes, saved: &[saved::Line]) {
     heading(ui, t("settings-board"));
-    let Some(folded) = line(saved, Group::Folded) else {
-        return;
-    };
-    row(ui, &t("settings-board-folded"), |ui| {
-        ui.label(folded.content.as_str());
-        if ui
-            .add_enabled(folded.kept, egui::Button::new(t("settings-board-unfold")))
-            .clicked()
-        {
-            changes.forget = Some(Forget::Group(Group::Folded));
+    if let Some(folded) = line(saved, Group::Folded) {
+        row(ui, &t("settings-board-folded"), |ui| {
+            ui.label(folded.content.as_str());
+            if ui
+                .add_enabled(folded.kept, egui::Button::new(t("settings-board-unfold")))
+                .clicked()
+            {
+                changes.forget = Some(Forget::Group(Group::Folded));
+            }
+        });
+    }
+    let settings = &mut changes.settings;
+    row(ui, &t("settings-board-crown"), |ui| {
+        let names = [
+            t("settings-board-crown-rings"),
+            t("settings-board-crown-disc"),
+        ];
+        for (crown, label) in Crown::ALL.into_iter().zip(names) {
+            ui.selectable_value(&mut settings.crown, crown, label);
         }
     });
+    note(ui, t("settings-board-crown-note"));
     note(ui, t("settings-board-motion"));
 }
 
