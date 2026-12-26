@@ -4,7 +4,7 @@ mod common;
 use common::{answer_fetch, harness};
 use egui::{Key, Rect};
 use egui_kittest::Harness;
-use egui_kittest::kittest::{NodeT, Queryable};
+use egui_kittest::kittest::Queryable;
 use lightboard_app::{App, Failure, Lang, mark};
 use lightboard_core::messages::{Message, Messages};
 
