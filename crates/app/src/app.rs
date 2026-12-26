@@ -780,6 +780,7 @@ impl App {
                     now,
                     cut: self.cut,
                     calm: self.calm,
+                    crown: self.settings.crown,
                     links: self.links.data(),
                 };
                 reload = self.board.show(ui, &around, &mut follow);

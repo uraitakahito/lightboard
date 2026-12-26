@@ -14,6 +14,7 @@ use lightboard_core::screen::Screen as PageScreen;
 use lightboard_core::section::Section;
 use lightboard_core::tasks::{Answerer, Status};
 
+use super::crown;
 use super::href;
 use super::lists::Lists;
 use super::plan::{Hub, Island, Plan, plan, role};
@@ -28,6 +29,7 @@ use crate::network::view::{GROUND, tooltip};
 use crate::scene::{
     Beam, Camera, Ground, Ink, Mark, Patch, Point, Scene, Sign, Solid, Spark, View, curve, grow,
 };
+use crate::settings::Crown;
 use crate::task;
 use crate::tasks::{kind, status_name};
 
@@ -40,7 +42,7 @@ const MOST: usize = 12;
 /// 置き場と目が、行き先へ寄る速さ（1 秒あたり）。
 const EASE: f32 = 4.0;
 /// 目の、見下ろす角。
-const PITCH: f32 = 0.86;
+const PITCH: f32 = 0.42;
 /// 粒の尾の数。
 const TAIL: usize = 9;
 /// 答える番の線の粒が、画面の上で 1 秒に進む長さの上限（点）。
@@ -93,6 +95,8 @@ pub struct Map {
     beads: HashMap<String, f32>,
     /// 動きを止める（動きを減らす設定の時）。粒を進めず、光もふくらませない。
     still: bool,
+    /// Director の段の形（設定）。
+    crown: Crown,
     /// 描いた道の跡の、画面の上の点（押して選ぶため。道の id ごと）。
     trail_hits: Vec<(String, Vec<Pos2>)>,
     /// 目を収める枠の、描く枠の内での余り（左上と右下）。板をたたむ・開くと替わるので、目と同じ速さで寄せる。描く枠に対する
@@ -145,6 +149,7 @@ impl Map {
         size: Vec2,
         lists: &mut Lists<'_>,
         calm: bool,
+        crown: Crown,
         cover: Option<&Cover<'_>>,
     ) {
         let (board, now) = (lists.board, lists.now);
@@ -192,6 +197,7 @@ impl Map {
         lists.trails.start(time, calm);
         self.still = hushed(calm, lists.trails);
         self.advance(board, &view, dt);
+        self.crown = crown;
         let mut scene = self.scene(members, board, time);
         let shown = flow.map(|flow| lists.trails.shown(flow));
         if let Some(shown) = &shown {
@@ -430,6 +436,7 @@ impl Map {
         let mut scene = Scene::default();
         let flow = board.messages.ready();
         self.ground(&mut scene, members);
+        self.crowns(&mut scene, members, board, time);
         for hub in &self.plan.hubs {
             ring(
                 &mut scene,
@@ -465,6 +472,26 @@ impl Map {
             self.comet(&mut scene, flight, members, time);
         }
         scene
+    }
+
+    /// 段の飾り: 輪ごとの陣の円と、Director の段の形（[`crown`]）。
+    fn crowns(&self, scene: &mut Scene, members: &[Member], board: &Board, time: f64) {
+        let hubs = &self.plan.hubs;
+        let Some(floor) = hubs.iter().map(|hub| hub.at[1]).reduce(f32::min) else {
+            return;
+        };
+        let time = if self.still { 0.0 } else { time };
+        let counts = crown::Counts::of(board, members);
+        for hub in hubs {
+            let top = hub.director && hub.at[1] > floor;
+            // 円盤と柱の時は、円盤の縁が段の縁を示すので、陣の円を重ねない（円を増やさない。CEO）。
+            if !(top && self.crown == Crown::Disc) {
+                crown::sigil(scene, hub.at, hub.radius, hub.director);
+            }
+            if top {
+                crown::crown(scene, self.crown, hub.at, hub.radius, floor, time, &counts);
+            }
+        }
     }
 
     /// 床・段の板・影・垂線（止まった画面でも、段の上下と前後が読めるように）。床は、いちばん低い段の高さに、輪がみな入る広さで
@@ -507,7 +534,7 @@ impl Map {
             (y, 1, Patch::new(Ground::Shadow(grows), at, r, ink))
         };
         for hub in hubs {
-            let ink = Ink::new(PLATE, if hub.director { 0.16 } else { 0.1 }, 1.0);
+            let ink = Ink::new(PLATE, if hub.director { 0.3 } else { 0.1 }, 1.0);
             patches.push((
                 hub.at[1],
                 0,

@@ -3,6 +3,7 @@
 //! 知らせのたびに読み直し、前の答えに無かったメッセージを、送り手から受け手へ飛ばす。知らせが来ても、つなぎ直しても、時々の読み直しでも、同じ
 //! 道を通る。
 pub mod cards;
+mod crown;
 mod dest;
 mod lists;
 mod map;
@@ -190,7 +191,7 @@ impl Screen {
             if !wide {
                 ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
                     let size = vec2(ui.available_width(), 380.0);
-                    map.show(ui, size, &mut lists, around.calm, None);
+                    map.show(ui, size, &mut lists, around.calm, around.crown, None);
                     lists.waiting(ui);
                     lists.members(ui);
                     lists.flow(ui);
@@ -217,7 +218,14 @@ impl Screen {
                 narrow: placed.narrow,
                 rects: &placed.cover,
             };
-            map.show(ui, area.size(), &mut lists, around.calm, Some(&cover));
+            map.show(
+                ui,
+                area.size(),
+                &mut lists,
+                around.calm,
+                around.crown,
+                Some(&cover),
+            );
         })
     }
 }
@@ -227,6 +235,8 @@ pub struct Around<'a> {
     pub now: i64,
     pub cut: bool,
     pub calm: bool,
+    /// Director の段の形（設定）。
+    pub crown: crate::settings::Crown,
     pub links: Option<&'a Links>,
 }
 
