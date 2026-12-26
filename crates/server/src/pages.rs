@@ -164,6 +164,7 @@ fn shrink_of(status: GetShrinkStatusOutput, now: i64) -> Shrink {
     };
     let mut shrink = Shrink {
         enabled: status.enabled,
+        running: status.running,
         threshold_bytes: status.threshold_bytes,
         pending_count: status.pending_count,
         pending_bytes: status.pending_bytes,

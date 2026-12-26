@@ -579,6 +579,7 @@ fn 隠れたタブでも_1_分ごとに読み直し_その間に置かれた数�
 fn 置き場の縮めの今を_見立てごとの字で出し_読めない時は出さない() {
     let shrink = |state: ShrinkState| Shrink {
         enabled: state != ShrinkState::Off,
+        running: false,
         threshold_bytes: 52_428_800,
         pending_count: 3,
         pending_bytes: 1_048_576,

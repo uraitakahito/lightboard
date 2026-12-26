@@ -31,6 +31,9 @@ pub const SHRINK_STALE_MS: i64 = 2 * 24 * 60 * 60 * 1000;
 #[serde(rename_all = "camelCase")]
 pub struct Shrink {
     pub enabled: bool,
+    /// 今、縮めの回が走っている。
+    #[serde(default)]
+    pub running: bool,
     /// 縮め始める線（候補の大きさの合計）。
     pub threshold_bytes: i64,
     /// 今の候補（置いて日のたった、縮めていない png・jpg）の数と大きさ。
@@ -67,7 +70,7 @@ pub enum ShrinkState {
     Off,
     /// 前の回が落ちた（子が落ちた・DB や子の起こしの誤りで止まった）。
     Failed,
-    /// 候補が線を越えているのに、2 日より長く縮めていない（Mac が止まっていた・縮めが動かない）。
+    /// 候補が線を越えているのに、回が走っておらず、2 日より長く縮めも回の終わりも無い（Mac が止まっていた・縮めが動かない）。
     Behind,
     /// 動いている（候補が線の下なら、縮めないのが正しい）。
     Fine,
@@ -75,15 +78,17 @@ pub enum ShrinkState {
 
 impl ShrinkState {
     /// 見立てる。`now` は UNIX のミリ秒。前に縮めた時刻が古いだけでは目立たせない（縮めは候補が線を越えた時だけ動くので、
-    /// 線の下なら何日も縮めないのが正しい）。
+    /// 線の下なら何日も縮めないのが正しい）。古さは、前に縮めた時刻と前の回の終わりの遅い方から測る（置き場は線を越えると
+    /// すぐ回を始めるので、走っている間と、越えた後に回が終わった時は黄にしない）。
     pub fn judge(shrink: &Shrink, now: i64) -> Self {
         let broke = |run: &ShrinkRun| {
             let stopped = run.stopped.as_deref();
             run.failed > 0 || stopped.is_some_and(|why| why != "time-limit" && why != "closing")
         };
-        let stale = shrink
-            .last_shrunk_at
-            .is_none_or(|at| now.saturating_sub(at) > SHRINK_STALE_MS);
+        let finished = shrink.last_run.as_ref().map(|run| run.finished_at);
+        let moved = shrink.last_shrunk_at.max(finished);
+        let stale =
+            !shrink.running && moved.is_none_or(|at| now.saturating_sub(at) > SHRINK_STALE_MS);
         match () {
             _ if !shrink.enabled => Self::Off,
             _ if shrink.last_run.as_ref().is_some_and(broke) => Self::Failed,

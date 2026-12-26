@@ -153,6 +153,7 @@ async fn ページと_見たレビューと_候補を返す() {
     assert_eq!(answer.files, None);
     let shrunk = Shrink {
         enabled: true,
+        running: false,
         threshold_bytes: 52_428_800,
         pending_count: 3,
         pending_bytes: 1_048_576,
@@ -194,9 +195,14 @@ async fn 縮めの今を見立てて添え_続きの答えと_縮めを持たな
     let spawn = json!({"lastRun": {"startedAt": "2026-12-26T21:34:56Z", "finishedAt": "2026-12-26T21:34:57Z",
         "shrunk": 0, "savedBytes": 0, "skipped": 0, "failed": 0, "stopped": "spawn: No such file"}});
     assert_eq!(answered(spawn).await, ShrinkState::Failed);
-    // 候補が線を越えて、前に縮めたのが 2 日より前（2020 年）。
-    let behind = json!({"pendingBytes": 60_000_000, "lastShrunkAt": "2020-01-01T00:00:00Z"});
-    assert_eq!(answered(behind).await, ShrinkState::Behind);
+    // 候補が線を越えて、前に縮めたのも前の回の終わりも 2 日より前（2020 年）。走っていれば黄にしない。
+    let old = |running: bool| {
+        json!({"pendingBytes": 60_000_000, "lastShrunkAt": "2020-01-01T00:00:00Z", "running": running,
+            "lastRun": {"startedAt": "2020-01-01T00:00:00Z", "finishedAt": "2020-01-01T00:00:01Z",
+                "shrunk": 1, "savedBytes": 1, "skipped": 0, "failed": 0}})
+    };
+    assert_eq!(answered(old(false)).await, ShrinkState::Behind);
+    assert_eq!(answered(old(true)).await, ShrinkState::Fine);
     assert_eq!(answered(json!({"enabled": false})).await, ShrinkState::Off);
 
     // 続きの答えには添えない（縮めの道に聞かない）。

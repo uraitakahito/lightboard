@@ -158,6 +158,7 @@ fn shrink_status() -> lightboard_core::pages::Shrink {
     use lightboard_core::pages::{Shrink, ShrinkRun, ShrinkState};
     Shrink {
         enabled: true,
+        running: false,
         threshold_bytes: 100,
         pending_count: 1,
         pending_bytes: 50,
@@ -189,13 +190,32 @@ fn 縮めは_落ちた回と_線を越えて2日より進まない時だけ目�
     let over = |s: &mut lightboard_core::pages::Shrink| s.pending_bytes = 101;
     assert_eq!(judge(&over, 1_000 + SHRINK_STALE_MS), ShrinkState::Fine);
     assert_eq!(judge(&over, long_after), ShrinkState::Behind);
-    // まだ 1 度も縮めていないのに、線を越えている。
+    // 走っている間は、古くても黄にしない（置き場は線を越えるとすぐ回を始める）。
+    let going = |s: &mut lightboard_core::pages::Shrink| {
+        over(s);
+        s.running = true;
+    };
+    assert_eq!(judge(&going, long_after), ShrinkState::Fine);
+    // 前に縮めたのは古いが、前の回は近くに終わった（縮める物が無かった）。
+    let ended = |s: &mut lightboard_core::pages::Shrink| {
+        over(s);
+        if let Some(run) = s.last_run.as_mut() {
+            run.finished_at = long_after - 1;
+        }
+    };
+    assert_eq!(judge(&ended, long_after), ShrinkState::Fine);
+    // 1 度も走っておらず、今も走っていないのに、線を越えている。走っていれば黄にしない。
     let never = |s: &mut lightboard_core::pages::Shrink| {
         s.pending_bytes = 101;
         s.last_shrunk_at = None;
         s.last_run = None;
     };
     assert_eq!(judge(&never, 0), ShrinkState::Behind);
+    let first = |s: &mut lightboard_core::pages::Shrink| {
+        never(s);
+        s.running = true;
+    };
+    assert_eq!(judge(&first, 0), ShrinkState::Fine);
     // 長さの上限・止める合図で止めた回は、落ちではない。
     for (stopped, state) in [
         ("time-limit", ShrinkState::Fine),
