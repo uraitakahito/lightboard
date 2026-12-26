@@ -13,7 +13,8 @@ const T = {
     review: 'レビュー中: 花壇の計画',
     pm: '回答待ち(CEO): 水やりの時刻',
     next: '回答待ち(TPM): 次の依頼',
-    compare: '作業中: 肥料を比べる',
+    // CPU負荷が高い試しの許し待ち（roster の t-9eh8 の字の頭。現況は頭を印に替えて出す）。
+    compare: '許し待ち（順番待ち）: 肥料の比べを 5 回。前の枠の後に頼み直す。CEO の手: 要りません（判じるのは DevOps）',
     director: '作業中: 課題の順を決める',
     audit: '監査中: 記録を読む',
     plan: '花壇の計画',
@@ -38,7 +39,8 @@ const T = {
     review: 'Reviewing: the plan',
     pm: 'Waiting (CEO): watering',
     next: 'Waiting (TPM): next',
-    compare: 'Working: fertilizer',
+    // roster の字の頭は日本語のまま（現況は頭を印に替え、残りの字だけを出す）。
+    compare: '許し待ち（順番待ち）: fertilizer trial ×5. Ask again after the earlier slot.',
     director: 'Working: priorities',
     audit: 'Auditing: records',
     plan: 'Flower bed plan',
@@ -67,7 +69,7 @@ const MEMBERS = [
   { id: 'ea-2-swe', key: 'EA-2', role: 'software-engineer', model: 'claude-sonnet-5-6', effort: 'medium', kind: 'tpm', text: T.next, came: 480, requests: 8, cost: 240_000 },
   { id: 'ea-1-swe', key: 'EA-1', role: 'software-engineer', model: 'claude-opus-5-5', effort: 'high', kind: 'work', text: T.plant, came: 300, requests: 24, cost: 1_900_000 },
   { id: 'ea-1-staff', key: 'EA-1', role: 'staff-engineer', model: 'claude-opus-5-5', effort: 'high', kind: 'work', text: T.review, came: 170, requests: 10, cost: 800_000 },
-  { id: 'ea-3-swe', key: 'EA-3', role: 'software-engineer', model: 'claude-sonnet-5-6', effort: 'medium', kind: 'work', text: T.compare, came: 110, requests: 16, cost: 520_000 },
+  { id: 'ea-3-swe', key: 'EA-3', role: 'software-engineer', model: 'claude-sonnet-5-6', effort: 'medium', kind: 'other', text: T.compare, came: 110, requests: 16, cost: 520_000 },
   { id: 'hq-director', key: 'director', role: 'director', project: 'e2e-hq', model: 'claude-opus-5-5', effort: 'high', kind: 'work', text: T.director, came: 660, requests: 3, cost: 260_000 },
   { id: 'hq-devops', key: 'devops', role: 'devops-engineer', project: 'e2e-hq', model: 'claude-opus-5-5', effort: 'high', kind: 'tpm', text: T.next, came: 640, requests: 2, cost: 120_000 },
   { id: 'audit', key: 'audit', role: 'auditor', model: 'claude-opus-5-5', effort: 'high', kind: 'work', text: T.audit, came: 90, requests: 5, cost: 300_000 },
