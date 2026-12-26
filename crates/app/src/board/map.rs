@@ -1801,16 +1801,13 @@ fn card_text(
         t_with("board-bead-via", [("from", from.into())])
     } else {
         let to = match turn.answerer {
-            Answerer::Pm => "board-bead-to-pm",
-            Answerer::Review => "board-bead-to-review",
-            Answerer::Tpm => "board-bead-to-tpm",
-            Answerer::OtherTpm => "board-bead-to-other-tpm",
-            Answerer::Director => "board-bead-to-director",
+            Answerer::Pm => t("board-bead-to-pm"),
+            Answerer::Review => t("board-bead-to-review"),
+            Answerer::Tpm => t("board-bead-to-tpm"),
+            Answerer::OtherTpm => t("board-bead-to-other-tpm"),
+            Answerer::Director => t("board-bead-to-director"),
         };
-        t_with(
-            "board-bead-way",
-            [("from", from.into()), ("to", t(to).into())],
-        )
+        t_with("board-bead-way", [("from", from.into()), ("to", to.into())])
     };
     let waited = t_with(
         "board-bead-waited",
