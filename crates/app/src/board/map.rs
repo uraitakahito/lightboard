@@ -1252,7 +1252,7 @@ fn frost(ui: &Ui, rects: &[Rect]) -> crate::scene::Frost {
 /// メンバーの立体の半径。
 fn size(role: Role) -> f32 {
     match role {
-        Role::Tpm => 17.0,
+        Role::Tpm | Role::Director => 17.0,
         Role::SoftwareEngineer | Role::TechLead => 13.0,
         _ => 11.0,
     }
@@ -2128,5 +2128,37 @@ mod tests {
         let narrow = Rect::from_min_max(pos2(300.0, 40.0), pos2(700.0, 600.0));
         let (_, half) = ease_inset(Some(inset), rect, narrow, 0.5);
         assert_eq!(half.right(), 800.0);
+    }
+
+    #[test]
+    fn director_は宝石で_tpm_と同じ大きさ() {
+        use crate::scene::Form;
+        assert_eq!(Role::Director.form(), Form::Gem);
+        assert_eq!(Role::Tpm.form(), Form::Cube);
+        assert_eq!(size(Role::Director), size(Role::Tpm));
+    }
+
+    #[test]
+    fn 段が_director_の_tpm_の行は_director_として描く() {
+        let mut old = member("boss", "tpm", "engineering", None, None);
+        assert_eq!(role(&old), Role::Tpm);
+        old.tier = Some(Tier::Director);
+        assert_eq!(role(&old), Role::Director);
+        let director = member("director", "director", "engineering", None, None);
+        assert_eq!(role(&director), Role::Director);
+    }
+
+    #[test]
+    fn director_は_tpm_の答えを待っても控えにしない() {
+        let (members, board) = scene_board(Vec::new());
+        let idle = &members[2];
+        assert!(turns::is_standby(&board, idle));
+        let mut director = idle.clone();
+        director.role = Some("director".to_owned());
+        assert!(!turns::is_standby(&board, &director));
+        let mut old = idle.clone();
+        old.role = Some("tpm".to_owned());
+        old.tier = Some(Tier::Director);
+        assert!(!turns::is_standby(&board, &old));
     }
 }

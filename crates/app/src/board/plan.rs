@@ -62,8 +62,13 @@ pub struct Plan {
     pub beside: Vec<usize>,
 }
 
+/// 役割。役 `tpm` でも、段が Director の行（設定 `LIGHTBOARD_DIRECTOR_PROJECT` で上に立つ前の版の行）は Director
+/// とする（相関図の [`Role::of`] と同じ）。
 pub fn role(member: &Member) -> Role {
-    Role::named("ai", member.role.as_deref())
+    match Role::named("ai", member.role.as_deref()) {
+        Role::Tpm if member.tier == Some(Tier::Director) => Role::Director,
+        role => role,
+    }
 }
 
 pub fn plan(members: &[Member]) -> Plan {

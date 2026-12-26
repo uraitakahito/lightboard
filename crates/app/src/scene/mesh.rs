@@ -15,10 +15,12 @@ pub enum Form {
     Pillar,
     Capsule,
     Diamond,
+    /// 宝石（冠の高い、下のとがった形。Director）。
+    Gem,
 }
 
 impl Form {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Sphere,
         Self::Cube,
         Self::Pyramid,
@@ -27,6 +29,7 @@ impl Form {
         Self::Pillar,
         Self::Capsule,
         Self::Diamond,
+        Self::Gem,
     ];
 
     /// 三角の頂点の並び（位置と、面の向き）。大きさは、半径 1 の球とほぼ同じ。
@@ -54,6 +57,18 @@ impl Form {
                 .map(|vertex| vertex.map(|[x, y, z]| [y, -x, z]))
                 .collect(),
             Self::Diamond => lathe(&[(0.0, -1.4), (1.1, 0.0), (0.0, 1.4)], 4, false),
+            // 冠を高く、横に短い帯を付け、下のとがりを短くする（Auditor の下向きの四角錐と分ける）。
+            Self::Gem => lathe(
+                &[
+                    (0.0, -1.0),
+                    (1.3, 0.1),
+                    (1.3, 0.35),
+                    (0.75, 1.05),
+                    (0.0, 1.05),
+                ],
+                10,
+                false,
+            ),
         }
         .into_iter()
         .map(|vertex| vertex.map(tilt))
