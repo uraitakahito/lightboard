@@ -204,7 +204,7 @@ impl App {
                 self.settings.restore(name, "");
                 self.calm = self.settings.calm(self.calm_system);
             }
-            // 言葉の写し（`lightboard-lang`）を消しても、言葉は cookie のまま替えない。
+            // 言語の写し（`lightboard-lang`）を消しても、言語は cookie のまま替えない。
             _ => {}
         }
     }
@@ -299,7 +299,7 @@ impl App {
                 self.calm = self.settings.calm(self.calm_system);
             }
             settings::LANG => {
-                // ほかの tab で選んだ言葉。
+                // ほかの tab で選んだ言語。
                 if let Some(lang) = settings::lang_of(value).filter(|lang| *lang != self.lang) {
                     self.lang = lang;
                     self.title();

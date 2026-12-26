@@ -1,10 +1,10 @@
-//! 設定: browser に覚える、画面の好み（音・言葉と見た目）。
+//! 設定: browser に覚える、画面の好み（音・言語・見た目）。
 //!
 //! 値の型と、覚える所との読み書きは、ここだけでする。画面の部品は、[`Settings`] を読み、替えた値を渡すだけ。
 //! - 音の入り切りは、前の版からの名 [`crate::sound::SOUND`]（`on`・`off`）のまま。
 //! - 新しい値（大きさ・回数・鳴らす時・明暗・動き）は、1 つの名 [`SETTINGS`] に JSON でまとめる。読めない欄・知らない値の欄は、その欄だけ
 //!   既定にする（壊れた値で、ほかの欄を失わない）。
-//! - 言葉は、server も読む cookie のまま（web の側）。ほかの tab へ届けるために、替えた時に [`LANG`] にも写す。
+//! - 言語は、server も読む cookie のまま（web の側）。ほかの tab へ届けるために、替えた時に [`LANG`] にも写す。
 pub mod saved;
 pub mod screen;
 
@@ -16,7 +16,7 @@ use crate::sound::SOUND;
 
 /// 新しい値を覚える名（localStorage）。
 pub const SETTINGS: &str = "lightboard-settings";
-/// 選んだ言葉を、ほかの tab へ届けるために写す名（localStorage。読むのは cookie で、これは知らせだけに使う）。
+/// 選んだ言語を、ほかの tab へ届けるために写す名（localStorage。読むのは cookie で、これは知らせだけに使う）。
 pub const LANG: &str = "lightboard-lang";
 /// 言語を覚える cookie（callboard と同じ名。server が上流に頼む言語にも使う。1 年）。
 pub const LANG_COOKIE: &str = "callboard-lang";
@@ -298,7 +298,7 @@ impl Settings {
     }
 }
 
-/// [`LANG`] の値（ほかの tab が選んだ言葉）。
+/// [`LANG`] の値（ほかの tab が選んだ言語）。
 pub fn lang_of(value: &str) -> Option<Lang> {
     Lang::parse(value)
 }

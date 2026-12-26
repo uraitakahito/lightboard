@@ -30,7 +30,9 @@ pub enum Screen {
 pub enum Topic {
     /// 音。
     Sound,
-    /// 言葉と見た目。
+    /// 言語。
+    Language,
+    /// 見た目（明暗・動き。前の版では言語と 1 つの「言葉と見た目」で、path はその時の `/settings/look` のまま）。
     Look,
     /// 現況。
     Board,
@@ -42,8 +44,9 @@ pub enum Topic {
 
 impl Topic {
     /// 左に並べる順。
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Sound,
+        Self::Language,
         Self::Look,
         Self::Board,
         Self::Saved,
@@ -64,6 +67,7 @@ impl Screen {
             "/messages/tasks" => Self::Tasks,
             "/pages/" => Self::Pages,
             "/settings" | "/settings/sound" => Self::Settings(Topic::Sound),
+            "/settings/language" => Self::Settings(Topic::Language),
             "/settings/look" => Self::Settings(Topic::Look),
             "/settings/board" => Self::Settings(Topic::Board),
             "/settings/saved" => Self::Settings(Topic::Saved),
@@ -86,6 +90,7 @@ impl Screen {
             Self::Task(key) => format!("{TASK}{key}"),
             Self::Pages => "/pages/".to_owned(),
             Self::Settings(Topic::Sound) => "/settings/sound".to_owned(),
+            Self::Settings(Topic::Language) => "/settings/language".to_owned(),
             Self::Settings(Topic::Look) => "/settings/look".to_owned(),
             Self::Settings(Topic::Board) => "/settings/board".to_owned(),
             Self::Settings(Topic::Saved) => "/settings/saved".to_owned(),
