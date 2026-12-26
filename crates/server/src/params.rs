@@ -71,15 +71,6 @@ impl Params {
         }
     }
 
-    /// `true` だけを受ける引数。無ければ `false`。
-    pub fn flag(&self, name: &str) -> Result<bool, Refusal> {
-        match query::one(&self.0, name) {
-            None => Ok(false),
-            Some("true") => Ok(true),
-            Some(_) => Err(invalid(Text::new("params-true").with("name", name))),
-        }
-    }
-
     /// ラベルの絞り（`label`。どれも `鍵:値`）。
     pub fn labels(&self) -> Result<Vec<String>, Refusal> {
         query::all(&self.0, "label")

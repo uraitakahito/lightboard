@@ -352,7 +352,7 @@ fn ほかの画面に移ったら_続きは読まない() {
     harness.run();
     let asked = fetched(&mut harness);
     assert_eq!(asked.len(), 1, "{asked:?}");
-    harness.state_mut().moved("/four-keys/", "");
+    harness.state_mut().moved("/usage/", "");
     harness.run();
     fetched(&mut harness);
     let more = answer(page(50).collect(), Some("n2"));
@@ -849,7 +849,7 @@ fn 知らせを聞くのは_新着を出す画面だけ_つながるたびに読
     harness.run();
     assert_eq!(harness.query_all_by_label_contains("切れて").count(), 0);
 
-    harness.state_mut().moved("/four-keys/", "");
+    harness.state_mut().moved("/usage/", "");
     assert!(!harness.state().listening());
 }
 

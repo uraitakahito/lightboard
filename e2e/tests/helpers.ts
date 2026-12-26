@@ -8,7 +8,6 @@ const port = (name: string) => `http://127.0.0.1:${process.env[`E2E_${name}_PORT
 /** 試験の上流（playwright.config.ts が起こす）。記録を置く時に、直に送る。 */
 export const CASTLIST = port('CASTLIST');
 export const MESSAGE_RECORDS = port('MESSAGE_RECORDS');
-export const FOUR_KEYS = port('FOUR_KEYS');
 export const ARTIFACT_SHELF = port('ARTIFACT_SHELF');
 
 /** 上流に送って、答えの本文を返す。 */

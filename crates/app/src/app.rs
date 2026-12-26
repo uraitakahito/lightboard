@@ -6,14 +6,12 @@ use std::sync::Arc;
 
 use egui::{CentralPanel, ColorImage, Panel, RichText, ScrollArea, TextWrapMode, Ui};
 use lightboard_core::clock;
-use lightboard_core::four_keys::FourKeys;
 use lightboard_core::home::{Home, Service, Status};
 use lightboard_core::links::Links;
 use lightboard_core::query::{self, Pairs};
 use lightboard_core::screen::Screen;
 
 use crate::board;
-use crate::four_keys;
 use crate::i18n::{self, Lang, t, t_with, text};
 use crate::link::{self, Follow, link, tab};
 use crate::messages;
@@ -129,7 +127,6 @@ pub struct App {
     home: Remote<Home>,
     links: Remote<Links>,
     usage: usage::Screen,
-    four_keys: Remote<FourKeys>,
     messages: messages::Screen,
     board: board::Screen,
     network: network::Screen,
@@ -174,7 +171,6 @@ impl App {
             home: Remote::default(),
             links: Remote::default(),
             usage: usage::Screen::default(),
-            four_keys: Remote::default(),
             messages: messages::Screen::default(),
             board: board::Screen::default(),
             network: network::Screen::default(),
@@ -484,7 +480,6 @@ impl App {
         self.home.answered(id, &answer);
         self.links.answered(id, &answer);
         self.usage.answered(id, &answer);
-        self.four_keys.answered(id, &answer);
         self.tasks.tasks.answered(id, &answer);
         self.task.answered(id, &answer);
         let rung = self.board.answered(id, &answer);
@@ -568,10 +563,6 @@ impl App {
                 let url = query::url("/api/usage", &self.query);
                 self.fetch(&url, |app| &mut app.usage.usage);
             }
-            Some(Screen::FourKeys) => {
-                let url = query::url("/api/four-keys", &self.query);
-                self.fetch(&url, |app| &mut app.four_keys);
-            }
             Some(Screen::Messages) => {
                 let url = self.messages.url();
                 self.fetch(&url, |app| &mut app.messages.feed.first);
@@ -639,7 +630,6 @@ impl App {
             ("lang", self.lang.id().to_owned()),
             ("home", self.home.state().to_owned()),
             ("usage", self.usage.usage.state().to_owned()),
-            ("fourKeys", self.four_keys.state().to_owned()),
             ("messages", self.messages.feed.first.state().to_owned()),
             ("board", self.board.board.state().to_owned()),
             ("flown", self.board.flown().to_string()),
@@ -800,11 +790,6 @@ impl App {
                 let save = folded.map(|value| Effect::Save(board::cards::FOLDED, value));
                 self.effects.extend(save);
             }
-            Some(Screen::FourKeys) => {
-                reload = remote(ui, &self.four_keys, |ui, data| {
-                    four_keys::show(ui, data, self.links.data(), &mut follow);
-                });
-            }
             Some(Screen::Messages) => {
                 let density = self.messages.density();
                 reload = self.messages.show(ui, self.cut, &mut follow);
@@ -945,7 +930,6 @@ fn name(screen: &Screen) -> String {
         Screen::Board => t("nav-board"),
         Screen::Network => t("nav-network"),
         Screen::Usage => t("nav-usage"),
-        Screen::FourKeys => t("nav-four-keys"),
         Screen::Messages => t("nav-messages"),
         Screen::Tasks | Screen::Task(_) => t("nav-tasks"),
         Screen::Pages => t("nav-pages"),
@@ -954,24 +938,22 @@ fn name(screen: &Screen) -> String {
 }
 
 /// 上の帯の画面（出す順）。
-const SCREENS: [Screen; 7] = [
+const SCREENS: [Screen; 6] = [
     Screen::Home,
     Screen::Board,
     Screen::Network,
     Screen::Usage,
-    Screen::FourKeys,
     Screen::Pages,
     Screen::Messages,
 ];
 
 /// 入口に出す、[`SCREENS`] の画面の説明。
-fn about() -> [String; 7] {
+fn about() -> [String; 6] {
     [
         String::new(),
         t("about-board"),
         t("about-network"),
         t("about-usage"),
-        t("about-four-keys"),
         t("about-pages"),
         t("about-messages"),
     ]
@@ -1037,7 +1019,6 @@ fn service(ui: &mut Ui, service: &Service) {
         "artifact-shelf" => t("home-artifact-shelf"),
         // 前の名（pagetray）の server の答えも受ける。
         "message-records" | "pagetray" => t("home-message-records"),
-        "four-keys" => t("home-four-keys"),
         "actions-stopwatch" => t("home-actions-stopwatch"),
         _ => String::new(),
     };

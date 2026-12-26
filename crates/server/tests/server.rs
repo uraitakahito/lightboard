@@ -46,7 +46,7 @@ fn 起きた行に_port_を出し_答え_止める合図で終わる() {
         .and_then(|port| port.parse().ok())
         .unwrap_or_else(|| panic!("起きた行に port が無い: {line}"));
     assert!(line.contains("castlist=http://127.0.0.1:1"), "{line}");
-    assert!(line.contains("four-keys=-"), "{line}");
+    assert!(line.contains("actions-stopwatch=-"), "{line}");
 
     let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
     stream

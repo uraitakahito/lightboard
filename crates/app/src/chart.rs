@@ -1,10 +1,10 @@
-//! 時の順の図。1 本の線（[`Line`]）と、2 つを積む棒（[`Bars`]）。
+//! 時の順の図。1 本の線（[`Line`]）。
 //!
 //! 重ねると、いちばん近い区切りの値を、吹き出しに書く。
 use egui::accesskit::Role;
 use egui::{
-    Align2, Color32, CornerRadius, Mesh, Painter, Pos2, Rangef, Rect, Response, RichText, Sense,
-    Shape, Stroke, TextStyle, Ui, WidgetInfo, pos2, vec2,
+    Color32, Mesh, Painter, Pos2, Rangef, Rect, Response, RichText, Sense, Shape, Stroke,
+    TextStyle, Ui, WidgetInfo, pos2, vec2,
 };
 
 use crate::theme::colors;
@@ -28,32 +28,9 @@ pub struct Line<'a> {
     pub color: Color32,
 }
 
-/// 棒 1 つ。
-pub struct Bar {
-    pub name: String,
-    /// 下から積む値。
-    pub parts: [f64; 2],
-    /// 棒の上に出す字。
-    pub label: String,
-    /// 重ねた時の字（見出しと、値）。
-    pub tip: [String; 2],
-}
-
-/// 積んだ棒の図。
-pub struct Bars<'a> {
-    pub about: &'a str,
-    pub bars: &'a [Bar],
-    pub tick: &'a dyn Fn(f64, f64) -> String,
-    /// 積む順の色。
-    pub colors: [Color32; 2],
-}
-
 const HEIGHT: f32 = 190.0;
 /// 横の字の、間の空き。
 const GAP: f32 = 16.0;
-/// 棒の図の、いちばん広い幅と、棒の、いちばん太い幅。
-const BARS_WIDTH: f32 = 640.0;
-const BAR_WIDTH: f32 = 56.0;
 
 /// 目盛りと横の字を描いた、図の台。
 struct Plot {
@@ -68,14 +45,13 @@ struct Plot {
 }
 
 impl Plot {
-    /// 台を描く。`above` は、値の上に空ける高さ。
+    /// 台を描く。
     fn new<'n>(
         ui: &Ui,
         rect: Rect,
         names: impl ExactSizeIterator<Item = &'n str>,
         largest: f64,
         tick: &dyn Fn(f64, f64) -> String,
-        above: f32,
     ) -> Self {
         let colors = colors(ui);
         let font = TextStyle::Small.resolve(ui.style());
@@ -90,7 +66,7 @@ impl Plot {
         let line_height = labels.first().map_or(12.0, |label| label.size().y);
         let gutter = labels.iter().map(|l| l.size().x).fold(0.0, f32::max) + 8.0;
         let area = Rect::from_min_max(
-            rect.min + vec2(gutter, above.max(line_height / 2.0)),
+            rect.min + vec2(gutter, line_height / 2.0),
             rect.max - vec2(8.0, line_height + 6.0),
         );
         let plot = Self {
@@ -166,7 +142,7 @@ impl Line<'_> {
         }
         let names = self.points.iter().map(|p| p.name.as_str());
         let largest = self.points.iter().map(|p| p.value).fold(0.0, f64::max);
-        let plot = Plot::new(ui, rect, names, largest, self.tick, 0.0);
+        let plot = Plot::new(ui, rect, names, largest, self.tick);
         let dots: Vec<Pos2> = (self.points.iter().enumerate())
             .map(|(n, point)| pos2(plot.x(n), plot.y(point.value)))
             .collect();
@@ -188,60 +164,6 @@ impl Line<'_> {
             plot.painter
                 .circle(dot, 5.0, self.color, Stroke::new(2.0, colors.bg));
             tip(response, &self.points[near].tip);
-        }
-    }
-}
-
-impl Bars<'_> {
-    pub fn show(&self, ui: &mut Ui) {
-        let (rect, response) = place(ui, ui.available_width().min(BARS_WIDTH), self.about);
-        if !ui.is_rect_visible(rect) {
-            return;
-        }
-        let names = self.bars.iter().map(|bar| bar.name.as_str());
-        let height = |bar: &Bar| bar.parts.iter().sum::<f64>();
-        let largest = self.bars.iter().map(height).fold(0.0, f64::max);
-        let font = TextStyle::Small.resolve(ui.style());
-        let plot = Plot::new(ui, rect, names, largest, self.tick, 20.0);
-        let near = plot.near(&response);
-        let half = (plot.slot * 0.6).min(BAR_WIDTH) / 2.0;
-        for (n, bar) in self.bars.iter().enumerate() {
-            let x = Rangef::new(plot.x(n) - half, plot.x(n) + half);
-            if near == Some(n) {
-                let ground = Rect::from_x_y_ranges(x.expand(6.0), plot.area.y_range());
-                plot.painter.rect_filled(ground, 4.0, colors(ui).card);
-            }
-            let last = bar.parts.iter().rposition(|part| *part > 0.0);
-            let mut below = 0.0;
-            let mut bottom = plot.area.bottom();
-            for (k, (part, color)) in bar.parts.iter().zip(self.colors).enumerate() {
-                if *part <= 0.0 {
-                    continue;
-                }
-                // 積んだ所の境は、細く空ける。値がどれだけ小さくても、在ることは見えるようにする。角を丸めるのは、
-                // いちばん上だけ。
-                let gap = if below > 0.0 { 2.0 } else { 0.0 };
-                let low = bottom - gap;
-                let y = Rangef::new(plot.y(below + part).min(low - 2.0), low);
-                bottom = y.min;
-                let round = if last == Some(k) { 4 } else { 0 };
-                let corners = CornerRadius {
-                    nw: round,
-                    ne: round,
-                    sw: 0,
-                    se: 0,
-                };
-                plot.painter
-                    .rect_filled(Rect::from_x_y_ranges(x, y), corners, color);
-                below += part;
-            }
-            let at = pos2(plot.x(n), bottom - 4.0);
-            let ink = colors(ui).fg;
-            plot.painter
-                .text(at, Align2::CENTER_BOTTOM, &bar.label, font.clone(), ink);
-        }
-        if let Some(near) = near {
-            tip(response, &self.bars[near].tip);
         }
     }
 }

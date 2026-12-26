@@ -40,13 +40,12 @@ async fn serve() -> Result<(), Box<dyn std::error::Error>> {
     let listener = tokio::net::TcpListener::bind(&settings.listen).await?;
     // 待ち受けた所を出す（port を 0 にして空いた port を取らせた時も、取れた port が読める）。
     tracing::info!(
-        "lightboard {} listen={} castlist={} message-records={} artifact-shelf={} four-keys={} actions-stopwatch={}",
+        "lightboard {} listen={} castlist={} message-records={} artifact-shelf={} actions-stopwatch={}",
         lightboard::VERSION,
         listener.local_addr()?,
         settings.castlist,
         settings.message_records,
         settings.artifact_shelf,
-        settings.four_keys.as_deref().unwrap_or("-"),
         settings.actions_stopwatch.as_deref().unwrap_or("-"),
     );
     let config = lightboard::Config::new(&settings);

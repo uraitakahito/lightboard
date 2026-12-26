@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # image が、空の image の中で起き、/healthz に答え、外の Host とブラウザの書き込みを断り、画面の HTML と、それが読む物（build した
-# wasm・許しの文）を CSP の決まりどおりに配り、5 つの上流に名で届いて、画面ごとの API と新着の知らせの中継が動き、止める合図で
+# wasm・許しの文）を CSP の決まりどおりに配り、4 つの上流に名で届いて、画面ごとの API と新着の知らせの中継が動き、止める合図で
 # （流れを開いたままでも）自分から終わり、起こし直しても答えるかを見る。
 # 上流は、出した版の image（ghcr.io の物を digest で取る。ci/upstream.env）を、同じ network に起こす。
 # 使い方: ci/smoke-image.sh <image>
@@ -28,12 +28,10 @@ shelf=$ARTIFACT_SHELF_IMAGE
 shelf_version=$ARTIFACT_SHELF_VERSION
 records=$MESSAGE_RECORDS_IMAGE
 records_version=$MESSAGE_RECORDS_VERSION
-four_keys=$FOUR_KEYS_IMAGE
-four_keys_version=$FOUR_KEYS_VERSION
 stopwatch=$ACTIONS_STOPWATCH_IMAGE
 stopwatch_version=$ACTIONS_STOPWATCH_VERSION
 # 定義を取った版と、ここで起こす image の版がずれていないか（片方だけ上げると、古い image を相手に通ってしまう）。
-for pair in "CASTLIST_TAG:$castlist_version" "ARTIFACT_SHELF_TAG:$shelf_version" "MESSAGE_RECORDS_TAG:$records_version" "FOURKEYS_TAG:$four_keys_version" \
+for pair in "CASTLIST_TAG:$castlist_version" "ARTIFACT_SHELF_TAG:$shelf_version" "MESSAGE_RECORDS_TAG:$records_version" \
   "ACTIONS_STOPWATCH_TAG:$stopwatch_version"; do
   tag=$(sed -n "s/^${pair%%:*}=v\(.*\)\$/\1/p" "$here/gen.sh")
   if [ "$tag" != "${pair#*:}" ]; then
@@ -51,7 +49,7 @@ up() {
 }
 # 後片付け: container と network を消す（落ちた時は、消す前に log を出す）。
 cleanup() {
-  for c in "$name" "$name-castlist" "$name-shelf" "$name-records" "$name-four-keys" "$name-stopwatch"; do
+  for c in "$name" "$name-castlist" "$name-shelf" "$name-records" "$name-stopwatch"; do
     if docker inspect "$c" >/dev/null 2>&1; then docker logs "$c" || true; fi
     docker rm -f -v "$c" >/dev/null 2>&1 || true
   done
@@ -64,14 +62,13 @@ docker network create "$name-net" >/dev/null
 docker run -d --name "$name-castlist" --network "$name-net" "$castlist"
 docker run -d --name "$name-shelf" --network "$name-net" "$shelf"
 docker run -d --name "$name-records" --network "$name-net" "$records"
-docker run -d --name "$name-four-keys" --network "$name-net" "$four_keys"
 # token は使われない字（測る repo を登録しないので、収集は GitHub に聞かない）。
 docker run -d --name "$name-stopwatch" --network "$name-net" -e ACTIONS_STOPWATCH_TOKEN=smoke "$stopwatch"
 docker run -d --name "$name" --network "$name-net" -p "127.0.0.1:$port:8080" \
   -e "LIGHTBOARD_CASTLIST_URL=http://$name-castlist:8080" \
   -e "LIGHTBOARD_ARTIFACT_SHELF_URL=http://$name-shelf:8080" \
   -e "LIGHTBOARD_MESSAGE_RECORDS_URL=http://$name-records:8080" \
-  -e "LIGHTBOARD_FOUR_KEYS_URL=http://$name-four-keys:8080" \
+  -e "LIGHTBOARD_FOUR_KEYS_VIEW_LINK_URL=http://127.0.0.1:9021" \
   -e "LIGHTBOARD_ACTIONS_STOPWATCH_URL=http://$name-stopwatch:8809" \
   "$image"
 up | tee "$tmp/healthz.json"
@@ -98,7 +95,7 @@ done
 # 画面: どの path でも同じ HTML で、CSP が付く（crates/server/src/lib.rs の csp と同じ字）。
 csp="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self'; connect-src 'self'; frame-src http://127.0.0.1:8801; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 curl -fsS -o "$tmp/index.html" "$url/"
-for path in / /board /graph/network /usage/ /four-keys/ /pages/ /messages /messages/tasks /messages/tasks/K-1; do
+for path in / /board /graph/network /usage/ /pages/ /messages /messages/tasks /messages/tasks/K-1; do
   curl -fsS -D "$tmp/head.txt" -o "$tmp/page.html" "$url$path"
   has "$tmp/head.txt" "content-security-policy: $csp"
   has "$tmp/head.txt" 'content-type: text/html; charset=utf-8'
@@ -112,6 +109,11 @@ cmp "$tmp/index.html" "$tmp/page.html"
 curl -s -D "$tmp/head.txt" -o /dev/null "$url/actors/s-1"
 has "$tmp/head.txt" 'HTTP/1.1 308 Permanent Redirect'
 has "$tmp/head.txt" 'location: /graph/network?session=s-1'
+has "$tmp/head.txt" 'cache-control: no-store'
+# 移した Four Keys の画面は、four-keys-view（設定の link の頭）へ、引数ごと送る。
+curl -s -D "$tmp/head.txt" -o /dev/null "$url/four-keys/?recorded=true"
+has "$tmp/head.txt" 'HTTP/1.1 308 Permanent Redirect'
+has "$tmp/head.txt" 'location: http://127.0.0.1:9021/?recorded=true'
 has "$tmp/head.txt" 'cache-control: no-store'
 # 画面が読む物: 型どおりに、gzip で返る。wasm は、代わりの物でなく本物の大きさ。
 while read -r path kind; do
@@ -136,13 +138,13 @@ grep 'Source Foundry' "$tmp/licenses.txt" >/dev/null
 # 画面に出す GitHub の印の元と商標の断り（NOTICE。頭に置く）。
 grep 'trademarks of GitHub, Inc.' "$tmp/licenses.txt" >/dev/null
 
-# 入口の材料: 5 つの上流に、container の名で届き、Host: 127.0.0.1 で聞けている。起きるまで少し待つ。
+# 入口の材料: 4 つの上流に、container の名で届き、Host: 127.0.0.1 で聞けている。起きるまで少し待つ。
 for _ in $(seq 1 40); do
   curl -fsS -o "$tmp/home.json" "$url/api/home"
   if jq -e '[.services[].status.state] | all(. == "up")' "$tmp/home.json" >/dev/null; then break; fi
   sleep 0.5
 done
-want=$(printf '%s\n' "castlist $castlist_version" "artifact-shelf $shelf_version" "message-records $records_version" "four-keys $four_keys_version" "actions-stopwatch $stopwatch_version")
+want=$(printf '%s\n' "castlist $castlist_version" "artifact-shelf $shelf_version" "message-records $records_version" "actions-stopwatch $stopwatch_version")
 got=$(jq -r '.services[] | "\(.id) \(.status.version // .status.state)"' "$tmp/home.json")
 if [ "$got" != "$want" ]; then
   echo "NG: 上流に届かないか、版が違う:" >&2
@@ -160,7 +162,6 @@ api() {
   }
 }
 api /api/usage 'type == "object"'
-api /api/four-keys 'type == "object"'
 api /api/messages '.messages == []'
 api /api/tasks '.tasks == [] and .partial == false'
 api /api/pages '.pages == []'
@@ -197,7 +198,7 @@ docker start "$name"
 up
 # 起きた時の行に、版と聞く先が出る。
 docker logs "$name" >"$tmp/logs.txt" 2>&1
-grep "lightboard .* listen=0.0.0.0:8080 castlist=http://$name-castlist:8080 message-records=http://$name-records:8080 artifact-shelf=http://$name-shelf:8080 four-keys=http://$name-four-keys:8080 actions-stopwatch=http://$name-stopwatch:8809" "$tmp/logs.txt" >/dev/null
+grep "lightboard .* listen=0.0.0.0:8080 castlist=http://$name-castlist:8080 message-records=http://$name-records:8080 artifact-shelf=http://$name-shelf:8080 actions-stopwatch=http://$name-stopwatch:8809" "$tmp/logs.txt" >/dev/null
 grep 'signal SIGTERM' "$tmp/logs.txt" >/dev/null
 
 # 上流を止めても、lightboard は生きていると答え、入口の材料は、止めた物だけを届かないと言う。

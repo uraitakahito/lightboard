@@ -1,4 +1,4 @@
-//! 上流（castlist・message-records・artifact-shelf・four-keys・actions-stopwatch）。どれも、その定義（Smithy）から作った client で
+//! 上流（castlist・message-records・artifact-shelf・actions-stopwatch）。どれも、その定義（Smithy）から作った client で
 //! 呼ぶ（`crates/*-client`）。
 //!
 //! - HTTP の client は、TLS の無い HTTP/1.1。上流は同じ host の中の `http://` だけなので、TLS を話す crate は build しない
@@ -12,7 +12,6 @@
 pub mod actions_stopwatch;
 pub mod artifact_shelf;
 pub mod castlist;
-pub mod four_keys;
 pub mod message_records;
 
 use std::time::Duration;
@@ -87,13 +86,12 @@ pub struct Upstream<C> {
     pub client: C,
 }
 
-/// 上流の全部。four-keys と actions-stopwatch は、設定に在る時だけ。
+/// 上流の全部。actions-stopwatch は、設定に在る時だけ。
 #[derive(Clone, Debug)]
 pub struct Upstreams {
     pub castlist: Upstream<castlist_client::Client>,
     pub message_records: Upstream<message_records_client::Client>,
     pub artifact_shelf: Upstream<artifact_shelf_client::Client>,
-    pub four_keys: Option<Upstream<four_keys_client::Client>>,
     pub actions_stopwatch: Option<Upstream<actions_stopwatch_client::Client>>,
     /// メッセージを送る側が、返事の先を付け始めた時刻（設定）。
     pub exchanges_since: Option<i64>,
@@ -156,10 +154,6 @@ impl Upstreams {
                 "artifact-shelf",
                 &settings.artifact_shelf
             ),
-            four_keys: settings
-                .four_keys
-                .as_deref()
-                .map(|api| connect!(four_keys_client, "four-keys", api)),
             actions_stopwatch: settings
                 .actions_stopwatch
                 .as_deref()
@@ -235,31 +229,23 @@ macro_rules! health {
 
 impl Upstreams {
     /// 上流の様子を、並べて聞く（1 つが遅くても、ほかを待たせない）。
-    pub async fn health(&self) -> [(&'static str, Status); 5] {
-        let four_keys = async {
-            match &self.four_keys {
-                Some(upstream) => status(health!(upstream).await),
-                None => Status::Unset,
-            }
-        };
+    pub async fn health(&self) -> [(&'static str, Status); 4] {
         let actions_stopwatch = async {
             match &self.actions_stopwatch {
                 Some(upstream) => status(health!(upstream).await),
                 None => Status::Unset,
             }
         };
-        let (castlist, artifact_shelf, message_records, four_keys, actions_stopwatch) = tokio::join!(
+        let (castlist, artifact_shelf, message_records, actions_stopwatch) = tokio::join!(
             health!(&self.castlist),
             health!(&self.artifact_shelf),
             health!(&self.message_records),
-            four_keys,
             actions_stopwatch,
         );
         [
             (self.castlist.name, status(castlist)),
             (self.artifact_shelf.name, status(artifact_shelf)),
             (self.message_records.name, status(message_records)),
-            ("four-keys", four_keys),
             ("actions-stopwatch", actions_stopwatch),
         ]
     }

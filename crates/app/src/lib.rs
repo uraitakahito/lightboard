@@ -6,7 +6,6 @@ mod chart;
 mod chooser;
 mod feed;
 mod files;
-mod four_keys;
 #[cfg(target_arch = "wasm32")]
 mod frame;
 pub mod i18n;

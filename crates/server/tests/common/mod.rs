@@ -4,7 +4,6 @@
 
 pub mod artifact_shelf;
 pub mod castlist;
-pub mod four_keys;
 pub mod message_records;
 pub mod network;
 

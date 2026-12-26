@@ -8,7 +8,6 @@ Every screen keeps its filters and period in the URL, so a copied URL opens the 
 | Board | `/board` | Members at work, messages in flight, requests waiting for a reply, who is waiting for what and how long they have been still, CI | |
 | Network | `/graph/network` | A 3D graph of the sessions of each task, and a panel for the selected one | `label`, `from`, `to`, `session`, `task` |
 | Usage | `/usage/` | Cost and tokens by model and role, effort, task and session | `label` (repeatable), `cli`, `from`, `to` |
-| Four Keys | `/four-keys/` | Deployment frequency, lead time, change failure rate, recovery time | `recorded=true` (recorded ones only) |
 | Pages | `/pages/` | Briefs, proposals, results and other pages with their bodies, and the files of a key | `project`, `key`, `kind`, `role`, `workspace`, `q`, `reply`, `on`, `verdict`, `session`, `open` |
 | Messages | `/messages` | Messages one by one | `project`, `key`, `to`, `from`, `state`, `q` |
 | Tasks | `/messages/tasks` | The state of each task (whose reply it waits for) | `project`, `status` (`waiting`, `pm`, `staff`, `tpm`, `member`, `idle`, `done`), `days` |
@@ -18,6 +17,7 @@ Every screen keeps its filters and period in the URL, so a copied URL opens the 
 - `label` is `key:value`; `from` and `to` look like `2026-11-22 13:00`. Usage covers up to 31 days.
 - A parameter the screen does not know is ignored. If a parameter is repeated, the first one counts (except `label` on Usage).
 - callboard's former URLs (`/actors`, `/graph/timeline`, `/graph/network/task/<Key>` and so on) redirect to the current ones with 308.
+- The former Four Keys screen (`/four-keys/`) has moved to four-keys-view. With the setting `LIGHTBOARD_FOUR_KEYS_VIEW_LINK_URL`, it redirects there with 308, keeping the parameters (see the settings in "[Running](run.md)").
 
 ## Examples
 
@@ -66,7 +66,6 @@ The Board screenshot is in "[Overview](index.md)".
 - **Another project's TPM**: requests and notices to the TPM of another project have tpm as both sender and recipient in the record, so they show as "`<project of the record>` TPM → another project's TPM" (the record does not name the other project). The reply is recorded in the other project, but it also goes into the task of the request it answers and closes that request. Messages sent without a task key are gathered in the row with the key tpm (the TPM of that project). The headings between the Director and the TPMs (`ask-director`, `director-notify`, `instruct`, `report-director`) are read the same way, with the Director's side written as "Director" (the recipient of `ask-director` and `report-director`, which go up, and the sender of `instruct` and `director-notify`, which go down). `instruct` is a request, and it counts as a request to the TPM who received it.
 - **Long input surcharge** (the panel on the usage screen) counts API requests whose total input tokens go over the model's threshold, at the higher price (for example, Claude Haiku 5.5 is 5× from 100k; the Opus, Sonnet and Fable 5 models have none). Rows from castlist 6.4.0 use the counts and extra the sender worked out from its price table. Older rows are approximated from the recorded bands with the threshold and rate table: for a model whose threshold falls inside a band (GPT-6.3 Astra at 272k), requests that may have gone over are shown separately, and extra is not shown because the rate differs by column. Models not in the table show "surcharge unknown" (never 0). In the session panel of the network graph, the threshold is a yellow dashed line (its label gives the rate), and hours with surcharged requests are drawn thick and red. If subagents used a model with a threshold, a subagent chart is added.
 - **Review verdicts** are shown in English on the Japanese screen too (Approved, Concerns, Needs changes, Not assessed). They come from the verdict field of the artifact-shelf record, not from the text of messages.
-- **Inferred** numbers in Four Keys come from releases with no deployment record. `recorded=true` leaves them out.
 
 ## Words
 
@@ -76,4 +75,4 @@ The Board screenshot is in "[Overview](index.md)".
 | Session | One session of an agent's CLI (Claude Code or Codex CLI) |
 | Task key | The short name of a task. Members are named `<Key>` or `<Key>.<role>` |
 | Ball | Whoever holds the ball owes a reply and moves next |
-| Upstream | A server lightboard asks: castlist, artifact-shelf, message-records, four-keys, actions-stopwatch |
+| Upstream | A server lightboard asks: castlist, artifact-shelf, message-records, actions-stopwatch |

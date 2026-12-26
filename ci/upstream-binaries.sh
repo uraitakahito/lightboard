@@ -25,4 +25,3 @@ take() {
 take castlist "$CASTLIST_IMAGE"
 take artifact-shelf "$ARTIFACT_SHELF_IMAGE"
 take message-records "$MESSAGE_RECORDS_IMAGE"
-take four-keys "$FOUR_KEYS_IMAGE"

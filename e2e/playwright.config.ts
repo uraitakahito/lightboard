@@ -1,6 +1,6 @@
-// 画面のブラウザの試験の設定。出した版の上流 4 つと、同じ commit の lightboard を、それぞれが自分で取った port（127.0.0.1:0）で
+// 画面のブラウザの試験の設定。出した版の上流 3 つと、同じ commit の lightboard を、それぞれが自分で取った port（127.0.0.1:0）で
 // 起こして向ける。
-//   LIGHTBOARD_E2E_UPSTREAM  上流の binary（castlist-server・artifact-shelf-server・message-records-server・four-keys-server）を置いた
+//   LIGHTBOARD_E2E_UPSTREAM  上流の binary（castlist-server・artifact-shelf-server・message-records-server）を置いた
 //                            folder（必ず書く。ci/upstream-binaries.sh が、出した版の image から取り出す）
 //   LIGHTBOARD_E2E_SERVER    起こす lightboard-server の binary（既定は ../target/debug/lightboard-server）。画面（wasm）を
 //                            埋め込んだ物でなければならない（ci/build-web.sh の後に build する）
@@ -44,7 +44,6 @@ const urls = [
     ? 'LIGHTBOARD_ARTIFACT_SHELF_LINK_URL="http://127.0.0.1:8801"'
     : 'LIGHTBOARD_ARTIFACT_SHELF_LINK_URL="http://127.0.0.1:$E2E_ARTIFACT_SHELF_PORT"',
   'LIGHTBOARD_MESSAGE_RECORDS_URL="http://127.0.0.1:$E2E_MESSAGE_RECORDS_PORT"',
-  'LIGHTBOARD_FOUR_KEYS_URL="http://127.0.0.1:$E2E_FOUR_KEYS_PORT"',
   // 写しでは、組織の段を描く（見本の記録の上に立つ project。e2e/tests/shots.setup.ts）。
   ...(process.env.LIGHTBOARD_E2E_SHOTS ? ['LIGHTBOARD_DIRECTOR_PROJECT="e2e-hq"'] : []),
 ].join(' ');
@@ -84,7 +83,7 @@ export default defineConfig({
         { name: 'chromium', testMatch: /\.spec\.ts/, dependencies: ['seed'] },
       ],
   webServer: [
-    ...['castlist', 'artifact-shelf', 'message-records', 'four-keys'].map(upstream),
+    ...['castlist', 'artifact-shelf', 'message-records'].map(upstream),
     {
       command: `${urls} exec "${server}"`,
       env: { LIGHTBOARD_LISTEN: '127.0.0.1:0' },

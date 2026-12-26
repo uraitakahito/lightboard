@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 import { ARTIFACT_SHELF, PROJECT, collectProblems, expectState, find, open, painted, putMessage } from './helpers';
 
 // 画面と、その画面が読む API の答えに在るはずの物（seed.setup.ts が置いた記録）。画面の様子は「lightboard の答えが読めたか」だけを
-// 言う。節ごとに読む画面（入口・Four Keys）は、上流に届かなくても「読めた」になるので、中身も見る。
+// 言う。節ごとに読む画面（入口）は、上流に届かなくても「読めた」になるので、中身も見る。
 const SCREENS: { path: string; state: string; title: string; api: string; saw: (answer: any) => unknown; want: unknown }[] = [
   {
     path: '/',
@@ -11,7 +11,7 @@ const SCREENS: { path: string; state: string; title: string; api: string; saw: (
     title: '入口',
     api: '/api/home',
     saw: ({ services }) => Object.fromEntries(services.map((service: any) => [service.id, service.status.state])),
-    want: { castlist: 'up', 'artifact-shelf': 'up', 'message-records': 'up', 'four-keys': 'up', 'actions-stopwatch': 'unset' },
+    want: { castlist: 'up', 'artifact-shelf': 'up', 'message-records': 'up', 'actions-stopwatch': 'unset' },
   },
   {
     path: '/board',
@@ -33,14 +33,6 @@ const SCREENS: { path: string; state: string; title: string; api: string; saw: (
     api: '/api/usage',
     saw: ({ tables }) => [tables.summary.total.apiRequestCount, tables.summary.total.cost],
     want: [2, 1_500_000],
-  },
-  {
-    path: '/four-keys/',
-    state: 'four-keys',
-    title: 'Four Keys',
-    api: '/api/four-keys',
-    saw: ({ report }) => [report.metrics.state, report.metrics.data?.weeks.reduce((sum: number, week: any) => sum + week.deployments, 0)],
-    want: ['ready', 2],
   },
   {
     path: '/graph/network',

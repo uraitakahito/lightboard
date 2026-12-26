@@ -9,7 +9,6 @@ members = [
   "crates/castlist-client",
   "crates/artifact-shelf-client",
   "crates/message-records-client",
-  "crates/four-keys-client",
   "crates/actions-stopwatch-client",
 ]
 resolver = "3"

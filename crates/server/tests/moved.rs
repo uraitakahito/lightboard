@@ -2,14 +2,20 @@
 mod common;
 
 use axum::http::{StatusCode, header};
-use common::{get, send, settings};
+use common::{get, send, settings, settings_with};
+use lightboard::config::Settings;
 use lightboard_core::{clock, query};
 
 const ID: &str = "019a0000-0000-7000-8000-000000000003";
 
 /// `path` の答えの status と、送り先。
 async fn asked(path: &str) -> (StatusCode, Option<String>) {
-    let (status, headers, _) = send(&lightboard::app(&settings()), get(path)).await;
+    asked_with(&settings(), path).await
+}
+
+/// `settings` で起こした時の、`path` の答えの status と、送り先。
+async fn asked_with(settings: &Settings, path: &str) -> (StatusCode, Option<String>) {
+    let (status, headers, _) = send(&lightboard::app(settings), get(path)).await;
     let to = headers.get(header::LOCATION);
     // 送り先を、ブラウザに覚えさせない。
     if to.is_some() {
@@ -61,7 +67,6 @@ async fn 前の_url_を_今の画面へ_308_で送る() {
             format!("/pages/?session={ID}"),
         ),
         ("/usage?role=tpm".to_owned(), "/usage/?role=tpm".to_owned()),
-        ("/four-keys".to_owned(), "/four-keys/".to_owned()),
         ("/messages/".to_owned(), "/messages".to_owned()),
         ("/messages/tasks/".to_owned(), "/messages/tasks".to_owned()),
         (
@@ -99,6 +104,39 @@ async fn 前のセッションの一覧は_同じ期間の相関図へ送る() {
 }
 
 #[tokio::test]
+async fn four_keys_の画面は_four_keys_view_へ引数ごと送る() {
+    let view = settings_with(&[(
+        "LIGHTBOARD_FOUR_KEYS_VIEW_LINK_URL",
+        "http://127.0.0.1:9021/",
+    )]);
+    for (old, new) in [
+        (
+            "/four-keys/?recorded=true",
+            "http://127.0.0.1:9021/?recorded=true",
+        ),
+        (
+            "/four-keys?recorded=true",
+            "http://127.0.0.1:9021/?recorded=true",
+        ),
+        ("/four-keys/", "http://127.0.0.1:9021/"),
+        ("/four-keys", "http://127.0.0.1:9021/"),
+        // 引数は読み直さず、字のまま付ける。
+        (
+            "/four-keys/?a=%E6%B0%B4&a=2&b",
+            "http://127.0.0.1:9021/?a=%E6%B0%B4&a=2&b",
+        ),
+    ] {
+        let to = (StatusCode::PERMANENT_REDIRECT, Some(new.to_owned()));
+        assert_eq!(asked_with(&view, old).await, to, "{old}");
+    }
+    // 前の版でも画面でなかった下の道は、送らない。
+    for path in ["/four-keys/a", "/four-keys/a/"] {
+        let not_found = (StatusCode::NOT_FOUND, None);
+        assert_eq!(asked_with(&view, path).await, not_found, "{path}");
+    }
+}
+
+#[tokio::test]
 async fn 知らない_path_は_送らない() {
     for path in [
         "/actors/a/b",
@@ -109,6 +147,10 @@ async fn 知らない_path_は_送らない() {
         "/no/such/",
         "//example.com/",
         "/api/home/",
+        // 送り先の four-keys-view が設定に無い。
+        "/four-keys/",
+        "/four-keys?recorded=true",
+        "/api/four-keys",
     ] {
         assert_eq!(asked(path).await, (StatusCode::NOT_FOUND, None), "{path}");
     }

@@ -52,7 +52,6 @@ async fn 画面の_path_には_どれも同じ_html_を返し_csp_を付ける()
         "/board",
         "/graph/network?session=1",
         "/usage/",
-        "/four-keys/",
         "/messages",
         "/messages/tasks",
         "/messages/tasks/EA-1",

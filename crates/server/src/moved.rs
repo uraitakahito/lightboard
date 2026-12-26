@@ -1,9 +1,11 @@
 //! 前の URL からの送り。callboard の消えた画面・前の引数の名と、終わりの `/` の在る無しを、今の画面の URL へ 308 で送る
-//! （置いたページや記録に残る link を、そのまま生かす）。
+//! （置いたページや記録に残る link を、そのまま生かす）。lightboard から外へ移した画面（Four Keys）は、移した先の画面
+//! （設定の link の頭）へ送る。
 //!
 //! 答えは控えさせない（`no-store`）: 308 は、断らなければブラウザがずっと覚え、「直近 7 日」が初めに開いた日の 7 日間のままになり、
 //! 同じ port で前の版に戻しても、覚えた先へ行く。前の path は、残る link のために、別の物に使い直さない。
 use lightboard_core::clock;
+use lightboard_core::links::Links;
 use lightboard_core::period::{Quick, Window};
 use lightboard_core::query::{self, Pairs};
 use lightboard_core::screen::{Screen, is_task_key};
@@ -12,8 +14,19 @@ use lightboard_core::screen::{Screen, is_task_key};
 const OLD: &str = "actor";
 const NEW: &str = "session";
 
-/// `path` と `search` が前の URL なら、今の URL。
-pub fn moved(path: &str, search: &str, now: i64) -> Option<String> {
+/// four-keys-view へ移した、Four Keys の画面の path（終わりの `/` の在る無しとも）。下の道は、前の版でも画面でなかったので送らない。
+const FOUR_KEYS: [&str; 2] = ["/four-keys/", "/four-keys"];
+
+/// `path` と `search` が前の URL なら、今の URL。`links` は、外へ移した画面の送り先。
+pub fn moved(path: &str, search: &str, now: i64, links: &Links) -> Option<String> {
+    if FOUR_KEYS.contains(&path) {
+        // 送り先の画面は `/` で、引数の名は前と同じなので、引数はそのまま付ける。送り先が設定に無ければ、ほかの知らない道と同じ。
+        let view = links.four_keys_view.as_deref()?;
+        return Some(match search {
+            "" => format!("{view}/"),
+            search => format!("{view}/?{search}"),
+        });
+    }
     let pairs = query::parse(search);
     let graph = |pairs: &Pairs| Some(query::url(&Screen::Network.path(), pairs));
     match path {

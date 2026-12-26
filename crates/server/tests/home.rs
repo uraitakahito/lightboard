@@ -31,19 +31,17 @@ fn down(why: Text) -> Status {
 }
 
 #[tokio::test]
-async fn 上流_5_つの版を_決まった順に返す() {
-    let (castlist, shelf, message_records, four_keys, stopwatch) = (
+async fn 上流_4_つの版を_決まった順に返す() {
+    let (castlist, shelf, message_records, stopwatch) = (
         Fake::start(healthy("6.0.0")).await,
         Fake::start(healthy("2.1.0")).await,
         Fake::start(healthy("4.0.2")).await,
-        Fake::start(healthy("0.3.0")).await,
         Fake::start(healthy("0.1.0")).await,
     );
     let services = home(&[
         ("LIGHTBOARD_CASTLIST_URL", &castlist.url()),
         ("LIGHTBOARD_ARTIFACT_SHELF_URL", &shelf.url()),
         ("LIGHTBOARD_MESSAGE_RECORDS_URL", &message_records.url()),
-        ("LIGHTBOARD_FOUR_KEYS_URL", &four_keys.url()),
         ("LIGHTBOARD_ACTIONS_STOPWATCH_URL", &stopwatch.url()),
     ])
     .await;
@@ -53,7 +51,6 @@ async fn 上流_5_つの版を_決まった順に返す() {
             ("castlist".to_owned(), up("6.0.0")),
             ("artifact-shelf".to_owned(), up("2.1.0")),
             ("message-records".to_owned(), up("4.0.2")),
-            ("four-keys".to_owned(), up("0.3.0")),
             ("actions-stopwatch".to_owned(), up("0.1.0")),
         ]
     );
@@ -93,9 +90,8 @@ async fn 上流には_host_127_0_0_1_と言語だけを付け_ブラウザの_he
 #[tokio::test]
 async fn 任意の上流は_設定が無ければ_unset_で_届かなければ_down() {
     let services = home(&[]).await;
-    assert_eq!(services[3], ("four-keys".to_owned(), Status::Unset));
-    assert_eq!(services[4], ("actions-stopwatch".to_owned(), Status::Unset));
-    let services = home(&[("LIGHTBOARD_FOUR_KEYS_URL", NOWHERE)]).await;
+    assert_eq!(services[3], ("actions-stopwatch".to_owned(), Status::Unset));
+    let services = home(&[("LIGHTBOARD_ACTIONS_STOPWATCH_URL", NOWHERE)]).await;
     assert_eq!(services[3].1, down(Text::new("upstream-unreachable")));
 }
 

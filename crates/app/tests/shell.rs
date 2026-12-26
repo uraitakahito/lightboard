@@ -33,8 +33,7 @@ fn home() -> Vec<u8> {
                     why: Text::new("upstream-returned").with("status", 502),
                 },
             ),
-            service("four-keys", Status::Unset),
-            service("actions-stopwatch", up("0.1.0")),
+            service("actions-stopwatch", Status::Unset),
         ],
     })
     .unwrap()
@@ -129,14 +128,7 @@ fn 上の帯を押すと_画面を替えて_url_を履歴に積む() {
 #[test]
 fn 入口から_どの画面へも_説明を読んで移れる() {
     let mut harness = opened("/", "/api/home", Ok(home()));
-    for name in [
-        "現況",
-        "相関図",
-        "使用量",
-        "Four Keys",
-        "ページ",
-        "メッセージ",
-    ] {
+    for name in ["現況", "相関図", "使用量", "ページ", "メッセージ"] {
         harness.get_by_role_and_label(Role::Link, &format!("{name} →"));
     }
     harness.get_by_label("相関図 →").click();
@@ -274,15 +266,7 @@ fn 狭い幅でも_上の帯の項目がみな在る() {
     let mut harness = opened("/", "/api/home", Ok(home()));
     harness.set_size(egui::vec2(375.0, 700.0));
     harness.run();
-    for label in [
-        "入口",
-        "現況",
-        "相関図",
-        "使用量",
-        "Four Keys",
-        "ページ",
-        "メッセージ",
-    ] {
+    for label in ["入口", "現況", "相関図", "使用量", "ページ", "メッセージ"] {
         let rect = harness.get_by_role_and_label(Role::Link, label).rect();
         assert!(rect.max.x <= 375.0, "{label}: {rect:?}");
     }
