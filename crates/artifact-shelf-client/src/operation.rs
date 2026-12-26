@@ -24,6 +24,9 @@ pub mod get_health;
 /// Types for the `GetPageFacets` operation.
 pub mod get_page_facets;
 
+/// Types for the `GetShrinkStatus` operation.
+pub mod get_shrink_status;
+
 /// Types for the `ListFiles` operation.
 pub mod list_files;
 

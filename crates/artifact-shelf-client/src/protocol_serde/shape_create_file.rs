@@ -285,6 +285,33 @@ pub(crate) fn de_create_file(
                             .transpose()?,
                         );
                     }
+                    "originalSha256" => {
+                        builder = builder.set_original_sha256(
+                            ::aws_smithy_json::deserialize::token::expect_string_or_null(
+                                tokens.next(),
+                            )?
+                            .map(|s| s.to_unescaped().map(|u| u.into_owned()))
+                            .transpose()?,
+                        );
+                    }
+                    "originalSize" => {
+                        builder = builder.set_original_size(
+                            ::aws_smithy_json::deserialize::token::expect_number_or_null(
+                                tokens.next(),
+                            )?
+                            .map(i64::try_from)
+                            .transpose()?,
+                        );
+                    }
+                    "originalType" => {
+                        builder = builder.set_original_type(
+                            ::aws_smithy_json::deserialize::token::expect_string_or_null(
+                                tokens.next(),
+                            )?
+                            .map(|s| s.to_unescaped().map(|u| u.into_owned()))
+                            .transpose()?,
+                        );
+                    }
                     "path" => {
                         builder = builder.set_path(
                             ::aws_smithy_json::deserialize::token::expect_string_or_null(
@@ -327,6 +354,14 @@ pub(crate) fn de_create_file(
                             )?
                             .map(|s| s.to_unescaped().map(|u| u.into_owned()))
                             .transpose()?,
+                        );
+                    }
+                    "shrunkAt" => {
+                        builder = builder.set_shrunk_at(
+                            ::aws_smithy_json::deserialize::token::expect_timestamp_or_null(
+                                tokens.next(),
+                                ::aws_smithy_types::date_time::Format::DateTimeWithOffset,
+                            )?,
                         );
                     }
                     "size" => {

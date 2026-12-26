@@ -12,6 +12,7 @@ pub const FACETS: &str = "/api/pages/facets";
 pub const REVIEWS: &str = "/api/reviews";
 pub const FILES: &str = "/api/files";
 pub const RULES: &str = "/api/files/rules";
+pub const SHRINK: &str = "/api/shrink";
 
 /// ページの記録 1 件（要る欄だけ）に、`more` の欄を足した物。
 pub fn page(key: &str, kind: &str, n: u32, more: Value) -> Value {
@@ -64,9 +65,22 @@ pub fn rules() -> Value {
     json!({ "types": [{ "ext": "png", "type": "image/png" }], "maxBytes": 16_777_216 })
 }
 
-/// 一覧と、見たレビューと、候補を返す道。
+/// 縮めの今（GetShrinkStatus。2.3.0 から）に、`more` の欄を足した物。既定は、前の回が通り、候補が線の下。
+pub fn shrink(more: Value) -> Value {
+    let base = json!({
+        "enabled": true, "running": false, "thresholdBytes": 52_428_800, "quality": 60, "ageDays": 14,
+        "pendingCount": 3, "pendingBytes": 1_048_576, "shrunkCount": 513, "savedBytes": 99_443_650,
+        "lastShrunkAt": "2026-12-26T21:34:57Z",
+        "lastRun": {"startedAt": "2026-12-26T21:34:56Z", "finishedAt": "2026-12-26T21:34:57Z", "shrunk": 13,
+            "savedBytes": 2_962_534, "skipped": 0, "failed": 0},
+    });
+    with(base, more)
+}
+
+/// 一覧と、見たレビューと、候補と、縮めの今を返す道。
 pub fn shelf(pages: Value, reviews: Value) -> Router {
     fixed(PAGES, StatusCode::OK, pages)
         .merge(fixed(REVIEWS, StatusCode::OK, reviews))
         .merge(fixed(FACETS, StatusCode::OK, facets()))
+        .merge(fixed(SHRINK, StatusCode::OK, shrink(json!({}))))
 }

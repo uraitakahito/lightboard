@@ -8,13 +8,15 @@ use axum::Router;
 use axum::http::StatusCode;
 use axum::routing::get as route;
 use common::artifact_shelf::{
-    FACETS, FILES, PAGES, REVIEWS, RULES, SESSION, facets, file, page, rules, sender, shelf,
+    FACETS, FILES, PAGES, REVIEWS, RULES, SESSION, SHRINK, facets, file, page, rules, sender,
+    shelf, shrink,
 };
 use common::castlist::{asked, refusal};
 use common::message_records::fixed;
 use common::{Fake, NOWHERE_TOO, get, problem, read, send, settings_with};
 use lightboard_core::pages::{
-    Choice, File, FileType, Files, Page, Pages, Party, Reply, Review, Sender, Session,
+    Choice, File, FileType, Files, Page, Pages, Party, Reply, Review, Sender, Session, Shrink,
+    ShrinkRun, ShrinkState,
 };
 use lightboard_core::period::parse;
 use lightboard_core::query::{all, one};
@@ -149,6 +151,77 @@ async fn ページと_見たレビューと_候補を返す() {
     );
     assert_eq!(counts.verdicts[1], choice("approve", 2, None));
     assert_eq!(answer.files, None);
+    let shrunk = Shrink {
+        enabled: true,
+        running: false,
+        threshold_bytes: 52_428_800,
+        pending_count: 3,
+        pending_bytes: 1_048_576,
+        shrunk_count: 513,
+        saved_bytes: 99_443_650,
+        last_shrunk_at: Some(at("2026-12-26T21:34:57Z")),
+        last_run: Some(ShrinkRun {
+            finished_at: at("2026-12-26T21:34:57Z"),
+            shrunk: 13,
+            skipped: 0,
+            failed: 0,
+            stopped: None,
+        }),
+        state: ShrinkState::Fine,
+    };
+    assert_eq!(
+        answer.shrink.as_ref().and_then(Section::ready),
+        Some(&shrunk)
+    );
+}
+
+#[tokio::test]
+async fn 縮めの今を見立てて添え_続きの答えと_縮めを持たない置き場では添えない() {
+    let pages = json!({"pages": [page("A-1", "plan", 1, json!({}))]});
+    let answered = |more: Value| {
+        let routes = fixed(PAGES, StatusCode::OK, pages.clone())
+            .merge(fixed(REVIEWS, StatusCode::OK, none()))
+            .merge(fixed(FACETS, StatusCode::OK, facets()))
+            .merge(fixed(SHRINK, StatusCode::OK, shrink(more)));
+        async move {
+            let upstream = Fake::start(routes).await;
+            let answer: Pages = read(&app(&upstream.url()), "/api/pages").await;
+            answer.shrink.unwrap().ready().unwrap().state
+        }
+    };
+    let failed = json!({"lastRun": {"startedAt": "2026-12-26T21:34:56Z", "finishedAt": "2026-12-26T21:34:57Z",
+        "shrunk": 99, "savedBytes": 1, "skipped": 0, "failed": 1}});
+    assert_eq!(answered(failed).await, ShrinkState::Failed);
+    let spawn = json!({"lastRun": {"startedAt": "2026-12-26T21:34:56Z", "finishedAt": "2026-12-26T21:34:57Z",
+        "shrunk": 0, "savedBytes": 0, "skipped": 0, "failed": 0, "stopped": "spawn: No such file"}});
+    assert_eq!(answered(spawn).await, ShrinkState::Failed);
+    // 候補が線を越えて、前に縮めたのも前の回の終わりも 2 日より前（2020 年）。走っていれば黄にしない。
+    let old = |running: bool| {
+        json!({"pendingBytes": 60_000_000, "lastShrunkAt": "2020-01-01T00:00:00Z", "running": running,
+            "lastRun": {"startedAt": "2020-01-01T00:00:00Z", "finishedAt": "2020-01-01T00:00:01Z",
+                "shrunk": 1, "savedBytes": 1, "skipped": 0, "failed": 0}})
+    };
+    assert_eq!(answered(old(false)).await, ShrinkState::Behind);
+    assert_eq!(answered(old(true)).await, ShrinkState::Fine);
+    assert_eq!(answered(json!({"enabled": false})).await, ShrinkState::Off);
+
+    // 続きの答えには添えない（縮めの道に聞かない）。
+    let routes = fixed(PAGES, StatusCode::OK, pages.clone())
+        .merge(fixed(REVIEWS, StatusCode::OK, none()))
+        .merge(fixed(SHRINK, StatusCode::OK, shrink(json!({}))));
+    let upstream = Fake::start(routes).await;
+    let answer: Pages = read(&app(&upstream.url()), "/api/pages?at=6d65").await;
+    assert_eq!(answer.shrink, None);
+    assert!(asked(&upstream, SHRINK).is_empty());
+
+    // 縮めを持たない前の版（2.2.x）の置き場: 一覧は返し、縮めは読めなかった訳になる。
+    let routes = fixed(PAGES, StatusCode::OK, pages)
+        .merge(fixed(REVIEWS, StatusCode::OK, none()))
+        .merge(fixed(FACETS, StatusCode::OK, facets()));
+    let upstream = Fake::start(routes).await;
+    let answer: Pages = read(&app(&upstream.url()), "/api/pages").await;
+    assert_eq!(answer.pages.len(), 1);
+    assert!(answer.shrink.unwrap().failed().is_some());
 }
 
 #[tokio::test]

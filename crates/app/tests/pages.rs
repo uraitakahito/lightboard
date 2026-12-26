@@ -7,7 +7,9 @@ use egui::{Key, Modifiers};
 use egui_kittest::kittest::Queryable;
 use egui_kittest::{Harness, Node};
 use lightboard_app::{App, Effect, Failure, Lang, Notice};
-use lightboard_core::pages::{Choice, Counts, Page, Pages, Party, Reply, Review, Sender, Session};
+use lightboard_core::pages::{
+    Choice, Counts, Page, Pages, Party, Reply, Review, Sender, Session, Shrink, ShrinkState,
+};
 use lightboard_core::section::Section;
 use lightboard_core::text::Text;
 
@@ -63,6 +65,7 @@ fn answer(pages: Vec<Page>, next: Option<&str>) -> Pages {
         reviews: Section::Ready(Vec::new()),
         counts: Some(Section::Ready(counts())),
         files: None,
+        shrink: None,
     }
 }
 
@@ -570,4 +573,55 @@ fn 隠れたタブでも_1_分ごとに読み直し_その間に置かれた数�
     // 見に戻ると、数は消える。
     app.away(false, NOW + 61_000);
     assert_eq!(app.take_effects(), [title("返事待ち 2 件 ・ ページ")]);
+}
+
+#[test]
+fn 置き場の縮めの今を_見立てごとの字で出し_読めない時は出さない() {
+    let shrink = |state: ShrinkState| Shrink {
+        enabled: state != ShrinkState::Off,
+        running: false,
+        threshold_bytes: 52_428_800,
+        pending_count: 3,
+        pending_bytes: 1_048_576,
+        shrunk_count: 513,
+        saved_bytes: 99_443_650,
+        last_shrunk_at: None,
+        last_run: None,
+        state,
+    };
+    let shown = |shrink: Option<Section<Shrink>>| {
+        let mut rows = answer(vec![page("plan", 1)], None);
+        rows.shrink = shrink;
+        let mut harness = open("", API, &rows);
+        harness.run();
+        let lines = [
+            "古い画像の縮め: ",
+            "古い画像の縮めは止めて",
+            "前の回が落ちました",
+            "2 日より進んでいません",
+        ];
+        lines.map(|line| harness.query_all_by_label_contains(line).count())
+    };
+    assert_eq!(
+        shown(Some(Section::Ready(shrink(ShrinkState::Fine)))),
+        [1, 0, 0, 0]
+    );
+    assert_eq!(
+        shown(Some(Section::Ready(shrink(ShrinkState::Off)))),
+        [0, 1, 0, 0]
+    );
+    assert_eq!(
+        shown(Some(Section::Ready(shrink(ShrinkState::Failed)))),
+        [0, 0, 1, 0]
+    );
+    assert_eq!(
+        shown(Some(Section::Ready(shrink(ShrinkState::Behind)))),
+        [0, 0, 0, 1]
+    );
+    // 縮めを持たない前の版の置き場（読めなかった訳）では、何も出さない。
+    assert_eq!(
+        shown(Some(Section::Failed(Text::new("upstream-slow")))),
+        [0, 0, 0, 0]
+    );
+    assert_eq!(shown(None), [0, 0, 0, 0]);
 }

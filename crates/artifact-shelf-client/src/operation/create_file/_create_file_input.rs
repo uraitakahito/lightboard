@@ -31,6 +31,14 @@ pub struct CreateFileInput {
     pub session_issuer: ::std::option::Option<::std::string::String>,
     /// 付随する id（`種類:値`。`sessionIssuer` と組。片方だけは 400）。
     pub session_ref: ::std::option::Option<::std::string::String>,
+    /// 取り込みの時だけ: 置き場が縮めた file（名は `.png`・`.jpg`・`.jpeg`、中身は WebP）を、縮めた物のまま置く。 `true` の時は、`Content-Type` が `image/webp` で中身の頭が WebP の物だけを受ける（ほかは 415）。返す時の `Content-Type` は `image/webp` で、縮めた印（`shrunkAt`）が付き、二度と縮めない。`false` か無ければ、今までどおり拡張子の種類で見る。
+    pub shrunk: ::std::option::Option<bool>,
+    /// `shrunk` の時だけ: 縮める前の byte の数（分かれば）。
+    pub original_size: ::std::option::Option<i64>,
+    /// `shrunk` の時だけ: 縮める前の SHA-256（16 進の小文字。分かれば）。
+    pub original_sha256: ::std::option::Option<::std::string::String>,
+    /// `shrunk` の時だけ: 縮める前の `Content-Type`（`image/png` か `image/jpeg`。分かれば）。
+    pub original_type: ::std::option::Option<::std::string::String>,
 }
 impl CreateFileInput {
     /// 状態の folder の名。`api`・`.`・`..` は置けない（server が 400）。
@@ -87,6 +95,22 @@ impl CreateFileInput {
     pub fn session_ref(&self) -> ::std::option::Option<&str> {
         self.session_ref.as_deref()
     }
+    /// 取り込みの時だけ: 置き場が縮めた file（名は `.png`・`.jpg`・`.jpeg`、中身は WebP）を、縮めた物のまま置く。 `true` の時は、`Content-Type` が `image/webp` で中身の頭が WebP の物だけを受ける（ほかは 415）。返す時の `Content-Type` は `image/webp` で、縮めた印（`shrunkAt`）が付き、二度と縮めない。`false` か無ければ、今までどおり拡張子の種類で見る。
+    pub fn shrunk(&self) -> ::std::option::Option<bool> {
+        self.shrunk
+    }
+    /// `shrunk` の時だけ: 縮める前の byte の数（分かれば）。
+    pub fn original_size(&self) -> ::std::option::Option<i64> {
+        self.original_size
+    }
+    /// `shrunk` の時だけ: 縮める前の SHA-256（16 進の小文字。分かれば）。
+    pub fn original_sha256(&self) -> ::std::option::Option<&str> {
+        self.original_sha256.as_deref()
+    }
+    /// `shrunk` の時だけ: 縮める前の `Content-Type`（`image/png` か `image/jpeg`。分かれば）。
+    pub fn original_type(&self) -> ::std::option::Option<&str> {
+        self.original_type.as_deref()
+    }
 }
 impl CreateFileInput {
     /// Creates a new builder-style object to manufacture [`CreateFileInput`](crate::operation::create_file::CreateFileInput).
@@ -114,6 +138,10 @@ pub struct CreateFileInputBuilder {
     pub(crate) body: ::std::option::Option<::aws_smithy_types::Blob>,
     pub(crate) session_issuer: ::std::option::Option<::std::string::String>,
     pub(crate) session_ref: ::std::option::Option<::std::string::String>,
+    pub(crate) shrunk: ::std::option::Option<bool>,
+    pub(crate) original_size: ::std::option::Option<i64>,
+    pub(crate) original_sha256: ::std::option::Option<::std::string::String>,
+    pub(crate) original_type: ::std::option::Option<::std::string::String>,
 }
 impl CreateFileInputBuilder {
     /// 状態の folder の名。`api`・`.`・`..` は置けない（server が 400）。
@@ -318,6 +346,74 @@ impl CreateFileInputBuilder {
     pub fn get_session_ref(&self) -> &::std::option::Option<::std::string::String> {
         &self.session_ref
     }
+    /// 取り込みの時だけ: 置き場が縮めた file（名は `.png`・`.jpg`・`.jpeg`、中身は WebP）を、縮めた物のまま置く。 `true` の時は、`Content-Type` が `image/webp` で中身の頭が WebP の物だけを受ける（ほかは 415）。返す時の `Content-Type` は `image/webp` で、縮めた印（`shrunkAt`）が付き、二度と縮めない。`false` か無ければ、今までどおり拡張子の種類で見る。
+    pub fn shrunk(mut self, input: bool) -> Self {
+        self.shrunk = ::std::option::Option::Some(input);
+        self
+    }
+    /// 取り込みの時だけ: 置き場が縮めた file（名は `.png`・`.jpg`・`.jpeg`、中身は WebP）を、縮めた物のまま置く。 `true` の時は、`Content-Type` が `image/webp` で中身の頭が WebP の物だけを受ける（ほかは 415）。返す時の `Content-Type` は `image/webp` で、縮めた印（`shrunkAt`）が付き、二度と縮めない。`false` か無ければ、今までどおり拡張子の種類で見る。
+    pub fn set_shrunk(mut self, input: ::std::option::Option<bool>) -> Self {
+        self.shrunk = input;
+        self
+    }
+    /// 取り込みの時だけ: 置き場が縮めた file（名は `.png`・`.jpg`・`.jpeg`、中身は WebP）を、縮めた物のまま置く。 `true` の時は、`Content-Type` が `image/webp` で中身の頭が WebP の物だけを受ける（ほかは 415）。返す時の `Content-Type` は `image/webp` で、縮めた印（`shrunkAt`）が付き、二度と縮めない。`false` か無ければ、今までどおり拡張子の種類で見る。
+    pub fn get_shrunk(&self) -> &::std::option::Option<bool> {
+        &self.shrunk
+    }
+    /// `shrunk` の時だけ: 縮める前の byte の数（分かれば）。
+    pub fn original_size(mut self, input: i64) -> Self {
+        self.original_size = ::std::option::Option::Some(input);
+        self
+    }
+    /// `shrunk` の時だけ: 縮める前の byte の数（分かれば）。
+    pub fn set_original_size(mut self, input: ::std::option::Option<i64>) -> Self {
+        self.original_size = input;
+        self
+    }
+    /// `shrunk` の時だけ: 縮める前の byte の数（分かれば）。
+    pub fn get_original_size(&self) -> &::std::option::Option<i64> {
+        &self.original_size
+    }
+    /// `shrunk` の時だけ: 縮める前の SHA-256（16 進の小文字。分かれば）。
+    pub fn original_sha256(
+        mut self,
+        input: impl ::std::convert::Into<::std::string::String>,
+    ) -> Self {
+        self.original_sha256 = ::std::option::Option::Some(input.into());
+        self
+    }
+    /// `shrunk` の時だけ: 縮める前の SHA-256（16 進の小文字。分かれば）。
+    pub fn set_original_sha256(
+        mut self,
+        input: ::std::option::Option<::std::string::String>,
+    ) -> Self {
+        self.original_sha256 = input;
+        self
+    }
+    /// `shrunk` の時だけ: 縮める前の SHA-256（16 進の小文字。分かれば）。
+    pub fn get_original_sha256(&self) -> &::std::option::Option<::std::string::String> {
+        &self.original_sha256
+    }
+    /// `shrunk` の時だけ: 縮める前の `Content-Type`（`image/png` か `image/jpeg`。分かれば）。
+    pub fn original_type(
+        mut self,
+        input: impl ::std::convert::Into<::std::string::String>,
+    ) -> Self {
+        self.original_type = ::std::option::Option::Some(input.into());
+        self
+    }
+    /// `shrunk` の時だけ: 縮める前の `Content-Type`（`image/png` か `image/jpeg`。分かれば）。
+    pub fn set_original_type(
+        mut self,
+        input: ::std::option::Option<::std::string::String>,
+    ) -> Self {
+        self.original_type = input;
+        self
+    }
+    /// `shrunk` の時だけ: 縮める前の `Content-Type`（`image/png` か `image/jpeg`。分かれば）。
+    pub fn get_original_type(&self) -> &::std::option::Option<::std::string::String> {
+        &self.original_type
+    }
     /// Consumes the builder and constructs a [`CreateFileInput`](crate::operation::create_file::CreateFileInput).
     pub fn build(
         self,
@@ -339,6 +435,10 @@ impl CreateFileInputBuilder {
             body: self.body,
             session_issuer: self.session_issuer,
             session_ref: self.session_ref,
+            shrunk: self.shrunk,
+            original_size: self.original_size,
+            original_sha256: self.original_sha256,
+            original_type: self.original_type,
         })
     }
 }

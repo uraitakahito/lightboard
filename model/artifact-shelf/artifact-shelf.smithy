@@ -39,6 +39,7 @@ service ArtifactShelf {
         GetPageFacets
         ListReviews
         GetFileRules
+        GetShrinkStatus
     ]
 
     // 操作の前の守りの層（server の生成した骨の外）が返す誤り。どの操作の答えにもなり得る。
@@ -845,6 +846,25 @@ operation CreateFile {
         /// 付随する id（`種類:値`。`sessionIssuer` と組。片方だけは 400）。
         @httpQuery("sessionRef")
         sessionRef: SessionRef
+
+        /// 取り込みの時だけ: 置き場が縮めた file（名は `.png`・`.jpg`・`.jpeg`、中身は WebP）を、縮めた物のまま置く。
+        /// `true` の時は、`Content-Type` が `image/webp` で中身の頭が WebP の物だけを受ける（ほかは 415）。返す時の `Content-Type` は
+        /// `image/webp` で、縮めた印（`shrunkAt`）が付き、二度と縮めない。`false` か無ければ、今までどおり拡張子の種類で見る。
+        @httpQuery("shrunk")
+        shrunk: Boolean
+
+        /// `shrunk` の時だけ: 縮める前の byte の数（分かれば）。
+        @httpQuery("originalSize")
+        @range(min: 1)
+        originalSize: Long
+
+        /// `shrunk` の時だけ: 縮める前の SHA-256（16 進の小文字。分かれば）。
+        @httpQuery("originalSha256")
+        originalSha256: Sha256Hex
+
+        /// `shrunk` の時だけ: 縮める前の `Content-Type`（`image/png` か `image/jpeg`。分かれば）。
+        @httpQuery("originalType")
+        originalType: ShrinkableType
     }
 
     output := with [FileFields] {
@@ -856,6 +876,20 @@ operation CreateFile {
         @required
         @httpHeader("Location")
         location: String
+
+        // 縮めの欄（`ShrunkFields` と同じ。mixin にすると `url`・`location` の前に入るので、ここに書く）。
+        /// 置き場が縮めた時刻（2.3.0 から。置いて日のたった png・jpg を WebP にした物だけ）。縮めた file の `type`・`size`・`sha256` は
+        /// 縮めた物（`type` は `image/webp`）。名・拡張子・番号・URL は替わらない。
+        shrunkAt: DateTime
+
+        /// 縮めた file の、縮める前の byte の数（分かる物だけ）。
+        originalSize: Long
+
+        /// 縮めた file の、縮める前の SHA-256（分かる物だけ）。
+        originalSha256: String
+
+        /// 縮めた file の、縮める前の `Content-Type`（分かる物だけ）。
+        originalType: String
     }
 
     errors: [
@@ -1276,6 +1310,134 @@ operation GetFileRules {
     ]
 }
 
+/// 置き場が古い画像を縮める仕事の今の様子（2.3.0 から）。置いて日のたった png・jpg（縮めの候補）の大きさの合計が線を越えると、
+/// 置き場は候補が無くなるまで、回を分けて WebP に縮める（docs の api.md の「古い画像を縮める」）。
+/// 候補の数・縮めた物の数は、読む時の DB から引く。`lastRun` は、置き場が起きてから終えた、いちばん新しい回（起こし直すと消える）。
+@readonly
+@http(method: "GET", uri: "/api/shrink")
+@httpRequestTests([
+    {
+        id: "ArtifactShelfGetShrinkStatusRequest"
+        documentation: "本文も引数も無い"
+        protocol: restJson1
+        method: "GET"
+        uri: "/api/shrink"
+    }
+])
+@httpResponseTests([
+    {
+        id: "ArtifactShelfGetShrinkStatusResponse"
+        documentation: "設定・候補・縮めた物の数と、前の回"
+        protocol: restJson1
+        code: 200
+        headers: { "Content-Type": "application/json" }
+        body: """
+            {"enabled":true,"running":false,"thresholdBytes":52428800,"quality":60,"ageDays":14,"pendingCount":3,"pendingBytes":900,"shrunkCount":2,"savedBytes":1200,"lastShrunkAt":"2026-12-27T00:00:00Z","lastRun":{"startedAt":"2026-12-27T00:00:00Z","finishedAt":"2026-12-27T00:00:30Z","shrunk":2,"savedBytes":1200,"skipped":1,"failed":0,"stopped":"time-limit"}}"""
+        bodyMediaType: "application/json"
+        params: {
+            enabled: true
+            running: false
+            thresholdBytes: 52428800
+            quality: 60
+            ageDays: 14
+            pendingCount: 3
+            pendingBytes: 900
+            shrunkCount: 2
+            savedBytes: 1200
+            lastShrunkAt: 1798329600
+            lastRun: {
+                startedAt: 1798329600
+                finishedAt: 1798329630
+                shrunk: 2
+                savedBytes: 1200
+                skipped: 1
+                failed: 0
+                stopped: "time-limit"
+            }
+        }
+    }
+])
+operation GetShrinkStatus {
+    input := {}
+
+    output := {
+        /// 縮めるか（設定 `ARTIFACT_SHELF_SHRINK=off` なら false。false でも候補の数は答える）。
+        @required
+        enabled: Boolean
+
+        /// 今、回が動いているか。
+        @required
+        running: Boolean
+
+        /// 候補の大きさの合計がこれを越えると縮めを始める（byte）。
+        @required
+        thresholdBytes: Long
+
+        /// WebP の質（1〜100）。
+        @required
+        quality: Integer
+
+        /// 置いてからこの日数を過ぎた png・jpg が候補。
+        @required
+        ageDays: Integer
+
+        /// 今の候補の件数。
+        @required
+        pendingCount: Long
+
+        /// 今の候補の大きさの合計（byte）。
+        @required
+        pendingBytes: Long
+
+        /// 縮めた file の数（これまでの全部）。
+        @required
+        shrunkCount: Long
+
+        /// 縮めて減った byte の数（これまでの全部。元の大きさの分かる物だけ）。
+        @required
+        savedBytes: Long
+
+        /// いちばん新しく縮めた時刻（縮めた物が無ければ無い）。
+        lastShrunkAt: DateTime
+
+        /// 置き場が起きてから終えた、いちばん新しい回（まだ無ければ無い）。
+        lastRun: ShrinkRun
+    }
+
+    errors: [
+        Unavailable
+        InternalError
+    ]
+}
+
+/// 縮めの回 1 つの結果。
+structure ShrinkRun {
+    @required
+    startedAt: DateTime
+
+    @required
+    finishedAt: DateTime
+
+    /// 縮めて差し替えた件数。
+    @required
+    shrunk: Integer
+
+    /// 減った byte の数。
+    @required
+    savedBytes: Long
+
+    /// 縮めずに訳を残した件数（画素が多すぎる・動く png・縮めても小さくならない・子が 2 度落ちた）。
+    @required
+    skipped: Integer
+
+    /// 縮めの子が落ちた件数（1 度目は次の回で試し直す）。
+    @required
+    failed: Integer
+
+    /// 候補を見終える前に止めた訳（`time-limit`・`closing`・`db: …`）。見終えたら無い。
+    stopped: String
+}
+
 /// file の種類を受けない: 受けない拡張子・拡張子と合わない `Content-Type`・頭が拡張子の形でない中身（CreateFile）。
 /// 生成した層が返す `UnsupportedMediaTypeException`（操作の決めた `Content-Type` でない要求）とは別。
 @error("client")
@@ -1334,8 +1496,27 @@ structure FileFields {
     sender: Sender
 }
 
+/// 置き場が縮めた file の欄（2.3.0 から）。`FileFields` に足すと、それを使う `CreateFile` の答えで、後ろの自分の欄（`url`・`location`）
+/// より前に入って欄の並びが替わる（`smithy diff` の ChangedMemberOrder）ので、別の mixin にして `File` の後ろに付ける。
+/// `CreateFile` の答えには、同じ欄を自分の欄の後ろに書く。
+@mixin
+structure ShrunkFields {
+    /// 置き場が縮めた時刻（2.3.0 から。置いて日のたった png・jpg を WebP にした物だけ）。縮めた file の `type`・`size`・`sha256` は
+    /// 縮めた物（`type` は `image/webp`）。名・拡張子・番号・URL は替わらない。
+    shrunkAt: DateTime
+
+    /// 縮めた file の、縮める前の byte の数（分かる物だけ）。
+    originalSize: Long
+
+    /// 縮めた file の、縮める前の SHA-256（分かる物だけ）。
+    originalSha256: String
+
+    /// 縮めた file の、縮める前の `Content-Type`（分かる物だけ）。
+    originalType: String
+}
+
 /// 一覧の file の記録（中身と url は入らない）。
-structure File with [FileFields] {}
+structure File with [FileFields, ShrunkFields] {}
 
 list Files {
     member: File
@@ -1540,3 +1721,11 @@ string FileStem
 
 /// file の中身（種類は要求の `Content-Type`）。
 blob FileBody
+
+/// SHA-256 の 16 進（小文字の 64 字）。
+@pattern("^[0-9a-f]{64}$")
+string Sha256Hex
+
+/// 置き場が縮める file の、縮める前の `Content-Type`。
+@pattern("^image/(png|jpeg)$")
+string ShrinkableType

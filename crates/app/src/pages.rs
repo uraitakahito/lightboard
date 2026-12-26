@@ -7,10 +7,10 @@ use egui::{
 };
 use lightboard_core::clock;
 use lightboard_core::links::Links;
-use lightboard_core::number::count;
+use lightboard_core::number::{bytes, count};
 use lightboard_core::pages::{
-    Address, Choice, Counts, Mark, Page, Pages, Party, Reply, Review, Sender, link_label,
-    takes_files,
+    Address, Choice, Counts, Mark, Page, Pages, Party, Reply, Review, Sender, Shrink, ShrinkState,
+    link_label, takes_files,
 };
 use lightboard_core::query::{self, Pairs};
 use lightboard_core::screen::Screen as PageScreen;
@@ -464,6 +464,16 @@ impl Screen {
             return false;
         }
         self.toolbar(ui, follow);
+        // 縮めの今。読めない時は出さない（置き場ごと応えない時は一覧が訳を出す。縮めを持たない前の版の置き場と、縮めの道だけが
+        // 落ちた時は、どこにも出さない）。
+        let shrink = self
+            .feed
+            .first
+            .data()
+            .and_then(|first| first.shrink.as_ref());
+        if let Some(Section::Ready(shrink)) = shrink {
+            shrink_line(ui, shrink);
+        }
         let files = self
             .feed
             .first
@@ -913,4 +923,71 @@ pub fn sent_by(ui: &mut Ui, sender: &Sender, follow: &mut Vec<Follow>) {
         None => note(ui, t("pages-unconfirmed")),
     }
     .on_hover_text(&sender.reference);
+}
+
+/// 置き場の縮めの今を 1 行で出す。前の回が落ちた時と、候補が線を越えて 2 日より縮めていない時は、色で目立たせる。
+fn shrink_line(ui: &mut Ui, shrink: &Shrink) {
+    let at = || {
+        let at = shrink.last_shrunk_at.map(clock::local);
+        at.unwrap_or_else(|| t("pages-shrink-never")).into()
+    };
+    let pending = || count(shrink.pending_count).into();
+    let pending_bytes = || bytes(shrink.pending_bytes).into();
+    let threshold = || bytes(shrink.threshold_bytes).into();
+    let ink = colors(ui);
+    let (line, ink) = match shrink.state {
+        ShrinkState::Off => {
+            let line = t_with(
+                "pages-shrink-off",
+                [
+                    ("at", at()),
+                    ("pending", pending()),
+                    ("pendingBytes", pending_bytes()),
+                ],
+            );
+            (line, ink.mute)
+        }
+        ShrinkState::Failed => {
+            let run = shrink.last_run.as_ref();
+            let failed = count(run.map_or(0, |run| run.failed));
+            let stopped = run.and_then(|run| run.stopped.clone());
+            let stopped = stopped.unwrap_or_else(|| t("pages-shrink-not-stopped"));
+            let line = t_with(
+                "pages-shrink-failed",
+                [
+                    ("at", at()),
+                    ("failed", failed.into()),
+                    ("stopped", stopped.into()),
+                ],
+            );
+            (line, ink.bad)
+        }
+        ShrinkState::Behind => {
+            let line = t_with(
+                "pages-shrink-behind",
+                [
+                    ("at", at()),
+                    ("pending", pending()),
+                    ("pendingBytes", pending_bytes()),
+                    ("threshold", threshold()),
+                ],
+            );
+            (line, ink.warn)
+        }
+        ShrinkState::Fine => {
+            let line = t_with(
+                "pages-shrink",
+                [
+                    ("at", at()),
+                    ("shrunk", count(shrink.shrunk_count).into()),
+                    ("saved", bytes(shrink.saved_bytes).into()),
+                    ("pending", pending()),
+                    ("pendingBytes", pending_bytes()),
+                    ("threshold", threshold()),
+                ],
+            );
+            (line, ink.mute)
+        }
+    };
+    ui.add(egui::Label::new(RichText::new(line).small().color(ink)).wrap());
 }

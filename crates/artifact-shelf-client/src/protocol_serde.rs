@@ -52,6 +52,8 @@ pub(crate) mod shape_get_health;
 
 pub(crate) mod shape_get_page_facets;
 
+pub(crate) mod shape_get_shrink_status;
+
 pub(crate) mod shape_list_files;
 
 pub(crate) mod shape_list_pages;
@@ -105,6 +107,8 @@ pub(crate) mod shape_paths;
 pub(crate) mod shape_reviews_of;
 
 pub(crate) mod shape_sender;
+
+pub(crate) mod shape_shrink_run;
 
 pub(crate) mod shape_targets;
 
