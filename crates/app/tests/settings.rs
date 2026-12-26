@@ -8,7 +8,7 @@ use egui_kittest::kittest::{NodeT as _, Queryable};
 use lightboard_app::board::cards::FOLDED;
 use lightboard_app::settings::saved::Group;
 use lightboard_app::settings::{
-    Brightness, Crown, LANG, Motion, Repeat, SETTINGS, Settings, Tone, Volume,
+    Brightness, Crown, LANG, LANG_COOKIE, Motion, Repeat, SETTINGS, Settings, Tone, Volume,
 };
 use lightboard_app::{App, Effect, Lang};
 
@@ -300,11 +300,16 @@ fn 言語の項は_言語だけを出し_選ぶと替える() {
 #[test]
 fn 分ける前に覚えた言語と明暗と動きは_分けた後の項でも効く() {
     // 前の版（「言葉と見た目」が 1 つの項だった 1.21.0）が覚えた値を、そのまま渡す。覚える所の名（cookie と
-    // lightboard-settings・lightboard-lang）は替えていない。言語は cookie から App::new に渡る。
+    // lightboard-settings・lightboard-lang）は替えていない。言語は cookie から App::new に渡る。名は定数でなく字で書き、
+    // 定数を替えると、ここで落ちるようにする（server の crates/server/src/lang.rs の COOKIE も同じ名）。
+    assert_eq!(
+        (LANG_COOKIE, SETTINGS, LANG),
+        ("callboard-lang", "lightboard-settings", "lightboard-lang")
+    );
     let before = r#"{"volume":"middle","repeat":1,"ringPages":true,"ringHands":true,"brightness":"dark","motion":"calm","crown":"rings"}"#;
     for path in ["/settings/language", "/settings/look"] {
         let mut harness = common::harness(App::new(Lang::En, path, ""));
-        harness.state_mut().restore(SETTINGS, before);
+        harness.state_mut().restore("lightboard-settings", before);
         harness.run();
         assert_eq!(harness.state().status()["lang"], "en", "{path}");
         assert_eq!(harness.state().settings().brightness, Brightness::Dark);
@@ -441,7 +446,7 @@ fn 覚えている物は中身ごと並べ_戻すと_その値だけを消す() 
 }
 
 #[test]
-fn みな消すは_確かめの段で消すを押した時だけ消し_言葉の_cookie_と鳴らした記録は残す() {
+fn みな消すは_確かめの段で消すを押した時だけ消し_言語の_cookie_と鳴らした記録は残す() {
     let mut harness = open("/settings/saved");
     harness
         .state_mut()
@@ -473,7 +478,7 @@ fn みな消すは_確かめの段で消すを押した時だけ消し_言葉の
             _ => None,
         })
         .collect();
-    // 消すのは決めた名だけ（言葉の写しは消すが、cookie と sound-rung は入らない）。
+    // 消すのは決めた名だけ（言語の写しは消すが、cookie と sound-rung は入らない）。
     assert_eq!(
         forgot,
         [
@@ -487,7 +492,7 @@ fn みな消すは_確かめの段で消すを押した時だけ消し_言葉の
             LANG
         ]
     );
-    // 言葉は替えない（cookie を書き直さない）。
+    // 言語は替えない（cookie を書き直さない）。
     assert!(
         !effects
             .iter()
@@ -569,7 +574,7 @@ fn この画面については_設定に無い外の画面を_設定されてい
 }
 
 #[test]
-fn 覚えている物の並べる区切りは_言葉に合わせる() {
+fn 覚えている物の並べる区切りは_言語に合わせる() {
     let mut app = App::new(Lang::En, "/settings/saved", "");
     app.restore(Group::Hidden.names()[0], r#"["proj-a","proj-b"]"#);
     let mut harness = common::harness(app);

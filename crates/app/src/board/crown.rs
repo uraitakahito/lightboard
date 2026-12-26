@@ -1,6 +1,6 @@
 //! 段の飾り: 輪ごとの陣の円と、Director の段の形（天球儀の環・浮かぶ円盤と光の柱。roster の t-nast）。
 //!
-//! 形は数を載せる: 天球儀の環は、手を動かしている者 1 人につき環の上の光の玉 1 つ（5 人を超えたら 5 人ごとに大きい玉 1 つ）、
+//! 形は数を載せる: 天球儀の環は、手を動かしている者 1 人につき環の上の金の粒 1 つ（5 人を超えたら 5 人ごとに大きい粒 1 つ）、
 //! 浮かぶ円盤は、Director への依頼 1 件につき縁の灯 1 つ（新しい物は青白、古いほど橙）。六芒星・円の外周の目盛りは描かない
 //! （CEO）。
 use std::f32::consts::{FRAC_PI_2, TAU};
@@ -10,7 +10,7 @@ use lightboard_core::board::{Board, Member, Pace};
 use lightboard_core::tasks::Answerer;
 
 use super::turns;
-use crate::scene::{Beam, Ink, Mark, Point, Scene, Sign};
+use crate::scene::{Beam, Form, Ink, Mark, Point, Scene, Sign, Solid};
 use crate::settings::Crown;
 
 /// 段の金。
@@ -23,8 +23,10 @@ const SIGIL: f32 = 1.12;
 const OLD: f32 = 60.0;
 /// 灯の所の縁の切れ目（角の半分）。
 const GAP: f32 = 0.09;
-/// 光の玉をまとめる数。
+/// 金の粒をまとめる数。
 const BUNCH: usize = 5;
+/// 金の粒の球の半径の、[`orbs`] の値への比。
+const BEAD: f32 = 0.42;
 /// 天球儀の環（傾き・回る速さ・半径の比）。
 const HOOPS: [(f32, f32, f32); 3] = [(0.35, 0.05, 0.6), (1.1, -0.04, 0.52), (-0.8, 0.03, 0.44)];
 
@@ -107,12 +109,19 @@ fn rings(scene: &mut Scene, [x, y, z]: Point, r: f32, floor: f32, time: f64, bus
                 .beams
                 .push(beam(at(a(n)), at(a(n + 1)), 1.1, 0.0, ink));
         }
-        // 玉は 3 つの環に順に配り、環ごとに等しく並べる（環と一緒に回る）。
+        // 粒は 3 つの環に順に配り、環ごとに等しく並べる（環と一緒に回る）。光らない金の小さな球にする（光の玉はにじんで
+        // 眩しかった。CEO が選んだ proposal-25 の案 2）。
         let own: Vec<f32> = orbs.iter().skip(k).step_by(HOOPS.len()).copied().collect();
         for (n, size) in own.iter().enumerate() {
-            let p = at(n as f32 / own.len() as f32 * TAU);
-            glow(scene, p, *size, Color32::from_rgb(255, 240, 190), 2.4);
-            glow(scene, p, size * 0.4, Color32::WHITE, 2.6);
+            let at = at(n as f32 / own.len() as f32 * TAU);
+            scene.solids.push((
+                Form::Sphere,
+                Solid {
+                    at,
+                    radius: size * BEAD,
+                    ink: Ink::new(GOLD, 1.0, 0.95),
+                },
+            ));
         }
     }
     scene.beams.push(beam(
@@ -127,7 +136,8 @@ fn rings(scene: &mut Scene, [x, y, z]: Point, r: f32, floor: f32, time: f64, bus
         .push(Mark::new(Sign::Glow, c, r * 0.6, Ink::new(GOLD, 0.12, 1.0)));
 }
 
-/// 光の玉の大きさ（手を動かしている者の数から）。5 人を超えたら、5 人ごとに大きい玉 1 つと、端数の小さい玉。
+/// 金の粒の大きさの元（手を動かしている者の数から）。5 人を超えたら、5 人ごとに大きい粒 1 つと、端数の小さい粒。
+/// 描く球の半径は、この値の [`BEAD`] 倍。
 pub fn orbs(busy: usize) -> Vec<f32> {
     let (big, small) = if busy > BUNCH {
         (busy / BUNCH, busy % BUNCH)
@@ -259,6 +269,30 @@ mod tests {
         assert_eq!(orbs(5), vec![9.0; 5]);
         assert_eq!(orbs(7), vec![14.0, 9.0, 9.0]);
         assert_eq!(orbs(20), vec![14.0; 4]);
+    }
+
+    #[test]
+    fn 環の上の粒は光らない金の球で_光の玉を積まない() {
+        let mut scene = Scene::default();
+        rings(&mut scene, [0.0, 100.0, 0.0], 150.0, 0.0, 0.0, 8);
+        let beads: Vec<f32> = scene.solids.iter().map(|(_, solid)| solid.radius).collect();
+        let (big, small) = (14.0 * BEAD, 9.0 * BEAD);
+        assert_eq!(beads.iter().filter(|r| **r == big).count(), 1, "{beads:?}");
+        assert_eq!(
+            beads.iter().filter(|r| **r == small).count(),
+            3,
+            "{beads:?}"
+        );
+        let gold = Ink::new(GOLD, 1.0, 0.95);
+        assert!(
+            scene
+                .solids
+                .iter()
+                .all(|(form, solid)| *form == Form::Sphere
+                    && bytemuck::bytes_of(&solid.ink) == bytemuck::bytes_of(&gold))
+        );
+        // 光は段の真ん中のうすい 1 つだけ（玉ごとの光と白い芯は無い）。
+        assert_eq!(scene.marks.len(), 1);
     }
 
     #[test]

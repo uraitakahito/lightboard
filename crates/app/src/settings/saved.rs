@@ -40,7 +40,7 @@ impl Group {
             Self::Unread => &[unread::SINCE, unread::SEEN],
             Self::Density => &[messages::DENSITY],
             Self::Folded => &[FOLDED],
-            // 言葉の写しは、ほかの tab に知らせるためだけの物（言葉そのものは cookie。[`KEPT`]）。
+            // 言語の写しは、ほかの tab に知らせるためだけの物（言語そのものは cookie。[`KEPT`]）。
             Self::Settings => &[sound::SOUND, SETTINGS, LANG],
         }
     }
@@ -75,7 +75,7 @@ impl Group {
     }
 }
 
-/// 消さない物（「みな消す」の確かめに、その訳と並べる）: 言葉の cookie（server も読む）と、鳴らした待ちの記録（消すと、
+/// 消さない物（「みな消す」の確かめに、その訳と並べる）: 言語の cookie（server も読む）と、鳴らした待ちの記録（消すと、
 /// 同じ待ちでもう 1 度鳴りうる）。
 pub const KEPT: [&str; 2] = [LANG_COOKIE, sound::RUNG];
 

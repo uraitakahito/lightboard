@@ -225,7 +225,7 @@ fn 言語を替えると_字が替わり_答えも取り直す() {
     harness.get_by_label("言語 / Language");
     let effects = harness.state_mut().take_effects();
     assert!(effects.contains(&Effect::Lang(Lang::En)), "{effects:?}");
-    // 帯の言葉の切り替えは無い。
+    // 帯の言語の切り替えは無い。
     let mut home = opened("/", "/api/home", Ok(home()));
     home.run();
     assert_eq!(home.query_all_by_label("English").count(), 0);
@@ -297,7 +297,7 @@ fn 幅が替わって上の帯の段が増えても_切れずに描く() {
             _ => false,
         })
     };
-    // 帯の終わりの字（言葉の切り替えは、設定の画面へ移った）。
+    // 帯の終わりの字（言語の切り替えは、設定の画面へ移った）。
     assert!(seen("メッセージ"));
     assert!(seen("authzdesk ↗"));
 }
