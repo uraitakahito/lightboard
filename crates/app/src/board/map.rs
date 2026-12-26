@@ -1353,8 +1353,6 @@ fn words(painter: &Painter, rect: Rect, board: &Board, empty: bool) {
     painter.galley(at, why, INK);
 }
 
-/// 描く枠 `rect` の内の、収める枠の余り `at` を、行き先 `to` の余りへ `share`（0〜1）だけ寄せる。寄せた余りと、それを `rect` に
-/// 当てた収める枠を返す。
 /// 目を収める枠: 右と下の板だけを除いた広い枠の大きさのまま、真ん中を左右の板の間（左の板の列も除いた枠）の真ん中へ
 /// ずらす。CEO と Director の軸が、班の数に依らず板の間の真ん中に来る（前は広い枠と狭い枠を選び、広い枠では軸が左に寄った。
 /// CEO が選んだ proposal-24 の案 2）。ずらした枠が右の板に掛かれば、[`Map::uncover`] が引く。左の板が無ければ、ずれは無い。
@@ -1363,6 +1361,8 @@ fn choose(cover: &Cover<'_>) -> Rect {
     wide.translate(vec2(narrow.center().x - wide.center().x, 0.0))
 }
 
+/// 描く枠 `rect` の内の、収める枠の余り `at` を、行き先 `to` の余りへ `share`（0〜1）だけ寄せる。寄せた余りと、それを `rect` に
+/// 当てた収める枠を返す。
 fn ease_inset(at: Option<[Vec2; 2]>, rect: Rect, to: Rect, share: f32) -> ([Vec2; 2], Rect) {
     let goal = [to.min - rect.min, rect.max - to.max];
     let inset = at.map_or(goal, |at| [0, 1].map(|i| at[i] + (goal[i] - at[i]) * share));
