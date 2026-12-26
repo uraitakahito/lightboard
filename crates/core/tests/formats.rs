@@ -33,16 +33,6 @@ fn 額はドルの小数_2_桁_比は小数_1_桁_トークンは千の単位() 
     ] {
         assert_eq!(number::count(n), text);
     }
-    for (part, whole, text) in [
-        (1, 8, Some("12.5%")),
-        (250_000, 7_260_000, Some("3.4%")),
-        (1, 2_000, Some("0.1%")),
-        (0, 5, Some("0.0%")),
-        (5, 5, Some("100.0%")),
-        (0, 0, None),
-    ] {
-        assert_eq!(number::percent(part, whole).as_deref(), text);
-    }
     for (tokens, text) in [
         (0, "0k"),
         (121_499, "121k"),
@@ -51,17 +41,6 @@ fn 額はドルの小数_2_桁_比は小数_1_桁_トークンは千の単位() 
     ] {
         assert_eq!(number::kilo(tokens), text);
     }
-}
-
-#[test]
-fn 一リクエストあたりの額は小数_3_桁_リクエストが無ければ無い() {
-    assert_eq!(
-        number::per_request(7_260_000, 78).as_deref(),
-        Some("$0.093")
-    );
-    assert_eq!(number::per_request(1_500, 3).as_deref(), Some("$0.001"));
-    assert_eq!(number::per_request(0, 3).as_deref(), Some("$0.000"));
-    assert_eq!(number::per_request(5, 0), None);
 }
 
 #[test]
@@ -220,15 +199,15 @@ fn 引数は_読んで書くと同じ並びに戻り_空の値は落ちる() {
             ("to".to_owned(), "2026-11-22T10:30".to_owned()),
         ]
     );
-    let url = query::url("/usage/", &pairs);
+    let url = query::url("/messages", &pairs);
     assert_eq!(
         url,
-        "/usage/?label=tpm.key:t-1&label=a:%E3%81%82%20b&to=2026-11-22T10:30"
+        "/messages?label=tpm.key:t-1&label=a:%E3%81%82%20b&to=2026-11-22T10:30"
     );
     assert_eq!(query::parse(url.split_once('?').unwrap().1), pairs);
     assert_eq!(query::one(&pairs, "label"), Some("tpm.key:t-1"));
     assert_eq!(query::all(&pairs, "label").count(), 2);
-    assert_eq!(query::url("/usage/", &[]), "/usage/");
+    assert_eq!(query::url("/messages", &[]), "/messages");
     assert!(query::parse("").is_empty());
 }
 

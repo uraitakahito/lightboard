@@ -66,7 +66,6 @@ async fn 前の_url_を_今の画面へ_308_で送る() {
             format!("/pages?actor={ID}"),
             format!("/pages/?session={ID}"),
         ),
-        ("/usage?role=tpm".to_owned(), "/usage/?role=tpm".to_owned()),
         ("/messages/".to_owned(), "/messages".to_owned()),
         ("/messages/tasks/".to_owned(), "/messages/tasks".to_owned()),
         (
@@ -137,6 +136,36 @@ async fn four_keys_の画面は_four_keys_view_へ引数ごと送る() {
 }
 
 #[tokio::test]
+async fn 使用量の画面は_token_usage_view_へ_引数を付けずに送る() {
+    let view = settings_with(&[(
+        "LIGHTBOARD_TOKEN_USAGE_VIEW_LINK_URL",
+        "http://127.0.0.1:9022/",
+    )]);
+    for old in [
+        "/usage/",
+        "/usage",
+        // 引数（期間・ラベル・CLI）は、token-usage-view では名も形も違い、知らない引数は断られるので、付けない。
+        "/usage/?label=tpm.role:tpm&cli=claude&from=2026-12-01T00:00&to=2026-12-02T00:00",
+        // callboard の前の URL も。
+        "/usage?role=tpm",
+        // 下の道も。
+        "/usage/a",
+        "/usage/a/?b=1",
+    ] {
+        let to = (
+            StatusCode::PERMANENT_REDIRECT,
+            Some("http://127.0.0.1:9022/".to_owned()),
+        );
+        assert_eq!(asked_with(&view, old).await, to, "{old}");
+    }
+    // 名の頭が同じだけの道は、送らない。
+    for path in ["/usages", "/usage-old/"] {
+        let not_found = (StatusCode::NOT_FOUND, None);
+        assert_eq!(asked_with(&view, path).await, not_found, "{path}");
+    }
+}
+
+#[tokio::test]
 async fn 知らない_path_は_送らない() {
     for path in [
         "/actors/a/b",
@@ -151,6 +180,11 @@ async fn 知らない_path_は_送らない() {
         "/four-keys/",
         "/four-keys?recorded=true",
         "/api/four-keys",
+        // 送り先の token-usage-view が設定に無い。
+        "/usage/",
+        "/usage?role=tpm",
+        "/usage/a",
+        "/api/usage",
     ] {
         assert_eq!(asked(path).await, (StatusCode::NOT_FOUND, None), "{path}");
     }

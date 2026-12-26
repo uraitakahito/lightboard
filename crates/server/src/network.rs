@@ -13,20 +13,18 @@ use axum::http::Uri;
 use castlist_client::operation::get_session::GetSessionOutput;
 use castlist_client::types::{GraphNode, SessionRow};
 use lightboard_core::clock;
-use lightboard_core::graph::lanes::{Costs, Edge, Row, events_from};
+use lightboard_core::graph::lanes::{Costs, Cut, Edge, Row, events_from};
 use lightboard_core::graph::presence::Presence;
 use lightboard_core::graph::{self, Graph, Source, ci};
-use lightboard_core::period::{self, Misfit, Window};
+use lightboard_core::period::{self, MAX_DAYS, Misfit, Window};
 use lightboard_core::section::Section;
 use lightboard_core::text::Text;
-use lightboard_core::usage::Cut;
 use time::OffsetDateTime;
 use tokio::time::Instant;
 
 use crate::errors::Refusal;
 use crate::params::{Params, invalid};
 use crate::upstream::{Failure, Upstream, Upstreams, by, deadline, millis, slow};
-use crate::usage::misfit;
 
 /// 相関図の画面の引数。
 pub(crate) const PARAMS: [&str; 5] = ["label", "from", "to", "session", "task"];
@@ -89,6 +87,15 @@ pub(crate) fn entered(session: &GetSessionOutput) -> Option<i64> {
         .iter()
         .find(|event| Presence::of(&event.r#type, false) == Some(Presence::In));
     first.map(|event| millis(event.received_at))
+}
+
+/// 期間にできない訳。
+pub(crate) fn misfit(misfit: Misfit) -> Text {
+    match misfit {
+        Misfit::NotAfter => Text::new("period-not-after"),
+        Misfit::TooLong => Text::new("period-too-long").with("days", MAX_DAYS),
+        Misfit::StartsLater => Text::new("period-starts-later"),
+    }
 }
 
 /// 引数の期間（無ければ、いつもの長さ）。

@@ -43,7 +43,7 @@ Settings are environment variables, read once at startup. If one is malformed, t
 | `LIGHTBOARD_AUTHZDESK_LINK_URL` | Where the top bar opens authzdesk | `http://127.0.0.1:8805` |
 | `LIGHTBOARD_STOPWATCH_VIEW_LINK_URL` | Where the top bar opens stopwatch-view (the screen of CI waits and durations). Without it, the link is not shown | None (optional) |
 | `LIGHTBOARD_FOUR_KEYS_VIEW_LINK_URL` | Where the top bar opens four-keys-view (the screen of the four key development metrics). The former Four Keys screen (`/four-keys/`) also redirects here. Without it, the link is not shown and there is no redirect | None (optional) |
-| `LIGHTBOARD_TOKEN_USAGE_VIEW_LINK_URL` | Where the top bar and the session panel of the network graph open token-usage-view (the usage screen). The top bar reads "Usage ↗"; the panel opens that session (`/?session=<session id>`). Without it, the links are not shown | None (optional) |
+| `LIGHTBOARD_TOKEN_USAGE_VIEW_LINK_URL` | Where the top bar and the session panel of the network graph open token-usage-view (the usage screen). The top bar reads "Usage ↗"; the panel opens that session (`/?session=<session id>`). The former Usage screen URL (`/usage/`) is sent here too. Without it, the links are not shown and nothing is sent | None (optional) |
 | `LIGHTBOARD_EXCHANGES_SINCE` | When the sender of messages started to record what each reply answers (RFC 3339). Earlier requests never count as waiting | none (every request counts) |
 | `LIGHTBOARD_DIRECTOR_PROJECT` | For older rows (a TPM with role `tpm` on top): the project on top (its TPM seat is the Director). Whoever has roster's role `director` is read as the Director without this setting (see the organization on the board in Screens). The last part of the folder (e.g. `hq`; split at `/`, not at `-`) or the whole folder path; letters, digits, `.`, `_`, `-` and `/` only. When it matches more than one project, no Director is placed | none (no organization tier) |
 
@@ -61,7 +61,7 @@ The commands to start it are in "[Start](#start)" above. `<port>` below is the p
 2. Open `http://127.0.0.1:<port>/`. Under "Upstreams", Home shows the version of each upstream it can reach and the reason for each one it cannot. Without a browser: `curl -s http://127.0.0.1:<port>/api/home`. Right after an upstream (castlist, artifact-shelf, message-records and so on) is restarted, until its name is in DNS with the new IP (it can take over a minute), Home shows that upstream as unreachable (`upstream-unreachable`, `Name does not resolve`) and its API (`/api/pages` and so on) returns 503. Check again after the name lookup in the upstream's own "Check" steps passes.
 3. Make sure it is not open to the LAN: `lsof -nP -iTCP:<port> -sTCP:LISTEN` must list `127.0.0.1:<port>` only. If you see `*:<port>`, `127.0.0.1:` is missing from `-p`.
 
-**Screen URLs return 200 even when an upstream is down or a parameter is wrong**, because the screen loads first and shows the reason itself. To monitor by status code, use `/healthz` for lightboard, `/api/usage` for castlist, `/api/messages` for message-records and `/api/pages` for artifact-shelf (503 when the upstream cannot be reached). `/api/home` and `/api/board` return 200 even then, with the reason in the body.
+**Screen URLs return 200 even when an upstream is down or a parameter is wrong**, because the screen loads first and shows the reason itself. To monitor by status code, use `/healthz` for lightboard, `/api/network/lanes` for castlist, `/api/messages` for message-records and `/api/pages` for artifact-shelf (503 when the upstream cannot be reached). `/api/home` and `/api/board` return 200 even then, with the reason in the body.
 
 ## Upgrade
 
@@ -83,4 +83,3 @@ The log goes to stdout only (`docker logs <name>`). It has the start and stop li
 | The screen stays blank | Whether the browser supports WebAssembly and WebGPU or WebGL2. The reason is in the browser console |
 | The screen is still the old version after an upgrade | A screen that was already open keeps running the old version until you reload it |
 | No waiting text and no "Working right now" | castlist is older than 6.2.0. Everything else works |
-| The long input surcharge is always approximated from bands | castlist is older than 6.4.0 (rows carry no sender counts). The numbers still show |

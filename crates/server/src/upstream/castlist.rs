@@ -1,19 +1,16 @@
 //! castlist を呼ぶ所（決まりは [`super`]）。
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::time::Duration;
 
 use aws_smithy_types::DateTime;
 use castlist_client::Client;
 use castlist_client::operation::get_session::GetSessionOutput;
 use castlist_client::operation::get_session_lineage::GetSessionLineageOutput;
-use castlist_client::operation::list_sessions::ListSessionsOutput;
 use castlist_client::operation::list_usage::ListUsageOutput;
-use castlist_client::types::{
-    GraphNode, Link, SessionRow, TimelineEvent, Usage, UsageSession, Work,
-};
+use castlist_client::types::{GraphNode, Link, SessionRow, TimelineEvent, Usage, Work};
+use lightboard_core::graph::lanes::Cut;
 use lightboard_core::period::Window;
 use lightboard_core::text::Text;
-use lightboard_core::usage::Cut;
 use tokio::time::{Instant, timeout_at};
 
 use super::{Failure, TIMEOUT, Upstream, ask, slow};
@@ -46,14 +43,10 @@ pub enum Sessions<'a> {
     Key(&'a str),
 }
 
-/// 期間の内の、使用量の行（ListUsage のページを、みな引いた物）。
+/// 期間の内の、使用量の行（ListUsage のページを、みな引いた物。相関図の額に使う）。
 pub struct UsageRows {
-    /// castlist が、初めのページを読み始めた時刻。
-    pub as_of: DateTime,
     /// セッションの id と、その行。
     pub rows: Vec<(String, Usage)>,
-    /// 行に出てきたセッション（ページをまたいで、id で 1 つにした物）。
-    pub sessions: Vec<UsageSession>,
     /// 途中で止めた訳（`rows` は、そこまでの分）。
     pub cut: Option<Cut>,
 }
@@ -97,12 +90,9 @@ impl Upstream<Client> {
         };
         let mut page = first?;
         let mut out = UsageRows {
-            as_of: page.as_of,
             rows: Vec::new(),
-            sessions: Vec::new(),
             cut: None,
         };
-        let mut seen = HashSet::new();
         for asked in 1.. {
             // 生成した client は、答えに無い欄を空の並びと空の字で埋める。行が在るのにセッションが空・id が空なら、
             // 読めない答えとする。
@@ -116,8 +106,6 @@ impl Upstream<Client> {
                     None => return Err(Failure::Unavailable(self.unreadable("ListUsage"))),
                 }
             }
-            out.sessions
-                .extend(sessions.into_iter().filter(|s| seen.insert(s.id.clone())));
             let Some(token) = page.next_token else { break };
             if asked == USAGE_MAX_PAGES {
                 out.cut = Some(Cut::Rows);
@@ -191,26 +179,6 @@ impl Upstream<Client> {
                 return Ok(out);
             }
         }
-    }
-
-    /// 期間に稼働したセッションを、新しく登場した順に、`limit` まで。
-    pub async fn active_sessions(
-        &self,
-        window: Window,
-        limit: i32,
-    ) -> Result<ListSessionsOutput, Failure> {
-        self.client
-            .list_sessions()
-            .active_from(DateTime::from_millis(window.from))
-            .active_to(DateTime::from_millis(window.to))
-            .sort("entered")
-            .order("desc")
-            .max_results(limit)
-            .customize()
-            .mutate_request(ask())
-            .send()
-            .await
-            .map_err(|e| self.failure(&e))
     }
 
     /// 今稼働中のセッションと、その待ち（登場の順に、1 ページまで）。`include` を知らない版は、待ちの欄を付けずに答える。

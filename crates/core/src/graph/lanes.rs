@@ -14,9 +14,12 @@ use super::presence::{Presence, stays};
 use crate::clock::OFFSET;
 use crate::period::Window;
 use crate::section::Section;
-use crate::usage::labels::{ROLE, SUBJECT};
 
 const KEY: &str = "tpm.key";
+/// 役割の鍵。
+const ROLE: &str = "tpm.role";
+/// 課題の鍵。
+const SUBJECT: &str = "tpm.subject";
 
 /// 軸に置く役割（課題をまたぐセッション）。
 const AXIS_ROLES: [&str; 4] = ["tpm", "director", "auditor", "devops-engineer"];
@@ -289,6 +292,15 @@ pub fn events_from(rows: &[Row], from: i64) -> i64 {
     let in_lane = rows.iter().filter(|r| matches!(r.place(), Place::Lane(_)));
     let oldest = in_lane.map(|r| r.received).min().unwrap_or(from);
     oldest.clamp(from - LOOKBACK, from)
+}
+
+/// 額の行（castlist の使用量の行）を読むのを、途中で止めた訳。止めた時は、欠けた額を見せない。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cut {
+    /// 行が多すぎた。
+    Rows,
+    /// 時間内に読み切れなかった。
+    Time,
 }
 
 /// 読んだ額。
