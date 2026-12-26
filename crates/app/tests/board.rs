@@ -8,6 +8,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use lightboard_app::board::cards::FOLDED;
 use lightboard_app::board::plan::plan;
+use lightboard_app::settings::{Repeat, SETTINGS};
 use lightboard_app::sound::{Bell, REMEMBER, fresh};
 use lightboard_app::{App, Effect, Lang, Notice};
 use lightboard_core::board::{
@@ -826,6 +827,19 @@ fn 現況は_返事待ちが増えた読み直しの後に_1_度だけ鳴らす(
     harness.state_mut().restore("sound", "off");
     noticed(&mut harness, &asking(&asked, "confirm-5"));
     assert!(rings(&mut harness).is_empty());
+    // 鳴らす回数は、設定に従う。
+    harness.state_mut().restore("sound", "on");
+    harness.state_mut().restore(SETTINGS, r#"{"repeat":2}"#);
+    noticed(&mut harness, &asking(&asked, "confirm-6"));
+    let effects = harness.state_mut().take_effects();
+    let tones: Vec<_> = effects
+        .iter()
+        .filter_map(|effect| match effect {
+            Effect::Ring(_, tone) => Some(tone.repeat),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(tones, [Repeat::Twice]);
 }
 
 #[test]

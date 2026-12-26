@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- 設定（⚙）の「音」に「回数」（1 回・2 回・3 回）を足した。現況で鳴る音も「試しに鳴らす」も、その回数だけ「上がる 2 音」を続ける（2 回目からは前の回の始めから 0.8 秒ごと）。初めは前の版と同じ 1 回で、選んだ回数は、この browser の設定（`lightboard-settings` の欄 `repeat`）に覚える（roster の t-8qhh）
+
 ## 1.20.0
 
 使用量の画面を token-usage-view へ移し終え、lightboard から消した版（roster の AI-118）。前の URL `/usage/` は、設定 `LIGHTBOARD_TOKEN_USAGE_VIEW_LINK_URL` の頭へ 308 で送る（引数は付けない）。`GET /api/usage` は無くなった。上流と要る版、設定は 1.19.0 と同じ（相関図の図の額のため、castlist の使用量は今も読む）。現況の名札も替えた（roster の t-nast）。

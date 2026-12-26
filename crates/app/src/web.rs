@@ -13,7 +13,7 @@ use crate::app::{AWAY, SAVED};
 use crate::chooser::{self, Chooser};
 use crate::frame::PageFrame;
 use crate::live::{Live, hidden};
-use crate::settings::LANG_COOKIE;
+use crate::settings::{LANG_COOKIE, Tone};
 use crate::unread::SEEN;
 use crate::{App, Effect, Failure, Fetch, Lang, picture, scene, theme};
 use crate::{settings, sound};
@@ -223,10 +223,10 @@ impl Shell {
                 Ok(None) => Ok(()),
                 Err(error) => Err(error),
             },
-            Effect::Ring(names, volume) => self.ring(&window, &names, volume.loudness()),
-            Effect::Chime(volume) => match self.audio.borrow().as_ref() {
+            Effect::Ring(names, tone) => self.ring(&window, &names, tone),
+            Effect::Chime(tone) => match self.audio.borrow().as_ref() {
                 // 鳴らせるのを待っている間でも、頼んでおけば、鳴らせるようになった時に鳴る。
-                Some(audio) => rise(audio, volume.loudness()),
+                Some(audio) => rise(audio, tone),
                 None => Ok(()),
             },
         };
@@ -243,13 +243,8 @@ impl Shell {
             .is_some_and(|audio| audio.state() == web_sys::AudioContextState::Running)
     }
 
-    /// 新しく増えた待ちを、ほかの tab がまだ鳴らしていなければ、覚えて 1 度鳴らす。
-    fn ring(
-        &self,
-        window: &web_sys::Window,
-        names: &[String],
-        loudness: f32,
-    ) -> Result<(), JsValue> {
+    /// 新しく増えた待ちを、ほかの tab がまだ鳴らしていなければ、覚えて鳴らす（回数は `tone` に従う）。
+    fn ring(&self, window: &web_sys::Window, names: &[String], tone: Tone) -> Result<(), JsValue> {
         let audio = self.audio.borrow();
         let Some(audio) = audio.as_ref() else {
             return Ok(());
@@ -264,7 +259,7 @@ impl Shell {
         if let Some(storage) = storage {
             storage.set_item(sound::RUNG, &next)?;
         }
-        rise(audio, loudness)?;
+        rise(audio, tone)?;
         self.rung.set(self.rung.get() + 1);
         Ok(())
     }
@@ -412,27 +407,44 @@ impl eframe::App for Shell {
     }
 }
 
-/// 「上がる 2 音」（659 Hz と 880 Hz の sine を、少し重ねて続ける）を、今から強さ `loudness`（0〜1）で鳴らす。
-fn rise(audio: &web_sys::AudioContext, loudness: f32) -> Result<(), JsValue> {
-    // 周波数・始め・長さ・減りきる時（秒）・強さ。
-    for (frequency, at, length, decay, peak) in
-        [(659.0, 0.0, 0.2, 0.18, 0.5), (880.0, 0.14, 0.35, 0.32, 0.5)]
-    {
-        let tone = audio.create_oscillator()?;
-        tone.set_type(web_sys::OscillatorType::Sine);
-        tone.frequency().set_value(frequency);
-        let gain = audio.create_gain()?;
-        let start = audio.current_time() + at;
-        let loud = gain.gain();
-        loud.set_value_at_time(0.0001, start)?;
-        loud.exponential_ramp_to_value_at_time(loudness * peak, start + 0.01)?;
-        loud.exponential_ramp_to_value_at_time(0.0001, start + decay)?;
-        tone.connect_with_audio_node(&gain)?;
-        gain.connect_with_audio_node(&audio.destination())?;
-        tone.start_with_when(start)?;
-        tone.stop_with_when(start + length)?;
+/// 「上がる 2 音」（659 Hz と 880 Hz の sine を、少し重ねて続ける）を、今から `tone` の大きさと回数で鳴らす（回の始めは
+/// [`settings::Repeat::starts`]）。
+fn rise(audio: &web_sys::AudioContext, tone: Tone) -> Result<(), JsValue> {
+    let loudness = tone.volume.loudness();
+    let now = audio.current_time();
+    for start in tone.repeat.starts() {
+        let begin = now + start;
+        // 周波数・始め・長さ・減りきる時（秒）・強さ。
+        for (frequency, at, length, decay, peak) in
+            [(659.0, 0.0, 0.2, 0.18, 0.5), (880.0, 0.14, 0.35, 0.32, 0.5)]
+        {
+            note(audio, frequency, begin + at, length, decay, loudness * peak)?;
+        }
     }
     Ok(())
+}
+
+/// sine の音 1 つを、`start`（秒）から `length` 秒、強さ `peak` で鳴らし、`decay` 秒で減らす。
+fn note(
+    audio: &web_sys::AudioContext,
+    frequency: f32,
+    start: f64,
+    length: f64,
+    decay: f64,
+    peak: f32,
+) -> Result<(), JsValue> {
+    let sine = audio.create_oscillator()?;
+    sine.set_type(web_sys::OscillatorType::Sine);
+    sine.frequency().set_value(frequency);
+    let gain = audio.create_gain()?;
+    let loud = gain.gain();
+    loud.set_value_at_time(0.0001, start)?;
+    loud.exponential_ramp_to_value_at_time(peak, start + 0.01)?;
+    loud.exponential_ramp_to_value_at_time(0.0001, start + decay)?;
+    sine.connect_with_audio_node(&gain)?;
+    gain.connect_with_audio_node(&audio.destination())?;
+    sine.start_with_when(start)?;
+    sine.stop_with_when(start + length)
 }
 
 /// 今の時刻（UNIX のミリ秒）。

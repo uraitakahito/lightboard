@@ -48,6 +48,12 @@ settings-volume = Volume
 settings-volume-low = Low
 settings-volume-middle = Medium
 settings-volume-high = High
+settings-repeat = Times
+settings-repeat-times = { $count ->
+    [1] Once
+    [2] Twice
+   *[other] { $count } times
+}
 settings-ring = Play when
 settings-ring-pages = A confirmation page newly waits
 settings-ring-hands = A hands-on request newly waits
@@ -89,7 +95,7 @@ saved-density-wide = Wide
 saved-folded = Folded cards on the board
 saved-folded-after = All cards on the board open
 saved-settings = Settings (sound, language and look, Director's tier)
-saved-settings-after = Sound turns on, and volume, when to ring, brightness, motion and the Director's tier go back to the defaults (the language stays)
+saved-settings-after = Sound turns on, and volume, times, when to ring, brightness, motion and the Director's tier go back to the defaults (the language stays)
 saved-settings-changed = Changed from the defaults
 saved-settings-default = Defaults
 saved-none = None
