@@ -22,6 +22,8 @@ nav-board = Board
 nav-network = Network
 # Where the usage screen moved (token-usage-view). Opens in a new tab.
 nav-token-usage-view = Usage ↗
+# The screen of the links between issues (local-issues-view). Opens in a new tab.
+nav-local-issues-view = Issue links ↗
 nav-messages = Messages
 nav-tasks = Tasks
 nav-pages = Pages

@@ -190,6 +190,14 @@ async fn 外の画面の_url_の頭は_設定の値を返す() {
     let links: serde_json::Value = read(&app, "/api/links").await;
     assert_eq!(links["tokenUsageView"], "http://127.0.0.1:9022");
     assert_eq!(links.get("fourKeysView"), None);
+    // local-issues-view も、書いた時だけ答えに載る。
+    let app = lightboard::app(&settings_with(&[(
+        "LIGHTBOARD_LOCAL_ISSUES_VIEW_LINK_URL",
+        "http://127.0.0.1:9023",
+    )]));
+    let links: serde_json::Value = read(&app, "/api/links").await;
+    assert_eq!(links["localIssuesView"], "http://127.0.0.1:9023");
+    assert_eq!(links.get("tokenUsageView"), None);
 }
 
 #[test]

@@ -24,6 +24,8 @@ nav-board = 現況
 nav-network = 相関図
 # 使用量の画面を移した先（token-usage-view）。新しいタブで開く。
 nav-token-usage-view = 使用量 ↗
+# 課題の結びを見る画面（local-issues-view）。新しいタブで開く。
+nav-local-issues-view = 課題の結び ↗
 nav-messages = メッセージ
 nav-tasks = 課題
 nav-pages = ページ

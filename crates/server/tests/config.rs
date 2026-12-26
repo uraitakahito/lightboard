@@ -42,6 +42,8 @@ fn 聞く先の_3_つだけを書けば_ほかは既定() {
     assert_eq!(settings.links.four_keys_view, None);
     // token-usage-view の link も既定を持たない。
     assert_eq!(settings.links.token_usage_view, None);
+    // local-issues-view の link も既定を持たない。
+    assert_eq!(settings.links.local_issues_view, None);
     assert_eq!(settings.exchanges_since, None);
 }
 
@@ -78,6 +80,18 @@ fn token_usage_view_の_link_は_書けば読み_形が違えば断る() {
         Some("http://127.0.0.1:9022")
     );
     let error = read(&[(name, "https://127.0.0.1:9022")]).unwrap_err();
+    assert!(error.starts_with(name), "{error}");
+}
+
+#[test]
+fn local_issues_view_の_link_は_書けば読み_形が違えば断る() {
+    let name = "LIGHTBOARD_LOCAL_ISSUES_VIEW_LINK_URL";
+    let settings = read(&[(name, "http://127.0.0.1:9023/")]).unwrap();
+    assert_eq!(
+        settings.links.local_issues_view.as_deref(),
+        Some("http://127.0.0.1:9023")
+    );
+    let error = read(&[(name, "https://127.0.0.1:9023")]).unwrap_err();
     assert!(error.starts_with(name), "{error}");
 }
 

@@ -553,22 +553,32 @@ fn この画面については_設定に無い外の画面を_設定されてい
             .query_all_by_label("設定されていない")
             .map(|n| n.rect().center().y)
             .collect();
-        ["stopwatch-view", "four-keys-view", "token-usage-view"]
-            .into_iter()
-            .filter(|name| {
-                harness
-                    .query_all_by_label(name)
-                    .any(|n| marks.iter().any(|y| (n.rect().center().y - y).abs() < 1.0))
-            })
-            .collect::<Vec<_>>()
+        [
+            "stopwatch-view",
+            "four-keys-view",
+            "token-usage-view",
+            "local-issues-view",
+        ]
+        .into_iter()
+        .filter(|name| {
+            harness
+                .query_all_by_label(name)
+                .any(|n| marks.iter().any(|y| (n.rect().center().y - y).abs() < 1.0))
+        })
+        .collect::<Vec<_>>()
     };
     assert_eq!(
         unset(common::LINKS_WITH_STOPWATCH),
-        ["four-keys-view", "token-usage-view"]
+        ["four-keys-view", "token-usage-view", "local-issues-view"]
     );
     assert_eq!(
         unset(common::LINKS),
-        ["stopwatch-view", "four-keys-view", "token-usage-view"]
+        [
+            "stopwatch-view",
+            "four-keys-view",
+            "token-usage-view",
+            "local-issues-view"
+        ]
     );
     assert_eq!(unset(common::LINKS_WITH_VIEWS), Vec::<&str>::new());
 }

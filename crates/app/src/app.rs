@@ -871,9 +871,10 @@ impl App {
         if let Some(links) = self.links.data() {
             ui.separator();
             for (name, href) in outside(links) {
-                // token-usage-view は、移した使用量の画面の名で出す。
+                // token-usage-view は、移した使用量の画面の名で、local-issues-view は課題の結びの名で出す。
                 let label = match name {
                     TOKEN_USAGE_VIEW => t("nav-token-usage-view"),
+                    LOCAL_ISSUES_VIEW => t("nav-local-issues-view"),
                     _ => format!("{name} ↗"),
                 };
                 link(ui, &label, &format!("{href}/"), follow);
@@ -1000,6 +1001,8 @@ fn outside(links: &Links) -> Vec<(&'static str, &str)> {
 
 /// 使用量の画面を移した先の名。
 const TOKEN_USAGE_VIEW: &str = "token-usage-view";
+/// 課題の結びを見る画面の名。
+const LOCAL_ISSUES_VIEW: &str = "local-issues-view";
 
 /// 外の画面のうち、設定に無ければ link を出さない物（名と URL の頭）。並びは上の帯と同じ。
 fn optional(links: &Links) -> impl Iterator<Item = (&'static str, Option<&str>)> {
@@ -1007,6 +1010,7 @@ fn optional(links: &Links) -> impl Iterator<Item = (&'static str, Option<&str>)>
         ("stopwatch-view", links.stopwatch_view.as_deref()),
         ("four-keys-view", links.four_keys_view.as_deref()),
         (TOKEN_USAGE_VIEW, links.token_usage_view.as_deref()),
+        (LOCAL_ISSUES_VIEW, links.local_issues_view.as_deref()),
     ]
     .into_iter()
 }
