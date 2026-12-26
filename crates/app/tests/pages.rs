@@ -159,13 +159,13 @@ fn 行に_判定と返事と_見た物と_見たレビューと_送り手を出�
         assert_eq!(seen(&harness, label), n, "{label}");
     }
     assert_eq!(harness.state().status()["pages"], "ready");
-    // PR は新しいタブ、送り手は相関図のそのセッション。
+    // PR は新しいタブ、送り手は時系列のそのセッション。
     harness.state_mut().take_effects();
     harness.get_by_label("garden#12").click();
     let pr = Effect::Open("https://github.com/o/garden/pull/12".to_owned());
     assert_eq!(effects(&mut harness), [pr]);
     let network = press(&mut harness, "rose-1");
-    assert_eq!(network.as_deref(), Some("/graph/network?session=s-1"));
+    assert_eq!(network.as_deref(), Some("/timeline?session=s-1"));
 }
 
 #[test]

@@ -1,4 +1,4 @@
-//! 相関図を見せる枠: 目を動かす手・字・指の下の物の説明・時間の帯。
+//! 時系列を見せる枠: 目を動かす手・字・指の下の物の説明・時間の帯。
 use egui::{
     Align2, Color32, FontId, Key, LayerId, Painter, PointerButton, Popup, PopupAnchor, Pos2, Rect,
     Response, RichText, Sense, Stroke, TextWrapMode, Tooltip, Ui, WidgetInfo, pos2, vec2,

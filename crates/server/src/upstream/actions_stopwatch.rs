@@ -11,7 +11,7 @@ use tokio::time::{Instant, timeout_at};
 
 use super::{Failure, Upstream, ask, slow};
 
-/// 相関図のために待つ長さ（みなの問いの全部で）。CI が無くても図は読めるので、図を長く待たせない。
+/// 時系列のために待つ長さ（みなの問いの全部で）。CI が無くても図は読めるので、図を長く待たせない。
 pub const DRAW_TIMEOUT: Duration = Duration::from_secs(1);
 
 /// 1 ページの試みの数（actions-stopwatch の上限）と、読む試みの上限。

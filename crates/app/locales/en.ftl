@@ -19,7 +19,7 @@ copy-table = Copy as TSV
 # The top bar
 nav-home = Home
 nav-board = Board
-nav-network = Network
+nav-network = Timeline
 # Where the usage screen moved (token-usage-view). Opens in a new tab.
 nav-token-usage-view = Usage ↗
 # The screen of the links between issues (local-issues-view). Opens in a new tab.
@@ -196,7 +196,7 @@ period-month-before = Previous month
 period-month-after = Next month
 period-weekdays = Su Mo Tu We Th Fr Sa
 
-# Network
+# Timeline
 network-cost-rows = Too many usage rows to read them all
 network-session-none = There is no session { $id }
 
@@ -425,7 +425,7 @@ verdict-concerns = Concerns
 verdict-reject = Needs changes
 verdict-not-assessed = Not assessed
 
-# The network screen
+# The timeline screen
 network-total = { $lanes } tasks, { $sessions } sessions, { $edges } links
 network-seen = Showing { $counts }
 network-window = { $from } to { $to }
@@ -495,7 +495,7 @@ network-key-coin = The coin is the cost of the task in the period (larger is mor
 network-key-effort = The dots above a shape are the effort (one is low, five is max)
 network-key-hands = Drag to turn, right-drag or Shift-drag to move, scroll to zoom. The left and right keys move along time
 
-# The panel of the item chosen in the network
+# The panel of the item chosen on the timeline
 panel-close = Close
 panel-unread = Cannot read ({ $why })
 panel-latest = Latest: { $event }

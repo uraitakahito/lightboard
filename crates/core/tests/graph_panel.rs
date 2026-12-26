@@ -1,4 +1,4 @@
-//! 相関図で選んだ物のパネル。
+//! 時系列で選んだ物のパネル。
 use std::collections::HashMap;
 
 use lightboard_core::graph::lanes::Edge;

@@ -28,7 +28,6 @@ use axum::middleware;
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use lightboard_core::clock;
 use lightboard_core::home::{Home, Service};
 use lightboard_core::links::Links;
 use lightboard_core::text::Text;
@@ -188,9 +187,8 @@ async fn links(State(links): State<Links>) -> Json<Links> {
 /// （ブラウザが開いた時は、画面で知らせる）。
 async fn page(links: Links, method: Method, uri: Uri, headers: HeaderMap) -> Response {
     if method == Method::GET {
-        let now = clock::millis(OffsetDateTime::now_utc());
         let search = uri.query().unwrap_or_default();
-        if let Some(to) = moved::moved(uri.path(), search, now, &links) {
+        if let Some(to) = moved::moved(uri.path(), search, &links) {
             let stay = [(header::CACHE_CONTROL, "no-store")];
             return (stay, Redirect::permanent(&to)).into_response();
         }

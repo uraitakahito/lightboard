@@ -1,4 +1,4 @@
-//! `GET /api/network/lanes?label=…&from=…&to=…`: 相関図の材料。castlist のセッション・線・使用量と、actions-stopwatch の記録を、
+//! `GET /api/network/lanes?label=…&from=…&to=…`: 時系列の材料。castlist のセッション・線・使用量と、actions-stopwatch の記録を、
 //! core の計算（[`lightboard_core::graph`]）でまとめて返す。
 //!
 //! - 引数は、画面の URL と同じ名。`session`・`task`（選んだ物）は、図には効かない。ただし期間が無く `session` が在れば、期間を
@@ -26,7 +26,7 @@ use crate::errors::Refusal;
 use crate::params::{Params, invalid};
 use crate::upstream::{Failure, Upstream, Upstreams, by, deadline, millis, slow};
 
-/// 相関図の画面の引数。
+/// 時系列の画面の引数。
 pub(crate) const PARAMS: [&str; 5] = ["label", "from", "to", "session", "task"];
 
 type Castlist = Upstream<castlist_client::Client>;

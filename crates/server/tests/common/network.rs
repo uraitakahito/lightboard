@@ -1,4 +1,4 @@
-//! 相関図の試験の、偽の castlist と actions-stopwatch（作り物の data）。
+//! 時系列の試験の、偽の castlist と actions-stopwatch（作り物の data）。
 //!
 //! 2026-12-03 に稼働したのは、軸の tpm（稼働中）・筋 APP-12 の swe（1 度止まって、また来た）と staff（稼働中）・どこにも
 //! 置けない stray。人の pm は、線の端にだけ居る。

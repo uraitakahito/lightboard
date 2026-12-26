@@ -1,4 +1,4 @@
-//! 相関図で選んだ物のパネル: `GET /api/network/sessions/{id}` と `GET /api/network/tasks/{key}`。
+//! 時系列で選んだ物のパネル: `GET /api/network/sessions/{id}` と `GET /api/network/tasks/{key}`。
 mod common;
 
 use axum::Router;

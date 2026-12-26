@@ -4,7 +4,6 @@ mod common;
 use axum::http::{StatusCode, header};
 use common::{get, send, settings, settings_with};
 use lightboard::config::Settings;
-use lightboard_core::{clock, query};
 
 const ID: &str = "019a0000-0000-7000-8000-000000000003";
 
@@ -26,32 +25,8 @@ async fn asked_with(settings: &Settings, path: &str) -> (StatusCode, Option<Stri
 
 #[tokio::test]
 async fn 前の_url_を_今の画面へ_308_で送る() {
-    let session = format!("/graph/network?session={ID}");
     for (old, new) in [
-        // セッションの前の画面。
-        (format!("/actors/{ID}"), session.clone()),
-        (
-            format!("/actors/{ID}?label=a:b&from=2026-12-01"),
-            session.clone(),
-        ),
-        // 前のタイムライン。知らない引数は落とす。
-        ("/graph/timeline".to_owned(), "/graph/network".to_owned()),
-        (
-            "/graph/timeline?label=tpm.key:t-1&from=2026-12-01&view=x&to=2026-12-02".to_owned(),
-            "/graph/network?label=tpm.key:t-1&from=2026-12-01&to=2026-12-02".to_owned(),
-        ),
-        // 相関図の横の盤だけを返していた path。
-        (format!("/graph/network/session/{ID}"), session.clone()),
-        (
-            format!("/graph/network/actor/{ID}?from=2026-12-01&actor=x"),
-            format!("/graph/network?from=2026-12-01&session={ID}"),
-        ),
-        (
-            "/graph/network/task/EA-1?label=a:b".to_owned(),
-            "/graph/network?label=a:b&task=EA-1".to_owned(),
-        ),
         // 引数の前の名。ほかの引数と並びは残し、今の名も在れば、そちらを取る。
-        (format!("/graph/network?actor={ID}"), session),
         (
             format!("/pages/?q=%E6%B0%B4&actor={ID}&open=%2Fp%2Ft-1%2Fplan-1.html"),
             format!("/pages/?q=%E6%B0%B4&session={ID}&open=%2Fp%2Ft-1%2Fplan-1.html"),
@@ -66,6 +41,7 @@ async fn 前の_url_を_今の画面へ_308_で送る() {
             format!("/pages?actor={ID}"),
             format!("/pages/?session={ID}"),
         ),
+        ("/timeline/".to_owned(), "/timeline".to_owned()),
         ("/messages/".to_owned(), "/messages".to_owned()),
         ("/messages/tasks/".to_owned(), "/messages/tasks".to_owned()),
         (
@@ -81,25 +57,27 @@ async fn 前の_url_を_今の画面へ_308_で送る() {
 }
 
 #[tokio::test]
-async fn 前のセッションの一覧は_同じ期間の相関図へ送る() {
-    let to = |path: &'static str| async move {
-        let (status, to) = asked(path).await;
-        assert_eq!(status, StatusCode::PERMANENT_REDIRECT, "{path}");
-        to.unwrap()
-    };
-    // 期間の名を替え、初めのラベルだけを残し、一覧だけの引数と空の値を落とす。
-    let sent = "/actors/?label=a:b&label=c:d&active_from=2026-12-01&active_to=2026-12-02&sort=x";
-    assert_eq!(
-        to(sent).await,
-        "/graph/network?label=a:b&from=2026-12-01&to=2026-12-02"
-    );
-    // 期間が無ければ、前の一覧の既定（直近 7 日）を付ける。
-    for path in ["/actors", "/actors/?active_from="] {
-        let to = to(path).await;
-        let pairs = query::parse(to.strip_prefix("/graph/network").unwrap());
-        let at = |name: &str| clock::parse(query::one(&pairs, name).unwrap()).unwrap();
-        assert_eq!(at("to") - at("from"), 7 * 24 * 60 * 60 * 1000, "{to}");
+async fn 時系列の画面の前の_url_は_送らない() {
+    // 前の名は相関図。CEO の決めで、前の path（callboard の頃の物も）は送らない（roster の t-u35f）。
+    for path in [
+        "/graph/network".to_owned(),
+        "/graph/network/".to_owned(),
+        format!("/graph/network?session={ID}"),
+        format!("/graph/network?actor={ID}"),
+        "/graph/network?label=tpm.key:t-1&from=2026-12-01".to_owned(),
+        format!("/graph/network/session/{ID}"),
+        "/graph/network/task/EA-1".to_owned(),
+        "/graph/timeline".to_owned(),
+        "/graph/timeline?from=2026-12-01".to_owned(),
+        "/actors".to_owned(),
+        "/actors/".to_owned(),
+        format!("/actors/{ID}"),
+    ] {
+        assert_eq!(asked(&path).await, (StatusCode::NOT_FOUND, None), "{path}");
     }
+    // 今の画面では、前の引数の名を替えない（前に無かった URL）。
+    let path = format!("/timeline?actor={ID}");
+    assert_eq!(asked(&path).await, (StatusCode::OK, None), "{path}");
 }
 
 #[tokio::test]

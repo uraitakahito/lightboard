@@ -128,13 +128,13 @@ fn 上の帯を押すと_画面を替えて_url_を履歴に積む() {
 #[test]
 fn 入口から_どの画面へも_説明を読んで移れる() {
     let mut harness = opened("/", "/api/home", Ok(home()));
-    for name in ["現況", "相関図", "ページ", "メッセージ"] {
+    for name in ["現況", "時系列", "ページ", "メッセージ"] {
         harness.get_by_role_and_label(Role::Link, &format!("{name} →"));
     }
-    harness.get_by_label("相関図 →").click();
+    harness.get_by_label("時系列 →").click();
     harness.run();
     let effects = harness.state_mut().take_effects();
-    let network = Effect::Push("/graph/network".to_owned());
+    let network = Effect::Push("/timeline".to_owned());
     assert!(effects.contains(&network), "{effects:?}");
 }
 
@@ -233,10 +233,10 @@ fn 言語を替えると_字が替わり_答えも取り直す() {
 
 #[test]
 fn 画面ごとに_tab_の題を替える() {
-    let mut app = App::new(Lang::Ja, "/graph/network", "");
+    let mut app = App::new(Lang::Ja, "/timeline", "");
     let effects = app.take_effects();
     assert!(
-        effects.contains(&Effect::Title("相関図 · lightboard".to_owned())),
+        effects.contains(&Effect::Title("時系列 · lightboard".to_owned())),
         "{effects:?}"
     );
     app.moved("/", "");
@@ -266,7 +266,7 @@ fn 狭い幅でも_上の帯の項目がみな在る() {
     let mut harness = opened("/", "/api/home", Ok(home()));
     harness.set_size(egui::vec2(375.0, 700.0));
     harness.run();
-    for label in ["入口", "現況", "相関図", "ページ", "メッセージ"] {
+    for label in ["入口", "現況", "時系列", "ページ", "メッセージ"] {
         let rect = harness.get_by_role_and_label(Role::Link, label).rect();
         assert!(rect.max.x <= 375.0, "{label}: {rect:?}");
     }

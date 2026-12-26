@@ -33,7 +33,7 @@ fn session(id: &str, name: &str, labels: Value) -> Value {
     json!({
         "id": id, "name": name, "kind": "ai", "issuer": "test", "sentAt": ago(60), "receivedAt": ago(60),
         "clockSkew": false, "labels": labels, "firstEnteredAt": ago(60), "present": true, "inferred": false,
-        "url": format!("/graph/network?session={id}"),
+        "url": format!("/timeline?session={id}"),
     })
 }
 

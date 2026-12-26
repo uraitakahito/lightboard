@@ -556,7 +556,7 @@ fn セッションから決める期間は_稼働した間を_1_日から_7_日�
     assert_eq!(of(8 * 24, Some(20 * 24)), (8 * 24, 10 * 24));
 }
 
-/// 組織の段の設定 `director` で組んだ相関図の、Director の印の付いたセッションの id。
+/// 組織の段の設定 `director` で組んだ時系列の、Director の印の付いたセッションの id。
 fn directors(rows: Vec<Row>, director: Option<&str>) -> Vec<String> {
     let now = T0 + DAY;
     let answer = graph::build(Source {
@@ -611,7 +611,7 @@ fn 組織の段の設定が在れば_上に立つ_project_の_tpm_の席にだ�
 }
 
 #[test]
-fn 相関図の_director_は今居るセッションの_folder_から決め_末の_スラッシュは見ない() {
+fn 時系列の_director_は今居るセッションの_folder_から決め_末の_スラッシュは見ない() {
     let tpm = |id: &str, folder: &str| {
         row(
             id,

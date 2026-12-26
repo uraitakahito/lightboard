@@ -590,7 +590,7 @@ impl<'a> Lists<'a> {
         });
     }
 
-    /// 控えのメンバー（次の依頼を待つ。急がない）: 名と、待ちを替えてからの長さ。押すと、相関図のそのセッション。
+    /// 控えのメンバー（次の依頼を待つ。急がない）: 名と、待ちを替えてからの長さ。押すと、時系列のそのセッション。
     fn standing(&mut self, ui: &mut Ui, member: &Member) {
         let href = href(&PageScreen::Network, "session", &member.id);
         let since = member

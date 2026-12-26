@@ -11,7 +11,7 @@ const lang = process.env.LIGHTBOARD_E2E_SHOTS_LANG === 'en' ? 'en' : 'ja';
 test.use({ locale: lang === 'en' ? 'en-US' : 'ja-JP' });
 
 // 画面・開く URL・読めた印の名。
-// 相関図は撮らない（castlist はセッションの来た時刻を受けた時刻で置くので、見本の記録ではみな今に固まり、図が何も言わない）。
+// 時系列は撮らない（castlist はセッションの来た時刻を受けた時刻で置くので、見本の記録ではみな今に固まり、図が何も言わない）。
 const SHOTS = [
   { name: 'board', url: '/board', state: 'board' },
   { name: 'task', url: `/messages/tasks/EA-1?project=${PROJECT}`, state: 'task' },
