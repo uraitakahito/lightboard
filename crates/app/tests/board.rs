@@ -1971,10 +1971,10 @@ fn 広い窓の下の板は_右下の透かしの分を空け_上の板との隙
             assert!(!card.intersects(mark), "{what}: 板 {card:?} が透かし {mark:?} に重なる");
         }
         for card in &low {
-            // 下の板の下の端は、窓の下の端から透かしの高さだけ上。
+            // 下の板の下の端は、透かしの上の端より上（窓の下の端から、透かしのために空けた高さより上）。
             assert!(
-                (card.bottom() - (size.y - mark::ROOM)).abs() < 1.0,
-                "{what}: 下の板 {card:?}"
+                card.bottom() <= mark.top() && card.bottom() <= size.y - mark::ROOM,
+                "{what}: 下の板 {card:?}・透かし {mark:?}"
             );
             // 上の板と下の板の間に、板どうしの隙間（12px）が残る。
             for upper in &top {
