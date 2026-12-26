@@ -50,6 +50,12 @@ settings-volume = Volume
 settings-volume-low = Low
 settings-volume-middle = Medium
 settings-volume-high = High
+settings-repeat = Times
+settings-repeat-times = { $count ->
+    [1] Once
+    [2] Twice
+   *[other] { $count } times
+}
 settings-ring = Play when
 settings-ring-pages = A confirmation page newly waits
 settings-ring-hands = A hands-on request newly waits

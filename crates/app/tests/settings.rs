@@ -1,4 +1,4 @@
-//! 設定: 値の読み書き（前の版の値の引き継ぎ・壊れた値）と、設定の画面（分類・戻る道・入り切り・言葉・明暗・動き・試しに鳴らす）。
+//! 設定: 値の読み書き（前の版の値の引き継ぎ・壊れた値）と、設定の画面（分類・戻る道・入り切り・回数・言葉・明暗・動き・試しに鳴らす）。
 mod common;
 
 use egui::{Key, ThemePreference};
@@ -6,7 +6,9 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable};
 use lightboard_app::board::cards::FOLDED;
 use lightboard_app::settings::saved::Group;
-use lightboard_app::settings::{Brightness, Crown, LANG, Motion, SETTINGS, Settings, Volume};
+use lightboard_app::settings::{
+    Brightness, Crown, LANG, Motion, Repeat, SETTINGS, Settings, Tone, Volume,
+};
 use lightboard_app::{App, Effect, Lang};
 
 fn open(path: &str) -> Harness<'static, App> {
@@ -37,6 +39,8 @@ fn 値は_前の版の音の入り切りを引き継ぎ_壊れた欄だけ既定
     let mut settings = Settings::default();
     assert!(settings.sound && settings.ring_pages && settings.ring_hands);
     assert_eq!(settings.volume, Volume::Middle);
+    // 回数の既定は、前の版と同じ 1 回。
+    assert_eq!(settings.repeat, Repeat::Once);
     assert_eq!(
         (settings.brightness, settings.motion),
         (Brightness::System, Motion::System)
@@ -50,6 +54,7 @@ fn 値は_前の版の音の入り切りを引き継ぎ_壊れた欄だけ既定
     let changed = Settings {
         sound: true,
         volume: Volume::High,
+        repeat: Repeat::Thrice,
         ring_pages: false,
         ring_hands: true,
         brightness: Brightness::Light,
@@ -68,8 +73,9 @@ fn 値は_前の版の音の入り切りを引き継ぎ_壊れた欄だけ既定
     };
     read.restore(
         SETTINGS,
-        r#"{"volume":"loud","brightness":"light","ringPages":"no","motion":3,"crown":"cube"}"#,
+        r#"{"volume":"loud","repeat":4,"brightness":"light","ringPages":"no","motion":3,"crown":"cube"}"#,
     );
+    assert_eq!(read.repeat, Repeat::Once);
     assert_eq!(read.crown, Crown::Rings);
     assert_eq!(read.volume, Volume::Middle);
     assert_eq!(read.brightness, Brightness::Light);
@@ -85,6 +91,13 @@ fn 値は_前の版の音の入り切りを引き継ぎ_壊れた欄だけ既定
         }
     );
     assert_eq!(Volume::Middle.loudness(), 0.30);
+    // 前の版の値（回数の欄が無い）は 1 回。回数は数で覚える。
+    let mut read = Settings::default();
+    read.restore(SETTINGS, r#"{"volume":"high","repeat":"2"}"#);
+    assert_eq!((read.volume, read.repeat), (Volume::High, Repeat::Once));
+    read.restore(SETTINGS, r#"{"repeat":2}"#);
+    assert_eq!(read.repeat, Repeat::Twice);
+    assert_eq!(Repeat::ALL.map(Repeat::times), [1, 2, 3]);
 }
 
 #[test]
@@ -173,8 +186,10 @@ fn 音の項は_設定と_今の状態を分けて出し_替えた値を覚え�
     harness.state_mut().audible(true);
     harness.run();
     harness.get_by_label("この tab で鳴らせる");
-    // 大きさと鳴らす時。
+    // 大きさと回数と鳴らす時。
     harness.get_by_label("大").click();
+    harness.run();
+    harness.get_by_label("3 回").click();
     harness.run();
     harness
         .get_by_label("返事待ちの確認のページが増えた時、オン")
@@ -187,17 +202,35 @@ fn 音の項は_設定と_今の状態を分けて出し_替えた値を覚え�
         .find(|(name, _)| *name == SETTINGS)
         .unwrap();
     assert!(
-        last.1.contains(r#""volume":"high""#) && last.1.contains(r#""ringPages":false"#),
+        last.1.contains(r#""volume":"high""#)
+            && last.1.contains(r#""repeat":3"#)
+            && last.1.contains(r#""ringPages":false"#),
         "{last:?}"
     );
     harness.get_by_label("返事待ちの確認のページが増えた時、オフ");
     harness.get_by_label("試しに鳴らす").click();
     harness.run();
     let effects = harness.state_mut().take_effects();
-    assert!(
-        effects.contains(&Effect::Chime(Volume::High)),
-        "{effects:?}"
-    );
+    // 試しに鳴らすのも、大きさと回数に従う。
+    let tone = Tone {
+        volume: Volume::High,
+        repeat: Repeat::Thrice,
+    };
+    assert!(effects.contains(&Effect::Chime(tone)), "{effects:?}");
+    // 覚えた値で開き直しても、同じ回数。
+    let mut reopened = open("/settings/sound");
+    for (name, value) in harness.state().settings().saves() {
+        reopened.state_mut().restore(name, &value);
+    }
+    reopened.run();
+    assert_eq!(reopened.state().settings().repeat, Repeat::Thrice);
+    // 英語の字。
+    let mut english = common::harness(App::new(Lang::En, "/settings/sound", ""));
+    english.run();
+    english.get_by_label("Times");
+    for label in ["Once", "Twice", "3 times"] {
+        english.get_by_label(label);
+    }
     // 音を切る。設定がオフの時は、今の状態も、そう言う。
     harness.get_by_label("音を鳴らす、オン").click();
     harness.run();
