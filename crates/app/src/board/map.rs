@@ -437,15 +437,15 @@ impl Map {
                 72,
                 Ink::new(RINGS, 1.0, 1.0),
             );
-            // 答えを待って浮いた者から、輪の面へ、待つ相手の色の細い糸を下ろす。
+            // 答えを待って浮いた者から、輪の面へ、待つ相手の色の細い糸を下ろす（根元は輪の面。浮く途中でも床の下へ伸びない）。
             for n in hub.islands.iter().flat_map(|island| &island.members) {
                 let member = &members[*n];
                 let rise = self.plan.rises.get(*n).copied().unwrap_or(0.0);
                 let (Some((_, by)), Some(at)) = (lift(member), self.spot(&member.id)) else {
                     continue;
                 };
-                if rise > 0.0 {
-                    let foot = [at[0], at[1] - rise, at[2]];
+                if rise > 0.0 && at[1] > hub.at[1] {
+                    let foot = [at[0], hub.at[1], at[2]];
                     scene
                         .beams
                         .push(beam(foot, at, 0.9, Ink::new(by.color(), 0.85, 1.0)));
