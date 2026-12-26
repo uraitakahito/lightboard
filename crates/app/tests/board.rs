@@ -499,6 +499,68 @@ fn 手を動かしている者と_product_manager_の手待ちを分ける() {
 }
 
 #[test]
+fn tpm_と_director_の_ceo_の待ちは_組織の返事待ちの確認の数を添える() {
+    // 組織（w-garden）: Director（boss）が確認を持ち、その部下の TPM（tpm）は 0。組織でない project（w-pond）の TPM は、
+    // 板に Director が居て lead が付いても、自分の組織の確認を数える。org の無い行は数えない（t-baw9）。
+    let mut board = company();
+    let Section::Ready(members) = &mut board.members else {
+        unreachable!()
+    };
+    for member in members.iter_mut() {
+        member.org = match member.id.as_str() {
+            "boss" | "tpm" => Some("w-garden".to_owned()),
+            "tpm-2" => Some("w-pond".to_owned()),
+            _ => None,
+        };
+    }
+    let Section::Ready(shelf) = &mut board.pages else {
+        unreachable!()
+    };
+    let mut pond = page("confirm-1", "POND-3", "池の案を選ぶ");
+    pond.project = "w-pond".to_owned();
+    pond.path = "/w-pond/POND-3/confirm-1.html".to_owned();
+    shelf.waiting.push(pond);
+    say(
+        &mut board,
+        "boss",
+        Some((WaitKind::Pm, "回答待ち(CEO): 次の指示", 3)),
+        None,
+    );
+    say(
+        &mut board,
+        "tpm",
+        Some((WaitKind::Pm, "回答待ち(CEO): 指示", 3)),
+        None,
+    );
+    say(
+        &mut board,
+        "tpm-2",
+        Some((WaitKind::Pm, "回答待ち(CEO): 池の案", 3)),
+        None,
+    );
+    say(
+        &mut board,
+        "ops",
+        Some((WaitKind::Pm, "回答待ち(CEO): 鍵を開ける", 3)),
+        None,
+    );
+    // 一覧は 8 人を積むので、どの行も見える狭く高い窓で。
+    let harness = opened_in(&board, Lang::Ja, vec2(900.0, 2400.0));
+    assert!(has(&harness, "確認 1 件・次の指示"));
+    assert!(has(&harness, "確認 0 件・指示"));
+    assert!(has(&harness, "確認 1 件・池の案"));
+    // メンバーの行は今のまま。
+    assert!(has(&harness, "回答待ち(CEO): 鍵を開ける"));
+    // org の無い Director は数えない。
+    let mut old = board.clone();
+    if let Section::Ready(members) = &mut old.members {
+        members.iter_mut().for_each(|member| member.org = None);
+    }
+    let harness = opened_in(&old, Lang::Ja, vec2(900.0, 2400.0));
+    assert!(has(&harness, "確認 0 件・次の指示"));
+}
+
+#[test]
 fn 長い待ちの字でも_行と図の並びは崩れない() {
     let long = "作業中: ".to_owned() + &"とても長い段の名".repeat(30);
     let mut board = board();

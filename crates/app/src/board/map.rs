@@ -1082,7 +1082,11 @@ impl Map {
                     );
                     Some((text, seat.color()))
                 }
-                None => lead.and_then(|lead| waits::brief(lead, now, INK)),
+                // CEO の待ちは、その組織の返事待ちの確認の数で字と色を決める（確認が 0 件なら灰。t-baw9）。
+                None => lead.and_then(|lead| {
+                    let owed = turns::pm_owed_by(board, lead);
+                    waits::brief(lead, now, INK, Some((owed, MUTE)))
+                }),
             };
             let title = if hub.director { "Director" } else { "TPM" };
             tags.push(Tag {
@@ -1557,7 +1561,7 @@ fn told(turns: &[&Turn], board: &Board, member: &Member, now: i64) -> Option<(St
     } else if turns::is_standby(board, member) {
         Some((t("board-standby-short"), MUTE))
     } else {
-        waits::brief(member, now, INK)
+        waits::brief(member, now, INK, None)
     }
 }
 
