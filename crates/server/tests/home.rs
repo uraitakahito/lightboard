@@ -178,6 +178,14 @@ async fn 外の画面の_url_の頭は_設定の値を返す() {
     )]));
     let links: serde_json::Value = read(&app, "/api/links").await;
     assert_eq!(links["stopwatchView"], "http://127.0.0.1:9020");
+    // four-keys-view も、書いた時だけ答えに載る。
+    let app = lightboard::app(&settings_with(&[(
+        "LIGHTBOARD_FOUR_KEYS_VIEW_LINK_URL",
+        "http://127.0.0.1:9021",
+    )]));
+    let links: serde_json::Value = read(&app, "/api/links").await;
+    assert_eq!(links["fourKeysView"], "http://127.0.0.1:9021");
+    assert_eq!(links.get("stopwatchView"), None);
 }
 
 #[test]

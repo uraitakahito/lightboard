@@ -1000,9 +1000,9 @@ fn about_screen(ui: &mut Ui, home: &Home, links: Option<&Links>, follow: &mut Ve
                 ui.label(url);
             });
         }
-        if links.stopwatch_view.is_none() {
+        for (name, _) in optional(links).filter(|(_, url)| url.is_none()) {
             ui.horizontal_wrapped(|ui| {
-                ui.label("stopwatch-view");
+                ui.label(name);
                 ui.label(t("about-link-unset"));
             });
         }
@@ -1018,13 +1018,17 @@ fn outside(links: &Links) -> Vec<(&'static str, &str)> {
         ("heptascope", links.heptascope.as_str()),
         ("authzdesk", links.authzdesk.as_str()),
     ];
-    outside.extend(
-        links
-            .stopwatch_view
-            .as_deref()
-            .map(|url| ("stopwatch-view", url)),
-    );
+    outside.extend(optional(links).filter_map(|(name, url)| Some((name, url?))));
     outside
+}
+
+/// 外の画面のうち、設定に無ければ link を出さない物（名と URL の頭）。並びは上の帯と同じ。
+fn optional(links: &Links) -> impl Iterator<Item = (&'static str, Option<&str>)> {
+    [
+        ("stopwatch-view", links.stopwatch_view.as_deref()),
+        ("four-keys-view", links.four_keys_view.as_deref()),
+    ]
+    .into_iter()
 }
 
 fn service(ui: &mut Ui, service: &Service) {
