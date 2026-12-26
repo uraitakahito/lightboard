@@ -45,6 +45,8 @@ pub fn show(ctx: &Context) {
     Area::new(id())
         .order(Order::Middle)
         .interactable(false)
+        // 初めて出る時に薄い所から現れる動きは要らない（撮った時が途中だと、字が読めないほど薄く写る）。
+        .fade_in(false)
         .pivot(Align2::RIGHT_BOTTOM)
         .fixed_pos(ctx.content_rect().right_bottom() - EDGE)
         .show(ctx, |ui| {
