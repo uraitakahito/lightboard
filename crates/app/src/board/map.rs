@@ -18,7 +18,7 @@ use super::crown;
 use super::href;
 use super::lists::Lists;
 use super::motes;
-use super::plan::{Hub, Island, Plan, lift, plan, role};
+use super::plan::{CLEAR, Hub, Island, MARK, Plan, lift, plan, role, size};
 use super::routes::{Run, Shown};
 use super::turns;
 use super::waits;
@@ -52,7 +52,6 @@ const BEAD: f32 = 60.0;
 /// 答える番の光がふくらむ周期（秒）。
 const PULSE: f64 = 2.4;
 
-const RINGS: Color32 = Color32::from_rgb(70, 118, 172);
 /// 床の格子・段の板・着地の輪の色。
 const FLOOR: Color32 = Color32::from_rgb(52, 96, 150);
 const PLATE: Color32 = Color32::from_rgb(90, 150, 220);
@@ -63,6 +62,16 @@ const MARGIN: f32 = 300.0;
 /// 垂線の破線の 1 節（ほかの破線と見分ける）と、真下に物が在るとみなす水平の離れ。
 pub(crate) const DROP: f32 = 9.0;
 const BENEATH: f32 = 30.0;
+/// 段の縁の明るい輪の線: 色（前の輪の線の RGB 70・118・172 と足元の [`FOOT`] の間）・太さ・棒の数（前の輪の線と同じ 72）。
+const RIM: Color32 = Color32::from_rgb(100, 152, 212);
+const RIM_WIDTH: f32 = 1.1;
+pub(crate) const RIM_SIDES: usize = 72;
+/// 段の厚みの帯: 縁から下への長さ・1 層の縦の棒の数・棒の太さ。
+const BAND: f32 = 22.0;
+pub(crate) const BAND_SIDES: usize = 128;
+const BAND_WIDTH: f32 = 2.6;
+/// 全体が入る目の、段の並べの半径（[`super::plan::Hub::reach`]）の外の余り（陣の円の 18 と名札の分）。
+const FIT: f32 = 40.0;
 /// 影のずれ（影の半径あたり）。
 const SLANT: f32 = 0.25;
 const LINES: Color32 = Color32::from_rgb(48, 82, 118);
@@ -84,6 +93,9 @@ pub struct Map {
     plan: Plan,
     /// メンバーの id ごとの、今の置き場（行き先へ、なめらかに寄る）。
     spots: HashMap<String, Point>,
+    /// project ごとの、今描く段の真ん中と縁の半径（[`Self::settle`]。真ん中はメンバーと一緒に寄り、縁は広がる時はすぐ、
+    /// 狭まる時だけ寄る）。
+    edges: HashMap<String, (Point, f32)>,
     camera: Option<Camera>,
     /// 手で目を動かした（図の広がりが替わっても、動かさない）。
     held: bool,
@@ -364,6 +376,39 @@ impl Map {
             let at = self.spots.entry(member.id.clone()).or_insert(*to);
             *at = std::array::from_fn(|i| at[i] + (to[i] - at[i]) * share);
         }
+        // 段の真ん中はメンバーと同じ寄せ方で寄る（板・縁・帯とメンバーが一緒に動く）。縁は、新しい人が来たその時に行き先へ置か
+        // れるので、広がる時はすぐ（広がる途中の縁が来たばかりの人を横切らない）、狭まる時（去った人はもう居ない）だけ寄る。
+        // 真ん中が寄る間に人が来ても、今の真ん中から今の置き場までも測り、縁はいつも今描いている物の外を回る（t-nast plan-20）。
+        let hubs = &self.plan.hubs;
+        self.edges
+            .retain(|project, _| hubs.iter().any(|hub| &hub.project == project));
+        for hub in hubs {
+            let (at, rim) = self
+                .edges
+                .entry(hub.project.clone())
+                .or_insert((hub.at, hub.rim));
+            *at = std::array::from_fn(|i| at[i] + (hub.at[i] - at[i]) * share);
+            let ends = hub.islands.iter().flat_map(|island| &island.members);
+            let ends = ends.filter_map(|n| {
+                let member = members.get(*n)?;
+                let spot = self.spots.get(&member.id)?;
+                Some(across(*at, *spot) + size(role(member)) * MARK + CLEAR)
+            });
+            let to = ends.fold(hub.rim, f32::max);
+            *rim = if to >= *rim {
+                to
+            } else {
+                *rim + (to - *rim) * share
+            };
+        }
+    }
+
+    /// 今描く段の真ん中と縁の半径（[`Self::settle`] の前は、行き先の値）。
+    fn edge(&self, hub: &Hub) -> (Point, f32) {
+        self.edges
+            .get(&hub.project)
+            .copied()
+            .unwrap_or((hub.at, hub.rim))
     }
 
     /// 目を収める枠を、`to` へ寄せる。
@@ -426,7 +471,7 @@ impl Map {
     ) -> (Camera, bool) {
         // 輪の線の端（左右と手前・奥）も、板から離す（メンバーの点だけを見ると、輪の線が板の下を通る）。
         let rings = self.plan.hubs.iter().flat_map(|hub| {
-            let ([x, y, z], r) = (hub.at, hub.radius);
+            let ([x, y, z], r) = (hub.at, hub.rim);
             [[x - r, y, z], [x + r, y, z], [x, y, z - r], [x, y, z + r]]
         });
         // 答えを待って浮いた者は、浮く前の置き場で見る（浮いた分で目を引かない）。
@@ -456,7 +501,7 @@ impl Map {
     fn fitted(&self, aspect: f32) -> Camera {
         let person = self.plan.person;
         let ends = self.plan.hubs.iter().flat_map(|hub| {
-            let ([x, y, z], r) = (hub.at, hub.radius + 70.0);
+            let ([x, y, z], r) = (hub.at, hub.reach + FIT);
             [[x - r, y, z], [x + r, y, z], [x, y, z - r], [x, y, z + r]]
         });
         let top = [person[0], person[1] + 40.0, person[2]];
@@ -507,13 +552,10 @@ impl Map {
         self.crowns(&mut scene, members, board, time);
         self.motes(&mut scene, board);
         for hub in &self.plan.hubs {
-            ring(
-                &mut scene,
-                hub.at,
-                hub.radius,
-                72,
-                Ink::new(RINGS, 1.0, 1.0),
-            );
+            // 段の縁: 明るい輪の線と、縁から下へ薄れる厚みの帯（CEO の決め、t-nast confirm-10 の B）。
+            let (at, rim) = self.edge(hub);
+            rim_line(&mut scene, at, rim);
+            band(&mut scene, at, rim);
             // 答えを待って浮いた者から、輪の面へ、待つ相手の色の細い糸を下ろす（根元は輪の面。浮く途中でも床の下へ伸びない）。
             for n in hub.islands.iter().flat_map(|island| &island.members) {
                 let member = &members[*n];
@@ -604,11 +646,12 @@ impl Map {
         for hub in hubs {
             let top = hub.director && hub.at[1] > floor;
             // 円盤と柱の時は、円盤の縁が段の縁を示すので、陣の円を重ねない（円を増やさない。CEO）。
+            let (at, rim) = self.edge(hub);
             if !(top && self.crown == Crown::Disc) {
-                crown::sigil(scene, hub.at, hub.radius, hub.director);
+                crown::sigil(scene, at, rim, hub.director);
             }
             if top {
-                crown::crown(scene, self.crown, hub.at, hub.radius, floor, time, &counts);
+                crown::crown(scene, self.crown, at, rim, floor, time, &counts);
             }
         }
     }
@@ -625,9 +668,9 @@ impl Map {
             return Vec::new();
         };
         let n = crown::Counts::of(board, members).requests.len();
-        let [x, y, z] = hub.at;
+        let ([x, y, z], rim) = self.edge(hub);
         let spot = |a: f32| {
-            let at = [x + hub.radius * a.cos(), y + 1.0, z + hub.radius * a.sin()];
+            let at = [x + rim * a.cos(), y + 1.0, z + rim * a.sin()];
             let unit = view.unit(view.depth(at));
             view.place(at).map(|on| (on, (8.0 * unit).max(6.0)))
         };
@@ -645,7 +688,7 @@ impl Map {
                 .iter()
                 .filter(|row| row.project == hub.project)
                 .collect();
-            motes::draw(scene, hub.at, hub.radius, &rows, done.cut);
+            motes::draw(scene, self.edge(hub).0, hub.radius, &rows, done.cut);
         }
     }
 
@@ -660,8 +703,8 @@ impl Map {
         let (mut low, mut high) = ([f32::MAX; 2], [f32::MIN; 2]);
         for hub in hubs {
             let [x, _, z] = hub.at;
-            low = [low[0].min(x - hub.radius), low[1].min(z - hub.radius)];
-            high = [high[0].max(x + hub.radius), high[1].max(z + hub.radius)];
+            low = [low[0].min(x - hub.reach), low[1].min(z - hub.reach)];
+            high = [high[0].max(x + hub.reach), high[1].max(z + hub.reach)];
         }
         let middle = [(low[0] + high[0]) / 2.0, floor, (low[1] + high[1]) / 2.0];
         let half = (high[0] - low[0]).max(high[1] - low[1]) / 2.0 + MARGIN;
@@ -674,7 +717,7 @@ impl Map {
         // `at` の真下の、いちばん高い面（段の板か床）の高さ。
         let surface = |at: Point| {
             let under = hubs.iter().filter(|hub| {
-                hub.at[1] <= at[1] + 0.5 && across(hub.at, at) <= hub.radius + 2.0 * BENEATH
+                hub.at[1] <= at[1] + 0.5 && across(hub.at, at) <= hub.rim + 2.0 * BENEATH
             });
             under.map(|hub| hub.at[1]).fold(floor, f32::max)
         };
@@ -690,19 +733,11 @@ impl Map {
         };
         for hub in hubs {
             let ink = Ink::new(PLATE, if hub.director { 0.3 } else { 0.1 }, 1.0);
-            patches.push((
-                hub.at[1],
-                0,
-                Patch::new(Ground::Plate, hub.at, hub.radius, ink),
-            ));
+            let (at, rim) = self.edge(hub);
+            patches.push((at[1], 0, Patch::new(Ground::Plate, at, rim, ink)));
             if hub.at[1] > floor {
-                let [x, _, z] = hub.at;
-                patches.push(shadow(
-                    [x, hub.at[1] - 1.0, z],
-                    hub.radius * 0.7,
-                    0.45,
-                    false,
-                ));
+                let [x, _, z] = at;
+                patches.push(shadow([x, at[1] - 1.0, z], rim * 0.7, 0.45, false));
             }
         }
         for member in members {
@@ -777,7 +812,7 @@ impl Map {
             let ink = Ink::new(LIVE, 0.9, 1.2);
             scene
                 .marks
-                .push(Mark::new(live, at, size(role) * 1.75, ink));
+                .push(Mark::new(live, at, size(role) * MARK, ink));
         }
         // まだ届いていない物は、受け手の上に点で。
         let late = flow.map_or(0, |flow| late(flow, &member.id));
@@ -1684,15 +1719,6 @@ fn frost(ui: &Ui, rects: &[Rect]) -> crate::scene::Frost {
     }
 }
 
-/// メンバーの立体の半径。
-fn size(role: Role) -> f32 {
-    match role {
-        Role::Tpm | Role::Director => 17.0,
-        Role::SoftwareEngineer | Role::TechLead => 13.0,
-        _ => 11.0,
-    }
-}
-
 fn beam(from: Point, to: Point, radius: f32, ink: Ink) -> Beam {
     Beam {
         from,
@@ -1703,7 +1729,7 @@ fn beam(from: Point, to: Point, radius: f32, ink: Ink) -> Beam {
     }
 }
 
-/// 水平な輪（project の輪と、着地の輪）。`sides` 本の棒で描く。
+/// 水平な輪（着地の輪）。`sides` 本の棒で描く。
 fn ring(scene: &mut Scene, [x, y, z]: Point, radius: f32, sides: usize, ink: Ink) {
     let point = |n: usize| {
         let (sin, cos) = (n as f32 / sides as f32 * std::f32::consts::TAU).sin_cos();
@@ -1711,6 +1737,40 @@ fn ring(scene: &mut Scene, [x, y, z]: Point, radius: f32, sides: usize, ink: Ink
     };
     let pieces = (0..sides).map(|n| beam(point(n), point(n + 1), 0.8, ink));
     scene.beams.extend(pieces);
+}
+
+/// 段の縁の明るい輪の線（前の輪の線より明るく太い。新しい線は引かない。t-nast plan-20）。
+fn rim_line(scene: &mut Scene, at: Point, rim: f32) {
+    let pieces = circle_points(at, rim, RIM_SIDES);
+    let ink = Ink::new(RIM, 1.0, 1.0);
+    scene.beams.extend(
+        pieces
+            .windows(2)
+            .map(|pair| beam(pair[0], pair[1], RIM_WIDTH, ink)),
+    );
+}
+
+/// 段の縁から下へ薄れる厚みの帯: 縁に沿って隙間なく並べた短い縦の棒の面を 2 層（帯の全体を淡く、上の半分を明るく）重ね、
+/// 下へ薄れて見せる。輪を重ねないので、真上からは縁の線 1 本だけが見え、横からは段が厚みのある盤に見える（t-nast plan-20）。
+fn band(scene: &mut Scene, at: Point, rim: f32) {
+    for (depth, opacity) in [(BAND, 0.22), (BAND / 2.0, 0.32)] {
+        let ink = Ink::new(RIM, opacity, 1.0);
+        let tops = circle_points(at, rim, BAND_SIDES);
+        scene.beams.extend(tops.iter().take(BAND_SIDES).map(|top| {
+            let foot = [top[0], top[1] - depth, top[2]];
+            beam(*top, foot, BAND_WIDTH, ink)
+        }));
+    }
+}
+
+/// 水平な円の上の `sides + 1` 点（初めと終わりは同じ点）。
+fn circle_points([x, y, z]: Point, radius: f32, sides: usize) -> Vec<Point> {
+    (0..=sides)
+        .map(|n| {
+            let (sin, cos) = (n as f32 / sides as f32 * std::f32::consts::TAU).sin_cos();
+            [x + radius * cos, y, z + radius * sin]
+        })
+        .collect()
 }
 
 /// 水平の離れ（上下を見ない）。
@@ -3020,5 +3080,205 @@ mod tests {
         old.role = Some("tpm".to_owned());
         old.tier = Some(Tier::Director);
         assert!(!turns::is_standby(&board, &old));
+    }
+
+    /// 島 1 つ（課題 APP-1）に `n` 人の SWE が居る `project` と、その TPM。
+    fn island(project: &str, n: usize) -> Vec<Member> {
+        let mut members = vec![member(
+            &format!("{project}-tpm"),
+            "tpm",
+            project,
+            None,
+            None,
+        )];
+        members.extend((0..n).map(|k| {
+            let id = format!("{project}-swe{k}");
+            let mut swe = member(&id, "software-engineer", project, Some("APP-1"), None);
+            swe.address = Some(id);
+            swe
+        }));
+        members
+    }
+
+    fn rim_board(members: &[Member]) -> Board {
+        Board {
+            now: NOW,
+            members: Section::Ready(members.to_vec()),
+            messages: Section::Ready(Flow::default()),
+            pages: Section::Ready(Default::default()),
+            ci: None,
+            work: Section::Ready(Default::default()),
+        }
+    }
+
+    #[test]
+    fn 段の縁は_島の人数に依らず_どのメンバーの物の端にも掛からない() {
+        for n in 1..=7 {
+            let members = island("w-garden", n);
+            let plan = plan(&members, &[]);
+            let hub = &plan.hubs[0];
+            for (k, member) in members.iter().enumerate().skip(1) {
+                let end = across(hub.at, plan.spots[k]) + size(role(member)) * MARK;
+                assert!(
+                    end + RIM_WIDTH < hub.rim,
+                    "{n} 人の島の {k} 人目: 端 {end} が縁 {} に掛かる",
+                    hub.rim
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn 段の縁は_作業中や答えを待って浮いても替わらない() {
+        let quiet = island("w-garden", 3);
+        let mut moving = quiet.clone();
+        moving[1].pace = Pace::Busy;
+        moving[2].wait = Some(Wait {
+            kind: WaitKind::Tpm,
+            text: None,
+            hand: false,
+            changed: NOW - 3 * MINUTE,
+            skewed: false,
+        });
+        let (a, b) = (plan(&quiet, &[]), plan(&moving, &[]));
+        assert!(b.rises[2] > 0.0);
+        assert_eq!(a.hubs[0].rim, b.hubs[0].rim);
+    }
+
+    #[test]
+    fn 島が3人までなら_人が来ても去っても段の場所は動かず_4人目で右の段がずれる() {
+        let at = |n: usize| {
+            let mut members = island("w-garden", n);
+            members.extend(island("w-orchard", 1));
+            plan(&members, &[])
+                .hubs
+                .iter()
+                .map(|hub| hub.at)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(at(1), at(2));
+        assert_eq!(at(1), at(3));
+        assert_ne!(at(3)[1], at(4)[1]);
+    }
+
+    #[test]
+    fn 隣り合う段の描く縁どうしは_並べの間より離れる() {
+        let mut members = island("w-garden", 5);
+        members.extend(island("w-orchard", 2));
+        members.extend(island("w-pond", 1));
+        // Director の段 2 つ（縁の大きさが違う）。
+        for (project, n) in [("engineering", 4), ("design", 1)] {
+            let mut lead = island(project, n);
+            lead[0].role = Some("director".to_owned());
+            lead[0].tier = Some(Tier::Director);
+            members.extend(lead);
+        }
+        let plan = plan(&members, &[]);
+        for director in [false, true] {
+            let mut hubs: Vec<&Hub> = plan
+                .hubs
+                .iter()
+                .filter(|h| h.director == director)
+                .collect();
+            hubs.sort_by(|a, b| a.at[0].total_cmp(&b.at[0]));
+            assert!(hubs.len() >= 2);
+            for pair in hubs.windows(2) {
+                let gap = pair[1].at[0] - pair[0].at[0] - pair[0].rim - pair[1].rim;
+                assert!(
+                    gap >= 99.9,
+                    "{} と {} の間 {gap}",
+                    pair[0].project,
+                    pair[1].project
+                );
+            }
+        }
+        // Director の段の並びは、TPM の段の並びの真ん中に揃う。
+        let (low, high) = plan
+            .hubs
+            .iter()
+            .filter(|h| !h.director)
+            .fold((f32::MAX, f32::MIN), |(l, h), hub| {
+                (l.min(hub.at[0] - hub.reach), h.max(hub.at[0] + hub.reach))
+            });
+        let (dlow, dhigh) = plan
+            .hubs
+            .iter()
+            .filter(|h| h.director)
+            .fold((f32::MAX, f32::MIN), |(l, h), hub| {
+                (l.min(hub.at[0] - hub.reach), h.max(hub.at[0] + hub.reach))
+            });
+        assert!(((low + high) / 2.0 - (dlow + dhigh) / 2.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn 段の縁は_明るい輪の線1本と_下へ伸びる厚みの帯2層と_同じ半径の板で描く() {
+        let members = island("w-garden", 3);
+        let (map, scene) = drawn(&members, &rim_board(&members));
+        let hub = &map.plan.hubs[0];
+        let [x, y, z] = hub.at;
+        let on_rim =
+            |p: Point| (across(hub.at, p) - hub.rim).abs() < 0.01 && (p[1] - y).abs() < 0.01;
+        let lines: Vec<&Beam> = scene
+            .beams
+            .iter()
+            .filter(|b| b.radius == RIM_WIDTH)
+            .collect();
+        assert_eq!(lines.len(), RIM_SIDES);
+        assert!(lines.iter().all(|b| on_rim(b.from) && on_rim(b.to)));
+        let same = |a: &Ink, b: Ink| bytemuck::bytes_of(a) == bytemuck::bytes_of(&b);
+        assert!(lines.iter().all(|b| same(&b.ink, Ink::new(RIM, 1.0, 1.0))));
+        let band: Vec<&Beam> = scene
+            .beams
+            .iter()
+            .filter(|b| b.radius == BAND_WIDTH)
+            .collect();
+        assert_eq!(band.len(), 2 * BAND_SIDES);
+        assert!(band.iter().all(|b| on_rim(b.from) && b.to[1] < b.from[1]));
+        // 板の地は、濃さと隠し方を替えずに、縁の半径で敷く。
+        let plate = scene
+            .patches
+            .iter()
+            .find(|p| p.at == [x, y, z] && p.radius == hub.rim)
+            .expect("縁の半径の板");
+        assert!(same(&plate.ink, Ink::new(PLATE, 0.1, 1.0)));
+        // 陣の円は、縁の 18 外。
+        let sigil = scene
+            .beams
+            .iter()
+            .filter(|b| (across(hub.at, b.from) - hub.rim - 18.0).abs() < 0.01)
+            .count();
+        assert!(sigil > 0);
+    }
+
+    #[test]
+    fn 段の縁は_人が来た時はすぐ広がり_去った時だけ寄って狭まる() {
+        let three = island("w-garden", 3);
+        let one = island("w-garden", 1);
+        let mut map = Map::default();
+        map.renew(&one, Vec::new(), &[]);
+        map.settle(&one, 0.0, true);
+        let small = map.plan.hubs[0].rim;
+        map.renew(&three, Vec::new(), &[]);
+        map.settle(&three, 0.016, false);
+        let wide = map.plan.hubs[0].rim;
+        assert!(wide > small);
+        assert_eq!(map.edge(&map.plan.hubs[0]).1, wide);
+        map.renew(&one, Vec::new(), &[]);
+        map.settle(&one, 0.016, false);
+        let between = map.edge(&map.plan.hubs[0]).1;
+        assert!(
+            small < between && between < wide,
+            "{small} < {between} < {wide}"
+        );
+        for _ in 0..600 {
+            map.settle(&one, 0.016, false);
+        }
+        assert!((map.edge(&map.plan.hubs[0]).1 - small).abs() < 0.01);
+        // 動きを減らす時は、すぐ。
+        map.renew(&three, Vec::new(), &[]);
+        map.settle(&three, 0.016, true);
+        map.renew(&one, Vec::new(), &[]);
+        map.settle(&one, 0.016, true);
+        assert_eq!(map.edge(&map.plan.hubs[0]).1, small);
     }
 }

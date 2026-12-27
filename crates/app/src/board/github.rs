@@ -213,11 +213,7 @@ impl Plinth {
             return Self::default();
         };
         let floor = plan.hubs.iter().map(|hub| hub.at[1]).reduce(f32::min);
-        let front = plan
-            .hubs
-            .iter()
-            .map(|h| h.at[2] + h.radius)
-            .reduce(f32::max);
+        let front = plan.hubs.iter().map(|h| h.at[2] + h.rim).reduce(f32::max);
         let (Some(floor), Some(front)) = (floor, front) else {
             return Self::default();
         };
