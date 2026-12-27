@@ -141,7 +141,7 @@ pub fn show(ui: &mut Ui, area: Rect, folds: Folds, lists: &mut Lists<'_>) -> Pla
     let room = floor - GAP - (area.top() + GAP);
     // 下の板は、窓の幅を等しく分ける。
     let count = below.count() as f32;
-    let share = (width - (count + 1.0) * GAP) / count;
+    let each = (width - (count + 1.0) * GAP) / count;
     let mut right_edge = area.right();
     let mut left_edge = area.left();
     for card in Card::ALL {
@@ -159,11 +159,11 @@ pub fn show(ui: &mut Ui, area: Rect, folds: Folds, lists: &mut Lists<'_>) -> Pla
             ),
             _ => {
                 let n = card.index() - Card::Members.index();
-                let left = area.left() + GAP + (share + GAP) * n as f32;
+                let left = area.left() + GAP + (each + GAP) * n as f32;
                 (
                     pos2(left, area.bottom() - BOTTOM),
                     Align2::LEFT_BOTTOM,
-                    vec2(share, low),
+                    vec2(each, low),
                 )
             }
         };

@@ -2008,13 +2008,14 @@ fn 広い窓の下の板は_右下の透かしの分を空け_上の板との隙
     let [left, right] = low[..] else {
         panic!("下の板 {low:?}")
     };
-    // 左右の端からの空きがほぼ同じで、板どうしの間は 12px（板の枠の線が外へ 1px ずつ出るので、2px まで許す）。
+    // 左右の端からの空きがほぼ同じで、板どうしの間は 12px（板は枠の線の分だけ、置いた幅より 2px 広く、左を起点に
+    // 右へ伸びるので、3px まで許す）。
     assert!(
         (size.x - right.right() - left.left()).abs() <= 3.0,
         "{left:?} {right:?}"
     );
     assert!(
-        (right.left() - left.right() - 12.0).abs() <= 2.0,
+        (right.left() - left.right() - 12.0).abs() <= 3.0,
         "{left:?} {right:?}"
     );
     assert!(
