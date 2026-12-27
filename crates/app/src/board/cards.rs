@@ -18,6 +18,8 @@ pub const FOLDED: &str = "board-folded";
 
 /// 窓の縁と、板どうしの間。
 const GAP: f32 = 12.0;
+/// 下の 3 枚の板（と札）の下の端を、窓の下の端から離す幅。窓の右下の角の版の透かしの分を空ける（roster の t-6hm3）。
+const BOTTOM: f32 = crate::mark::ROOM;
 /// 板の角の丸み（GPU のぼかしと、egui の線で同じ値）。
 pub const ROUND: f32 = 10.0;
 /// 板の中の余白。
@@ -140,9 +142,9 @@ pub fn show(ui: &mut Ui, area: Rect, folds: Folds, lists: &mut Lists<'_>) -> Pla
     // 下の 3 枚の高さは決めた値（中身の行の数で替えると、読み直すたびに図が上下に動く）。
     let low = (area.height() * 0.24).clamp(120.0, 200.0);
     let floor = if open_below {
-        area.bottom() - GAP - low
+        area.bottom() - BOTTOM - low
     } else {
-        area.bottom() - GAP - chip_height(ui)
+        area.bottom() - BOTTOM - chip_height(ui)
     };
     let side = |share: f32, least: f32, most: f32| (width * share).clamp(least, most);
     let room = floor - GAP - (area.top() + GAP);
@@ -166,7 +168,7 @@ pub fn show(ui: &mut Ui, area: Rect, folds: Folds, lists: &mut Lists<'_>) -> Pla
                 let n = card.index() - Card::Members.index();
                 let left = area.left() + GAP + (third + GAP) * n as f32;
                 (
-                    pos2(left, area.bottom() - GAP),
+                    pos2(left, area.bottom() - BOTTOM),
                     Align2::LEFT_BOTTOM,
                     vec2(third, low),
                 )

@@ -42,6 +42,14 @@ say "$(cat "$work/contents.txt")"
 say '```'
 diff -u "$here/image-contents.txt" "$work/contents.txt" || ng "中身が ci/image-contents.txt と違う"
 "$here/check-licenses.sh" "$work/rootfs/licenses" || ng "許しの文の一覧の確かめに落ちた"
+# 現況の「紋の看板」の GitHub の mark（SVG）は配らない（使う人が置き、LIGHTBOARD_GITHUB_MARK_FILE で名指す）。image の file の
+# 一覧は上で見ているので、binary に埋めうる source の SVG を見る: 画面の icon のほかに SVG が在れば落とす。
+if files=$(git -C "$source_dir" ls-files); then
+  svgs=$(grep -i '\.svg$' <<<"$files" | grep -vxF crates/server/web-src/icon.svg || true)
+  [ -z "$svgs" ] || ng "source に icon.svg のほかの SVG が在る（GitHub の mark は配らない）: $svgs"
+else
+  ng "source の file の一覧を git で読めない（$source_dir）。SVG の見張りを飛ばさない"
+fi
 
 # --- 2. 設定 ---
 config=$(docker inspect --format '{{json .Config}}' "$image")

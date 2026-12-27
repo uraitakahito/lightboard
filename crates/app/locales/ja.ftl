@@ -103,6 +103,8 @@ saved-none = 無し
 saved-join = 、
 settings-about = この画面について
 about-version = この画面の版: { $version }
+# 窓の右下の角の透かし（ja・en とも同じ字）。
+version-mark = lightboard { $version }
 about-server-newer = server は { $version }。読み直すと新しい版の画面になる
 about-links = 外の link の先
 about-link-unset = 設定されていない

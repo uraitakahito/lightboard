@@ -18,6 +18,10 @@ to GitHub, only to say that those rows open GitHub.
   guidelines (https://brand.github.com/foundations/logo).
 - GitHub does not endorse, sponsor or have any affiliation with lightboard.
 - The lightboard license (LICENSE) does not apply to the GitHub mark.
+- The larger mark on the board's "mark sign" is not distributed with
+  lightboard. The server reads it at start from a file the operator puts in
+  place (LIGHTBOARD_GITHUB_MARK_FILE, see docs/en/run.md); without that file,
+  no sign is drawn.
 
 GitHub の印
 -----------
@@ -30,3 +34,5 @@ GitHub の印
 - GITHUB®・GITHUB® の logo の意匠・INVERTOCAT の logo の意匠は、GitHub, Inc. の商標。印の使い方は GitHub の logo の決まりに従う。
 - GitHub は lightboard を勧めておらず、関わりも無い。
 - lightboard の license（LICENSE）は、GitHub の印には及ばない。
+- 現況の「紋の看板」の大きな mark は、lightboard が配らない。使う人が置いた file を、server が起きる時に読む
+  （LIGHTBOARD_GITHUB_MARK_FILE。docs/src/run.md）。file が無ければ看板を描かない。
