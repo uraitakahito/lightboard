@@ -2,7 +2,9 @@
 
 版ごとに、画面と、上流（castlist・artifact-shelf・message-records・actions-stopwatch。1.16.1 までは four-keys も）の要る版と、動かし方（設定・image）が変わったかを書く。release の workflow は、tag の版の節（`## <版>`）が無いと何も出さない（`ci/check-release-version.sh`）。出す前の変更は `## Unreleased` の節に書き、出す時にその節を版の節にする。
 
-## Unreleased
+## 1.28.0
+
+現況に GitHub の台座と、その上の紋の看板を置いた版（roster の t-c53r。CEO が選んだ confirm-4 の案 D・plan-4）と、表の「TSV で写す」を消した版（t-57vj）と、窓の右下に画面の版を出した版（t-6hm3）。上流の要る版は 1.27.0 と同じ。動かし方は、任意の設定 `LIGHTBOARD_GITHUB_MARK_FILE`（紋の看板の mark の SVG の path）が足された。書かなければ今までどおり動き、看板は描かない（`GET /api/github-mark` は `null`）。mark の file は lightboard が配らず、image にも入らない。説明書の写し（日英）は docs-shots で撮り直した。
 
 - 現況の GitHub の台座の真上に紋の看板を立てた: 設定 `LIGHTBOARD_GITHUB_MARK_FILE` の GitHub の mark を、暗い地（`#24292f`）に白 1 色で、まわりを 25% 空けて描く（画面で 24px より小さければ描かず、96px で止める。名札より先に描き、下の板に掛かれば上へずらす）。押すと測る repo の owner の GitHub のページを新しいタブで開く（`Open GitHub`）。mark の file が無ければ描かない。release の柱の tag は、`v` の後が `.` で区切った数字の組の物だけにした（`v2.x` の branch を release と読まない）（roster の t-c53r・plan-4 の PR 3）。
 - 現況に GitHub の台座を置いた: CI の記録が在る時、輪の手前の床の真ん中に 3 段の台を置き、測る repo を一覧の順に光の塊で並べる（色は CI の今で、workflow ごとの最新の run をまとめる。走っている = 青・落ちた = 赤と ×・通った = 緑・run が無い = 灰。取り消し・飛ばしは数えない）。課題の Key を受け持つメンバーから、その Key のいちばん新しい PR の run の repo の塊へ同じくまとめた色の弧、直近 3 時間に merge した PR は塊から merge したセッション（居なければ Key を受け持つ者）へ緑の弧、tag の push の run は repo と tag ごとに 1 本、塊から白い柱と星（落ちた release は立てない）。札（`<repo> · CI running · 2 merged`・`Released <tag>`）は日英とも英字で、名札・段の名・板に重なる時は出さず、塊にカーソルを合わせると出る。目の収めには入れない（roster の t-c53r。CEO が選んだ confirm-4 の案 D・plan-4 の PR 2）
