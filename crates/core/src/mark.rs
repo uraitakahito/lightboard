@@ -1,24 +1,38 @@
 //! 現況の「紋の看板」に描く mark の輪郭（`GET /api/github-mark`）。
 //!
 //! mark（GitHub の Invertocat）は GitHub, Inc. の商標なので、lightboard は配らない（repo にも image にも入れない）。
-//! 使う人が手元に置いた SVG を、server が起きる時に 1 度読み（[`outline`]）、画面へは輪郭の点だけを渡す。画面は描く
-//! 大きさごとに、偶奇の規則で白 1 色に塗る（線で描くので、どの大きさでもぼけない）。
+//! 使う人が手元に置いた SVG を、server が起きる時に 1 度読み（[`outline`]）、画面へは輪郭の点と塗りの規則だけを渡す。
+//! 画面は描く大きさごとに、SVG と同じ塗りの規則（偶奇か巻き数）で白 1 色に塗る（線で描くので、どの大きさでもぼけない）。
 //!
-//! 形を変えないため、読めない物は読まない（看板を出さない）: 知らない命令（S・Q・A など）・回す・ずらす変形・
-//! 偶奇でない塗り・多すぎる点。
+//! 形を変えないため、読めない物は読まない（看板を出さない）: 知らない命令（Q・T など）・回す・ずらす変形・
+//! 属性の evenodd・nonzero でない塗りの規則（style で書いた物・path ごとに違う物も）・多すぎる点。
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
 /// 輪郭の点の上限（越えれば読まない）。
 pub const MOST_POINTS: usize = 2_000;
-/// 曲線 1 つを折る数。
+/// 曲線 1 つを折る数（弧は、半周を同じ数に折る）。
 const BENDS: usize = 10;
 
-/// 閉じた折れ線の組。点は -1〜1（中心が 0、長い辺の端が ±1。y は上が正）。
+/// 閉じた折れ線の組と、塗りの規則。点は -1〜1（中心が 0、長い辺の端が ±1。y は上が正）。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Mark {
     pub outlines: Vec<Vec<[f32; 2]>>,
+    /// 前の形（`outlines` だけ）の JSON は、偶奇と読む。
+    #[serde(default)]
+    pub fill: Fill,
+}
+
+/// 塗りの規則（SVG の `fill-rule`）。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Fill {
+    /// 偶奇（`evenodd`）: 輪郭を奇数回またいだ所を塗る。
+    #[default]
+    EvenOdd,
+    /// 巻き数（`nonzero`。SVG で書かない時の規則）: 輪郭の向きを足して 0 でない所を塗る。
+    NonZero,
 }
 
 impl Mark {
@@ -37,7 +51,7 @@ pub enum Unread {
     Command(char),
     /// 数の形が違う・命令の数が足りない。
     Number,
-    /// 塗りの規則が偶奇（`fill-rule="evenodd"`）でない。
+    /// 塗りの規則を読めない（属性の `evenodd`・`nonzero` でない・`style` で書いた・path ごとに違う）。
     Fill,
     /// path の `scale(n)` でない変形と、path でない tag の変形。
     Transform(String),
@@ -53,11 +67,11 @@ impl fmt::Display for Unread {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::NoPath => write!(f, "<path d=…> が無い"),
-            Self::Command(c) => write!(f, "知らない命令 {c}（読めるのは M・L・H・V・C・Z）"),
+            Self::Command(c) => write!(f, "知らない命令 {c}（読めるのは M・L・H・V・C・S・A・Z）"),
             Self::Number => write!(f, "path の数の形が違う"),
             Self::Fill => write!(
                 f,
-                "塗りの規則が evenodd でない（nonzero の塗りは形が変わるので読まない）"
+                "塗りの規則を読めない（読むのは属性の evenodd・nonzero だけ。style で書いた物・path ごとに違う物は読まない）"
             ),
             Self::Transform(t) => write!(f, "読めない変形 {t}（読めるのは path の scale(n) だけ）"),
             Self::Hidden(name) => write!(f, "見えない形を持ちうる tag <{name}> を読まない"),
@@ -72,6 +86,7 @@ pub fn outline(svg: &str) -> Result<Mark, Unread> {
     let svg = without_comments(svg);
     let root = tags(&svg, "svg").into_iter().next();
     let root_fill = root.and_then(|tag| attribute(tag, "fill-rule"));
+    let mut seen_root = false;
     for (name, tag) in every_tag(&svg) {
         if HIDDEN.contains(&name) {
             return Err(Unread::Hidden(name.to_owned()));
@@ -81,17 +96,35 @@ pub fn outline(svg: &str) -> Result<Mark, Unread> {
         {
             return Err(Unread::Transform(t.to_owned()));
         }
+        // style で書いた塗りの規則は属性より強いが読まないので、在れば読まない（形を変えない）。
+        if name == "style" || attribute(tag, "style").is_some_and(|s| s.contains("fill-rule")) {
+            return Err(Unread::Fill);
+        }
+        // 塗りの規則を読むのは、path と、いちばん外の svg だけ。ほかの tag（g・入れ子の svg）の規則は path へ受け継がれる
+        // が読まないので、在れば読まない（書かない時の nonzero と取り違えない。review-26 の指摘 1）。
+        let root_tag = name == "svg" && !std::mem::replace(&mut seen_root, true);
+        if name != "path" && !root_tag && attribute(tag, "fill-rule").is_some() {
+            return Err(Unread::Fill);
+        }
     }
     let mut outlines = Vec::new();
     let mut any = false;
+    let mut rule: Option<Fill> = None;
     for tag in tags(&svg, "path") {
         let Some(d) = attribute(tag, "d") else {
             continue;
         };
         any = true;
-        if attribute(tag, "fill-rule").or(root_fill) != Some("evenodd") {
+        let fill = match attribute(tag, "fill-rule").or(root_fill) {
+            None | Some("nonzero") => Fill::NonZero,
+            Some("evenodd") => Fill::EvenOdd,
+            Some(_) => return Err(Unread::Fill),
+        };
+        // 規則の違う path を 1 つの規則で塗ると形が変わる。
+        if rule.is_some_and(|r| r != fill) {
             return Err(Unread::Fill);
         }
+        rule = Some(fill);
         let n = match attribute(tag, "transform") {
             Some(t) => scale(t).ok_or_else(|| Unread::Transform(t.to_owned()))?,
             None => 1.0,
@@ -108,11 +141,11 @@ pub fn outline(svg: &str) -> Result<Mark, Unread> {
     if !any {
         return Err(Unread::NoPath);
     }
-    fit(outlines)
+    fit(outlines, rule.unwrap_or_default())
 }
 
 /// 中心を 0 に、長い辺の端を ±1 に揃え、y を上が正にする（同じ倍率の変形は、ここで消える）。
-fn fit(outlines: Vec<Vec<[f32; 2]>>) -> Result<Mark, Unread> {
+fn fit(outlines: Vec<Vec<[f32; 2]>>, fill: Fill) -> Result<Mark, Unread> {
     let all = || outlines.iter().flatten();
     let (mut low, mut high) = ([f32::MAX; 2], [f32::MIN; 2]);
     for p in all() {
@@ -120,6 +153,11 @@ fn fit(outlines: Vec<Vec<[f32; 2]>>) -> Result<Mark, Unread> {
             low[i] = low[i].min(p[i]);
             high[i] = high[i].max(p[i]);
         }
+    }
+    // 極端な半径の弧などで有限でない点が出たら、読まない（min・max は NaN を飛ばすので、広さの守りを抜けるため。
+    // review-26 の提案 2）。
+    if all().flatten().any(|v| !v.is_finite()) {
+        return Err(Unread::Number);
     }
     let half = (high[0] - low[0]).max(high[1] - low[1]) / 2.0;
     if !half.is_finite() || half <= 0.0 {
@@ -141,6 +179,7 @@ fn fit(outlines: Vec<Vec<[f32; 2]>>) -> Result<Mark, Unread> {
                     .collect()
             })
             .collect(),
+        fill,
     })
 }
 
@@ -225,6 +264,8 @@ fn path(d: &str) -> Result<Vec<Vec<[f32; 2]>>, Unread> {
     let mut at = [0.0_f32; 2];
     let mut start = at;
     let mut command = None;
+    // 前の C・S の 2 つ目の制御点（S が折り返す）。
+    let mut control: Option<[f32; 2]> = None;
     let close = |line: &mut Vec<[f32; 2]>, outlines: &mut Vec<Vec<[f32; 2]>>| {
         if line.len() >= 3 {
             outlines.push(std::mem::take(line));
@@ -246,7 +287,13 @@ fn path(d: &str) -> Result<Vec<Vec<[f32; 2]>>, Unread> {
         };
         let relative = c.is_ascii_lowercase();
         let base = if relative { at } else { [0.0, 0.0] };
-        match c.to_ascii_uppercase() {
+        let upper = c.to_ascii_uppercase();
+        // Z の後に M を挟まずに続く時は、始めの点から新しい輪郭を始める。
+        if matches!(upper, 'L' | 'H' | 'V' | 'C' | 'S' | 'A') && line.is_empty() {
+            line.push(at);
+        }
+        let mut next_control = None;
+        match upper {
             'M' => {
                 close(&mut line, &mut outlines);
                 let [x, y] = tokens.numbers::<2>()?;
@@ -255,51 +302,47 @@ fn path(d: &str) -> Result<Vec<Vec<[f32; 2]>>, Unread> {
                 line.push(at);
             }
             'L' => {
-                // Z の後に M を挟まずに続く時は、始めの点から新しい輪郭を始める。
-                if line.is_empty() {
-                    line.push(at);
-                }
                 let [x, y] = tokens.numbers::<2>()?;
                 at = [base[0] + x, base[1] + y];
                 line.push(at);
             }
             'H' => {
-                // Z の後に M を挟まずに続く時は、始めの点から新しい輪郭を始める。
-                if line.is_empty() {
-                    line.push(at);
-                }
                 let [x] = tokens.numbers::<1>()?;
                 at = [base[0] + x, at[1]];
                 line.push(at);
             }
             'V' => {
-                // Z の後に M を挟まずに続く時は、始めの点から新しい輪郭を始める。
-                if line.is_empty() {
-                    line.push(at);
-                }
                 let [y] = tokens.numbers::<1>()?;
                 at = [at[0], base[1] + y];
                 line.push(at);
             }
             'C' => {
-                // Z の後に M を挟まずに続く時は、始めの点から新しい輪郭を始める。
-                if line.is_empty() {
-                    line.push(at);
-                }
                 let n = tokens.numbers::<6>()?;
                 let p1 = [base[0] + n[0], base[1] + n[1]];
                 let p2 = [base[0] + n[2], base[1] + n[3]];
                 let p3 = [base[0] + n[4], base[1] + n[5]];
-                for i in 1..=BENDS {
-                    let t = i as f32 / BENDS as f32;
-                    let u = 1.0 - t;
-                    let w = [u * u * u, 3.0 * u * u * t, 3.0 * u * t * t, t * t * t];
-                    line.push([
-                        w[0] * at[0] + w[1] * p1[0] + w[2] * p2[0] + w[3] * p3[0],
-                        w[0] * at[1] + w[1] * p1[1] + w[2] * p2[1] + w[3] * p3[1],
-                    ]);
-                }
+                cubic(&mut line, at, p1, p2, p3);
+                next_control = Some(p2);
                 at = p3;
+            }
+            'S' => {
+                // 1 つ目の制御点は、前の C・S の 2 つ目を今の点で折り返した所（前が C・S でなければ今の点）。
+                let p1 = control.map_or(at, |q| [2.0 * at[0] - q[0], 2.0 * at[1] - q[1]]);
+                let n = tokens.numbers::<4>()?;
+                let p2 = [base[0] + n[0], base[1] + n[1]];
+                let p3 = [base[0] + n[2], base[1] + n[3]];
+                cubic(&mut line, at, p1, p2, p3);
+                next_control = Some(p2);
+                at = p3;
+            }
+            'A' => {
+                let [rx, ry, turn] = tokens.numbers::<3>()?;
+                let large = tokens.flag()?;
+                let sweep = tokens.flag()?;
+                let [x, y] = tokens.numbers::<2>()?;
+                let to = [base[0] + x, base[1] + y];
+                arc(&mut line, at, [rx, ry], turn, large, sweep, to);
+                at = to;
             }
             'Z' => {
                 close(&mut line, &mut outlines);
@@ -311,10 +354,85 @@ fn path(d: &str) -> Result<Vec<Vec<[f32; 2]>>, Unread> {
             return Err(Unread::TooMany);
         }
         command = Some(c);
+        control = next_control;
     }
     // Z で閉じていない輪郭も、塗る時は閉じる。
     close(&mut line, &mut outlines);
     Ok(outlines)
+}
+
+/// 3 次の曲線を [`BENDS`] に折って足す（始めの `from` は足さない）。
+fn cubic(line: &mut Vec<[f32; 2]>, from: [f32; 2], p1: [f32; 2], p2: [f32; 2], p3: [f32; 2]) {
+    for i in 1..=BENDS {
+        let t = i as f32 / BENDS as f32;
+        let u = 1.0 - t;
+        let w = [u * u * u, 3.0 * u * u * t, 3.0 * u * t * t, t * t * t];
+        line.push([
+            w[0] * from[0] + w[1] * p1[0] + w[2] * p2[0] + w[3] * p3[0],
+            w[0] * from[1] + w[1] * p1[1] + w[2] * p2[1] + w[3] * p3[1],
+        ]);
+    }
+}
+
+/// 楕円の弧（SVG の A）を折って足す（始めの `from` は足さない）。中心は SVG の決まり（付録 B.2.4 の式）で求める。
+/// 半径が 0 なら直線、端が同じ点なら何も描かない、半径が足りなければ端に届くまで広げる（どれも SVG の決まりのとおり）。
+fn arc(
+    line: &mut Vec<[f32; 2]>,
+    from: [f32; 2],
+    radii: [f32; 2],
+    turn: f32,
+    large: bool,
+    sweep: bool,
+    to: [f32; 2],
+) {
+    use std::f32::consts::PI;
+    if from == to {
+        return;
+    }
+    let (mut rx, mut ry) = (radii[0].abs(), radii[1].abs());
+    if rx == 0.0 || ry == 0.0 {
+        line.push(to);
+        return;
+    }
+    let (sin, cos) = turn.to_radians().sin_cos();
+    // 端の真ん中へずらし、楕円の軸に回した始めの点。
+    let (hx, hy) = ((from[0] - to[0]) / 2.0, (from[1] - to[1]) / 2.0);
+    let x1 = cos * hx + sin * hy;
+    let y1 = -sin * hx + cos * hy;
+    let grow = (x1 * x1) / (rx * rx) + (y1 * y1) / (ry * ry);
+    if grow > 1.0 {
+        rx *= grow.sqrt();
+        ry *= grow.sqrt();
+    }
+    let num = rx * rx * ry * ry - rx * rx * y1 * y1 - ry * ry * x1 * x1;
+    let den = rx * rx * y1 * y1 + ry * ry * x1 * x1;
+    let sign = if large == sweep { -1.0 } else { 1.0 };
+    let k = sign * (num / den).max(0.0).sqrt();
+    let (cx1, cy1) = (k * rx * y1 / ry, -k * ry * x1 / rx);
+    let center = [
+        cos * cx1 - sin * cy1 + (from[0] + to[0]) / 2.0,
+        sin * cx1 + cos * cy1 + (from[1] + to[1]) / 2.0,
+    ];
+    let angle = |ux: f32, uy: f32, vx: f32, vy: f32| (ux * vy - uy * vx).atan2(ux * vx + uy * vy);
+    let (ux, uy) = ((x1 - cx1) / rx, (y1 - cy1) / ry);
+    let (vx, vy) = ((-x1 - cx1) / rx, (-y1 - cy1) / ry);
+    let start = angle(1.0, 0.0, ux, uy);
+    let mut delta = angle(ux, uy, vx, vy);
+    if !sweep && delta > 0.0 {
+        delta -= 2.0 * PI;
+    } else if sweep && delta < 0.0 {
+        delta += 2.0 * PI;
+    }
+    let count = ((delta.abs() / PI) * BENDS as f32).ceil().max(1.0) as usize;
+    for i in 1..count {
+        let (s, c) = (start + delta * i as f32 / count as f32).sin_cos();
+        line.push([
+            center[0] + rx * c * cos - ry * s * sin,
+            center[1] + rx * c * sin + ry * s * cos,
+        ]);
+    }
+    // 終わりは、書いた端そのもの（折りの誤差を残さない）。
+    line.push(to);
 }
 
 /// path の字を、命令と数に分ける。
@@ -381,6 +499,18 @@ impl Tokens<'_> {
         let n: f32 = self.rest[..end].parse().map_err(|_| Unread::Number)?;
         self.rest = &self.rest[end..];
         n.is_finite().then_some(n).ok_or(Unread::Number)
+    }
+
+    /// 弧の旗（0 か 1 の 1 字。`01` のように詰めて書ける）。
+    fn flag(&mut self) -> Result<bool, Unread> {
+        self.skip();
+        let flag = match self.rest.as_bytes().first() {
+            Some(b'0') => false,
+            Some(b'1') => true,
+            _ => return Err(Unread::Number),
+        };
+        self.rest = &self.rest[1..];
+        Ok(flag)
     }
 
     fn numbers<const N: usize>(&mut self) -> Result<[f32; N], Unread> {
