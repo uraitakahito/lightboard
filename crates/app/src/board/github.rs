@@ -11,8 +11,9 @@
 //!   file から読んだ輪郭（`GET /api/github-mark`）で、無ければ描かない。指針の「込んだ背に置かない」「地との差」に合わせ、
 //!   先例の印（`dest.rs`）と同じ地 `#24292f` に、まわりを mark の大きさの 25% 空けて載せる。押すと GitHub を新しい tab で開く。
 //!
-//! CI の記録が無い（聞く先の設定が無い・読めない）時は、何も描かない。目の収め（`fitted`・`uncover`）には入れない（目が引いて
-//! 名札が詰まらないように）。
+//! CI の記録が無い（聞く先の設定が無い・読めない）時は、何も描かない。在る時は、全体が入る目（`fitted`）に看板の頭を収める
+//! （[`sign_top`]。奥の空は、目の収めの外だと最初の目で上に切れる）。台・塊・札は板から離す目（`uncover`）には入れない（目が
+//! 引いて名札が詰まらないように）。
 use std::collections::HashMap;
 use std::f32::consts::TAU;
 
@@ -531,7 +532,7 @@ pub fn spot(plan: &Plan) -> Option<Point> {
     Some([plan.person[0], plan.person[1] + RAISE + TOP, back - AHEAD])
 }
 
-/// 看板の頭。全体が入る目に、この点も収める（map.rs の `fitted`）。
+/// 看板の頭。CI の記録が在る時、全体が入る目に、この点も収める（map.rs の `fitted`）。
 pub fn sign_top(plan: &Plan) -> Option<Point> {
     let [x, y, z] = spot(plan)?;
     Some([x, y + SIGN_LIFT + SIGN, z])
