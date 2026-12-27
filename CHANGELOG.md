@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- CI と release の image の build で、元の image（`public.ecr.aws/docker/library/rust`）を ECR Public が送り元の IP の月の上限（`toomanyrequests: Data limit exceeded`。GitHub の runner は IP を共用し、待っても直らない）で断った時と、取り直しを使い切った時に、同じ digest を予備の `mirror.gcr.io/library/rust` から取って build するようにした（`ci/pull-image.sh --build-args`。docker build に `--build-context` で渡す）。前は待って取り直すだけで、上限に届いた runner では落ちていた。上流の要る版と動かし方（設定・image）は変わらない（roster の t-8z27）
+
 ## 1.28.0
 
 現況に GitHub の台座と、その上の紋の看板を置いた版（roster の t-c53r。CEO が選んだ confirm-4 の案 D・plan-4）と、表の「TSV で写す」を消した版（t-57vj）と、窓の右下に画面の版を出した版（t-6hm3）。上流の要る版は 1.27.0 と同じ。動かし方は、任意の設定 `LIGHTBOARD_GITHUB_MARK_FILE`（紋の看板の mark の SVG の path）が足された。書かなければ今までどおり動き、看板は描かない（`GET /api/github-mark` は `null`）。mark の file は lightboard が配らず、image にも入らない。説明書の写し（日英）は docs-shots の回 52036971447 で撮り直した。
