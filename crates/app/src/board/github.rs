@@ -49,8 +49,10 @@ const AHEAD: f32 = 80.0;
 /// release の柱の高さ（走っている間は低く、伸び縮みする）。
 const PILLAR: f32 = 100.0;
 const PILLAR_LIVE: f32 = 70.0;
-/// 札の段の数（並びの 3 つおきに、台の下へずらす）。
+/// 札の段の数（並びの 3 つおきに、台の下へずらす）と、1 段目の真ん中の台の下の手前の角からの深さ・段の間（px）。
 const ROWS: usize = 3;
+const LABEL_DROP: f32 = 22.0;
+const LABEL_STEP: f32 = 18.0;
 /// release の柱の頭の星の大きさ。
 const STAR: f32 = 11.0;
 /// 紋の看板: mark の 3D の大きさ（直径）・画面の大きさの下限と上限（px）。
@@ -500,7 +502,7 @@ impl Plinth {
             let Some(on) = view.place([at[0] - BLOCK, at[1] - BLOCK, at[2] + PLINTH]) else {
                 continue;
             };
-            let dy = 22.0 + (k % ROWS) as f32 * 18.0;
+            let dy = LABEL_DROP + (k % ROWS) as f32 * LABEL_STEP;
             let color = block.state.map_or(IDLE, State::color);
             if !put(on + vec2(0.0, dy), block_text(block), color, false) {
                 hidden.push((block, on + vec2(0.0, dy), color));
@@ -599,14 +601,20 @@ pub fn plate_spot(center: Pos2, d: f32, rects: &[Rect]) -> Option<Rect> {
     Some(plate)
 }
 
-/// CI の 1 行の札の字（1 行。`room` の幅を越える字は「…」で切る）。
-pub fn note_galley(painter: &Painter, text: &str, color: Color32, room: f32) -> Arc<Galley> {
+/// CI の 1 行の札の字（1 行。札が `bounds_width`（板の間の枠の幅）の縁から [`NOTE_EDGE`] の内に収まる幅を越える字は「…」で
+/// 切る）。
+pub fn note_galley(
+    painter: &Painter,
+    text: &str,
+    color: Color32,
+    bounds_width: f32,
+) -> Arc<Galley> {
     let mut job = LayoutJob::single_section(
         text.to_owned(),
         TextFormat::simple(FontId::proportional(NOTE_FONT), color),
     );
     job.wrap = TextWrapping {
-        max_width: (room - 2.0 * NOTE_PAD.x).max(NOTE_FONT),
+        max_width: (bounds_width - 2.0 * NOTE_EDGE - 2.0 * NOTE_PAD.x).max(NOTE_FONT),
         max_rows: 1,
         break_anywhere: true,
         overflow_character: Some('…'),
@@ -615,7 +623,8 @@ pub fn note_galley(painter: &Painter, text: &str, color: Color32, room: f32) -> 
 }
 
 /// CI を読めない・止まった時の 1 行の札の四角（roster の t-kjxc。CEO が選んだ (a)）。台座の在るはずの所（[`spot`]）を基に置く:
-/// 台座を描く時（`plinth` に塊が在る）は台の手前の下の端から下へ、描かない時は spot に札の真ん中。名札・段の名・看板（`avoid`）に
+/// 台座を描く時（`plinth` に塊が在る）は塊の札の 3 段の下へ（塊の札を消さない。review-6 の指摘 1）、描かない時は spot に
+/// 札の真ん中。名札・段の名・看板（`avoid`）に
 /// 掛かれば、台座の上（看板 `sign` が在れば看板の上）へ移し、それでも掛かれば初めの所に置く（知らせを黙って消さない）。どの所も
 /// `bounds`（板の間の枠）の内へ寄せる（板の下の札の数は多くないので、`plate_spot` のように板に掛かって消すことはしない）。
 /// 輪が無い時と、目の後ろの時は無い。
@@ -633,12 +642,25 @@ pub fn note_rect(
     let first = if plinth.blocks.is_empty() {
         Rect::from_center_size(view.place([x, y, z])?, size)
     } else {
-        let front = view.place([x, y - TOP, z + PLINTH])?;
-        Align2::CENTER_TOP.anchor_size(front + vec2(0.0, NOTE_GAP), size)
+        // 塊の札は、塊の下の手前の角（[`Plinth::labels`] と同じ点）から LABEL_DROP + 段 × LABEL_STEP 下に真ん中を置く。いちばん
+        // 下の角の 3 段目の下の端より下に置く（目を回すと、塊ごとに角の高さが替わる）。
+        let corners = plinth.blocks.iter().filter_map(|block| {
+            let at = block.at;
+            view.place([at[0] - BLOCK, at[1] - BLOCK, at[2] + PLINTH])
+        });
+        let low = corners.map(|corner| corner.y).reduce(f32::max)?;
+        let below = low + LABEL_DROP + (ROWS - 1) as f32 * LABEL_STEP + NOTE_FONT / 2.0 + NOTE_GAP;
+        let center = view.place([x, y, z])?;
+        Align2::CENTER_TOP.anchor_size(egui::pos2(center.x, below), size)
     };
     let top = match sign {
         Some(sign) => sign.top(),
-        None => view.place([x, y + 2.0 * BLOCK, z])?.y,
+        // 看板が無い時（mark の設定が無い・板に掛かる）も、看板の在るはずの所の上の端（release の柱と星より上。review-6 の
+        // 指摘 4）。
+        None => {
+            view.place([x, y + SIGN_LIFT + SIGN * (1.0 + 2.0 * CLEAR) / 2.0, z])?
+                .y
+        }
     };
     let above =
         Align2::CENTER_BOTTOM.anchor_size(egui::pos2(first.center().x, top - NOTE_GAP), size);
@@ -1518,7 +1540,16 @@ mod tests {
             sign.is_none_or(|sign| !sign.intersects(note)),
             "{note:?} {sign:?}"
         );
-        // 下の所に名札が在れば、看板の上（看板が無ければ台の上）へ移す。
+        // 塊の札（3 段）より下に置き、塊の札を消さない（review-6 の指摘 1）。札の字の高さの半分は 11.5 / 2。
+        for (k, block) in plinth.blocks.iter().enumerate() {
+            let at = block.at;
+            let corner = view
+                .place([at[0] - BLOCK, at[1] - BLOCK, at[2] + PLINTH])
+                .unwrap();
+            let label = corner.y + LABEL_DROP + (k % ROWS) as f32 * LABEL_STEP + 11.5 / 2.0;
+            assert!(note.top() > label, "{k}: {note:?} {label}");
+        }
+        // 下の所に名札が在れば、看板の上（看板が無ければ看板の在るはずの所の上）へ移す。
         let tag = note.expand(3.0);
         let moved = note_rect(&view, &plan, &plinth, size, bounds, sign, &[tag]).unwrap();
         assert!(!moved.intersects(tag), "{moved:?} {tag:?}");
@@ -1554,6 +1585,17 @@ mod tests {
         // 枠の端に掛かる時は、枠の内（縁から 8px）へ寄せる。
         let narrow = Rect::from_min_max(egui::pos2(center.x + 20.0, 0.0), egui::pos2(800.0, 600.0));
         let note = note_rect(&view, &plan, &empty, size, narrow, None, &[]).unwrap();
+        assert!(
+            narrow.shrink(NOTE_EDGE).contains_rect(note),
+            "{note:?} {narrow:?}"
+        );
+        // 字の幅の上限いっぱいの札も、spot が枠の端寄りの時に反対の縁を越えない（review-6 の指摘 2）。
+        let narrow = Rect::from_min_max(
+            egui::pos2(center.x - 40.0, 0.0),
+            egui::pos2(center.x + 360.0, 600.0),
+        );
+        let widest = vec2(narrow.width() - 2.0 * NOTE_EDGE - 2.0 * NOTE_PAD.x, 16.0);
+        let note = note_rect(&view, &plan, &empty, widest, narrow, None, &[]).unwrap();
         assert!(
             narrow.shrink(NOTE_EDGE).contains_rect(note),
             "{note:?} {narrow:?}"

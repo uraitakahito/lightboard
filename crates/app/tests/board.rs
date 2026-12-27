@@ -2130,9 +2130,25 @@ fn ci_を読めない時と止まった時だけ_台座の所に_1_行を出す(
             );
         }
     }
-    // 走っている・設定が無い時は出さない。
+    // 走っている・待っている（再開の時刻の在る・無い）・測る repo が無い・設定が無い時は出さない（review-6 の提案 3）。
+    let with = |state: State, resumes: Option<i64>, repos: bool| {
+        let mut board = ci_board(state, Some(NOW));
+        if let Some(Section::Ready(ci)) = &mut board.ci {
+            ci.resumes = resumes;
+            if !repos {
+                ci.repos.clear();
+            }
+        }
+        board
+    };
     for (what, board) in [
-        ("走っている", ci_board(State::Running, Some(NOW))),
+        ("走っている", with(State::Running, None, true)),
+        ("待っている", with(State::Waiting, None, true)),
+        (
+            "再開を待つ",
+            with(State::Waiting, Some(NOW + 5 * MINUTE), true),
+        ),
+        ("測る repo が無い", with(State::Running, None, false)),
         ("設定が無い", board()),
     ] {
         let harness = opened_in(&board, Lang::Ja, size);
