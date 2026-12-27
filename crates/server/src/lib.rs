@@ -79,7 +79,7 @@ pub struct Config {
     pub events_wait: Duration,
     /// 止める合図。流し続ける答え（新着の知らせ）は、これで閉じる（閉じないと、ブラウザが切るまで server が終われない）。
     pub closing: Closing,
-    /// 現況の「紋の看板」の mark の輪郭（[`mark::start`] で起きる時に読む。無ければ `GET /api/github-mark` は 404）。
+    /// 現況の「紋の看板」の mark の輪郭（[`mark::start`] で起きる時に読む。無ければ `GET /api/github-mark` は `null`）。
     pub github_mark: Option<Arc<lightboard_core::mark::Mark>>,
 }
 

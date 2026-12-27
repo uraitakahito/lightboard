@@ -1,10 +1,14 @@
-//! 現況の GitHub の台座（roster の t-c53r。CEO が選んだ案 D の台座の分。上の紋の看板は後の PR）。
+//! 現況の GitHub の台座と、その上の紋の看板（roster の t-c53r。CEO が選んだ案 D）。
 //!
 //! 軸の真ん中の手前の床に台を置き、測る repo（actions-stopwatch の一覧の順）を光の塊で並べる。
 //! - **塊の色**: repo の CI の今（走っている = 青・落ちた = 赤と ×・通った = 緑・まだ無い = 灰）。走っている間は縁を白い粒が上る。
 //! - **弧**: 課題の Key を受け持つメンバーから、その Key の今の PR の run の repo の塊へ、CI の色で。走っている間は粒が流れる。
 //! - **merge の返り**: 仕事の記録の merged（3 時間の内・PR の repo が塊に在る物）で、塊から merge したメンバーへ緑の弧と粒。
 //! - **release の柱**: tag の push の run（branch が `v` で始まる）で、塊から白い柱と星。走っている間は伸び縮みする。
+//!
+//! - **紋の看板**: 台の真上（release の柱の頭より上）に、GitHub の mark を暗い地に白 1 色で描く。mark は server が手元の
+//!   file から読んだ輪郭（`GET /api/github-mark`）で、無ければ描かない。指針の「込んだ背に置かない」「地との差」に合わせ、
+//!   先例の印（`dest.rs`）と同じ地 `#24292f` に、まわりを mark の大きさの 25% 空けて載せる。押すと GitHub を新しい tab で開く。
 //!
 //! CI の記録が無い（聞く先の設定が無い・読めない）時は、何も描かない。目の収め（`fitted`・`uncover`）には入れない（目が引いて
 //! 名札が詰まらないように）。
@@ -14,6 +18,7 @@ use std::f32::consts::TAU;
 use egui::{Align2, Color32, FontId, Painter, Pos2, Rect, Stroke, vec2};
 use lightboard_core::board::{Board, Member, Work};
 use lightboard_core::graph::ci::Attempt;
+use lightboard_core::mark::Mark as Outline;
 
 use super::plan::{Plan, role};
 use crate::i18n::{t, t_with};
@@ -41,6 +46,20 @@ const PILLAR: f32 = 100.0;
 const PILLAR_LIVE: f32 = 70.0;
 /// 札の段の数（並びの 3 つおきに、台の下へずらす）。
 const ROWS: usize = 3;
+/// release の柱の頭の星の大きさ。
+const STAR: f32 = 11.0;
+/// 紋の看板: mark の 3D の大きさ（直径）・画面の大きさの下限と上限（px）。
+const SIGN: f32 = 26.0;
+/// 看板の真ん中の、台の上の面からの高さ: 柱の根（塊の上の面）から柱の頭・星を越え、地の半分と 4 を空けた所（床から
+/// およそ 170）。真ん中の塊の柱が看板の後ろを通っても、柱の頭・星・札が mark に重ならない（review-16 の指摘 1）。
+const SIGN_LIFT: f32 = 2.0 * BLOCK + PILLAR + STAR + SIGN * (1.0 + 2.0 * CLEAR) / 2.0 + 4.0;
+const SIGN_MIN: f32 = 24.0;
+const SIGN_MAX: f32 = 96.0;
+/// 看板の地（先例の印と同じ）と、まわりの空き（mark の大きさに対する割合）。
+const PLATE: Color32 = Color32::from_rgb(36, 41, 47);
+const CLEAR: f32 = 0.25;
+/// 下の板から離す長さ（px）。
+const PANEL_GAP: f32 = 12.0;
 
 /// repo の CI の今。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -162,19 +181,19 @@ fn pull_repo(url: &str) -> Option<String> {
     (pull == "pull").then(|| format!("{owner}/{repo}"))
 }
 
-/// tag の push の run の tag（`v` の後が数字の物だけ。`v1` の保守の branch や `vendor-…` は入れない）。
+/// tag の push の run の tag（`v` の後が `.` で区切った数字の組の物だけ。後ろの `-rc.1`・`+…` は付いてよい。`v1`・`v2.x`
+/// の保守の branch や `vendor-…` は入れない）。
 fn release_tag(attempt: &Attempt) -> Option<&str> {
     let tag = attempt
         .branch
         .as_deref()
         .filter(|_| attempt.event == "push")?;
-    let digits = tag.strip_prefix('v')?;
-    let shaped = digits.starts_with(|c: char| c.is_ascii_digit())
-        && digits.contains('.')
-        && digits
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '+'));
-    shaped.then_some(tag)
+    let core = tag.strip_prefix('v')?.split(['-', '+']).next()?;
+    let parts: Vec<&str> = core.split('.').collect();
+    let numbers = parts
+        .iter()
+        .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()));
+    (parts.len() >= 2 && numbers).then_some(tag)
 }
 
 /// release の柱の今の高さ（走っている間は低く、伸び縮みする）。
@@ -437,7 +456,7 @@ impl Plinth {
             scene.marks.push(Mark::new(
                 Sign::Star(0.3),
                 top,
-                11.0,
+                STAR,
                 Ink::new(SHIP, 1.0, 2.2),
             ));
         }
@@ -502,6 +521,112 @@ impl Plinth {
                     put(label, block_text(block), color, true);
                 }
             }
+        }
+    }
+}
+
+impl Plinth {
+    /// 紋の看板の地の四角（画面）。台座が無い・小さすぎる・板を避けられない時は無い（[`plate_spot`]）。
+    pub fn sign_plate(&self, view: &View, rects: &[Rect]) -> Option<Rect> {
+        let ([x, y, z], _) = self.center?;
+        let at = [x, y + SIGN_LIFT, z];
+        let center = view.place(at)?;
+        // 平らな絵なので、大きさは目の向きでなく奥行きで決める（目を回しても縮まない。review-16 の指摘 2）。
+        plate_spot(center, view.unit(view.depth(at)) * SIGN, rects)
+    }
+
+    /// 看板を押して開く所: 測る repo の owner の GitHub のページ（owner が 2 つ以上なら、塊の多い owner。同じ数なら並びの先）。
+    pub fn owner_href(&self) -> Option<String> {
+        let owners: Vec<&str> = self
+            .blocks
+            .iter()
+            .filter_map(|b| b.repo.split_once('/').map(|(owner, _)| owner))
+            .collect();
+        let count = |owner: &&str| owners.iter().filter(|o| *o == owner).count();
+        let best = owners
+            .iter()
+            .max_by(|a, b| count(a).cmp(&count(b)).then(std::cmp::Ordering::Greater))?;
+        Some(format!("https://github.com/{best}"))
+    }
+}
+
+/// 看板の地の四角: mark の画面の直径 `d` に、まわり 25% の空きを足す。`d` が下限より小さければ描かない（潰れた mark を
+/// 出さない）、上限で止める。下の板（`rects`）に掛かれば、板の上の端から 12px 上へずらす。ずらす長さが地の 2 つ分を越える・
+/// ずらしても板に掛かる時は描かない。
+pub fn plate_spot(center: Pos2, d: f32, rects: &[Rect]) -> Option<Rect> {
+    // NaN も描かない。
+    if d.is_nan() || d < SIGN_MIN {
+        return None;
+    }
+    let side = d.min(SIGN_MAX) * (1.0 + 2.0 * CLEAR);
+    let mut plate = Rect::from_center_size(center, vec2(side, side));
+    let hit = rects
+        .iter()
+        .filter(|r| r.intersects(plate))
+        .map(|r| r.top());
+    if let Some(top) = hit.reduce(f32::min) {
+        let shift = plate.bottom() - (top - PANEL_GAP);
+        if shift > side * 2.0 {
+            return None;
+        }
+        plate = plate.translate(vec2(0.0, -shift));
+        if rects.iter().any(|r| r.intersects(plate)) {
+            return None;
+        }
+    }
+    Some(plate)
+}
+
+/// 看板の塗る行（[`rows`]）。
+pub type Rows = Vec<(f32, Vec<(f32, f32)>)>;
+
+/// 地の四角の中の mark の直径（まわりの空きを除いた分）。
+pub fn mark_size(plate: Rect) -> f32 {
+    plate.width() / (1.0 + 2.0 * CLEAR)
+}
+
+/// 直径 `d` px の mark を塗る行: 上から 1px ごとの、真ん中からの y と、偶奇の規則で塗る x の区間（真ん中からの差）。
+pub fn rows(mark: &Outline, d: f32) -> Rows {
+    let r = d / 2.0;
+    let count = d.ceil().max(0.0) as usize;
+    (0..count)
+        .map(|i| {
+            let dy = -r + i as f32 + 0.5;
+            // mark の y は上が正。
+            let y = -dy / r;
+            let mut xs: Vec<f32> = Vec::new();
+            for line in &mark.outlines {
+                for (k, a) in line.iter().enumerate() {
+                    let b = line[(k + 1) % line.len()];
+                    if (a[1] > y) != (b[1] > y) {
+                        let x = a[0] + (y - a[1]) * (b[0] - a[0]) / (b[1] - a[1]);
+                        xs.push(x * r);
+                    }
+                }
+            }
+            xs.sort_by(f32::total_cmp);
+            let spans = xs
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|[a, b]| (*a, *b))
+                .collect();
+            (dy, spans)
+        })
+        .collect()
+}
+
+/// 看板を描く: 暗い地（角の丸い四角）と、白 1 色の mark（影も光も足さない）。`rows` は画素（`ppp` は 1 点の画素の数）で作った
+/// 物で、行を画素の真ん中に揃えて 1 画素の太さで引く（Retina でも縁が 2 画素の段にならない。review-16 の提案 3）。
+pub fn paint_sign(painter: &Painter, plate: Rect, rows: &Rows, ppp: f32) {
+    painter.rect_filled(plate, plate.width() * 0.12, PLATE);
+    let c = plate.center();
+    let top = (c.y * ppp - rows.len() as f32 / 2.0).round();
+    let stroke = Stroke::new(1.0 / ppp, Color32::WHITE);
+    for (i, (_, spans)) in rows.iter().enumerate() {
+        let y = (top + i as f32 + 0.5) / ppp;
+        for (from, to) in spans {
+            painter.hline(c.x + from / ppp..=c.x + to / ppp, y, stroke);
         }
     }
 }
@@ -1060,6 +1185,7 @@ mod tests {
                 push("v1.2.9", "release.yml", done, "failure"),
                 push("v1", "ci.yml", done, "success"),
                 push("vendor-x", "ci.yml", done, "success"),
+                push("v2.x", "ci.yml", done, "success"),
             ],
         );
         let plinth = built(&members, &board);
@@ -1082,5 +1208,130 @@ mod tests {
         assert!(!free(label, &[], &[at(161.0, 100.0)], &[]));
         assert!(free(label, &[], &[at(163.0, 100.0)], &[]));
         assert!(!free(label, &[], &[], &[at(140.0, 108.0)]));
+    }
+
+    #[test]
+    fn 看板は小さすぎれば描かず_上限で止め_まわりを_25_空ける() {
+        let at = egui::pos2(400.0, 300.0);
+        assert_eq!(plate_spot(at, 23.0, &[]), None);
+        let plate = plate_spot(at, 40.0, &[]).unwrap();
+        assert_eq!(plate.width(), 60.0);
+        assert_eq!(plate.center(), at);
+        assert_eq!(mark_size(plate), 40.0);
+        assert_eq!(plate_spot(at, 300.0, &[]).unwrap().width(), 144.0);
+    }
+
+    #[test]
+    fn 看板は下の板に掛かれば_板の上の端から_12px_上へずらし_ずらしきれなければ描かない() {
+        let at = egui::pos2(400.0, 300.0);
+        let card = |top: f32| Rect::from_min_max(egui::pos2(0.0, top), egui::pos2(800.0, 600.0));
+        // 地は 270〜330。板の上が 320 なら、下の端を 308 へ。
+        let plate = plate_spot(at, 40.0, &[card(320.0)]).unwrap();
+        assert_eq!(plate.bottom(), 308.0);
+        // ずらす長さが地の 2 つ分（120）を越えれば、描かない。
+        assert_eq!(plate_spot(at, 40.0, &[card(190.0)]), None);
+        // ずらした先に別の板が在れば、描かない。
+        let above = Rect::from_min_max(egui::pos2(0.0, 240.0), egui::pos2(800.0, 262.0));
+        assert_eq!(plate_spot(at, 40.0, &[card(320.0), above]), None);
+    }
+
+    #[test]
+    fn 塗る行は偶奇の規則で_穴を塗らない() {
+        // 外の四角（-1..1）と、中の四角（-0.5..0.5）の穴。
+        let square = |r: f32| vec![[-r, -r], [r, -r], [r, r], [-r, r]];
+        let mark = Outline {
+            outlines: vec![square(1.0), square(0.5)],
+        };
+        let rows = rows(&mark, 40.0);
+        assert_eq!(rows.len(), 40);
+        // 真ん中の行は、穴の両側の 2 つの区間。
+        let (dy, spans) = &rows[20];
+        assert_eq!(*dy, 0.5);
+        assert_eq!(spans, &[(-20.0, -10.0), (10.0, 20.0)]);
+        // 上の端の行は、穴の外なので 1 つ。
+        assert_eq!(rows[0].1, [(-20.0, 20.0)]);
+    }
+
+    #[test]
+    fn 看板を押して開くのは_測る_repo_の_owner() {
+        let members = members();
+        let plinth = built(&members, &board(&members));
+        assert_eq!(
+            plinth.owner_href().as_deref(),
+            Some(format!("https://github.com/{OWNER}").as_str())
+        );
+        let mixed = Plinth {
+            blocks: ["b/x", "a/y", "b/z", "a/w"]
+                .iter()
+                .map(|repo| Block {
+                    repo: (*repo).to_owned(),
+                    at: [0.0; 3],
+                    state: None,
+                    merged: 0,
+                })
+                .collect(),
+            ..Plinth::default()
+        };
+        // 数が同じなら、並びの先の owner。
+        assert_eq!(mixed.owner_href().as_deref(), Some("https://github.com/b"));
+        assert_eq!(Plinth::default().owner_href(), None);
+    }
+
+    /// 台座の真ん中を、`yaw` だけ回った目で見た図（800×600）。
+    fn seen(plinth: &Plinth, yaw: f32) -> View {
+        let ([x, y, z], _) = plinth.center.unwrap();
+        let camera = crate::scene::Camera {
+            target: [x, y + 80.0, z],
+            yaw,
+            pitch: 0.35,
+            distance: 420.0,
+        };
+        camera.view(Rect::from_min_size(
+            egui::pos2(0.0, 0.0),
+            egui::vec2(800.0, 600.0),
+        ))
+    }
+
+    #[test]
+    fn 看板は柱の頭と星より上で_真ん中の塊の_release_の柱と札に重ならない() {
+        // 世界の高さ: 地の下の端が、柱の頭と星より上。
+        let bottom = SIGN_LIFT - SIGN * (1.0 + 2.0 * CLEAR) / 2.0;
+        assert!(bottom > 2.0 * BLOCK + PILLAR + STAR, "{bottom}");
+        // 画面: repo 1 つ（看板の真後ろに柱が立つ）の release の柱の頭と星が、地の四角に入らない。
+        let members = members();
+        let push = attempt(
+            "web",
+            "push",
+            "v1.3.0",
+            None,
+            NOW - 9 * MINUTE,
+            Some(NOW - 2 * MINUTE),
+            true,
+        );
+        let board = web_board(&members, vec![with(push, "release.yml", Some("success"))]);
+        let plinth = built(&members, &board);
+        let release = &plinth.releases[0];
+        let view = seen(&plinth, 0.0);
+        let plate = plinth.sign_plate(&view, &[]).unwrap();
+        let top = [release.base[0], release.base[1] + PILLAR, release.base[2]];
+        let star = view.place(top).unwrap();
+        let reach = view.unit(view.depth(top)) * STAR;
+        assert!(star.y - reach > plate.bottom(), "{star:?} {plate:?}");
+    }
+
+    #[test]
+    fn 看板の大きさは目を回しても変わらない() {
+        let members = members();
+        let plinth = built(&members, &board(&members));
+        let width = |yaw: f32| {
+            plinth
+                .sign_plate(&seen(&plinth, yaw), &[])
+                .map(|r| r.width())
+        };
+        let front = width(0.0).unwrap();
+        for yaw in [0.6, 1.4, 1.57, -1.2] {
+            let w = width(yaw).unwrap();
+            assert!((w - front).abs() < 0.01, "yaw {yaw}: {w} != {front}");
+        }
     }
 }

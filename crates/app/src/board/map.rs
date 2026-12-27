@@ -111,6 +111,8 @@ pub struct Map {
     card_rect: Option<Rect>,
     /// 線の札の「左の一覧で見る」で押した、一覧の行の id（現況の画面が取り、行へ送って光らせる）。
     reveal: Option<String>,
+    /// 紋の看板の塗る行（mark の画面の直径ごとに作り直す）。
+    sign_rows: Option<(f32, super::github::Rows)>,
 }
 
 /// 図の上に浮かべた板。
@@ -237,6 +239,11 @@ impl Map {
         drop(Arc::new(scene));
         words(&painter, lens, board, members.is_empty());
         self.arrows(&painter, &view, board, rects);
+        // 紋の看板は名札より先に描く（名札が上に重なる）。
+        let plinth = self.plinth(members, board);
+        let sign = lists
+            .mark
+            .and_then(|mark| self.sign(&painter, &view, &plinth, mark, rects));
         let tags = self.tags(members, flow, board, now);
         // 名札は、板と、立体と、Director の段の灯を避ける。段の名は、名札と板を避ける。
         let lamps = self.lamps(&view, members, board);
@@ -244,14 +251,19 @@ impl Map {
         let tier_names = self.tiers(&painter, &view, &placed);
         // GitHub の台座の札は、名札と段の名と板を避ける（出なかった塊の札は、カーソルを合わせた時に出す）。
         let pointer = response.hover_pos().filter(|_| !response.dragged());
-        let named: Vec<Rect> = placed.iter().chain(&tier_names).copied().collect();
+        // 看板の四角も避ける（札を mark の上に載せない。review-16 の指摘 1）。
+        let named: Vec<Rect> = placed
+            .iter()
+            .chain(&tier_names)
+            .chain(&sign)
+            .copied()
+            .collect();
         let moving = if self.still {
             0.0
         } else {
             (time % 3600.0) as f32
         };
-        self.plinth(members, board)
-            .labels(&painter, &view, [rects, &named], pointer, moving);
+        plinth.labels(&painter, &view, [rects, &named], pointer, moving);
         // 選んだ道の字は、名札の上に（名札に隠れないように、地を敷いて）。
         if let Some(route) = shown.as_ref().and_then(|shown| shown.picked) {
             self.steps(&painter, &view, route, rects);
@@ -263,10 +275,20 @@ impl Map {
             .zip(self.card_rect)
             .is_some_and(|(at, card)| card.contains(at));
         let under = under.filter(|_| !on_card);
+        // 看板の上では、図の物を拾わない（押すと GitHub を開く。名札の上は名札が受ける）。
+        let sign = sign.zip(plinth.owner_href());
+        let on_sign = sign
+            .as_ref()
+            .zip(under)
+            .is_some_and(|((plate, _), at)| plate.contains(at) && !on_tag);
+        let under = under.filter(|_| !on_sign);
         let hit = under.and_then(|at| self.hit(&view, members, at));
         let hit = hit.filter(|_| !on_tag).map(|n| &members[n]);
         if response.secondary_clicked() {
-            self.menu = hit.map(|member| session_href(&member.id));
+            self.menu = match &sign {
+                Some((_, href)) if on_sign => Some(href.clone()),
+                _ => hit.map(|member| session_href(&member.id)),
+            };
         }
         // 押した所にメンバーが居なければ、道の跡を選ぶ。
         let trail = under.filter(|_| hit.is_none() && !on_tag);
@@ -281,7 +303,7 @@ impl Map {
             ui.set_cursor_icon(CursorIcon::PointingHand);
         }
         if response.clicked() && !on_card {
-            let other = hit.is_some() || trail.is_some() || on_tag;
+            let other = hit.is_some() || trail.is_some() || on_tag || on_sign;
             self.bead_pin = pinned(self.bead_pin.take(), line.as_deref(), other);
         }
         if ui.input(|input| input.key_pressed(egui::Key::Escape)) {
@@ -303,6 +325,12 @@ impl Map {
             ui.set_cursor_icon(CursorIcon::PointingHand);
             tooltip(ui, response.id, &about(member, flow, now));
             link::press(&response, &session_href(&member.id), follow);
+        }
+        if let Some((_, href)) = sign.filter(|_| on_sign) {
+            ui.set_cursor_icon(CursorIcon::PointingHand);
+            tooltip(ui, response.id, &[t("github-open")]);
+            // 外の URL なので、ふつうのクリックも新しい tab で開く（`Follow::Go`）。
+            link::press(&response, &href, follow);
         }
         if let Some(href) = &self.menu {
             link::menu(&response, href, follow);
@@ -535,6 +563,28 @@ impl Map {
         };
         self.plinth(members, board).scene(&mut scene, moving);
         scene
+    }
+
+    /// 紋の看板を描き、地の四角を返す（描けない時は無い）。
+    fn sign(
+        &mut self,
+        painter: &Painter,
+        view: &View,
+        plinth: &super::github::Plinth,
+        mark: &lightboard_core::mark::Mark,
+        rects: &[Rect],
+    ) -> Option<Rect> {
+        let plate = plinth.sign_plate(view, rects)?;
+        // 塗る行は画素で作る（直径が 1 画素より替わった時だけ作り直す）。
+        let ppp = painter.pixels_per_point();
+        let d = (super::github::mark_size(plate) * ppp).round();
+        let rows = match self.sign_rows.take() {
+            Some((size, rows)) if size == d => rows,
+            _ => super::github::rows(mark, d),
+        };
+        super::github::paint_sign(painter, plate, &rows, ppp);
+        self.sign_rows = Some((d, rows));
+        Some(plate)
     }
 
     /// GitHub の台座（[`super::github`]）。

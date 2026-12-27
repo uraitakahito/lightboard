@@ -196,6 +196,7 @@ impl Screen {
                 // 端末と server の時計のずれで、経った時間が負にならないように。
                 now: around.now.max(board.now),
                 links: around.links,
+                mark: around.mark,
                 lit,
                 time,
                 highs,
@@ -254,6 +255,8 @@ pub struct Around<'a> {
     /// Director の段の形（設定）。
     pub crown: crate::settings::Crown,
     pub links: Option<&'a Links>,
+    /// 紋の看板の mark（読めた時だけ）。
+    pub mark: Option<&'a lightboard_core::mark::Mark>,
 }
 
 /// 画面 `screen` の、引数を 1 つ付けた URL。

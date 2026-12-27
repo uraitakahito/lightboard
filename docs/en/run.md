@@ -60,7 +60,7 @@ The "mark sign" above the GitHub plinth on the board draws the GitHub mark (the 
 - It is read once at start. Restart after replacing the file.
 - Only a regular file of up to 64 KiB is read. Path commands M, L, H, V, C and Z (upper or lower case), the transform `scale(n)` only, and `fill-rule="evenodd"` only are read (anything else would change the shape, so it is not read). The SVG in the zip on GitHub's logo page does not use the evenodd rule, so it is not read. A file with a transform on a tag other than a path (such as `g`), or with a tag that can hold shapes that are not shown (`defs`, `clipPath`, `mask`, `symbol`, `pattern`, `use`), is not read either.
 - When it cannot be read, the start log gets one line that starts with `github-mark=<path>:` and gives the reason (in Japanese), and no sign is drawn (the server keeps running). When it is read: `github-mark=<path> outlines=<count> points=<count>`.
-- The screen gets only the outline points, from `GET /api/github-mark` (404 when unset or unreadable).
+- The screen gets only the outline points, from `GET /api/github-mark` (`null` when unset or unreadable, so that the screen's console shows no 404 where the mark is not used).
 
 The upstream versions each release needs are in the <span lang="ja">「上流」</span> (upstream) line of its section in the [CHANGELOG](https://github.com/uraitakahito/lightboard/blob/main/CHANGELOG.md) (Japanese).
 

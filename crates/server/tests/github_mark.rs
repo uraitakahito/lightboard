@@ -6,7 +6,7 @@ mod common;
 use std::path::PathBuf;
 
 use axum::http::StatusCode;
-use common::{get, problem, send, settings_with};
+use common::{get, send, settings_with};
 use lightboard::mark::{MARK_LIMIT, Why, load};
 use lightboard_core::mark::{Mark, Unread};
 
@@ -39,11 +39,11 @@ async fn app(path: Option<&str>) -> axum::Router {
 }
 
 #[tokio::test]
-async fn 設定が無ければ_404() {
+async fn 設定が無ければ_null() {
     let app = app(None).await;
-    let (status, headers, body) = send(&app, get("/api/github-mark")).await;
-    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
-    problem(&headers, &body, "NotFound");
+    let (status, _, body) = send(&app, get("/api/github-mark")).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body, "null");
 }
 
 #[tokio::test]
@@ -67,7 +67,7 @@ async fn 起きた後に_file_を替えても_読み直さない() {
 }
 
 #[tokio::test]
-async fn 読めない_file_では_404_で_server_は動く() {
+async fn 読めない_file_では_null_で_server_は動く() {
     let large = put("large", &vec![b' '; MARK_LIMIT as usize + 1]);
     let nonzero = put("nonzero", br#"<svg><path d="M0 0H4V4H0Z"/></svg>"#);
     let quad = put(
@@ -79,7 +79,8 @@ async fn 読めない_file_では_404_で_server_は動く() {
     for path in [&large, &nonzero, &quad, &folder, &missing] {
         let app = app(path.to_str()).await;
         let (status, _, body) = send(&app, get("/api/github-mark")).await;
-        assert_eq!(status, StatusCode::NOT_FOUND, "{}: {body}", path.display());
+        assert_eq!(status, StatusCode::OK, "{}: {body}", path.display());
+        assert_eq!(body, "null", "{}", path.display());
         let (status, _, _) = send(&app, get("/healthz")).await;
         assert_eq!(status, StatusCode::OK);
     }
