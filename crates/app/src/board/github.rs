@@ -531,7 +531,7 @@ impl Plinth {
         plate_spot(center, (edge - center).length() * 2.0, rects)
     }
 
-    /// 看板を押して開く所: 測る repo の owner の GitHub の頁（owner が 2 つ以上なら、塊の多い owner。同じ数なら並びの先）。
+    /// 看板を押して開く所: 測る repo の owner の GitHub のページ（owner が 2 つ以上なら、塊の多い owner。同じ数なら並びの先）。
     pub fn owner_href(&self) -> Option<String> {
         let owners: Vec<&str> = self
             .blocks
