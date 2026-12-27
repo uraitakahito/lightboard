@@ -127,8 +127,8 @@ pub struct App {
     screen: Option<Screen>,
     home: Remote<Home>,
     links: Remote<Links>,
-    /// GitHub の mark の輪郭（紋の看板。server の設定が無ければ 404 で、読み直さない）。
-    mark: Remote<Mark>,
+    /// GitHub の mark の輪郭（紋の看板。server の設定が無ければ `null`。1 度だけ読み、読み直さない）。
+    mark: Remote<Option<Mark>>,
     messages: messages::Screen,
     board: board::Screen,
     network: network::Screen,
@@ -788,7 +788,7 @@ impl App {
                         calm: self.calm,
                         crown: self.settings.crown,
                         links: self.links.data(),
-                        mark: self.mark.data(),
+                        mark: self.mark.data().and_then(Option::as_ref),
                     };
                     reload = self.board.show(ui, &around, &mut follow);
                     if let Some(url) = self.board.take_want() {

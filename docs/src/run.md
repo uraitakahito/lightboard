@@ -60,7 +60,7 @@ LIGHTBOARD_ARTIFACT_SHELF_URL=http://<host>:<port> \
 - 読むのは起きる時の 1 度だけ。file を替えたら起こし直す。
 - 64 KiB までの、普通の file だけを読む。path の命令は M・L・H・V・C・Z（大文字・小文字）、変形は `scale(n)` だけ、塗りは `fill-rule="evenodd"` だけを読む（ほかは形が変わるので読まない）。GitHub の logo のページの zip の SVG は、塗りの規則が evenodd でないので読まない。path でない tag（`g` など）の変形と、見えない形を持ちうる tag（`defs`・`clipPath`・`mask`・`symbol`・`pattern`・`use`）の在る file も読まない。
 - 読めない時は、起きた時の記録に `github-mark=<path>: 読まない: <訳>` の 1 行を出し、看板を描かない（server は止めない）。読めた時は `github-mark=<path> outlines=<数> points=<数>`。
-- 画面へは、輪郭の点だけを `GET /api/github-mark` で渡す（設定が無い・読めない時は 404）。
+- 画面へは、輪郭の点だけを `GET /api/github-mark` で渡す（設定が無い・読めない時は `null`。mark を使わない環境で、画面の console に 404 を出さない）。
 
 上流の要る版は、版ごとに [CHANGELOG](https://github.com/uraitakahito/lightboard/blob/main/CHANGELOG.md) の「上流」の行に書く。
 

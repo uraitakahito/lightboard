@@ -8,13 +8,10 @@ use std::sync::Arc;
 
 use axum::Json;
 use axum::extract::State;
-use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use lightboard_core::mark::{Mark, Unread, outline};
-use lightboard_core::text::Text;
 use tokio::io::AsyncReadExt;
 
-use crate::errors;
 
 /// mark の file の上限（byte）。
 pub const MARK_LIMIT: u64 = 64 * 1024;
@@ -95,13 +92,8 @@ pub async fn start(path: Option<&Path>) -> Option<Arc<Mark>> {
     }
 }
 
+/// 輪郭の点（設定が無い・読めない時は `null`）。無い時も 200 で返すのは、画面が起きるたびに読むので、mark を使わない環境で
+/// ブラウザの console に 404 の誤りを出さないため。
 pub async fn mark(State(mark): State<Option<Arc<Mark>>>) -> Response {
-    match mark {
-        Some(mark) => Json(mark.as_ref().clone()).into_response(),
-        None => errors::reply(
-            StatusCode::NOT_FOUND,
-            "NotFound",
-            Text::new("errors-not-found").with("path", "/api/github-mark"),
-        ),
-    }
+    Json(mark.as_deref()).into_response()
 }
