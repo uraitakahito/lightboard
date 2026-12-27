@@ -3,11 +3,32 @@
 # docs/src/images/（日本語）と docs/en/images/（英語）に置く。あとは差分を見て PR にする（docs/src/development.md の「画面の写しを撮り直す」）。
 # 撮るのは CI（上流の binary が arm64 の Linux なので、手元の Mac では撮れない）。要る物: gh（この repo に workflow を起こせる login）。
 # 回の終わりは、roster が在れば roster watch run で、無ければ gh run watch で待つ（どちらも数十分かかりうる。roster のメンバーは裏で起こす）。
+# 終了コードは、待ちが 0 でなければ roster watch run の物のまま（0 置いた・10 回が落ちた・20 まだ・1 見張れない。roster watch と同じ）。
 # 使い方: ci/docs-shots.sh [<ref>]   ref の既定は main（その commit の画面を撮る）
-#         ci/docs-shots.sh --run <回の id>   もう終わった回（PR で動いた回など）の写しを取って置くだけ
+#         ci/docs-shots.sh --run <回の id>   起こした・PR で動いた回が終わるのを待ち、その写しを取って置く
 set -euo pipefail
 repo=uraitakahito/lightboard
 cd "$(dirname "$0")/.."
+
+# 回 $1 が終わるのを待つ。roster が在る所（roster のメンバー）は roster watch run で待つ（上限があり、取り消しの訳を分け、
+# runner の付かない取り消しは流し直す。roster の決まりは gh run watch で待たない）。無い所は gh run watch で待つ。
+# 通らなければ、写しを置かずに、待ちの終了コードで終える。
+wait_run() {
+  local code=0
+  if command -v roster >/dev/null 2>&1; then
+    roster watch run "$1" --repo "$repo" || code=$?
+  else
+    gh run watch "$1" --repo "$repo" --exit-status >/dev/null || code=$?
+  fi
+  [ "$code" -eq 0 ] && return 0
+  case "$code" in
+    20) echo "回がまだ終わっていないので、写しを置いていない。ci/docs-shots.sh --run $1 を（裏で）起こし直せば、続けて待って置く" >&2 ;;
+    10) echo "回が通らなかったので、写しを置いていない: https://github.com/$repo/actions/runs/$1" >&2 ;;
+    2) echo "待ちが終了コード 2 で終わった。roster が古く watch run が無いなら、roster の main を取り込んでから --run $1 で打ち直す" >&2 ;;
+    *) echo "回の終わりを見られなかったので、写しを置いていない（終了コード $code）: https://github.com/$repo/actions/runs/$1" >&2 ;;
+  esac
+  exit "$code"
+}
 
 if [ "${1:-}" = "--run" ]; then
   run=${2:?--run の後に回の id を書く}
@@ -26,19 +47,8 @@ else
   done
   [ -n "$run" ] || { echo "起こした回（印 $mark）が一覧に出ない（gh run list --workflow docs-shots.yml で見る）" >&2; exit 1; }
   echo "回: https://github.com/$repo/actions/runs/$run"
-  # 待つ。roster が在る所（roster のメンバー）は roster watch run で待つ（上限があり、取り消しの訳を分け、
-  # runner の付かない取り消しは流し直す。roster の決まりは gh run watch で待たない）。無い所は gh run watch で待つ。
-  if command -v roster >/dev/null 2>&1; then
-    code=0
-    roster watch run "$run" --repo "$repo" || code=$?
-    if [ "$code" -ne 0 ]; then
-      echo "回が通ったのを見ていないので、写しを置いていない（roster watch run の終了コード $code）。まだ動いているなら、終わってから ci/docs-shots.sh --run $run で置く" >&2
-      exit "$code"
-    fi
-  else
-    gh run watch "$run" --repo "$repo" --exit-status >/dev/null
-  fi
 fi
+wait_run "$run"
 
 echo "撮った commit: $(gh run view "$run" --repo "$repo" --json headSha,headBranch --jq '.headSha + "（" + .headBranch + "）"')"
 tmp=$(mktemp -d)

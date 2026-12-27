@@ -4,7 +4,7 @@
 
 ## Unreleased
 
-- 説明書の写しの撮り直し（`ci/docs-shots.sh`）は、`roster` が在れば回の終わりを `roster watch run` で待つ（上限があり、取り消しの訳を分け、runner の付かない取り消しは流し直す。前は `gh run watch` で、roster の決まりの外だった）。通らなければ写しを置かずに止まる。`roster` が無い所は今までどおり `gh run watch`。画面・上流の要る版・動かし方（設定・image）は変わらない（roster の t-wwfw）
+- 説明書の写しの撮り直し（`ci/docs-shots.sh`）は、`roster` が在れば回の終わりを `roster watch run` で待つ（上限があり、取り消しの訳を分け、runner の付かない取り消しは流し直す。前は `gh run watch` で、roster の決まりの外だった）。`--run <回の id>` の道も、取る前に回の終わりを待つ。通らなければ写しを置かずに止まり、終了コードは `roster watch` と同じ（10・20・1）。`roster` が無い所は今までどおり `gh run watch`。画面・上流の要る版・動かし方（設定・image）は変わらない（roster の t-wwfw）
 
 ## 1.29.0
 
