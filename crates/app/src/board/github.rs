@@ -1,0 +1,888 @@
+//! 現況の GitHub の台座（roster の t-c53r。CEO が選んだ案 D の台座の分。上の紋の看板は後の PR）。
+//!
+//! 軸の真ん中の手前の床に台を置き、測る repo（actions-stopwatch の一覧の順）を光の塊で並べる。
+//! - **塊の色**: repo の CI の今（走っている = 青・落ちた = 赤と ×・通った = 緑・まだ無い = 灰）。走っている間は縁を白い粒が上る。
+//! - **弧**: 課題の Key を受け持つメンバーから、その Key の今の PR の run の repo の塊へ、CI の色で。走っている間は粒が流れる。
+//! - **merge の返り**: 仕事の記録の merged（3 時間の内・PR の repo が塊に在る物）で、塊から merge したメンバーへ緑の弧と粒。
+//! - **release の柱**: tag の push の run（branch が `v` で始まる）で、塊から白い柱と星。走っている間は伸び縮みする。
+//!
+//! CI の記録が無い（聞く先の設定が無い・読めない）時は、何も描かない。目の収め（`fitted`・`uncover`）には入れない（目が引いて
+//! 名札が詰まらないように）。
+use std::f32::consts::TAU;
+
+use egui::{Align2, Color32, FontId, Painter, Pos2, Rect, Stroke, vec2};
+use lightboard_core::board::{Board, Member};
+use lightboard_core::graph::ci::Attempt;
+
+use super::plan::{Plan, role};
+use crate::i18n::{t, t_with};
+use crate::network::stage::Role;
+use crate::network::view::GROUND;
+use crate::scene::{Beam, Ground, Ink, Mark, Patch, Point, Scene, Sign, Spark, View, curve};
+
+const PASS: Color32 = Color32::from_rgb(80, 220, 140);
+const FAIL: Color32 = Color32::from_rgb(255, 92, 92);
+const RUN: Color32 = Color32::from_rgb(110, 200, 255);
+const IDLE: Color32 = Color32::from_rgb(120, 135, 160);
+const SHIP: Color32 = Color32::from_rgb(235, 240, 255);
+const INK: Color32 = Color32::from_rgb(196, 212, 232);
+/// merge の返りを描く長さ（CI の記録の期間と同じ 3 時間）。
+const WINDOW: i64 = 3 * 3_600_000;
+/// 台の奥行きの半分・塊の半分・塊の間。
+const PLINTH: f32 = 34.0;
+const BLOCK: f32 = 11.0;
+const BLOCK_GAP: f32 = 46.0;
+/// 台の上の面の高さ（床から）と、床の手前の端から台の真ん中までの距離。
+const TOP: f32 = 14.0;
+const AHEAD: f32 = 80.0;
+/// release の柱の高さ（走っている間は低く、伸び縮みする）。
+const PILLAR: f32 = 100.0;
+const PILLAR_LIVE: f32 = 70.0;
+/// 札の段の数（並びの 3 つおきに、台の下へずらす）。
+const ROWS: usize = 3;
+
+/// repo の CI の今。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum State {
+    Running,
+    Failed,
+    Passed,
+}
+
+impl State {
+    fn of(attempt: &Attempt) -> Self {
+        if attempt.live {
+            return Self::Running;
+        }
+        match attempt.conclusion.as_deref() {
+            Some("success") => Self::Passed,
+            _ => Self::Failed,
+        }
+    }
+
+    fn color(self) -> Color32 {
+        match self {
+            Self::Running => RUN,
+            Self::Failed => FAIL,
+            Self::Passed => PASS,
+        }
+    }
+}
+
+/// 台座の上の塊 1 つ。
+#[derive(Clone, Debug, PartialEq)]
+pub struct Block {
+    /// `owner/repo`。
+    pub repo: String,
+    /// 塊の真ん中。
+    pub at: Point,
+    pub state: Option<State>,
+    /// 3 時間の内の merge の数。
+    pub merged: usize,
+}
+
+/// 2 点を結ぶ弧（メンバーから塊へ・塊からメンバーへ）。
+#[derive(Clone, Debug, PartialEq)]
+pub struct Link {
+    pub from: Point,
+    pub to: Point,
+    pub state: State,
+}
+
+/// release の柱。
+#[derive(Clone, Debug, PartialEq)]
+pub struct Release {
+    pub base: Point,
+    pub tag: String,
+    pub live: bool,
+}
+
+/// 1 枚の間に描く台座（data から組み、3D の物と札の両方が使う）。
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Plinth {
+    /// 台の上の面の真ん中と、横の幅の半分。
+    pub center: Option<(Point, f32)>,
+    pub blocks: Vec<Block>,
+    /// メンバーから塊への弧（CI の色）。
+    pub runs: Vec<Link>,
+    /// 塊からメンバーへの merge の返り。
+    pub merges: Vec<Link>,
+    pub releases: Vec<Release>,
+}
+
+/// 課題の Key（小文字。repo のメンバーの `<Key>.<名>` は Key の分）。
+fn key_of(task: &str) -> String {
+    task.split('.').next().unwrap_or(task).to_ascii_lowercase()
+}
+
+/// 課題の PR を出す側か（Software Engineer・Sustaining Engineer・Tech Lead と repo のメンバー）。
+fn doer(member: &Member) -> bool {
+    matches!(
+        role(member),
+        Role::SoftwareEngineer | Role::SustainingEngineer | Role::TechLead
+    )
+}
+
+/// 課題の Key を受け持つ者の置き場（同じ Key の者がいくつもあれば、みな）。
+fn owners(members: &[Member], spots: &[Option<Point>], key: &str) -> Vec<Point> {
+    members
+        .iter()
+        .zip(spots)
+        .filter(|(m, _)| doer(m) && m.task.as_deref().map(key_of).as_deref() == Some(key))
+        .filter_map(|(_, at)| *at)
+        .collect()
+}
+
+/// `https://github.com/<owner>/<repo>/pull/<n>` の `owner/repo`。
+fn pull_repo(url: &str) -> Option<String> {
+    let rest = url.strip_prefix("https://github.com/")?;
+    let mut parts = rest.split('/');
+    let (owner, repo, pull) = (parts.next()?, parts.next()?, parts.next()?);
+    (pull == "pull").then(|| format!("{owner}/{repo}"))
+}
+
+fn is_release(attempt: &Attempt) -> bool {
+    attempt.event == "push"
+        && attempt
+            .branch
+            .as_deref()
+            .is_some_and(|b| b.starts_with('v'))
+}
+
+impl Plinth {
+    /// `spots` はメンバーごとの今の置き場（`members` と同じ並び）。
+    pub fn of(plan: &Plan, members: &[Member], spots: &[Option<Point>], board: &Board) -> Self {
+        let Some(ci) = board.ci.as_ref().and_then(|ci| ci.ready()) else {
+            return Self::default();
+        };
+        let floor = plan.hubs.iter().map(|hub| hub.at[1]).reduce(f32::min);
+        let front = plan
+            .hubs
+            .iter()
+            .map(|h| h.at[2] + h.radius)
+            .reduce(f32::max);
+        let (Some(floor), Some(front)) = (floor, front) else {
+            return Self::default();
+        };
+        let center = [plan.person[0], floor + TOP, front + AHEAD];
+        let count = ci.repos.len();
+        let half = count.max(1) as f32 * BLOCK_GAP / 2.0 + 14.0;
+        let first = center[0] - count.saturating_sub(1) as f32 * BLOCK_GAP / 2.0;
+        let latest = |repo: &str| {
+            let runs = ci.attempts.iter().filter(|a| a.repo == repo);
+            if runs.clone().any(|a| a.live) {
+                return Some(State::Running);
+            }
+            runs.filter(|a| a.end.is_some())
+                .max_by_key(|a| a.end)
+                .map(State::of)
+        };
+        let now = board.now;
+        let merged: Vec<(&str, String)> = board
+            .work
+            .ready()
+            .map(|done| &done.recent[..])
+            .unwrap_or_default()
+            .iter()
+            .filter(|w| w.kind == "merged" && now - w.at < WINDOW)
+            .filter_map(|w| Some((w.key.as_str(), pull_repo(w.target.as_deref()?)?)))
+            .filter(|(_, repo)| ci.repos.iter().any(|r| r.name == *repo))
+            .collect();
+        let blocks: Vec<Block> = ci
+            .repos
+            .iter()
+            .enumerate()
+            .map(|(k, repo)| Block {
+                repo: repo.name.clone(),
+                at: [first + k as f32 * BLOCK_GAP, center[1] + BLOCK, center[2]],
+                state: latest(&repo.name),
+                merged: merged.iter().filter(|(_, r)| *r == repo.name).count(),
+            })
+            .collect();
+        let block = |repo: &str| blocks.iter().find(|b| b.repo == repo).map(|b| b.at);
+        let owners = |key: &str| owners(members, spots, key);
+        let mut runs = Vec::new();
+        let mut keys: Vec<&str> = ci
+            .attempts
+            .iter()
+            .filter(|a| a.event == "pull_request")
+            .filter_map(|a| a.key.as_deref())
+            .collect();
+        keys.sort_unstable();
+        keys.dedup();
+        for key in keys {
+            let pr = ci.attempts.iter().filter(|a| a.event == "pull_request");
+            let Some(run) = pr
+                .filter(|a| a.key.as_deref() == Some(key))
+                .max_by_key(|a| a.start)
+            else {
+                continue;
+            };
+            let Some(to) = block(&run.repo) else { continue };
+            let top = [to[0], to[1] + BLOCK, to[2]];
+            runs.extend(owners(key).into_iter().map(|from| Link {
+                from,
+                to: top,
+                state: State::of(run),
+            }));
+        }
+        let mut merges = Vec::new();
+        for (key, repo) in &merged {
+            let Some(at) = block(repo) else { continue };
+            let from = [at[0], at[1] + BLOCK, at[2]];
+            merges.extend(
+                owners(&key.to_ascii_lowercase())
+                    .into_iter()
+                    .map(|to| Link {
+                        from,
+                        to,
+                        state: State::Passed,
+                    }),
+            );
+        }
+        let releases = ci
+            .attempts
+            .iter()
+            .filter(|a| is_release(a))
+            .filter_map(|a| {
+                let at = block(&a.repo)?;
+                Some(Release {
+                    base: [at[0], at[1] + BLOCK, at[2]],
+                    tag: a.branch.clone().unwrap_or_default(),
+                    live: a.live,
+                })
+            })
+            .collect();
+        Self {
+            center: Some((center, half)),
+            blocks,
+            runs,
+            merges,
+            releases,
+        }
+    }
+
+    /// 3D の物。`time` は動きの時刻（動きを減らす時は 0）。
+    pub fn scene(&self, scene: &mut Scene, time: f32) {
+        let Some(([x, y, z], half)) = self.center else {
+            return;
+        };
+        // 3 段の台（四角の縁）と、上の面の格子。
+        let floor = y - TOP;
+        for (h, w, o) in [
+            (1.0, half + 16.0, 0.4),
+            (7.0, half + 8.0, 0.55),
+            (TOP, half, 0.7),
+        ] {
+            let ink = Ink::new(INK, o, 1.1);
+            outline(scene, [x, floor + h, z], [w, PLINTH], ink, 0.9);
+        }
+        let cells = (half / PLINTH).ceil().max(1.0) as i32;
+        for k in -cells + 1..cells {
+            scene.patches.push(Patch::new(
+                Ground::Grid(8.0),
+                [x + k as f32 * PLINTH, y, z],
+                PLINTH,
+                Ink::new(INK, 0.25, 1.0),
+            ));
+        }
+        for block in &self.blocks {
+            let at = block.at;
+            let color = block.state.map_or(IDLE, State::color);
+            let ink = Ink::new(color, 0.95, 1.7);
+            let low = outline(
+                scene,
+                [at[0], at[1] - BLOCK, at[2]],
+                [BLOCK, BLOCK],
+                ink,
+                1.2,
+            );
+            let high = outline(
+                scene,
+                [at[0], at[1] + BLOCK, at[2]],
+                [BLOCK, BLOCK],
+                ink,
+                1.2,
+            );
+            for k in 0..4 {
+                scene.beams.push(beam(low[k], high[k], 1.2, ink));
+            }
+            scene
+                .marks
+                .push(Mark::new(Sign::Glow, at, 12.0, Ink::new(color, 0.55, 1.4)));
+            match block.state {
+                Some(State::Running) => scene.sparks.push(Spark {
+                    from: low[3],
+                    phase: 0.0,
+                    bend: [
+                        (low[3][0] + high[3][0]) / 2.0,
+                        low[3][1],
+                        (low[3][2] + high[3][2]) / 2.0,
+                    ],
+                    radius: 3.0,
+                    to: high[3],
+                    speed: 0.35,
+                    ink: Ink::new(Color32::WHITE, 1.0, 2.4),
+                }),
+                Some(State::Failed) => scene.marks.push(Mark::new(
+                    Sign::Cross,
+                    [at[0], at[1] + BLOCK + 10.0, at[2]],
+                    8.0,
+                    Ink::new(FAIL, 1.0, 1.8),
+                )),
+                _ => {}
+            }
+        }
+        for link in &self.runs {
+            let ink = Ink::new(link.state.color(), 0.5, 1.1);
+            let dash = if link.state == State::Passed {
+                6.0
+            } else {
+                0.0
+            };
+            let bend = arc(scene, link.from, link.to, 40.0, ink, dash);
+            if link.state == State::Running {
+                for k in 0..3 {
+                    scene.sparks.push(Spark {
+                        from: link.from,
+                        phase: k as f32 / 3.0,
+                        bend,
+                        radius: 2.8,
+                        to: link.to,
+                        speed: 0.3,
+                        ink: Ink::new(RUN, 1.0, 2.2),
+                    });
+                }
+            }
+        }
+        for link in &self.merges {
+            let bend = arc(
+                scene,
+                link.from,
+                link.to,
+                70.0,
+                Ink::new(PASS, 0.65, 1.4),
+                0.0,
+            );
+            scene.sparks.push(Spark {
+                from: link.from,
+                phase: 0.0,
+                bend,
+                radius: 3.0,
+                to: link.to,
+                speed: 0.25,
+                ink: Ink::new(PASS, 1.0, 2.4),
+            });
+        }
+        for release in &self.releases {
+            let base = release.base;
+            let grow = if release.live {
+                PILLAR_LIVE * (0.6 + 0.4 * (0.5 + 0.5 * (time * 0.4 * TAU).sin()))
+            } else {
+                PILLAR
+            };
+            let top = [base[0], base[1] + grow, base[2]];
+            scene
+                .beams
+                .push(beam(base, top, 2.0, Ink::new(SHIP, 0.8, 2.0)));
+            scene.marks.push(Mark::new(
+                Sign::Star(0.3),
+                top,
+                11.0,
+                Ink::new(SHIP, 1.0, 2.2),
+            ));
+        }
+    }
+
+    /// 塊の札と release の札。板（`rects`）・名札（`avoid`）・置いた札に重なる札は出さない。出なかった塊の札は、カーソルを
+    /// 合わせた（`hover`）時だけ出す。
+    pub fn labels(
+        &self,
+        painter: &Painter,
+        view: &View,
+        rects: &[Rect],
+        avoid: &[Rect],
+        hover: Option<Pos2>,
+    ) {
+        let mut placed: Vec<Rect> = Vec::new();
+        let font = FontId::proportional(11.5);
+        let mut put = |at: Pos2, text: String, color: Color32, force: bool| {
+            let galley = painter.layout_no_wrap(text, font.clone(), INK);
+            let rect = Align2::LEFT_CENTER.anchor_size(at, galley.size());
+            let blocked = rects.iter().any(|r| r.intersects(rect.expand(4.0)))
+                || avoid.iter().any(|r| r.intersects(rect.expand(2.0)))
+                || placed.iter().any(|r| r.intersects(rect.expand(2.0)));
+            if blocked && !force {
+                return false;
+            }
+            placed.push(rect);
+            painter.rect_filled(
+                rect.expand2(vec2(5.0, 2.0)),
+                4.0,
+                GROUND.gamma_multiply(0.82),
+            );
+            painter.vline(rect.left() - 5.0, rect.y_range(), Stroke::new(2.0, color));
+            painter.galley(rect.min, galley, INK);
+            true
+        };
+        let mut hidden = Vec::new();
+        for (k, block) in self.blocks.iter().enumerate() {
+            let at = block.at;
+            let Some(on) = view.place([at[0] - BLOCK, at[1] - BLOCK, at[2] + PLINTH]) else {
+                continue;
+            };
+            let dy = 22.0 + (k % ROWS) as f32 * 18.0;
+            let color = block.state.map_or(IDLE, State::color);
+            if !put(on + vec2(0.0, dy), block_text(block), color, false) {
+                hidden.push((block, on + vec2(0.0, dy), color));
+            }
+        }
+        for release in &self.releases {
+            let top = [release.base[0], release.base[1] + PILLAR, release.base[2]];
+            let Some(on) = view.place(top) else { continue };
+            let tag = release.tag.as_str();
+            let text = if release.live {
+                t_with("github-releasing", [("tag", tag.into())])
+            } else {
+                t_with("github-released", [("tag", tag.into())])
+            };
+            put(on + vec2(10.0, 0.0), text, SHIP, false);
+        }
+        // カーソルの下の塊の札は、重なっても出す（板の上は除く）。
+        if let Some(at) = hover.filter(|at| !rects.iter().any(|r| r.contains(*at))) {
+            for (block, label, color) in hidden {
+                if block_rect(view, block.at).is_some_and(|r| r.expand(4.0).contains(at)) {
+                    put(label, block_text(block), color, true);
+                }
+            }
+        }
+    }
+
+    /// 画面の上で、`at` の下の塊。
+    pub fn block_at(&self, view: &View, at: Pos2) -> Option<&Block> {
+        self.blocks
+            .iter()
+            .find(|block| block_rect(view, block.at).is_some_and(|r| r.expand(4.0).contains(at)))
+    }
+}
+
+/// 塊の札の字（`lightboard · CI running · 2 merged`。日英とも英字）。
+fn block_text(block: &Block) -> String {
+    let name = block.repo.rsplit('/').next().unwrap_or(&block.repo);
+    let mut parts = vec![name.to_owned()];
+    match block.state {
+        Some(State::Running) => parts.push(t("github-ci-running")),
+        Some(State::Failed) => parts.push(t("github-ci-failed")),
+        _ => {}
+    }
+    if block.merged > 0 {
+        parts.push(t_with("github-merged", [("count", block.merged.into())]));
+    }
+    parts.join(" · ")
+}
+
+/// 塊が画面で占める四角（上と下の角を映した物）。
+fn block_rect(view: &View, [x, y, z]: Point) -> Option<Rect> {
+    let corners = [-1.0, 1.0].into_iter().flat_map(|sx| {
+        [-1.0, 1.0].into_iter().flat_map(move |sy| {
+            [-1.0, 1.0].map(|sz| [x + sx * BLOCK, y + sy * BLOCK, z + sz * BLOCK])
+        })
+    });
+    let points: Vec<Pos2> = corners.filter_map(|p| view.place(p)).collect();
+    (!points.is_empty()).then(|| Rect::from_points(&points))
+}
+
+fn beam(from: Point, to: Point, radius: f32, ink: Ink) -> Beam {
+    Beam {
+        from,
+        radius,
+        to,
+        dash: 0.0,
+        ink,
+    }
+}
+
+/// 床に平らな四角の縁（横の半分・奥の半分）。角を返す。
+fn outline(
+    scene: &mut Scene,
+    [x, y, z]: Point,
+    [w, d]: [f32; 2],
+    ink: Ink,
+    radius: f32,
+) -> [Point; 4] {
+    let c = [
+        [x - w, y, z - d],
+        [x + w, y, z - d],
+        [x + w, y, z + d],
+        [x - w, y, z + d],
+    ];
+    for k in 0..4 {
+        scene.beams.push(beam(c[k], c[(k + 1) % 4], radius, ink));
+    }
+    c
+}
+
+/// `from` から `to` へ、`high` だけ持ち上げた弧（16 本の線）。曲げの点を返す。
+fn arc(scene: &mut Scene, from: Point, to: Point, high: f32, ink: Ink, dash: f32) -> Point {
+    let bend = [
+        (from[0] + to[0]) / 2.0,
+        from[1].max(to[1]) + high,
+        (from[2] + to[2]) / 2.0,
+    ];
+    let mut last = from;
+    for k in 1..=16 {
+        let at = curve(from, bend, to, k as f32 / 16.0);
+        scene.beams.push(Beam {
+            from: last,
+            radius: 0.9,
+            to: at,
+            dash,
+            ink,
+        });
+        last = at;
+    }
+    bend
+}
+
+#[cfg(test)]
+mod tests {
+    use lightboard_core::board::{Done, Flow, Pace, Work};
+    use lightboard_core::graph::ci::{Ci, Repo, State as Collecting};
+    use lightboard_core::section::Section;
+
+    use super::super::plan::plan;
+    use super::*;
+
+    const NOW: i64 = 1_800_000_000_000;
+    const MINUTE: i64 = 60_000;
+    const OWNER: &str = "acme";
+
+    fn member(id: &str, role: &str, task: Option<&str>) -> Member {
+        Member {
+            id: id.to_owned(),
+            name: format!("{id}.1"),
+            role: Some(role.to_owned()),
+            project: Some("w-garden".to_owned()),
+            org: None,
+            task: task.map(str::to_owned),
+            address: Some(task.unwrap_or(id).to_owned()),
+            lead: (role != "tpm").then(|| "tpm".to_owned()),
+            tier: None,
+            model: None,
+            effort: None,
+            since: NOW - 60 * MINUTE,
+            active: None,
+            wait: None,
+            still: None,
+            pace: Pace::Quiet,
+        }
+    }
+
+    fn members() -> Vec<Member> {
+        vec![
+            member("tpm", "tpm", None),
+            member("swe", "software-engineer", Some("APP-1")),
+            member("lead", "tech-lead", Some("APP-2")),
+            member("part", "software-engineer", Some("APP-2.web")),
+            member("ops", "devops-engineer", Some("APP-3")),
+        ]
+    }
+
+    fn repo(name: &str) -> String {
+        format!("{OWNER}/{name}")
+    }
+
+    /// `repo` の run の試み。`end` が無ければ走っている。
+    fn attempt(
+        name: &str,
+        event: &str,
+        branch: &str,
+        key: Option<&str>,
+        start: i64,
+        end: Option<i64>,
+        ok: bool,
+    ) -> Attempt {
+        Attempt {
+            repo: repo(name),
+            run: start / 1000,
+            attempt: 1,
+            workflow: ".github/workflows/ci.yml".to_owned(),
+            event: event.to_owned(),
+            branch: Some(branch.to_owned()),
+            title: None,
+            key: key.map(str::to_owned),
+            lane: None,
+            status: if end.is_some() {
+                "completed"
+            } else {
+                "in_progress"
+            }
+            .to_owned(),
+            conclusion: end.map(|_| if ok { "success" } else { "failure" }.to_owned()),
+            hit_time_limit: false,
+            url: String::new(),
+            start,
+            end,
+            live: end.is_none(),
+            failed_at: None,
+            running: Vec::new(),
+            waiting: Vec::new(),
+        }
+    }
+
+    fn merged(key: &str, name: &str, ago: i64) -> Work {
+        Work {
+            id: format!("{key}-{name}-{ago}"),
+            kind: "merged".to_owned(),
+            key: key.to_owned(),
+            by: None,
+            at: NOW - ago,
+            verdict: None,
+            target: Some(format!("https://github.com/{OWNER}/{name}/pull/7")),
+            project: None,
+        }
+    }
+
+    const NAMES: [&str; 7] = ["web", "api", "cli", "docs", "infra", "site", "tools"];
+
+    /// 7 repo の CI（web: APP-1 の PR が走る・api: APP-2 の PR が落ちた・cli: 通った・docs: release が走る・ほかは run が無い）と
+    /// merge の記録。
+    fn board(members: &[Member]) -> Board {
+        let attempts = vec![
+            attempt(
+                "web",
+                "pull_request",
+                "app-1/impl",
+                Some("app-1"),
+                NOW - 50 * MINUTE,
+                Some(NOW - 40 * MINUTE),
+                false,
+            ),
+            attempt(
+                "web",
+                "pull_request",
+                "app-1/impl",
+                Some("app-1"),
+                NOW - 5 * MINUTE,
+                None,
+                true,
+            ),
+            attempt(
+                "api",
+                "pull_request",
+                "app-2/impl",
+                Some("app-2"),
+                NOW - 30 * MINUTE,
+                Some(NOW - 20 * MINUTE),
+                false,
+            ),
+            attempt(
+                "cli",
+                "push",
+                "main",
+                None,
+                NOW - 30 * MINUTE,
+                Some(NOW - 25 * MINUTE),
+                true,
+            ),
+            attempt("docs", "push", "v1.2.0", None, NOW - 3 * MINUTE, None, true),
+            // 受け持つ者の居ない Key と、DevOps の Key。
+            attempt(
+                "cli",
+                "pull_request",
+                "app-9/impl",
+                Some("app-9"),
+                NOW - 9 * MINUTE,
+                Some(NOW - 8 * MINUTE),
+                true,
+            ),
+            attempt(
+                "cli",
+                "pull_request",
+                "app-3/impl",
+                Some("app-3"),
+                NOW - 9 * MINUTE,
+                Some(NOW - 8 * MINUTE),
+                true,
+            ),
+        ];
+        let ci = Ci {
+            state: Collecting::Running,
+            state_since: None,
+            resumes: None,
+            until: Some(NOW),
+            since: None,
+            repos: NAMES
+                .iter()
+                .map(|name| Repo {
+                    name: repo(name),
+                    until: Some(NOW),
+                    since: None,
+                    failures: 0,
+                })
+                .collect(),
+            attempts,
+            truncated: false,
+        };
+        let work = Done {
+            recent: vec![
+                merged("APP-1", "web", 20 * MINUTE),
+                merged("APP-1", "web", 40 * MINUTE),
+                // 3 時間より前と、測っていない repo。
+                merged("APP-1", "web", 200 * MINUTE),
+                merged("APP-1", "elsewhere", 10 * MINUTE),
+            ],
+            ..Done::default()
+        };
+        Board {
+            now: NOW,
+            members: Section::Ready(members.to_vec()),
+            messages: Section::Ready(Flow::default()),
+            pages: Section::Ready(Default::default()),
+            ci: Some(Section::Ready(ci)),
+            work: Section::Ready(work),
+        }
+    }
+
+    fn plinth(members: &[Member], board: &Board) -> Plinth {
+        let plan = plan(members, &[]);
+        let spots: Vec<Option<Point>> = plan.spots.iter().copied().map(Some).collect();
+        Plinth::of(&plan, members, &spots, board)
+    }
+
+    #[test]
+    fn ci_の記録が無ければ_何も描かない() {
+        let members = members();
+        let mut board = board(&members);
+        board.ci = None;
+        let plinth = plinth(&members, &board);
+        assert_eq!(plinth, Plinth::default());
+        let mut scene = Scene::default();
+        plinth.scene(&mut scene, 0.0);
+        assert!(scene.beams.is_empty() && scene.marks.is_empty() && scene.sparks.is_empty());
+    }
+
+    #[test]
+    fn 測る_repo_を一覧の順に並べ_色は_ci_の今() {
+        let members = members();
+        let plinth = plinth(&members, &board(&members));
+        let names: Vec<&str> = plinth.blocks.iter().map(|b| b.repo.as_str()).collect();
+        assert_eq!(
+            names,
+            NAMES
+                .map(|n| format!("{OWNER}/{n}"))
+                .iter()
+                .map(String::as_str)
+                .collect::<Vec<_>>()
+        );
+        let states: Vec<Option<State>> = plinth.blocks.iter().map(|b| b.state).collect();
+        assert_eq!(
+            states,
+            [
+                Some(State::Running),
+                Some(State::Failed),
+                Some(State::Passed),
+                Some(State::Running),
+                None,
+                None,
+                None
+            ]
+        );
+        // 左から右へ、同じ間で、台の真ん中に揃う。
+        let xs: Vec<f32> = plinth.blocks.iter().map(|b| b.at[0]).collect();
+        assert!(
+            xs.windows(2)
+                .all(|w| (w[1] - w[0] - BLOCK_GAP).abs() < 1e-3),
+            "{xs:?}"
+        );
+        let (center, _) = plinth.center.unwrap();
+        assert!((xs[3] - center[0]).abs() < 1e-3);
+    }
+
+    #[test]
+    fn 弧は_key_を受け持つ者から今の_pr_の_repo_へ_受け持ちの居ない_key_には描かない() {
+        let members = members();
+        let board = board(&members);
+        let plan = plan(&members, &[]);
+        let plinth = plinth(&members, &board);
+        let top = |name: &str| {
+            let at = plinth
+                .blocks
+                .iter()
+                .find(|b| b.repo == repo(name))
+                .unwrap()
+                .at;
+            [at[0], at[1] + BLOCK, at[2]]
+        };
+        let links: Vec<(Point, Point, State)> = plinth
+            .runs
+            .iter()
+            .map(|l| (l.from, l.to, l.state))
+            .collect();
+        assert_eq!(
+            links,
+            [
+                // APP-1: 今の PR（走っている）の web へ。前の落ちた回は見ない。
+                (plan.spots[1], top("web"), State::Running),
+                // APP-2: Tech Lead と repo のメンバーの両方から。
+                (plan.spots[2], top("api"), State::Failed),
+                (plan.spots[3], top("api"), State::Failed),
+            ]
+        );
+    }
+
+    #[test]
+    fn merge_の返りは_3_時間の内で測る_repo_の物だけ() {
+        let members = members();
+        let plan = plan(&members, &[]);
+        let plinth = plinth(&members, &board(&members));
+        assert_eq!(plinth.merges.len(), 2);
+        assert!(plinth.merges.iter().all(|l| l.to == plan.spots[1]));
+        let web = plinth
+            .blocks
+            .iter()
+            .find(|b| b.repo == repo("web"))
+            .unwrap();
+        assert_eq!(web.merged, 2);
+        assert!(
+            plinth
+                .blocks
+                .iter()
+                .filter(|b| b.repo != repo("web"))
+                .all(|b| b.merged == 0)
+        );
+    }
+
+    #[test]
+    fn release_は_v_で始まる_branch_の_push_で_柱と星を立てる() {
+        let members = members();
+        let plinth = plinth(&members, &board(&members));
+        assert_eq!(plinth.releases.len(), 1);
+        let release = &plinth.releases[0];
+        assert_eq!(release.tag, "v1.2.0");
+        assert!(release.live);
+        let mut scene = Scene::default();
+        plinth.scene(&mut scene, 0.0);
+        // 星は柱の頭に 1 つ（大きさ 11）、× は落ちた塊にだけ 1 つ（大きさ 8）。
+        let sized = |radius: f32| scene.marks.iter().filter(|m| m.radius == radius).count();
+        assert_eq!(sized(11.0), 1);
+        assert_eq!(sized(8.0), 1);
+    }
+
+    #[test]
+    fn 札の字は_repo_の名と_ci_と_merge_の数() {
+        let block = Block {
+            repo: repo("web"),
+            at: [0.0; 3],
+            state: Some(State::Running),
+            merged: 2,
+        };
+        assert_eq!(block_text(&block), "web · CI running · 2 merged");
+        let quiet = Block {
+            state: Some(State::Passed),
+            merged: 0,
+            ..block
+        };
+        assert_eq!(block_text(&quiet), "web");
+    }
+}

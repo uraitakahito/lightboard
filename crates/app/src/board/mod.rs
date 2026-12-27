@@ -5,6 +5,7 @@
 pub mod cards;
 mod crown;
 mod dest;
+mod github;
 mod lists;
 mod map;
 mod motes;

@@ -242,6 +242,10 @@ impl Map {
         let lamps = self.lamps(&view, members, board);
         let (on_tag, placed) = self.write(ui, &painter, &view, tags, (rects, &lamps), follow);
         self.tiers(&painter, &view, &placed);
+        // GitHub の台座の札は、名札と板を避ける（出なかった塊の札は、カーソルを合わせた時に出す）。
+        let pointer = response.hover_pos().filter(|_| !response.dragged());
+        self.plinth(members, board)
+            .labels(&painter, &view, rects, &placed, pointer);
         // 選んだ道の字は、名札の上に（名札に隠れないように、地を敷いて）。
         if let Some(route) = shown.as_ref().and_then(|shown| shown.picked) {
             self.steps(&painter, &view, route, rects);
@@ -518,7 +522,19 @@ impl Map {
         for flight in &self.flights {
             self.comet(&mut scene, flight, members, time);
         }
+        let moving = if self.still {
+            0.0
+        } else {
+            (time % 3600.0) as f32
+        };
+        self.plinth(members, board).scene(&mut scene, moving);
         scene
+    }
+
+    /// GitHub の台座（[`super::github`]）。
+    fn plinth(&self, members: &[Member], board: &Board) -> super::github::Plinth {
+        let spots: Vec<Option<Point>> = members.iter().map(|m| self.spot(&m.id)).collect();
+        super::github::Plinth::of(&self.plan, members, &spots, board)
     }
 
     /// 段の飾り: 輪ごとの陣の円と、Director の段の形（[`crown`]）。

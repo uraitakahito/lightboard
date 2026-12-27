@@ -654,3 +654,10 @@ board-unfold = { $name }を開く
 board-ci-short = 走っている { $live }・落ちた { $failed }
 board-done-short = merge { $merged }・成果 { $done }
 board-done-grain = 図の粒は、多い輪では 1 つで { $per } 件まで
+
+## 現況の GitHub の台座の札（飛ぶ光の札と同じく、日英とも英字）
+github-ci-running = CI running
+github-ci-failed = CI failed
+github-merged = { $count } merged
+github-released = Released { $tag }
+github-releasing = Releasing { $tag }

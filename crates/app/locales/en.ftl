@@ -658,3 +658,10 @@ board-unfold = Open { $name }
 board-ci-short = { $live } running, { $failed } failed
 board-done-short = { $merged } merged, { $done } reports
 board-done-grain = On busy rings, one speck in the graph stands for up to { $per } items
+
+## The GitHub plinth on the board
+github-ci-running = CI running
+github-ci-failed = CI failed
+github-merged = { $count } merged
+github-released = Released { $tag }
+github-releasing = Releasing { $tag }
