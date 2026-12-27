@@ -15,12 +15,23 @@ use lightboard_core::org::Tier;
 use crate::network::stage::Role;
 use crate::scene::Point;
 
-/// 島と島の間と、いちばん小さい輪の半径と、輪と輪の間。
+/// 島と島の間と、いちばん小さい輪の半径。
 const APART: f32 = 135.0;
 const LEAST: f32 = 150.0;
-const BETWEEN: f32 = 150.0;
+/// 輪と輪の、描く縁どうしの間（[`Hub::reach`] で並べる）。縁が島の物の外を回るので、前の 150（輪の半径で並べ、外の島の物が
+/// 縁から 63 まで出て、隣の段の物どうしが 24 まで寄った）より詰めても、物どうしは離れる（t-nast plan-20）。
+const BETWEEN: f32 = 100.0;
 /// 島の中の、メンバーの間。
 const STEP: f32 = 46.0;
+/// 段の縁と、島の物の端（作業中の印まで）の隙間。
+pub const CLEAR: f32 = 8.0;
+/// 物の端の、立体の半径に対する大きさ（作業中の印。map の `Mark` の大きさと同じ）。作業中かどうかで縁が替わらないように、
+/// いつもこの大きさで数える。
+pub const MARK: f32 = 1.75;
+/// 島に入る物の、いちばん大きい立体の半径（TPM と Director は輪の真ん中に分かれ、島に入らない）。
+const ISLAND_MOST: f32 = 13.0;
+/// 並べの値の、境の誤差の余り（3 人の島の縁と [`reach_floor`] が等しくなり、浮動小数で並べが揺れないように）。
+const SPARE: f32 = 2.0;
 /// CEO の高さ（組織の段が在れば、これは Director の輪の高さで、CEO はその倍）。
 const ABOVE: f32 = 175.0;
 /// CEO と、その横に居る者の間。
@@ -45,7 +56,14 @@ pub struct Island {
 pub struct Hub {
     pub project: String,
     pub at: Point,
+    /// 輪の半径（島を並べる半径。島の初めの人が、この上に乗る）。
     pub radius: f32,
+    /// 描く縁の半径（板・輪の線・陣の円・Director の円盤と灯）。島のいちばん外の物の端（作業中の印まで）の外を回る（[`rim`]。
+    /// CEO の決め、t-nast confirm-11 の A）。
+    pub rim: f32,
+    /// 並べの半径: [`Self::rim`] と、島の人数に依らない [`reach_floor`] の大きい方。島が 3 人までなら、人が来ても去っても段の
+    /// 場所が動かない。
+    pub reach: f32,
     /// TPM の番号（交代の途中なら、いくつも在る。後から来た方が後）。
     pub leads: Vec<usize>,
     pub islands: Vec<Island>,
@@ -103,10 +121,14 @@ pub fn plan(members: &[Member], turns: &[&Turn]) -> Plan {
                 .partition(|n| matches!(role(&members[*n]), Role::Tpm | Role::Director));
             let islands = islands(members, project, &rest);
             let around = APART * islands.len() as f32 / TAU;
+            let radius = around.max(LEAST);
+            let rim = rim(members, radius, &islands);
             Hub {
                 project: project.to_owned(),
                 at: [0.0; 3],
-                radius: around.max(LEAST),
+                radius,
+                rim,
+                reach: rim.max(reach_floor(radius)),
                 director: leads.iter().any(|n| tier(*n) == Some(Tier::Director)),
                 leads,
                 islands,
@@ -116,15 +138,22 @@ pub fn plan(members: &[Member], turns: &[&Turn]) -> Plan {
     // 輪を横に並べる（Director の輪は、後で真ん中の上に置く）。
     let mut left = 0.0;
     for hub in hubs.iter_mut().filter(|hub| !hub.director) {
-        hub.at = [left + hub.radius, 0.0, 0.0];
-        left += 2.0 * hub.radius + BETWEEN;
+        hub.at = [left + hub.reach, 0.0, 0.0];
+        left += 2.0 * hub.reach + BETWEEN;
     }
     let middle = (left - BETWEEN).max(0.0) / 2.0;
     let directors = hubs.iter().filter(|hub| hub.director).count();
-    let mut across = middle - (directors.saturating_sub(1)) as f32 * (LEAST + BETWEEN / 2.0);
+    // Director の段は、幅を足し合わせてから真ん中に寄せる（段ごとに縁が違っても、真ん中に揃い、重ならない）。
+    let wide: f32 = hubs
+        .iter()
+        .filter(|hub| hub.director)
+        .map(|hub| 2.0 * hub.reach)
+        .sum::<f32>()
+        + directors.saturating_sub(1) as f32 * BETWEEN;
+    let mut across = middle - wide / 2.0;
     for hub in hubs.iter_mut().filter(|hub| hub.director) {
-        hub.at = [across, ABOVE, 0.0];
-        across += 2.0 * LEAST + BETWEEN;
+        hub.at = [across + hub.reach, ABOVE, 0.0];
+        across += 2.0 * hub.reach + BETWEEN;
     }
     let mut spots = vec![[0.0; 3]; members.len()];
     let mut rises = vec![0.0; members.len()];
@@ -158,12 +187,7 @@ fn place(hub: &Hub, members: &[Member], turns: &[&Turn], spots: &mut [Point], ri
         let angle = sweep * (n as f32 + 0.5) / hub.islands.len() as f32;
         let (out, side) = ([-angle.sin(), angle.cos()], [angle.cos(), angle.sin()]);
         for (k, member) in island.members.iter().enumerate() {
-            // 2 人目からは、外へ少し、左右に振り分ける。
-            let turn = if k % 2 == 1 { 1.0 } else { -1.0 };
-            let (far, across) = match k {
-                0 => (0.0, 0.0),
-                k => (STEP * 0.6, turn * STEP * k.div_ceil(2) as f32),
-            };
+            let (far, across) = offset(k);
             let r = hub.radius + far;
             // 答えを待つ者は、待つ相手で浮かぶ（Director の輪の島は、段の読みを守るため浮かべない）。
             let member_at = &members[*member];
@@ -179,6 +203,48 @@ fn place(hub: &Hub, members: &[Member], turns: &[&Turn], spots: &mut [Point], ri
                 z + out[1] * r + side[1] * across,
             ];
         }
+    }
+}
+
+/// 島の k 人目（0 から）の、輪の上からの外への離れと、横への振れ。2 人目からは、外へ少し、左右に振り分ける。
+fn offset(k: usize) -> (f32, f32) {
+    let turn = if k % 2 == 1 { 1.0 } else { -1.0 };
+    match k {
+        0 => (0.0, 0.0),
+        k => (STEP * 0.6, turn * STEP * k.div_ceil(2) as f32),
+    }
+}
+
+/// 輪の真ん中から、島の k 人目への横の離れ（輪の半径 `radius`）。
+fn reach_of(radius: f32, k: usize) -> f32 {
+    let (far, across) = offset(k);
+    (radius + far).hypot(across)
+}
+
+/// 描く縁の半径: 島のメンバーの「真ん中からの横の離れ + 物の端（立体の半径 × [`MARK`]）」のいちばん大きい値に、[`CLEAR`] を
+/// 足す。島が無ければ輪の半径。浮いても横の離れは替わらないので、縁は顔ぶれ（来た・去った）だけで替わる。
+fn rim(members: &[Member], radius: f32, islands: &[Island]) -> f32 {
+    let ends = islands.iter().flat_map(|island| {
+        island
+            .members
+            .iter()
+            .enumerate()
+            .map(|(k, n)| reach_of(radius, k) + size(role(&members[*n])) * MARK + CLEAR)
+    });
+    ends.fold(radius, f32::max)
+}
+
+/// 島の人数に依らない並べの半径: 3 人の島（2・3 人目がいちばん大きい島の物）がちょうど収まる縁に、[`SPARE`] を足す。
+fn reach_floor(radius: f32) -> f32 {
+    reach_of(radius, 1) + ISLAND_MOST * MARK + CLEAR + SPARE
+}
+
+/// メンバーの立体の半径。
+pub fn size(role: Role) -> f32 {
+    match role {
+        Role::Tpm | Role::Director => 17.0,
+        Role::SoftwareEngineer | Role::TechLead => 13.0,
+        _ => 11.0,
     }
 }
 
