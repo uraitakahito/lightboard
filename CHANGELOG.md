@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- 紋の看板の mark の読みを、今の GitHub の Octicons（`icons/mark-github-24.svg`・`-16.svg`）が読める形に広げた: 塗りの規則は属性の `fill-rule` の `evenodd` に加えて `nonzero`（書かない時の規則）を読み、画面も同じ規則（巻き数）で塗る。path の命令に弧（A）と S を足した（弧の旗を `01` と詰めて書いた物も読む）。前は evenodd と M・L・H・V・C・Z だけを読み、今の Octicons は「塗りの規則が evenodd でない」で読まなかった。守りは緩めず、`style` で書いた塗りの規則と path ごとに違う規則は読まない。`GET /api/github-mark` の JSON に `fill`（`evenodd`・`nonzero`）を足した。説明書の「GitHub の mark」は今の `icons/mark-github-24.svg` を名指す（roster の t-c53r。前は無い `mark-github.svg` を名指していた）
+
 ## 1.28.0
 
 現況に GitHub の台座と、その上の紋の看板を置いた版（roster の t-c53r。CEO が選んだ confirm-4 の案 D・plan-4）と、表の「TSV で写す」を消した版（t-57vj）と、窓の右下に画面の版を出した版（t-6hm3）。上流の要る版は 1.27.0 と同じ。動かし方は、任意の設定 `LIGHTBOARD_GITHUB_MARK_FILE`（紋の看板の mark の SVG の path）が足された。書かなければ今までどおり動き、看板は描かない（`GET /api/github-mark` は `null`）。mark の file は lightboard が配らず、image にも入らない。説明書の写し（日英）は docs-shots の回 52036971447 で撮り直した。

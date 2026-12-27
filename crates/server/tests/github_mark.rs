@@ -69,14 +69,17 @@ async fn 起きた後に_file_を替えても_読み直さない() {
 #[tokio::test]
 async fn 読めない_file_では_null_で_server_は動く() {
     let large = put("large", &vec![b' '; MARK_LIMIT as usize + 1]);
-    let nonzero = put("nonzero", br#"<svg><path d="M0 0H4V4H0Z"/></svg>"#);
+    let styled = put(
+        "styled",
+        br#"<svg><path style="fill-rule:evenodd" d="M0 0H4V4H0Z"/></svg>"#,
+    );
     let quad = put(
         "quad",
         br#"<svg><path fill-rule="evenodd" d="M0 0Q1 1 2 0Z"/></svg>"#,
     );
     let folder = folder("dir");
     let missing = folder.join("none.svg");
-    for path in [&large, &nonzero, &quad, &folder, &missing] {
+    for path in [&large, &styled, &quad, &folder, &missing] {
         let app = app(path.to_str()).await;
         let (status, _, body) = send(&app, get("/api/github-mark")).await;
         assert_eq!(status, StatusCode::OK, "{}: {body}", path.display());
@@ -101,11 +104,11 @@ async fn 読めない訳を分ける() {
     assert!(matches!(load(&dir.join("none")).await, Err(Why::Open(_))));
     let binary = put("why-binary", &[0xff, 0xfe, 0x00]);
     assert!(matches!(load(&binary).await, Err(Why::NotText)));
-    let nonzero = put("why-nonzero", br#"<svg><path d="M0 0H4V4H0Z"/></svg>"#);
-    assert!(matches!(
-        load(&nonzero).await,
-        Err(Why::Unread(Unread::Fill))
-    ));
+    let other = put(
+        "why-other",
+        br#"<svg><path fill-rule="inherit" d="M0 0H4V4H0Z"/></svg>"#,
+    );
+    assert!(matches!(load(&other).await, Err(Why::Unread(Unread::Fill))));
     // 訳の字は、起きた時の記録に出す。
     assert!(Why::TooLarge.to_string().contains("65536"));
     assert!(Why::Unread(Unread::Fill).to_string().contains("evenodd"));
