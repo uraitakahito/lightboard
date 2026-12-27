@@ -457,13 +457,6 @@ impl Plinth {
             }
         }
     }
-
-    /// 画面の上で、`at` の下の塊。
-    pub fn block_at(&self, view: &View, at: Pos2) -> Option<&Block> {
-        self.blocks
-            .iter()
-            .find(|block| block_rect(view, block.at).is_some_and(|r| r.expand(4.0).contains(at)))
-    }
 }
 
 /// 塊の札の字（`lightboard · CI running · 2 merged`。日英とも英字）。
