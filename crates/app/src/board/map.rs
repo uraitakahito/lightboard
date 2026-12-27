@@ -762,7 +762,7 @@ impl Map {
         let spots: Vec<Point> = members.iter().filter_map(|m| self.spot(&m.id)).collect();
         let tops = hubs.iter().filter(|hub| hub.at[1] > floor);
         let tops = tops
-            .map(|hub| (hub.at, 17.0))
+            .map(|hub| (self.edge(hub).0, 17.0))
             .chain([(self.plan.person, 17.0)]);
         for (top, radius) in tops {
             let below = spots.iter().chain([&self.plan.person]);
@@ -1571,7 +1571,7 @@ impl Map {
         (on, placed)
     }
 
-    /// 段の名（組織の段が在る時だけ）: 段ごとに、いちばん右の輪の右の縁に。そこが `placed` の字と板か、メンバーの形に
+    /// 段の名（組織の段が在る時だけ）: 段ごとに、いちばん右の輪の右の縁（描く縁。[`Self::edge`]）に。そこが `placed` の字と板か、メンバーの形に
     /// 重なるなら、いちばん左の輪の左の縁、輪の手前の縁の順に試し、どこも重なれば描かない。
     /// 段の名を描き、置いた四角を返す。
     fn tiers(&self, painter: &Painter, view: &View, placed: &[Rect]) -> Vec<Rect> {
@@ -1597,15 +1597,16 @@ impl Map {
                 continue;
             };
             let text = painter.layout_no_wrap(name, FontId::proportional(11.0), MUTE);
+            let (right_rim, left_rim) = (self.edge(right).1, self.edge(left).1);
             let edge = |hub: &Hub, [dx, dz]: [f32; 2], align: Align2| {
-                let [x, y, z] = hub.at;
+                let [x, y, z] = self.edge(hub).0;
                 let at = view.place([x + dx, y, z + dz])?;
                 Some(align.anchor_size(at, text.size()))
             };
             let spots = [
-                edge(right, [right.radius + GAP, 0.0], Align2::LEFT_CENTER),
-                edge(left, [-left.radius - GAP, 0.0], Align2::RIGHT_CENTER),
-                edge(right, [0.0, right.radius + GAP], Align2::CENTER_TOP),
+                edge(right, [right_rim + GAP, 0.0], Align2::LEFT_CENTER),
+                edge(left, [-left_rim - GAP, 0.0], Align2::RIGHT_CENTER),
+                edge(right, [0.0, right_rim + GAP], Align2::CENTER_TOP),
             ];
             let free = |rect: &Rect| {
                 let wide = rect.expand(4.0);
@@ -3288,5 +3289,38 @@ mod tests {
         map.renew(&one, Vec::new(), &[]);
         map.settle(&one, 0.016, true);
         assert_eq!(map.edge(&map.plan.hubs[0]).1, small);
+    }
+
+    #[test]
+    fn 段の真ん中が寄る間も_縁はどのメンバーの物の端にも掛からない() {
+        let board = |n: usize| {
+            let mut members = island("w-garden", n);
+            members.extend(island("w-orchard", 3));
+            members
+        };
+        let (before, after) = (board(3), board(4));
+        let mut map = Map::default();
+        map.renew(&before, Vec::new(), &[]);
+        map.settle(&before, 0.0, true);
+        // 4 人目で左の段の並べが広がり、右の段の真ん中が寄り始める。
+        map.renew(&after, Vec::new(), &[]);
+        let target = map.plan.hubs[1].at;
+        let mut moved = false;
+        for _ in 0..120 {
+            map.settle(&after, 0.016, false);
+            for hub in &map.plan.hubs {
+                let (at, rim) = map.edge(hub);
+                moved |= hub.project == "w-orchard" && across(at, target) > 1.0;
+                for member in after.iter().skip(1) {
+                    if !member.id.starts_with(&hub.project) || role(member) == Role::Tpm {
+                        continue;
+                    }
+                    let spot = map.spot(&member.id).unwrap();
+                    let end = across(at, spot) + size(role(member)) * MARK;
+                    assert!(end < rim, "{}: 端 {end} が縁 {rim} に掛かる", member.id);
+                }
+            }
+        }
+        assert!(moved, "右の段の真ん中が寄る途中を見ていない");
     }
 }
