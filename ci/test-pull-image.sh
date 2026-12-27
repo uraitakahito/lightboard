@@ -13,10 +13,12 @@ fail=0
 
 # 偽の docker: `docker pull <ref>` の回ごとに、$FAKE_PLAN の file の次の行のとおりに振る舞い、打たれた引数を calls.txt に書く。
 #   ok = 取れる・hang = 答えずに止まる・stuck = 止まり、終われの合図（TERM）も聞かない・ほかの字 = その字を誤りに出して 1 で終わる。行が尽きたら ok。
+#   FAKE_DELAY が在れば、どの取りもその秒だけかかる（長さで切る場合で、時刻を読む所を整数秒の境から外す。下の expect）。
 mkdir "$work/bin"
 cat >"$work/bin/docker" <<'FAKE'
 #!/usr/bin/env bash
 echo "$*" >>"$FAKE_DIR/calls.txt"
+[ -z "${FAKE_DELAY:-}" ] || sleep "$FAKE_DELAY"
 step=$(sed -n "$(grep -c '' "$FAKE_DIR/calls.txt")p" "$FAKE_DIR/plan.txt")
 case "${step:-ok}" in
   ok) echo "Status: Downloaded newer image" ;;
@@ -37,12 +39,14 @@ printf 'FROM public.ecr.aws/docker/library/rust:1-alpine\n' >"$work/nodigest"
 
 # $1 は場合の名、$2 は期待する exit、$3 は期待する docker pull の回数、$4 は出力に在るべき字（空なら見ない）、
 # $5 は偽の docker の筋書き、残りは script の引数。
+# total（長さ）を決めた場合は、取りに 0.3 秒かける。待ちは整数秒なので、取りが一瞬だと、script が時刻を読む所が整数秒の
+# ちょうど境に来て、時計の小さな揺れで読みが 1 秒違い、取りの回数がずれる（レビューの試しの container で 1 度落ちた）。
 expect() {
   local name=$1 want=$2 pulls=$3 text=$4 plan=$5 got=0 count
   shift 5
   printf '%s\n' "$plan" >"$work/plan.txt"
   : >"$work/calls.txt"
-  PATH="$work/bin:$PATH" FAKE_DIR="$work" PULL_IMAGE_WAIT=1 PULL_IMAGE_MAX_WAIT="${max:-60}" PULL_IMAGE_TRY_SECONDS=2 PULL_IMAGE_TOTAL_SECONDS="${total:-20}" \
+  PATH="$work/bin:$PATH" FAKE_DIR="$work" FAKE_DELAY="${total:+0.3}" PULL_IMAGE_WAIT=1 PULL_IMAGE_MAX_WAIT="${max:-60}" PULL_IMAGE_TRY_SECONDS=2 PULL_IMAGE_TOTAL_SECONDS="${total:-20}" \
     "$script" "$@" >"$work/out.txt" 2>&1 || got=$?
   count=$(grep -c '' "$work/calls.txt" || true)
   if [ "$got" = "$want" ] && [ "$count" = "$pulls" ] && { [ -z "$text" ] || grep -qF -- "$text" "$work/out.txt"; }; then
@@ -82,6 +86,11 @@ total=3 expect "長さを使い切るまで取り直し、それでも取れな�
 $eof
 $eof
 $eof" "$work/upstream.env"
+# 長さは 1 度の打ちの image みなで分け合う。1 つ目を取るのに長さ（3 秒）を使い切ったら、2 つ目は 1 度落ちたら取り直さない。
+total=3 expect "長さは image みなで分け合い、使い切った後の image は取り直さない" 1 4 "予備の置き場を使わない取り" "$eof
+$eof
+ok
+$eof" "$work/Containerfile" "$work/upstream.env"
 expect "取りすぎの断り（login とは別）は、待って取り直す" 0 2 "::warning::" "toomanyrequests: Rate exceeded" "$work/Containerfile"
 # login の断りは、待っても直らず、続けると断りが長引きうるので、取り直さずに落ちる。
 expect "login が断られたら、すぐ落ちる" 1 1 "login を断った" "unauthorized: incorrect username or password" "$work/Containerfile"
@@ -111,6 +120,56 @@ expect "digest の付いた image の無い file は断る" 1 0 "NG: " ok "$work
 expect "digest の無い FROM だけの file は断る" 1 0 "NG: " ok "$work/nodigest"
 expect "在らない file は断る" 1 0 "NG: " ok "$work/no-such-file"
 expect "引数が無ければ断る" 2 0 "使い方" ok
+
+# --build-args: ECR Public の docker/library の image は、月の上限の断りなら待たずに、ほかの落ちで長さを使い切ったら落ちる前に、
+# 同じ digest を予備から取り、build に渡す差し替えの旗を file に書く。予備を使わなければ、file は空。
+m=mirror.gcr.io/library/rust@sha256:$(printf 'a%.0s' $(seq 1 64))
+ctx="--build-context=$a=docker-image://$m"
+limit='429 Too Many Requests - Server message: toomanyrequests: Data limit exceeded'
+# $1 は場合の名、$2 は旗の file に在るべき中身。expect の後に呼ぶ。
+args_is() {
+  if [ "$(cat "$work/args.txt")" != "$2" ]; then
+    echo "NG: $1: 旗の file が「$(cat "$work/args.txt")」（期待は「$2」）" >&2
+    fail=1
+  fi
+}
+printf 'old\n' >"$work/args.txt"
+expect "--build-args で取れたら、旗の file を空にする" 0 1 "取った: $a" ok --build-args "$work/args.txt" "$work/Containerfile"
+args_is "取れた時" ""
+expect "--build-args で月の上限に断られたら、待たずに予備から取る" 0 2 "Data limit exceeded" "$limit" --build-args "$work/args.txt" "$work/Containerfile"
+args_is "月の上限の時" "$ctx"
+if [ "$(cat "$work/calls.txt")" != "pull --quiet $a
+pull --quiet $m" ] || grep -qF '秒待って取り直す' "$work/out.txt"; then
+  echo "NG: 月の上限の後に、待たずに予備から同じ digest を取っていない" >&2
+  cat "$work/calls.txt" "$work/out.txt" >&2
+  fail=1
+fi
+total=3 expect "--build-args で長さを使い切ったら、落ちる前に予備から取る" 0 4 "落ちる前に、同じ digest を $m から取る" "$eof
+$eof
+$eof" --build-args "$work/args.txt" "$work/Containerfile"
+args_is "使い切った時" "$ctx"
+total=3 expect "予備でも長さを使い切れば落ちる" 1 6 "::error::予備の $m も取れなかった" "$eof
+$eof
+$eof
+$eof
+$eof
+$eof" --build-args "$work/args.txt" "$work/Containerfile"
+expect "予備に digest の物が無ければ、予備が持っていないと分けて出し、すぐ落ちる" 1 2 "::error::予備の $m が、この digest を持っていない" "$limit
+Error response from daemon: manifest unknown" --build-args "$work/args.txt" "$work/Containerfile"
+expect "--build-args でも、1 秒に 1 回の上限の断りは、同じ置き場で待って取り直す" 0 2 "::warning::" "toomanyrequests: Rate exceeded" --build-args "$work/args.txt" "$work/Containerfile"
+args_is "1 秒に 1 回の上限の時" ""
+if [ "$(sort -u "$work/calls.txt")" != "pull --quiet $a" ]; then
+  echo "NG: 1 秒に 1 回の上限の断りで、予備に替えた" >&2
+  cat "$work/calls.txt" >&2
+  fail=1
+fi
+expect "ECR Public の docker/library の外の image は、月の上限で断られても予備を持たずに落ちる" 1 1 "予備の置き場を使わない取り" "$limit" --build-args "$work/args.txt" "$work/upstream.env"
+total=3 expect "ECR Public の docker/library の外の image は、予備を持たずに落ちる" 1 3 "予備の置き場を使わない取り" "$eof
+$eof
+$eof" --build-args "$work/args.txt" "$work/upstream.env"
+# --build-args の無い取り（release で置いた image の取り直しなど）は、月の上限も今までどおり待って取り直す。
+expect "--build-args が無ければ、月の上限も同じ置き場で取り直す" 0 2 "::warning::" "$limit" "$work/Containerfile"
+expect "--build-args の file の名が無ければ断る" 2 0 "使い方" ok --build-args
 
 if [ "$fail" -ne 0 ]; then
   echo "pull-image.sh の試験に落ちた" >&2

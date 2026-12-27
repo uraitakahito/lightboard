@@ -5,6 +5,7 @@
 ## Unreleased
 
 - 紋の看板の mark の読みを、今の GitHub の Octicons（`icons/mark-github-24.svg`・`-16.svg`）が読める形に広げた: 塗りの規則は属性の `fill-rule` の `evenodd` に加えて `nonzero`（書かない時の規則）を読み、画面も同じ規則（巻き数）で塗る。path の命令に弧（A）と S を足した（弧の旗を `01` と詰めて書いた物も読む）。前は evenodd と M・L・H・V・C・Z だけを読み、今の Octicons は「塗りの規則が evenodd でない」で読まなかった。守りは緩めず、`style` で書いた塗りの規則と path ごとに違う規則は読まない。`GET /api/github-mark` の JSON に `fill`（`evenodd`・`nonzero`）を足した。説明書の「GitHub の mark」は今の `icons/mark-github-24.svg` を名指す（roster の t-c53r。前は無い `mark-github.svg` を名指していた）
+- CI と release の image の build で、元の image（`public.ecr.aws/docker/library/rust`）を ECR Public が送り元の IP の月の上限（`toomanyrequests: Data limit exceeded`。GitHub の runner は IP を共用し、待っても直らない）で断った時と、取り直しを使い切った時に、同じ digest を予備の `mirror.gcr.io/library/rust` から取って build するようにした（`ci/pull-image.sh --build-args`。docker build に `--build-context` で渡す）。前は待って取り直すだけで、上限に届いた runner では落ちていた。上流の要る版と動かし方（設定・image）は変わらない（roster の t-8z27）
 
 ## 1.28.0
 
