@@ -35,6 +35,7 @@ ci/docs-shots.sh   # starts the docs-shots workflow on main and, when it finishe
 ```
 
 - It runs the same setup as the e2e tests (released upstreams with throwaway databases, and lightboard from the same commit, opened in Chromium). The records are in `e2e/tests/shots.setup.ts` and the screens to take are in `e2e/tests/docs.shots.ts`.
+- The script waits for the run with `roster watch run <run id>` when `roster` is installed (60 minutes at most; if the run does not pass, it stops without placing shots and prints the `--run <run id>` command), and with `gh run watch` otherwise. It can take tens of minutes, so roster members start it in the background of Bash and look at the diff when they are woken up.
 - PRs that change these files also run the workflow and keep the shots in the artifact `docs-shots`. `ci/docs-shots.sh --run <run id>` puts the shots from such a run in place.
 - Before committing, open each image and check it: no local paths, real names, people's names or conversation text, and nothing broken.
 

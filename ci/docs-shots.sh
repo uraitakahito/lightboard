@@ -2,6 +2,7 @@
 # 説明書（docs/）の画面の写しを撮り直す: workflow docs-shots を起こし、終わるのを待ち、artifact の写し（WebP）を
 # docs/src/images/（日本語）と docs/en/images/（英語）に置く。あとは差分を見て PR にする（docs/src/development.md の「画面の写しを撮り直す」）。
 # 撮るのは CI（上流の binary が arm64 の Linux なので、手元の Mac では撮れない）。要る物: gh（この repo に workflow を起こせる login）。
+# 回の終わりは、roster が在れば roster watch run で、無ければ gh run watch で待つ（どちらも数十分かかりうる。roster のメンバーは裏で起こす）。
 # 使い方: ci/docs-shots.sh [<ref>]   ref の既定は main（その commit の画面を撮る）
 #         ci/docs-shots.sh --run <回の id>   もう終わった回（PR で動いた回など）の写しを取って置くだけ
 set -euo pipefail
@@ -25,7 +26,18 @@ else
   done
   [ -n "$run" ] || { echo "起こした回（印 $mark）が一覧に出ない（gh run list --workflow docs-shots.yml で見る）" >&2; exit 1; }
   echo "回: https://github.com/$repo/actions/runs/$run"
-  gh run watch "$run" --repo "$repo" --exit-status >/dev/null
+  # 待つ。roster が在る所（roster のメンバー）は roster watch run で待つ（上限があり、取り消しの訳を分け、
+  # runner の付かない取り消しは流し直す。roster の決まりは gh run watch で待たない）。無い所は gh run watch で待つ。
+  if command -v roster >/dev/null 2>&1; then
+    code=0
+    roster watch run "$run" --repo "$repo" || code=$?
+    if [ "$code" -ne 0 ]; then
+      echo "回が通ったのを見ていないので、写しを置いていない（roster watch run の終了コード $code）。まだ動いているなら、終わってから ci/docs-shots.sh --run $run で置く" >&2
+      exit "$code"
+    fi
+  else
+    gh run watch "$run" --repo "$repo" --exit-status >/dev/null
+  fi
 fi
 
 echo "撮った commit: $(gh run view "$run" --repo "$repo" --json headSha,headBranch --jq '.headSha + "（" + .headBranch + "）"')"

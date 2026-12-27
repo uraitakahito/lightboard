@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- 説明書の写しの撮り直し（`ci/docs-shots.sh`）は、`roster` が在れば回の終わりを `roster watch run` で待つ（上限があり、取り消しの訳を分け、runner の付かない取り消しは流し直す。前は `gh run watch` で、roster の決まりの外だった）。通らなければ写しを置かずに止まる。`roster` が無い所は今までどおり `gh run watch`。画面・上流の要る版・動かし方（設定・image）は変わらない（roster の t-wwfw）
+
 ## 1.29.0
 
 現況の GitHub の台座と紋の看板を、輪の奥の CEO の上の空へ移し、看板を遠くても 24px で描き、mark の読みを今の GitHub の Octicons に合わせた版（roster の t-c53r。CEO が選んだ confirm-6 の案 D）と、現況から CI の板を消した版（t-kjxc）と、段の縁を島の外へ広げ、明るい縁と厚みの帯にした版（t-nast。CEO の承認・plan-20）。上流の要る版は 1.28.0 と同じ。動かし方（設定・image）は変わらない（`LIGHTBOARD_GITHUB_MARK_FILE` には、今の Octicons の `icons/mark-github-24.svg` をそのまま置ける）。`GET /api/github-mark` の JSON に `fill` が足された。説明書の写し（日英）は docs-shots の回 52077685540 で撮り直した。
