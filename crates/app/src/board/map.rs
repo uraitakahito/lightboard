@@ -1982,7 +1982,8 @@ fn card_text(
 }
 
 /// 線の札の置き場: 粒 `bead` のまわりの 6 か所（名札の置き場と同じ順）から、描く枠 `frame` の内で、板と名札（`avoid`）に
-/// 掛からない所。どこも掛かるなら、掛かる数のいちばん少ない所（札はその上に乗る）。
+/// 掛からない所。どこも掛かるなら、粒から札の高さ 1 つ分・2 つ分（と間 8）離した 6 か所も同じ順に試す（混んだ所で、名札に重ねない。
+/// t-nast brief-178 の (c)）。それでも無ければ、近い 6 か所のうち掛かる数のいちばん少ない所（札はその上に乗る）。
 fn card_spot(bead: Pos2, size: Vec2, avoid: &[Rect], frame: Rect) -> Rect {
     let fit = |rect: Rect| {
         let shift = vec2(
@@ -1992,11 +1993,12 @@ fn card_spot(bead: Pos2, size: Vec2, avoid: &[Rect], frame: Rect) -> Rect {
         rect.translate(shift)
     };
     let hits = |rect: &Rect| avoid.iter().filter(|other| other.intersects(*rect)).count();
-    let spots = spots(bead, 10.0, size).map(fit);
-    spots
+    let rings = [0.0, 1.0, 2.0].map(|far| spots(bead, 10.0 + (size.y + 8.0) * far, size).map(fit));
+    rings
         .iter()
+        .flatten()
         .find(|rect| hits(rect) == 0)
-        .or_else(|| spots.iter().min_by_key(|rect| hits(rect)))
+        .or_else(|| rings[0].iter().min_by_key(|rect| hits(rect)))
         .copied()
         .unwrap_or_else(|| Rect::from_min_size(bead, size))
 }
@@ -2848,7 +2850,7 @@ mod tests {
     }
 
     #[test]
-    fn 線の札は板と名札に掛からない所に置き_どこも掛かれば掛かる数の少ない所() {
+    fn 線の札は板と名札に掛からない所に置き_近くが掛かれば離し_どこも掛かれば掛かる数の少ない所() {
         let frame = Rect::from_min_size(pos2(0.0, 0.0), vec2(1000.0, 800.0));
         let bead = pos2(500.0, 400.0);
         let size = vec2(200.0, 100.0);
@@ -2856,9 +2858,13 @@ mod tests {
         assert_eq!(free, spots(bead, 10.0, size)[0], "右上から");
         let blocked = card_spot(bead, size, &[free], frame);
         assert!(!blocked.intersects(free));
+        // 近い 6 か所がみな掛かれば、離した所に（名札に重ねない）。
         let all = spots(bead, 10.0, size);
-        let mut avoid: Vec<Rect> = all.to_vec();
-        avoid.push(all[0]);
+        let farther = card_spot(bead, size, &all, frame);
+        assert!(!all.iter().any(|rect| rect.intersects(farther)), "離した所");
+        assert!(frame.contains_rect(farther));
+        // 離した所もみな掛かれば、近い 6 か所のうち掛かる数の少ない所。
+        let avoid = [frame, all[0]];
         assert_eq!(
             card_spot(bead, size, &avoid, frame),
             all[1],
