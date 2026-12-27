@@ -2,7 +2,9 @@
 
 版ごとに、画面と、上流（castlist・artifact-shelf・message-records・actions-stopwatch。1.16.1 までは four-keys も）の要る版と、動かし方（設定・image）が変わったかを書く。release の workflow は、tag の版の節（`## <版>`）が無いと何も出さない（`ci/check-release-version.sh`）。出す前の変更は `## Unreleased` の節に書き、出す時にその節を版の節にする。
 
-## Unreleased
+## 1.29.0
+
+現況の GitHub の台座と紋の看板を、輪の奥の CEO の上の空へ移し、看板を遠くても 24px で描き、mark の読みを今の GitHub の Octicons に合わせた版（roster の t-c53r。CEO が選んだ confirm-6 の案 D）と、現況から CI の板を消した版（t-kjxc）。上流の要る版は 1.28.0 と同じ。動かし方（設定・image）は変わらない（`LIGHTBOARD_GITHUB_MARK_FILE` には、今の Octicons の `icons/mark-github-24.svg` をそのまま置ける）。`GET /api/github-mark` の JSON に `fill` が足された。説明書の写し（日英）は docs-shots の回 RUNID で撮り直した。
 
 - 現況から CI の板（「CI（直近 3 時間）」。走っている・落ちた・みなでの数・CI の記録の時刻・記録の在る repo・run の行）を消した（狭い窓の図の下の一覧からも）。下の板はメンバーと片付いた物の 2 枚で、窓の幅を等しく分ける。CI の記録は今までどおり読み、GitHub の台座と時系列が使う（設定も上流の要る版も変わらない）。前の版が覚えた CI の板のたたみ方は捨てる（roster の t-kjxc。CEO の承認）
 - 現況の GitHub の台座と紋の看板を、輪の手前の床から、輪の並びの奥の CEO の印より上の空へ移した（外のクラウドはインターネットの向こうに在るので。roster の t-c53r。CEO が選んだ案）。CI の記録が在る時は、最初の目に看板の頭まで収める（全体がわずかに小さく写る）
