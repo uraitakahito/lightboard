@@ -398,9 +398,9 @@ fn head(ui: &mut Ui, graph: &Graph, viewer: &mut Viewer, cut: bool) {
             ),
         }
         match &graph.ci {
-            Some(Section::Ready(ci)) => records(ui, ci),
-            Some(Section::Failed(why)) => {
-                warn(ui, t_with("network-ci-unread", [("why", text(why).into())]));
+            Some(section @ Section::Ready(ci)) => records(ui, ci, &health(section)),
+            Some(section) => {
+                warn(ui, health(section).text);
             }
             None => {
                 note(ui, t("network-ci-unset"));
@@ -448,7 +448,26 @@ fn warn(ui: &mut Ui, text: String) {
 }
 
 /// CI の記録が、どこまで在るか（重ねると、repo ごと）。
-fn records(ui: &mut Ui, ci: &Ci) {
+/// CI の記録の様子: 字と、良いか（良くない時は注意の色で出す）と、repo ごとの取れた所（重ねた時に出す）。時系列の欄と、
+/// 現況の台座の 1 行（roster の t-kjxc。CEO が選んだ (a)）が、同じ判じと字を使う。
+pub(crate) struct Health {
+    pub text: String,
+    pub fine: bool,
+    pub repos: Vec<String>,
+}
+
+/// CI の記録の様子。読めない時は、読めない訳を字にする。
+pub(crate) fn health(section: &Section<Ci>) -> Health {
+    let ci = match section {
+        Section::Ready(ci) => ci,
+        Section::Failed(why) => {
+            return Health {
+                text: t_with("network-ci-unread", [("why", text(why).into())]),
+                fine: false,
+                repos: Vec::new(),
+            };
+        }
+    };
     let until = ci.until.map(clock::short);
     let (state, fine) = match (ci.state, until) {
         (State::Stopped, Some(until)) => (
@@ -475,12 +494,7 @@ fn records(ui: &mut Ui, ci: &Ci) {
             (t_with("network-ci-until", [("until", until.into())]), true)
         }
     };
-    let color = if fine {
-        colors(ui).mute
-    } else {
-        colors(ui).warn
-    };
-    let repos: Vec<String> = ci
+    let repos = ci
         .repos
         .iter()
         .map(|repo| {
@@ -491,8 +505,21 @@ fn records(ui: &mut Ui, ci: &Ci) {
             }
         })
         .collect();
-    ui.label(RichText::new(state).small().color(color))
-        .on_hover_text(repos.join("\n"));
+    Health {
+        text: state,
+        fine,
+        repos,
+    }
+}
+
+fn records(ui: &mut Ui, ci: &Ci, health: &Health) {
+    let color = if health.fine {
+        colors(ui).mute
+    } else {
+        colors(ui).warn
+    };
+    ui.label(RichText::new(&health.text).small().color(color))
+        .on_hover_text(health.repos.join("\n"));
     if let Some(since) = ci.since.map(clock::short) {
         note(ui, t_with("network-ci-from", [("since", since.into())]));
     }

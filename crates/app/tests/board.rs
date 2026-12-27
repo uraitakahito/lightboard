@@ -2029,3 +2029,148 @@ fn 広い窓の下の板は_右下の透かしの分を空け_上の板との隙
     }
     check(&harness, "たたんだ札");
 }
+
+/// CI の記録を `state` で読めた現況（repo 2 つ・run 1 つ）。`until` が無ければ、1 度も取れていない repo が在る。
+fn ci_board(state: State, until: Option<i64>) -> Board {
+    let run = Run {
+        repo: "example/garden".to_owned(),
+        run: 1,
+        attempt: 1,
+        workflow: ".github/workflows/test.yml".to_owned(),
+        status: "completed".to_owned(),
+        conclusion: Some("success".to_owned()),
+        url: "https://github.com/example/garden/actions/runs/1".to_owned(),
+        started: NOW - 12 * MINUTE,
+        ended: Some(NOW - 10 * MINUTE),
+        jobs_known: true,
+        seen: NOW,
+        running: vec![(NOW - 12 * MINUTE, Some(NOW - 10 * MINUTE))],
+        ..Run::default()
+    };
+    let repo = |name: &str| Repo {
+        name: name.to_owned(),
+        until,
+        since: None,
+        failures: 0,
+    };
+    let source = Source {
+        state,
+        state_since: None,
+        resumes: None,
+        repos: vec![repo("example/garden"), repo("example/pond")],
+        runs: vec![run],
+        truncated: false,
+    };
+    let window = Window {
+        from: NOW - 180 * MINUTE,
+        to: NOW,
+    };
+    let mut board = board();
+    board.ci = Some(Section::Ready(build(&source, window, NOW, [])));
+    board
+}
+
+/// CI の 1 行の札（読み上げの名が `text` を含む物。空なら「CI の記録」を含む物）の四角。現況には、ほかに CI の字は無い。
+fn ci_note(harness: &Harness<'_, App>, text: &str) -> Option<Rect> {
+    let text = if text.is_empty() {
+        "CI の記録"
+    } else {
+        text
+    };
+    let mut found = harness.query_all_by_label_contains(text);
+    found.next().map(|node| node.rect())
+}
+
+#[test]
+fn ci_を読めない時と止まった時だけ_台座の所に_1_行を出す() {
+    // roster の t-kjxc（CEO が選んだ (a)）: CI の板を消した後も、CI の記録の悪い様子は現況で分かるように。
+    let size = vec2(1440.0, 900.0);
+    let mut unread = board();
+    unread.ci = Some(Section::Failed(Text::new("upstream-slow")));
+    let at = NOW - 30 * MINUTE;
+    for (what, board, text) in [
+        ("読めない", unread, "CI の記録を読めません"),
+        (
+            "止まった",
+            ci_board(State::Stopped, Some(at)),
+            "で止まっています",
+        ),
+        (
+            "止まって取れていない",
+            ci_board(State::Stopped, None),
+            "収集が止まっています",
+        ),
+        (
+            "取れていない repo",
+            ci_board(State::Running, None),
+            "まだ 1 度も取れていない repo",
+        ),
+    ] {
+        let harness = opened_in(&board, Lang::Ja, size);
+        let note = ci_note(&harness, text);
+        let note = note.unwrap_or_else(|| panic!("{what}: 1 行が無い"));
+        // 板の間に在り、板にも名札にも重ならない。
+        for card in cards(&harness) {
+            assert!(
+                !card.intersects(note),
+                "{what}: 札 {note:?} が板 {card:?} に重なる"
+            );
+        }
+        for tag in harness.query_all_by_role(Kind::Link) {
+            let rect = tag.rect();
+            if cards(&harness)
+                .iter()
+                .any(|card| card.contains(rect.center()))
+            {
+                continue;
+            }
+            assert!(
+                !rect.intersects(note),
+                "{what}: 札 {note:?} が名札 {rect:?} に重なる"
+            );
+        }
+    }
+    // 走っている・待っている（再開の時刻の在る・無い）・測る repo が無い・設定が無い時は出さない（review-6 の提案 3）。
+    let with = |state: State, resumes: Option<i64>, repos: bool| {
+        let mut board = ci_board(state, Some(NOW));
+        if let Some(Section::Ready(ci)) = &mut board.ci {
+            ci.resumes = resumes;
+            if !repos {
+                ci.repos.clear();
+            }
+        }
+        board
+    };
+    for (what, board) in [
+        ("走っている", with(State::Running, None, true)),
+        ("待っている", with(State::Waiting, None, true)),
+        (
+            "再開を待つ",
+            with(State::Waiting, Some(NOW + 5 * MINUTE), true),
+        ),
+        ("測る repo が無い", with(State::Running, None, false)),
+        ("設定が無い", board()),
+    ] {
+        let harness = opened_in(&board, Lang::Ja, size);
+        assert_eq!(ci_note(&harness, ""), None, "{what}");
+    }
+}
+
+#[test]
+fn ci_の_1_行は長い訳でも狭い窓でも_板の間に収まる() {
+    let mut long = board();
+    let why = "upstream answered 503 Service Unavailable: ".repeat(8);
+    long.ci = Some(Section::Failed(Text::plain(why)));
+    for size in [vec2(1040.0, 700.0), vec2(1680.0, 1050.0)] {
+        let harness = opened_in(&long, Lang::Ja, size);
+        let note = ci_note(&harness, "CI の記録を読めません").expect("1 行が在る");
+        let window = harness.ctx.content_rect();
+        assert!(window.contains_rect(note), "{size:?}: {note:?}");
+        for card in cards(&harness) {
+            assert!(
+                !card.intersects(note),
+                "{size:?}: 札 {note:?} が板 {card:?} に重なる"
+            );
+        }
+    }
+}
