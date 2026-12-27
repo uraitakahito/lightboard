@@ -1089,11 +1089,11 @@ impl Map {
             + GAP * 2.0
             + buttons[0].y;
         let size = vec2(width, height) + Vec2::splat(PAD * 2.0);
-        let rect = card_spot(bead, size, avoid, view.rect);
+        let (rect, far) = card_spot(bead, size, avoid, view.rect);
         self.card_rect = Some(rect);
-        // 離した所に出した札へは、粒から細い引き線を引く（どの粒の札かを示し、カーソルの通り道にする）。
+        // 離した輪に出した札へは、粒から細い引き線を引く（どの粒の札かを示し、カーソルの通り道にする）。
         let end = rect.clamp(bead);
-        if bead.distance(end) > LEAD_FROM {
+        if far {
             painter.line_segment([bead, end], egui::Stroke::new(1.5, color));
             self.card_lead = Some((bead, end));
         }
@@ -1989,8 +1989,6 @@ fn card_text(
     }
 }
 
-/// 粒から札の端までがこれより離れれば、引き線を引く（近い 6 か所の札の角は、粒から 20px ほど）。
-const LEAD_FROM: f32 = 24.0;
 /// 引き線のまわりで、札を残す幅（片側）。
 const LEAD_REACH: f32 = 10.0;
 
@@ -2007,7 +2005,8 @@ fn on_card(at: Pos2, card: Option<Rect>, lead: Option<(Pos2, Pos2)>) -> bool {
 /// 線の札の置き場: 粒 `bead` のまわりの 6 か所（名札の置き場と同じ順）から、描く枠 `frame` の内で、板と名札（`avoid`）に
 /// 掛からない所。どこも掛かるなら、粒から札の高さ 1 つ分・2 つ分（と間 8）離した 6 か所も同じ順に試す（混んだ所で、名札に重ねない。
 /// t-nast brief-178 の (c)）。それでも無ければ、近い 6 か所のうち掛かる数のいちばん少ない所（札はその上に乗る）。
-fn card_spot(bead: Pos2, size: Vec2, avoid: &[Rect], frame: Rect) -> Rect {
+/// 返す 2 つ目は、離した輪から選んだか（その時だけ、粒から引き線を引く）。
+fn card_spot(bead: Pos2, size: Vec2, avoid: &[Rect], frame: Rect) -> (Rect, bool) {
     let fit = |rect: Rect| {
         let shift = vec2(
             (frame.left() - rect.left()).max(0.0) + (frame.right() - rect.right()).min(0.0),
@@ -2017,13 +2016,15 @@ fn card_spot(bead: Pos2, size: Vec2, avoid: &[Rect], frame: Rect) -> Rect {
     };
     let hits = |rect: &Rect| avoid.iter().filter(|other| other.intersects(*rect)).count();
     let rings = [0.0, 1.0, 2.0].map(|far| spots(bead, 10.0 + (size.y + 8.0) * far, size).map(fit));
-    rings
-        .iter()
-        .flatten()
-        .find(|rect| hits(rect) == 0)
-        .or_else(|| rings[0].iter().min_by_key(|rect| hits(rect)))
-        .copied()
-        .unwrap_or_else(|| Rect::from_min_size(bead, size))
+    let free = rings.iter().enumerate().find_map(|(ring, spots)| {
+        let rect = spots.iter().find(|rect| hits(rect) == 0)?;
+        Some((*rect, ring > 0))
+    });
+    free.or_else(|| {
+        let rect = rings[0].iter().min_by_key(|rect| hits(rect))?;
+        Some((*rect, false))
+    })
+    .unwrap_or_else(|| (Rect::from_min_size(bead, size), false))
 }
 
 /// 飛ぶ光の札 `rect` が、先に置いた札 `placed` のどれとも重ならないか（間を 4px 空ける）。
@@ -2877,24 +2878,27 @@ mod tests {
         let frame = Rect::from_min_size(pos2(0.0, 0.0), vec2(1000.0, 800.0));
         let bead = pos2(500.0, 400.0);
         let size = vec2(200.0, 100.0);
-        let free = card_spot(bead, size, &[], frame);
+        let (free, far) = card_spot(bead, size, &[], frame);
+        assert!(!far, "近い札には引き線を引かない");
         assert_eq!(free, spots(bead, 10.0, size)[0], "右上から");
-        let blocked = card_spot(bead, size, &[free], frame);
+        let (blocked, far) = card_spot(bead, size, &[free], frame);
         assert!(!blocked.intersects(free));
+        assert!(!far, "近い 6 か所の別の所も、引き線を引かない（review-89）");
         // 近い 6 か所がみな掛かれば、離した所に（名札に重ねない）。
         let all = spots(bead, 10.0, size);
-        let farther = card_spot(bead, size, &all, frame);
+        let (farther, far) = card_spot(bead, size, &all, frame);
+        assert!(far, "離した札には引き線を引く");
         assert!(!all.iter().any(|rect| rect.intersects(farther)), "離した所");
         assert!(frame.contains_rect(farther));
         // 離した所もみな掛かれば、近い 6 か所のうち掛かる数の少ない所。
         let avoid = [frame, all[0]];
         assert_eq!(
             card_spot(bead, size, &avoid, frame),
-            all[1],
+            (all[1], false),
             "掛かる数の少ない所"
         );
         // 描く枠の外へは出さない。
-        let edge = card_spot(pos2(990.0, 10.0), size, &[], frame);
+        let (edge, _) = card_spot(pos2(990.0, 10.0), size, &[], frame);
         assert!(frame.contains_rect(edge));
     }
 
