@@ -8,10 +8,11 @@
 //!
 //! CI の記録が無い（聞く先の設定が無い・読めない）時は、何も描かない。目の収め（`fitted`・`uncover`）には入れない（目が引いて
 //! 名札が詰まらないように）。
+use std::collections::HashMap;
 use std::f32::consts::TAU;
 
 use egui::{Align2, Color32, FontId, Painter, Pos2, Rect, Stroke, vec2};
-use lightboard_core::board::{Board, Member};
+use lightboard_core::board::{Board, Member, Work};
 use lightboard_core::graph::ci::Attempt;
 
 use super::plan::{Plan, role};
@@ -50,14 +51,34 @@ pub enum State {
 }
 
 impl State {
-    fn of(attempt: &Attempt) -> Self {
+    /// 試み 1 つの今。落ちたは core の決め（`failure`・`timed_out`・`startup_failure` と時間の上限）と同じ。取り消し・飛ばし
+    /// などは数えない（None）。
+    fn of(attempt: &Attempt) -> Option<Self> {
         if attempt.live {
-            return Self::Running;
+            return Some(Self::Running);
         }
         match attempt.conclusion.as_deref() {
-            Some("success") => Self::Passed,
-            _ => Self::Failed,
+            _ if attempt.hit_time_limit => Some(Self::Failed),
+            Some("success") => Some(Self::Passed),
+            Some("failure" | "timed_out" | "startup_failure") => Some(Self::Failed),
+            _ => None,
         }
+    }
+
+    /// 試みの組の今: workflow ごとに、数える試みのうち始まりのいちばん遅い物を取り、どれかが走っていれば走っている、
+    /// どれかが落ちていれば落ちた、みな通れば通った（1 つの PR で ci.yml と docs.yml が走る repo でも、ci の落ちを見落とさない）。
+    fn combined<'a>(attempts: impl Iterator<Item = &'a Attempt>) -> Option<Self> {
+        let mut latest: HashMap<&str, &Attempt> = HashMap::new();
+        for attempt in attempts.filter(|a| Self::of(a).is_some()) {
+            let slot = latest.entry(attempt.workflow.as_str()).or_insert(attempt);
+            if (attempt.start, attempt.attempt) > (slot.start, slot.attempt) {
+                *slot = attempt;
+            }
+        }
+        let states: Vec<Self> = latest.values().filter_map(|a| Self::of(a)).collect();
+        [Self::Running, Self::Failed, Self::Passed]
+            .into_iter()
+            .find(|state| states.contains(state))
     }
 
     fn color(self) -> Color32 {
@@ -141,12 +162,28 @@ fn pull_repo(url: &str) -> Option<String> {
     (pull == "pull").then(|| format!("{owner}/{repo}"))
 }
 
-fn is_release(attempt: &Attempt) -> bool {
-    attempt.event == "push"
-        && attempt
-            .branch
-            .as_deref()
-            .is_some_and(|b| b.starts_with('v'))
+/// tag の push の run の tag（`v` の後が数字の物だけ。`v1` の保守の branch や `vendor-…` は入れない）。
+fn release_tag(attempt: &Attempt) -> Option<&str> {
+    let tag = attempt
+        .branch
+        .as_deref()
+        .filter(|_| attempt.event == "push")?;
+    let digits = tag.strip_prefix('v')?;
+    let shaped = digits.starts_with(|c: char| c.is_ascii_digit())
+        && digits.contains('.')
+        && digits
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '+'));
+    shaped.then_some(tag)
+}
+
+/// release の柱の今の高さ（走っている間は低く、伸び縮みする）。
+fn pillar(live: bool, time: f32) -> f32 {
+    if live {
+        PILLAR_LIVE * (0.6 + 0.4 * (0.5 + 0.5 * (time * 0.4 * TAU).sin()))
+    } else {
+        PILLAR
+    }
 }
 
 impl Plinth {
@@ -168,26 +205,21 @@ impl Plinth {
         let count = ci.repos.len();
         let half = count.max(1) as f32 * BLOCK_GAP / 2.0 + 14.0;
         let first = center[0] - count.saturating_sub(1) as f32 * BLOCK_GAP / 2.0;
-        let latest = |repo: &str| {
-            let runs = ci.attempts.iter().filter(|a| a.repo == repo);
-            if runs.clone().any(|a| a.live) {
-                return Some(State::Running);
-            }
-            runs.filter(|a| a.end.is_some())
-                .max_by_key(|a| a.end)
-                .map(State::of)
-        };
+        let latest = |repo: &str| State::combined(ci.attempts.iter().filter(|a| a.repo == repo));
         let now = board.now;
-        let merged: Vec<(&str, String)> = board
+        let merged: Vec<&Work> = board
             .work
             .ready()
             .map(|done| &done.recent[..])
             .unwrap_or_default()
             .iter()
             .filter(|w| w.kind == "merged" && now - w.at < WINDOW)
-            .filter_map(|w| Some((w.key.as_str(), pull_repo(w.target.as_deref()?)?)))
-            .filter(|(_, repo)| ci.repos.iter().any(|r| r.name == *repo))
+            .filter(|w| {
+                let repo = w.target.as_deref().and_then(pull_repo);
+                repo.is_some_and(|repo| ci.repos.iter().any(|r| r.name == repo))
+            })
             .collect();
+        let merged_repo = |w: &Work| w.target.as_deref().and_then(pull_repo);
         let blocks: Vec<Block> = ci
             .repos
             .iter()
@@ -196,7 +228,10 @@ impl Plinth {
                 repo: repo.name.clone(),
                 at: [first + k as f32 * BLOCK_GAP, center[1] + BLOCK, center[2]],
                 state: latest(&repo.name),
-                merged: merged.iter().filter(|(_, r)| *r == repo.name).count(),
+                merged: merged
+                    .iter()
+                    .filter(|w| merged_repo(w).as_deref() == Some(&repo.name))
+                    .count(),
             })
             .collect();
         let block = |repo: &str| blocks.iter().find(|b| b.repo == repo).map(|b| b.at);
@@ -211,45 +246,64 @@ impl Plinth {
         keys.sort_unstable();
         keys.dedup();
         for key in keys {
-            let pr = ci.attempts.iter().filter(|a| a.event == "pull_request");
-            let Some(run) = pr
-                .filter(|a| a.key.as_deref() == Some(key))
-                .max_by_key(|a| a.start)
-            else {
+            // Key の PR の run のうち、いちばん新しい物の repo の、workflow ごとの最新をまとめた今。
+            let of_key = |a: &&Attempt| a.event == "pull_request" && a.key.as_deref() == Some(key);
+            let Some(newest) = ci.attempts.iter().filter(of_key).max_by_key(|a| a.start) else {
                 continue;
             };
-            let Some(to) = block(&run.repo) else { continue };
+            let same = ci
+                .attempts
+                .iter()
+                .filter(of_key)
+                .filter(|a| a.repo == newest.repo);
+            let (Some(to), Some(state)) = (block(&newest.repo), State::combined(same)) else {
+                continue;
+            };
             let top = [to[0], to[1] + BLOCK, to[2]];
             runs.extend(owners(key).into_iter().map(|from| Link {
                 from,
                 to: top,
-                state: State::of(run),
+                state,
             }));
         }
         let mut merges = Vec::new();
-        for (key, repo) in &merged {
-            let Some(at) = block(repo) else { continue };
+        for work in &merged {
+            let Some(at) = merged_repo(work).and_then(|repo| block(&repo)) else {
+                continue;
+            };
             let from = [at[0], at[1] + BLOCK, at[2]];
-            merges.extend(
-                owners(&key.to_ascii_lowercase())
-                    .into_iter()
-                    .map(|to| Link {
-                        from,
-                        to,
-                        state: State::Passed,
-                    }),
-            );
+            // merge したセッション（記録の送り手）へ。今居なければ、Key を受け持つ者へ。
+            let by = work.by.as_deref().and_then(|by| {
+                let n = members.iter().position(|m| m.name == by)?;
+                spots.get(n).copied().flatten()
+            });
+            let to = by.map_or_else(|| owners(&work.key.to_ascii_lowercase()), |at| vec![at]);
+            merges.extend(to.into_iter().map(|to| Link {
+                from,
+                to,
+                state: State::Passed,
+            }));
         }
-        let releases = ci
+        // (repo, tag) ごとに 1 本（tag の push で release.yml と docs.yml が走っても、流し直しても重ねない）。落ちた release は
+        // 柱を立てない（「Released」と読めないように）。
+        let mut tags: Vec<(&str, &str)> = ci
             .attempts
             .iter()
-            .filter(|a| is_release(a))
-            .filter_map(|a| {
-                let at = block(&a.repo)?;
-                Some(Release {
+            .filter_map(|a| Some((a.repo.as_str(), release_tag(a)?)))
+            .collect();
+        tags.sort_unstable();
+        tags.dedup();
+        let releases = tags
+            .into_iter()
+            .filter_map(|(repo, tag)| {
+                let runs = ci.attempts.iter();
+                let runs = runs.filter(|a| a.repo == repo && release_tag(a) == Some(tag));
+                let state = State::combined(runs)?;
+                let at = block(repo)?;
+                (state != State::Failed).then(|| Release {
                     base: [at[0], at[1] + BLOCK, at[2]],
-                    tag: a.branch.clone().unwrap_or_default(),
-                    live: a.live,
+                    tag: tag.to_owned(),
+                    live: state == State::Running,
                 })
             })
             .collect();
@@ -376,12 +430,7 @@ impl Plinth {
         }
         for release in &self.releases {
             let base = release.base;
-            let grow = if release.live {
-                PILLAR_LIVE * (0.6 + 0.4 * (0.5 + 0.5 * (time * 0.4 * TAU).sin()))
-            } else {
-                PILLAR
-            };
-            let top = [base[0], base[1] + grow, base[2]];
+            let top = [base[0], base[1] + pillar(release.live, time), base[2]];
             scene
                 .beams
                 .push(beam(base, top, 2.0, Ink::new(SHIP, 0.8, 2.0)));
@@ -394,25 +443,22 @@ impl Plinth {
         }
     }
 
-    /// 塊の札と release の札。板（`rects`）・名札（`avoid`）・置いた札に重なる札は出さない。出なかった塊の札は、カーソルを
-    /// 合わせた（`hover`）時だけ出す。
+    /// 塊の札と release の札。板（`rects`）・名札と段の名（`avoid`）・置いた札に重なる札は出さない（[`free`]）。出なかった
+    /// 塊の札は、カーソルを合わせた（`hover`）時だけ出す。`time` は柱の高さを決める動きの時刻（[`Self::scene`] と同じ）。
     pub fn labels(
         &self,
         painter: &Painter,
         view: &View,
-        rects: &[Rect],
-        avoid: &[Rect],
+        [rects, avoid]: [&[Rect]; 2],
         hover: Option<Pos2>,
+        time: f32,
     ) {
         let mut placed: Vec<Rect> = Vec::new();
         let font = FontId::proportional(11.5);
         let mut put = |at: Pos2, text: String, color: Color32, force: bool| {
             let galley = painter.layout_no_wrap(text, font.clone(), INK);
             let rect = Align2::LEFT_CENTER.anchor_size(at, galley.size());
-            let blocked = rects.iter().any(|r| r.intersects(rect.expand(4.0)))
-                || avoid.iter().any(|r| r.intersects(rect.expand(2.0)))
-                || placed.iter().any(|r| r.intersects(rect.expand(2.0)));
-            if blocked && !force {
+            if !force && !free(rect, rects, avoid, &placed) {
                 return false;
             }
             placed.push(rect);
@@ -438,7 +484,8 @@ impl Plinth {
             }
         }
         for release in &self.releases {
-            let top = [release.base[0], release.base[1] + PILLAR, release.base[2]];
+            let height = pillar(release.live, time);
+            let top = [release.base[0], release.base[1] + height, release.base[2]];
             let Some(on) = view.place(top) else { continue };
             let tag = release.tag.as_str();
             let text = if release.live {
@@ -457,6 +504,15 @@ impl Plinth {
             }
         }
     }
+}
+
+/// 札の四角が空いた所か: 板から 4px・名札と段の名と置いた札から 2px 離れている。
+fn free(rect: Rect, rects: &[Rect], avoid: &[Rect], placed: &[Rect]) -> bool {
+    !rects.iter().any(|r| r.intersects(rect.expand(4.0)))
+        && !avoid
+            .iter()
+            .chain(placed)
+            .any(|r| r.intersects(rect.expand(2.0)))
 }
 
 /// 塊の札の字（`lightboard · CI running · 2 merged`。日英とも英字）。
@@ -737,7 +793,7 @@ mod tests {
         }
     }
 
-    fn plinth(members: &[Member], board: &Board) -> Plinth {
+    fn built(members: &[Member], board: &Board) -> Plinth {
         let plan = plan(members, &[]);
         let spots: Vec<Option<Point>> = plan.spots.iter().copied().map(Some).collect();
         Plinth::of(&plan, members, &spots, board)
@@ -748,7 +804,7 @@ mod tests {
         let members = members();
         let mut board = board(&members);
         board.ci = None;
-        let plinth = plinth(&members, &board);
+        let plinth = built(&members, &board);
         assert_eq!(plinth, Plinth::default());
         let mut scene = Scene::default();
         plinth.scene(&mut scene, 0.0);
@@ -758,7 +814,7 @@ mod tests {
     #[test]
     fn 測る_repo_を一覧の順に並べ_色は_ci_の今() {
         let members = members();
-        let plinth = plinth(&members, &board(&members));
+        let plinth = built(&members, &board(&members));
         let names: Vec<&str> = plinth.blocks.iter().map(|b| b.repo.as_str()).collect();
         assert_eq!(
             names,
@@ -797,7 +853,7 @@ mod tests {
         let members = members();
         let board = board(&members);
         let plan = plan(&members, &[]);
-        let plinth = plinth(&members, &board);
+        let plinth = built(&members, &board);
         let top = |name: &str| {
             let at = plinth
                 .blocks
@@ -828,7 +884,7 @@ mod tests {
     fn merge_の返りは_3_時間の内で測る_repo_の物だけ() {
         let members = members();
         let plan = plan(&members, &[]);
-        let plinth = plinth(&members, &board(&members));
+        let plinth = built(&members, &board(&members));
         assert_eq!(plinth.merges.len(), 2);
         assert!(plinth.merges.iter().all(|l| l.to == plan.spots[1]));
         let web = plinth
@@ -849,7 +905,7 @@ mod tests {
     #[test]
     fn release_は_v_で始まる_branch_の_push_で_柱と星を立てる() {
         let members = members();
-        let plinth = plinth(&members, &board(&members));
+        let plinth = built(&members, &board(&members));
         assert_eq!(plinth.releases.len(), 1);
         let release = &plinth.releases[0];
         assert_eq!(release.tag, "v1.2.0");
@@ -877,5 +933,157 @@ mod tests {
             ..block
         };
         assert_eq!(block_text(&quiet), "web");
+    }
+
+    fn with(mut attempt: Attempt, workflow: &str, conclusion: Option<&str>) -> Attempt {
+        attempt.workflow = format!(".github/workflows/{workflow}");
+        if attempt.end.is_some() {
+            attempt.conclusion = conclusion.map(str::to_owned);
+        }
+        attempt
+    }
+
+    /// web だけを測り、試みを `attempts` にした現況。
+    fn web_board(members: &[Member], attempts: Vec<Attempt>) -> Board {
+        let mut board = board(members);
+        if let Some(Section::Ready(ci)) = board.ci.as_mut() {
+            ci.repos.truncate(1);
+            ci.attempts = attempts;
+        }
+        board
+    }
+
+    #[test]
+    fn 弧と塊の色は_workflow_ごとの最新をまとめ_どれかが落ちていれば落ちた() {
+        let members = members();
+        let pr = |start: i64, workflow: &str, conclusion: &str| {
+            let run = attempt(
+                "web",
+                "pull_request",
+                "app-1/impl",
+                Some("app-1"),
+                NOW - start * MINUTE,
+                Some(NOW - (start - 2) * MINUTE),
+                true,
+            );
+            with(run, workflow, Some(conclusion))
+        };
+        // ci.yml が落ち、後から始まった docs.yml が通った。
+        let board = web_board(
+            &members,
+            vec![pr(20, "ci.yml", "failure"), pr(10, "docs.yml", "success")],
+        );
+        let plinth = built(&members, &board);
+        assert_eq!(plinth.blocks[0].state, Some(State::Failed));
+        assert_eq!(plinth.runs[0].state, State::Failed);
+        // ci.yml を流し直して通れば、通った。
+        let board = web_board(
+            &members,
+            vec![
+                pr(20, "ci.yml", "failure"),
+                pr(10, "docs.yml", "success"),
+                pr(5, "ci.yml", "success"),
+            ],
+        );
+        let plinth = built(&members, &board);
+        assert_eq!(plinth.blocks[0].state, Some(State::Passed));
+        assert_eq!(plinth.runs[0].state, State::Passed);
+    }
+
+    #[test]
+    fn 取り消しと飛ばしは数えず_一つ前の終わった試みを見る() {
+        let members = members();
+        let pr = |start: i64, conclusion: &str| {
+            let run = attempt(
+                "web",
+                "pull_request",
+                "app-1/impl",
+                Some("app-1"),
+                NOW - start * MINUTE,
+                Some(NOW - (start - 2) * MINUTE),
+                true,
+            );
+            with(run, "ci.yml", Some(conclusion))
+        };
+        let board = web_board(
+            &members,
+            vec![pr(30, "success"), pr(10, "cancelled"), pr(5, "skipped")],
+        );
+        assert_eq!(
+            built(&members, &board).blocks[0].state,
+            Some(State::Passed)
+        );
+        // 取り消しだけなら、run が無いのと同じ（灰で、弧は引かない）。
+        let board = web_board(&members, vec![pr(10, "cancelled")]);
+        let plinth = built(&members, &board);
+        assert_eq!(plinth.blocks[0].state, None);
+        assert!(plinth.runs.is_empty());
+    }
+
+    #[test]
+    fn merge_の返りは_merge_したセッションへ_居なければ受け持つ者へ() {
+        let members = members();
+        let plan = plan(&members, &[]);
+        let mut board = board(&members);
+        if let Section::Ready(work) = &mut board.work {
+            work.recent = vec![Work {
+                by: Some("lead.1".to_owned()),
+                ..merged("APP-1", "web", 5 * MINUTE)
+            }];
+        }
+        let plinth = built(&members, &board);
+        let to: Vec<Point> = plinth.merges.iter().map(|l| l.to).collect();
+        assert_eq!(to, [plan.spots[2]]);
+        if let Section::Ready(work) = &mut board.work {
+            work.recent[0].by = Some("gone.1".to_owned());
+        }
+        let plinth = super::Plinth::of(
+            &plan,
+            &members,
+            &plan.spots.iter().copied().map(Some).collect::<Vec<_>>(),
+            &board,
+        );
+        let to: Vec<Point> = plinth.merges.iter().map(|l| l.to).collect();
+        assert_eq!(to, [plan.spots[1]]);
+    }
+
+    #[test]
+    fn release_は_repo_と_tag_ごとに_1_本で_落ちた物と_v_の後が数字でない_branch_は立てない() {
+        let members = members();
+        let push = |branch: &str, workflow: &str, end: Option<i64>, conclusion: &str| {
+            let run = attempt("web", "push", branch, None, NOW - 9 * MINUTE, end, true);
+            with(run, workflow, Some(conclusion))
+        };
+        let done = Some(NOW - 2 * MINUTE);
+        let board = web_board(
+            &members,
+            vec![
+                push("v1.3.0", "release.yml", done, "success"),
+                push("v1.3.0", "docs.yml", None, "success"),
+                push("v1.2.9", "release.yml", done, "failure"),
+                push("v1", "ci.yml", done, "success"),
+                push("vendor-x", "ci.yml", done, "success"),
+            ],
+        );
+        let plinth = built(&members, &board);
+        let releases: Vec<(&str, bool)> = plinth
+            .releases
+            .iter()
+            .map(|r| (r.tag.as_str(), r.live))
+            .collect();
+        assert_eq!(releases, [("v1.3.0", true)]);
+    }
+
+    #[test]
+    fn 札は板と名札と段の名と置いた札に重なる所に置かない() {
+        let at = |x: f32, y: f32| Rect::from_min_size(egui::pos2(x, y), egui::vec2(60.0, 14.0));
+        let label = at(100.0, 100.0);
+        assert!(free(label, &[], &[], &[]));
+        // 板からは 4px、名札・段の名・置いた札からは 2px 離す。
+        assert!(!free(label, &[at(163.0, 100.0)], &[], &[]));
+        assert!(free(label, &[at(165.0, 100.0)], &[], &[]));
+        assert!(!free(label, &[], &[at(161.0, 100.0)], &[]));
+        assert!(free(label, &[], &[at(163.0, 100.0)], &[]));
+        assert!(!free(label, &[], &[], &[at(140.0, 108.0)]));
     }
 }

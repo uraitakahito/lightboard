@@ -241,11 +241,17 @@ impl Map {
         // 名札は、板と、立体と、Director の段の灯を避ける。段の名は、名札と板を避ける。
         let lamps = self.lamps(&view, members, board);
         let (on_tag, placed) = self.write(ui, &painter, &view, tags, (rects, &lamps), follow);
-        self.tiers(&painter, &view, &placed);
-        // GitHub の台座の札は、名札と板を避ける（出なかった塊の札は、カーソルを合わせた時に出す）。
+        let tier_names = self.tiers(&painter, &view, &placed);
+        // GitHub の台座の札は、名札と段の名と板を避ける（出なかった塊の札は、カーソルを合わせた時に出す）。
         let pointer = response.hover_pos().filter(|_| !response.dragged());
+        let named: Vec<Rect> = placed.iter().chain(&tier_names).copied().collect();
+        let moving = if self.still {
+            0.0
+        } else {
+            (time % 3600.0) as f32
+        };
         self.plinth(members, board)
-            .labels(&painter, &view, rects, &placed, pointer);
+            .labels(&painter, &view, [rects, &named], pointer, moving);
         // 選んだ道の字は、名札の上に（名札に隠れないように、地を敷いて）。
         if let Some(route) = shown.as_ref().and_then(|shown| shown.picked) {
             self.steps(&painter, &view, route, rects);
@@ -1474,10 +1480,12 @@ impl Map {
 
     /// 段の名（組織の段が在る時だけ）: 段ごとに、いちばん右の輪の右の縁に。そこが `placed` の字と板か、メンバーの形に
     /// 重なるなら、いちばん左の輪の左の縁、輪の手前の縁の順に試し、どこも重なれば描かない。
-    fn tiers(&self, painter: &Painter, view: &View, placed: &[Rect]) {
+    /// 段の名を描き、置いた四角を返す。
+    fn tiers(&self, painter: &Painter, view: &View, placed: &[Rect]) -> Vec<Rect> {
         const GAP: f32 = 12.0;
+        let mut drawn = Vec::new();
         if !self.plan.hubs.iter().any(|hub| hub.director) {
-            return;
+            return drawn;
         }
         let shapes: Vec<Pos2> = self
             .spots
@@ -1514,8 +1522,10 @@ impl Map {
             };
             if let Some(rect) = spots.into_iter().flatten().find(free) {
                 painter.galley(rect.min, text, MUTE);
+                drawn.push(rect);
             }
         }
+        drawn
     }
 
     /// 指の下のメンバー（いちばん近い者）。
