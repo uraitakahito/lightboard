@@ -1,4 +1,4 @@
-//! 現況のまわりの一覧: 人を待っている物・メンバーの待ち・今の流れ・CI・片付いた物。どの行も、押すとその物へ移る。
+//! 現況のまわりの一覧: 人を待っている物・メンバーの待ち・今の流れ・片付いた物。どの行も、押すとその物へ移る。
 use std::collections::HashMap;
 
 use egui::{
@@ -8,7 +8,6 @@ use egui::{
 use lightboard_core::board::{Board, Flow, Hop, Member, Pace, Task, Turn, Wait, Work};
 use lightboard_core::clock;
 use lightboard_core::exchanges::Holder;
-use lightboard_core::graph::ci::Attempt;
 use lightboard_core::links::Links;
 use lightboard_core::number::count;
 use lightboard_core::org::Tier;
@@ -28,7 +27,6 @@ use super::waits;
 use crate::i18n::{lasted, t, t_with, text};
 use crate::link::{Follow, act};
 use crate::network::stage::Role;
-use crate::network::{describe, records};
 use crate::pages::{verdict_color, verdict_name};
 use crate::parts::{heading, note};
 use crate::task;
@@ -37,8 +35,6 @@ use crate::theme::colors;
 
 /// 新しい行の地を光らせる長さ（秒）。
 pub const GLOW: f64 = 6.0;
-/// CI の行の数。
-const CHECKS: usize = 20;
 
 pub struct Lists<'a> {
     pub board: &'a Board,
@@ -232,17 +228,6 @@ impl<'a> Lists<'a> {
         })
     }
 
-    /// CI の数の字（設定に無い・読めなければ `None`）。
-    pub fn check_numbers(&self) -> Option<String> {
-        let ci = self.board.ci.as_ref()?.ready()?;
-        let live = ci.attempts.iter().filter(|attempt| attempt.live).count();
-        let failed = ci.attempts.iter().filter(|a| a.failed_at.is_some()).count();
-        Some(t_with(
-            "board-ci-short",
-            [("live", live.into()), ("failed", failed.into())],
-        ))
-    }
-
     /// 片付いた物の数の字。
     pub fn done_numbers(&self) -> Option<String> {
         let done = self.board.work.ready()?;
@@ -432,47 +417,6 @@ impl<'a> Lists<'a> {
             let wait = wait.unwrap_or_else(|| t("board-wait-none"));
             under(ui, &wait).on_hover_text(wait);
         });
-    }
-
-    /// CI: 走っている物・落ちた物を先に。
-    pub fn checks(&mut self, ui: &mut Ui) {
-        let board = self.board;
-        heading(ui, t("board-ci"));
-        let Some(ci) = &board.ci else {
-            note(ui, t("board-ci-unset"));
-            return;
-        };
-        let Some(ci) = unread(ui, t("board-ci"), ci) else {
-            return;
-        };
-        let live = |attempt: &&Attempt| attempt.live;
-        let failed = |attempt: &&Attempt| attempt.failed_at.is_some();
-        let live = ci.attempts.iter().filter(live).count();
-        let failed = ci.attempts.iter().filter(failed).count();
-        note(
-            ui,
-            t_with(
-                "board-ci-numbers",
-                [
-                    ("live", live.into()),
-                    ("failed", failed.into()),
-                    ("all", ci.attempts.len().into()),
-                ],
-            ),
-        );
-        records(ui, ci);
-        // 記録の無い repo の CI は、ここに出ない。
-        let repos = ci.repos.iter().map(|repo| short(&repo.name));
-        let repos = repos.collect::<Vec<_>>().join("・");
-        note(ui, t_with("board-ci-repos", [("repos", repos.into())]));
-        let mut attempts: Vec<&Attempt> = ci.attempts.iter().collect();
-        attempts.sort_by_key(|attempt| {
-            let at = attempt.end.unwrap_or(attempt.start);
-            (!attempt.live, attempt.failed_at.is_none(), -at)
-        });
-        for attempt in attempts.into_iter().take(CHECKS) {
-            self.attempt(ui, attempt);
-        }
     }
 
     /// 片付いた物（直近 24 時間）。
@@ -687,33 +631,6 @@ impl<'a> Lists<'a> {
         });
     }
 
-    fn attempt(&mut self, ui: &mut Ui, attempt: &Attempt) {
-        let mut lines = describe::attempt(attempt).into_iter();
-        let name = lines.next().unwrap_or_default();
-        let about = lines.collect::<Vec<_>>().join("\n");
-        let until = attempt.end.unwrap_or(self.now);
-        let (state, ink) = if attempt.live {
-            (Some(t("board-ci-live")), colors(ui).good)
-        } else if attempt.failed_at.is_some() {
-            (describe::outcome(attempt), colors(ui).bad)
-        } else {
-            (describe::outcome(attempt), colors(ui).mute)
-        };
-        let now = self.now;
-        let again = attempt.attempt.to_string();
-        self.row(ui, ("ci", &again), 1, &attempt.url, |ui| {
-            let line = ui.horizontal(|ui| {
-                when(ui, now, until);
-                ui.label(short(&name));
-                if let Some(state) = state {
-                    ui.label(RichText::new(state).small().color(ink));
-                }
-                faint(ui, lasted(until - attempt.start));
-            });
-            line.response.on_hover_text(about);
-        });
-    }
-
     fn work(&mut self, ui: &mut Ui, work: &Work) {
         let target = work.target.as_deref();
         // 置き場のページは、この画面の中で開く。
@@ -779,11 +696,6 @@ fn unread<'a, T>(ui: &mut Ui, name: String, section: &'a Section<T>) -> Option<&
             None
         }
     }
-}
-
-/// repo の名から、持ち主を外す（どれも同じ）。
-fn short(name: &str) -> &str {
-    name.split_once('/').map_or(name, |(_, repo)| repo)
 }
 
 /// 組の見出しと数（分からなければ、出さない）。

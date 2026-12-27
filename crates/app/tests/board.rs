@@ -519,7 +519,6 @@ fn 待っている物と_流れと_片付いた物を出す() {
         "m-0 の本文",
         "m-1 の本文",
         "plan-1 を置いた",
-        "actions-stopwatch の設定がありません",
         "merge した PR 3・成果 2・判定 4・インシデント 1",
         "garden#7",
     ] {
@@ -757,7 +756,8 @@ fn 長い待ちの字でも_行と図の並びは崩れない() {
 }
 
 #[test]
-fn ci_は_落ちた物を先に出し_記録の在る_repo_の名を添える() {
+fn ci_の記録が在っても_ci_の板は出さない() {
+    // roster の t-kjxc: CEO が CI の板を要らないと決めた。CI の記録は GitHub の台座（図の中）だけが使う。
     let run = |run: i64, conclusion: &str, ago: i64| Run {
         repo: "example/garden".to_owned(),
         run,
@@ -793,12 +793,20 @@ fn ci_は_落ちた物を先に出し_記録の在る_repo_の名を添える() 
     };
     let mut board = board();
     board.ci = Some(Section::Ready(build(&source, window, NOW, [])));
-    let harness = opened(&board);
-    assert!(has(&harness, "走っている 0・落ちた 1・みなで 2"));
-    assert!(has(&harness, "記録の在る repo: garden・pond"));
-    // 新しい方でなく、落ちた方が上。
-    let top = |text: &str| harness.get_by_label(text).rect().top();
-    assert!(top("落ちた") < top("通った"));
+    for size in [vec2(1440.0, 900.0), vec2(800.0, 1400.0)] {
+        let harness = opened_in(&board, Lang::Ja, size);
+        for text in [
+            "CI（直近 3 時間）",
+            "走っている 0・落ちた 1・みなで 2",
+            "走っている 0・落ちた 1",
+            "記録の在る repo: garden・pond",
+        ] {
+            assert!(!has(&harness, text), "{size:?}: {text}");
+        }
+        if size.x >= 1000.0 {
+            assert_eq!(cards(&harness).len(), 4, "{size:?}");
+        }
+    }
 }
 
 #[test]
@@ -1187,12 +1195,11 @@ fn say_one(member: &mut Member, wait: Option<(WaitKind, &str, i64)>, active: Opt
 fn 板は初め開いていて_たたむと札になり_たたみ方を覚えさせる() {
     let mut harness = opened(&board());
     saved(&mut harness);
-    assert_eq!(cards(&harness).len(), 5);
+    assert_eq!(cards(&harness).len(), 4);
     for name in [
         "人を待っている物",
         "今の流れ",
         "メンバー",
-        "CI（直近 3 時間）",
         "片付いた物（直近 24 時間）",
     ] {
         assert!(has(&harness, &format!("{name}をたたむ")), "{name}");
@@ -1203,7 +1210,7 @@ fn 板は初め開いていて_たたむと札になり_たたみ方を覚えさ
     harness.run();
     assert_eq!(saved(&mut harness), [(FOLDED, "members".to_owned())]);
     assert!(has(&harness, "メンバーを開く") && !has(&harness, "メンバーをたたむ"));
-    // 札は板より小さい（下の 3 枚のうち、左の 1 枚）。
+    // 札は板より小さい（下の 2 枚のうち、左の 1 枚）。
     let folded = cards(&harness);
     let area = |rects: &[Rect]| rects.iter().map(|rect| rect.area()).sum::<f32>();
     assert!(area(&folded) < area(&open));
@@ -1220,11 +1227,7 @@ fn 板は初め開いていて_たたむと札になり_たたみ方を覚えさ
 #[test]
 fn 下の板は_たたんで開くと_元の大きさに戻る() {
     // roster の t-w6aq（brief-7）: たたんで開いた板が、札の高さのまま低く置かれ、中身が切れていた。
-    for name in [
-        "メンバー",
-        "CI（直近 3 時間）",
-        "片付いた物（直近 24 時間）",
-    ] {
+    for name in ["メンバー", "片付いた物（直近 24 時間）"] {
         let mut harness = opened(&board());
         let below = |harness: &Harness<'_, App>| {
             let mut rects: Vec<Rect> = cards(harness)
@@ -1235,7 +1238,7 @@ fn 下の板は_たたんで開くと_元の大きさに戻る() {
             rects
         };
         let open = below(&harness);
-        assert_eq!(open.len(), 3, "{name}: {open:?}");
+        assert_eq!(open.len(), 2, "{name}: {open:?}");
         harness.get_by_label(&format!("{name}をたたむ")).click();
         harness.run();
         harness.get_by_label(&format!("{name}を開く")).click();
@@ -1243,7 +1246,7 @@ fn 下の板は_たたんで開くと_元の大きさに戻る() {
             harness.run();
         }
         let again = below(&harness);
-        assert_eq!(again.len(), 3, "{name}: {again:?}");
+        assert_eq!(again.len(), 2, "{name}: {again:?}");
         for (before, after) in open.iter().zip(&again) {
             assert!(
                 (before.top() - after.top()).abs() < 1.0
@@ -1269,7 +1272,6 @@ fn 覚えたたたみ方から開いた下の板も_初めから開いた板と�
     let open = below(&opened(&board()));
     for (value, name) in [
         ("members", "メンバー"),
-        ("checks", "CI（直近 3 時間）"),
         ("done", "片付いた物（直近 24 時間）"),
     ] {
         let mut app = App::new(Lang::Ja, "/board", "");
@@ -1291,7 +1293,13 @@ fn 覚えたたたみ方で開き_壊れた値は_読めた名のほかを開い
         (
             "flow,members",
             &["今の流れ", "メンバー"][..],
-            &["人を待っている物", "CI（直近 3 時間）"][..],
+            &["人を待っている物", "片付いた物（直近 24 時間）"][..],
+        ),
+        // 前の版が覚えた CI の板の名（checks）は、もう無い板なので捨てる（roster の t-kjxc）。
+        (
+            "checks,members",
+            &["メンバー"][..],
+            &["人を待っている物", "今の流れ", "片付いた物（直近 24 時間）"][..],
         ),
         // 空の名・知らない名・形の崩れた名は捨てる。
         (
@@ -1330,7 +1338,7 @@ fn 板の中の字は_狭い窓でも人が多くても_板の左右の端から
         ] {
             let harness = opened_in(&crowd(40), lang, size);
             let cards = cards(&harness);
-            assert_eq!(cards.len(), 5, "{lang:?} {size:?}");
+            assert_eq!(cards.len(), 4, "{lang:?} {size:?}");
             // 板は窓の内に在る（はみ出すと、中の字が窓の外で切れる）。
             let window = harness.ctx.content_rect();
             for card in &cards {
@@ -1452,7 +1460,6 @@ fn 板をみなたたむと_図が大きくなる() {
         "人を待っている物",
         "今の流れ",
         "メンバー",
-        "CI（直近 3 時間）",
         "片付いた物（直近 24 時間）",
     ] {
         harness.get_by_label(&format!("{name}をたたむ")).click();
@@ -1957,17 +1964,17 @@ fn mark_rect(harness: &Harness<'_, App>) -> Rect {
 
 #[test]
 fn 広い窓の下の板は_右下の透かしの分を空け_上の板との隙間も残す() {
-    // roster の t-6hm3: 下の 3 枚の板を、窓の下の端から透かしの高さだけ上げる（板を置く所と floor の両方）。
+    // roster の t-6hm3: 下の板を、窓の下の端から透かしの高さだけ上げる（板を置く所と floor の両方）。
     let size = vec2(1280.0, 800.0);
     let mut harness = opened_in(&board(), Lang::Ja, size);
     let check = |harness: &Harness<'_, App>, what: &str| {
         let mark = mark_rect(harness);
         let rects = cards(harness);
-        assert_eq!(rects.len(), 5, "{what}");
+        assert_eq!(rects.len(), 4, "{what}");
         let (top, low): (Vec<Rect>, Vec<Rect>) = rects
             .into_iter()
             .partition(|rect| rect.top() < size.y / 2.0);
-        assert_eq!((top.len(), low.len()), (2, 3), "{what}");
+        assert_eq!((top.len(), low.len()), (2, 2), "{what}");
         for card in top.iter().chain(&low) {
             assert!(
                 !card.intersects(mark),
@@ -1992,11 +1999,29 @@ fn 広い窓の下の板は_右下の透かしの分を空け_上の板との隙
         }
     };
     check(&harness, "開いた板");
-    for name in [
-        "メンバー",
-        "CI（直近 3 時間）",
-        "片付いた物（直近 24 時間）",
-    ] {
+    // roster の t-kjxc: CI の板を消した後、下の 2 枚は窓の幅を等しく分け、空きを残さない。
+    let mut low: Vec<Rect> = cards(&harness)
+        .into_iter()
+        .filter(|rect| rect.top() > size.y / 2.0)
+        .collect();
+    low.sort_by(|a, b| a.left().total_cmp(&b.left()));
+    let [left, right] = low[..] else {
+        panic!("下の板 {low:?}")
+    };
+    // 左右の端からの空きがほぼ同じで、板どうしの間は 12px（板の枠の線が外へ 1px ずつ出るので、2px まで許す）。
+    assert!(
+        (size.x - right.right() - left.left()).abs() <= 3.0,
+        "{left:?} {right:?}"
+    );
+    assert!(
+        (right.left() - left.right() - 12.0).abs() <= 2.0,
+        "{left:?} {right:?}"
+    );
+    assert!(
+        (left.width() - right.width()).abs() < 1.0,
+        "{left:?} {right:?}"
+    );
+    for name in ["メンバー", "片付いた物（直近 24 時間）"] {
         harness.get_by_label(&format!("{name}をたたむ")).click();
         harness.run();
         harness.run();

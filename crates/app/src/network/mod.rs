@@ -448,7 +448,7 @@ fn warn(ui: &mut Ui, text: String) {
 }
 
 /// CI の記録が、どこまで在るか（重ねると、repo ごと）。
-pub(crate) fn records(ui: &mut Ui, ci: &Ci) {
+fn records(ui: &mut Ui, ci: &Ci) {
     let until = ci.until.map(clock::short);
     let (state, fine) = match (ci.state, until) {
         (State::Stopped, Some(until)) => (
