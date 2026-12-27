@@ -18,7 +18,7 @@ use std::f32::consts::TAU;
 use egui::{Align2, Color32, FontId, Painter, Pos2, Rect, Stroke, vec2};
 use lightboard_core::board::{Board, Member, Work};
 use lightboard_core::graph::ci::Attempt;
-use lightboard_core::mark::Mark as Outline;
+use lightboard_core::mark::{Fill, Mark as Outline};
 
 use super::plan::{Plan, role};
 use crate::i18n::{t, t_with};
@@ -585,7 +585,8 @@ pub fn mark_size(plate: Rect) -> f32 {
     plate.width() / (1.0 + 2.0 * CLEAR)
 }
 
-/// 直径 `d` px の mark を塗る行: 上から 1px ごとの、真ん中からの y と、偶奇の規則で塗る x の区間（真ん中からの差）。
+/// 直径 `d` px の mark を塗る行: 上から 1px ごとの、真ん中からの y と、mark の塗りの規則（偶奇か巻き数）で塗る x の区間
+/// （真ん中からの差）。
 pub fn rows(mark: &Outline, d: f32) -> Rows {
     let r = d / 2.0;
     let count = d.ceil().max(0.0) as usize;
@@ -594,23 +595,36 @@ pub fn rows(mark: &Outline, d: f32) -> Rows {
             let dy = -r + i as f32 + 0.5;
             // mark の y は上が正。
             let y = -dy / r;
-            let mut xs: Vec<f32> = Vec::new();
+            // 輪郭が行をまたぐ所と、またぐ向き（上へ +1・下へ -1）。
+            let mut xs: Vec<(f32, i32)> = Vec::new();
             for line in &mark.outlines {
                 for (k, a) in line.iter().enumerate() {
                     let b = line[(k + 1) % line.len()];
                     if (a[1] > y) != (b[1] > y) {
                         let x = a[0] + (y - a[1]) * (b[0] - a[0]) / (b[1] - a[1]);
-                        xs.push(x * r);
+                        xs.push((x * r, if b[1] > a[1] { 1 } else { -1 }));
                     }
                 }
             }
-            xs.sort_by(f32::total_cmp);
-            let spans = xs
-                .as_chunks::<2>()
-                .0
-                .iter()
-                .map(|[a, b]| (*a, *b))
-                .collect();
+            xs.sort_by(|a, b| a.0.total_cmp(&b.0));
+            // 左から足していき、塗る所に入った x から出た x までを 1 つの区間にする。
+            let inside = |w: i32| match mark.fill {
+                Fill::EvenOdd => w % 2 != 0,
+                Fill::NonZero => w != 0,
+            };
+            let (mut spans, mut w, mut from) = (Vec::new(), 0, 0.0);
+            for (x, dir) in xs {
+                let was = inside(w);
+                w += match mark.fill {
+                    Fill::EvenOdd => 1,
+                    Fill::NonZero => dir,
+                };
+                match (was, inside(w)) {
+                    (false, true) => from = x,
+                    (true, false) => spans.push((from, x)),
+                    _ => {}
+                }
+            }
             (dy, spans)
         })
         .collect()
@@ -1241,6 +1255,7 @@ mod tests {
         let square = |r: f32| vec![[-r, -r], [r, -r], [r, r], [-r, r]];
         let mark = Outline {
             outlines: vec![square(1.0), square(0.5)],
+            fill: Fill::EvenOdd,
         };
         let rows = rows(&mark, 40.0);
         assert_eq!(rows.len(), 40);
@@ -1250,6 +1265,41 @@ mod tests {
         assert_eq!(spans, &[(-20.0, -10.0), (10.0, 20.0)]);
         // 上の端の行は、穴の外なので 1 つ。
         assert_eq!(rows[0].1, [(-20.0, 20.0)]);
+    }
+
+    #[test]
+    fn 巻き数の規則では_逆向きの内の輪郭が穴で_同じ向きなら塗る() {
+        let square = |r: f32| vec![[-r, -r], [r, -r], [r, r], [-r, r]];
+        let back = |r: f32| vec![[-r, -r], [-r, r], [r, r], [r, -r]];
+        let hole = Outline {
+            outlines: vec![square(1.0), back(0.5)],
+            fill: Fill::NonZero,
+        };
+        assert_eq!(rows(&hole, 40.0)[20].1, [(-20.0, -10.0), (10.0, 20.0)]);
+        let filled = Outline {
+            outlines: vec![square(1.0), square(0.5)],
+            fill: Fill::NonZero,
+        };
+        assert_eq!(rows(&filled, 40.0)[20].1, [(-20.0, 20.0)]);
+        // 重なる同じ向きの 2 つは、合わせて 1 つの区間（偶奇なら重なりが抜ける）。
+        let shifted = |dx: f32| {
+            vec![
+                [dx - 0.5, -0.5],
+                [dx + 0.5, -0.5],
+                [dx + 0.5, 0.5],
+                [dx - 0.5, 0.5],
+            ]
+        };
+        let pair = Outline {
+            outlines: vec![shifted(-0.25), shifted(0.25)],
+            fill: Fill::NonZero,
+        };
+        assert_eq!(rows(&pair, 40.0)[20].1, [(-15.0, 15.0)]);
+        let odd = Outline {
+            fill: Fill::EvenOdd,
+            ..pair
+        };
+        assert_eq!(rows(&odd, 40.0)[20].1, [(-15.0, -5.0), (5.0, 15.0)]);
     }
 
     #[test]
