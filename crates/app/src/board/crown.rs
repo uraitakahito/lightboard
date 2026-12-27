@@ -17,8 +17,9 @@ use crate::settings::Crown;
 const GOLD: Color32 = Color32::from_rgb(255, 210, 120);
 /// Director でない段の陣の青。
 const BLUE: Color32 = Color32::from_rgb(130, 190, 255);
-/// 陣の円の、輪の半径に対する大きさ。
-const SIGIL: f32 = 1.12;
+/// 陣の円の、段の縁（[`super::plan::Hub::rim`]）の外への離れ（前は輪の半径の 1.12 倍。R=150 で同じ 18。縁が島の物の外を回る
+/// ので、一定の幅にしてメンバーの外に保つ。t-nast plan-20）。
+const SIGIL: f32 = 18.0;
 /// 灯が橙になりきる古さ（分）。
 const OLD: f32 = 60.0;
 /// 灯の所の縁の切れ目（角の半分）。
@@ -51,13 +52,13 @@ impl Counts {
     }
 }
 
-/// 輪の陣の円 1 本（段の縁を示す。Director の段は金、ほかは青）。
+/// 輪の陣の円 1 本（段の縁を示す。Director の段は金、ほかは青）。`radius` は段の縁で、円はその [`SIGIL`] 外。
 pub fn sigil(scene: &mut Scene, [x, y, z]: Point, radius: f32, director: bool) {
     let color = if director { GOLD } else { BLUE };
     circle(
         scene,
         [x, y + 0.5, z],
-        radius * SIGIL,
+        radius + SIGIL,
         96,
         0.7,
         Ink::new(color, 0.55, 1.3),

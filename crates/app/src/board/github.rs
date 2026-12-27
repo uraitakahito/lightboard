@@ -524,11 +524,8 @@ impl Plinth {
 /// 台の上の面の真ん中: 輪の並びの奥の、CEO の印より上の空（奥の床では Director の段の輪に、CEO と同じ高さでは CEO の
 /// 印に重なって写る。t-c53r の confirm-6）。輪が無ければ無い。
 pub fn spot(plan: &Plan) -> Option<Point> {
-    let back = plan
-        .hubs
-        .iter()
-        .map(|h| h.at[2] - h.radius)
-        .reduce(f32::min)?;
+    // 奥は段の描く縁（島の物の外を回る。t-nast plan-20）で測る。
+    let back = plan.hubs.iter().map(|h| h.at[2] - h.rim).reduce(f32::min)?;
     Some([plan.person[0], plan.person[1] + RAISE + TOP, back - AHEAD])
 }
 
@@ -1007,7 +1004,7 @@ mod tests {
         let back = plan
             .hubs
             .iter()
-            .map(|h| h.at[2] - h.radius)
+            .map(|h| h.at[2] - h.rim)
             .fold(f32::MAX, f32::min);
         assert_eq!(
             center,
