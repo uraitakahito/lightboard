@@ -12,6 +12,7 @@ mod link;
 pub mod list;
 #[cfg(target_arch = "wasm32")]
 mod live;
+pub mod mark;
 mod messages;
 pub mod network;
 mod pages;

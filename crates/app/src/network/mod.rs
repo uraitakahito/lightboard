@@ -304,7 +304,10 @@ impl Screen {
             (egui::Panel::right(id), PANEL.min(size.x * 0.5))
         };
         let most = if size.x < NARROW { size.y } else { size.x } * 0.7;
+        // 下に透かしの余白を取る（右の欄の終わりの行が、窓の右下の透かしの下に入らないように）。
+        let frame = crate::mark::roomy(egui::Frame::side_top_panel(ui.style()));
         let panel = panel
+            .frame(frame)
             .resizable(true)
             .default_size(default)
             .size_range(180.0..=most);
