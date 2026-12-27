@@ -212,7 +212,6 @@ impl Screen {
                     lists.waiting(ui);
                     lists.members(ui);
                     lists.flow(ui);
-                    lists.checks(ui);
                     lists.done(ui);
                 });
                 return;

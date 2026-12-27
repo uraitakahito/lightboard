@@ -18,7 +18,7 @@ pub const FOLDED: &str = "board-folded";
 
 /// 窓の縁と、板どうしの間。
 const GAP: f32 = 12.0;
-/// 下の 3 枚の板（と札）の下の端を、窓の下の端から離す幅。窓の右下の角の版の透かしの分を空ける（roster の t-6hm3）。
+/// 下の板（と札）の下の端を、窓の下の端から離す幅。窓の右下の角の版の透かしの分を空ける（roster の t-6hm3）。
 const BOTTOM: f32 = crate::mark::ROOM;
 /// 板の角の丸み（GPU のぼかしと、egui の線で同じ値）。
 pub const ROUND: f32 = 10.0;
@@ -32,20 +32,13 @@ pub enum Card {
     Waiting,
     /// 今の流れ（右上）。
     Flow,
-    /// メンバー・CI・片付いた物（下に 3 枚）。
+    /// メンバー・片付いた物（下に 2 枚）。
     Members,
-    Checks,
     Done,
 }
 
 impl Card {
-    pub const ALL: [Self; 5] = [
-        Self::Waiting,
-        Self::Flow,
-        Self::Members,
-        Self::Checks,
-        Self::Done,
-    ];
+    pub const ALL: [Self; 4] = [Self::Waiting, Self::Flow, Self::Members, Self::Done];
 
     /// 覚える時の名。
     fn name(self) -> &'static str {
@@ -53,7 +46,6 @@ impl Card {
             Self::Waiting => "waiting",
             Self::Flow => "flow",
             Self::Members => "members",
-            Self::Checks => "checks",
             Self::Done => "done",
         }
     }
@@ -68,19 +60,18 @@ impl Card {
             Self::Waiting => t("board-waiting"),
             Self::Flow => t("board-flow"),
             Self::Members => t("board-members"),
-            Self::Checks => t("board-ci"),
             Self::Done => t("board-done"),
         }
     }
 
     fn below(self) -> bool {
-        matches!(self, Self::Members | Self::Checks | Self::Done)
+        matches!(self, Self::Members | Self::Done)
     }
 }
 
 /// どの板をたたんだか。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Folds([bool; 5]);
+pub struct Folds([bool; Card::ALL.len()]);
 
 impl Folds {
     /// 覚えた値から戻す。知らない名は捨てる（壊れた値でも、読めた名のほかは開いた形）。
@@ -139,7 +130,7 @@ pub fn show(ui: &mut Ui, area: Rect, folds: Folds, lists: &mut Lists<'_>) -> Pla
     let width = area.width();
     let below = Card::ALL.into_iter().filter(|card| card.below());
     let open_below = below.clone().any(|card| !folds.folded(card));
-    // 下の 3 枚の高さは決めた値（中身の行の数で替えると、読み直すたびに図が上下に動く）。
+    // 下の板の高さは決めた値（中身の行の数で替えると、読み直すたびに図が上下に動く）。
     let low = (area.height() * 0.24).clamp(120.0, 200.0);
     let floor = if open_below {
         area.bottom() - BOTTOM - low
@@ -148,7 +139,9 @@ pub fn show(ui: &mut Ui, area: Rect, folds: Folds, lists: &mut Lists<'_>) -> Pla
     };
     let side = |share: f32, least: f32, most: f32| (width * share).clamp(least, most);
     let room = floor - GAP - (area.top() + GAP);
-    let third = (width - 4.0 * GAP) / 3.0;
+    // 下の板は、窓の幅を等しく分ける。
+    let count = below.count() as f32;
+    let each = (width - (count + 1.0) * GAP) / count;
     let mut right_edge = area.right();
     let mut left_edge = area.left();
     for card in Card::ALL {
@@ -166,11 +159,11 @@ pub fn show(ui: &mut Ui, area: Rect, folds: Folds, lists: &mut Lists<'_>) -> Pla
             ),
             _ => {
                 let n = card.index() - Card::Members.index();
-                let left = area.left() + GAP + (third + GAP) * n as f32;
+                let left = area.left() + GAP + (each + GAP) * n as f32;
                 (
                     pos2(left, area.bottom() - BOTTOM),
                     Align2::LEFT_BOTTOM,
-                    vec2(third, low),
+                    vec2(each, low),
                 )
             }
         };
@@ -239,7 +232,6 @@ fn board(
                     Card::Waiting => lists.waiting(ui),
                     Card::Flow => lists.flow(ui),
                     Card::Members => lists.members(ui),
-                    Card::Checks => lists.checks(ui),
                     Card::Done => lists.done(ui),
                 }
             });
@@ -340,11 +332,6 @@ fn summary(ui: &mut Ui, card: Card, lists: &Lists<'_>) {
         Card::Members => {
             if let Some(n) = lists.board.members.ready().map(Vec::len) {
                 ui.label(RichText::new(n.to_string()).strong());
-            }
-        }
-        Card::Checks => {
-            if let Some(numbers) = lists.check_numbers() {
-                faint(ui, numbers);
             }
         }
         Card::Done => {
