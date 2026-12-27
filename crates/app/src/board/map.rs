@@ -463,7 +463,9 @@ impl Map {
         // CEO の横に居る者と、その名札の分。
         let beside = self.plan.beside.iter().map(|n| self.plan.spots[*n]);
         let beside = beside.map(|[x, y, z]| [x + 70.0, y, z]);
-        let ends: Vec<Point> = ends.chain([top]).chain(beside).collect();
+        // 奥の空に浮かべた GitHub の看板の頭（t-c53r の案 D）。
+        let sky = super::github::sign_top(&self.plan);
+        let ends: Vec<Point> = ends.chain([top]).chain(beside).chain(sky).collect();
         let square = Rect::from_center_size(Pos2::ZERO, vec2(aspect, 1.0) * 1000.0);
         let mut camera = Camera {
             target: [person[0], 0.0, 0.0],
