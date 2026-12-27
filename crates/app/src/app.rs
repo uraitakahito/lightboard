@@ -8,6 +8,7 @@ use egui::{CentralPanel, ColorImage, Frame, Panel, RichText, ScrollArea, TextWra
 use lightboard_core::clock;
 use lightboard_core::home::{Home, Service, Status};
 use lightboard_core::links::Links;
+use lightboard_core::mark::Mark;
 use lightboard_core::query::{self, Pairs};
 use lightboard_core::screen::Screen;
 
@@ -126,6 +127,8 @@ pub struct App {
     screen: Option<Screen>,
     home: Remote<Home>,
     links: Remote<Links>,
+    /// GitHub の mark の輪郭（紋の看板。server の設定が無ければ 404 で、読み直さない）。
+    mark: Remote<Mark>,
     messages: messages::Screen,
     board: board::Screen,
     network: network::Screen,
@@ -169,6 +172,7 @@ impl App {
             screen: None,
             home: Remote::default(),
             links: Remote::default(),
+            mark: Remote::default(),
             messages: messages::Screen::default(),
             board: board::Screen::default(),
             network: network::Screen::default(),
@@ -477,6 +481,7 @@ impl App {
     pub fn answered(&mut self, id: u64, answer: Result<Vec<u8>, Failure>) {
         self.home.answered(id, &answer);
         self.links.answered(id, &answer);
+        self.mark.answered(id, &answer);
         self.tasks.tasks.answered(id, &answer);
         self.task.answered(id, &answer);
         let rung = self.board.answered(id, &answer);
@@ -548,6 +553,10 @@ impl App {
     pub fn reload(&mut self) {
         if self.links.data().is_none() {
             self.fetch("/api/links", |app| &mut app.links);
+        }
+        // mark は起きた時に 1 度だけ（無い・読めない時も、頼み直さない）。
+        if self.screen == Some(Screen::Board) && self.mark.state().is_empty() {
+            self.fetch("/api/github-mark", |app| &mut app.mark);
         }
         match self.screen {
             Some(Screen::Home | Screen::Settings(Topic::About)) => {
@@ -779,6 +788,7 @@ impl App {
                         calm: self.calm,
                         crown: self.settings.crown,
                         links: self.links.data(),
+                        mark: self.mark.data(),
                     };
                     reload = self.board.show(ui, &around, &mut follow);
                     if let Some(url) = self.board.take_want() {
