@@ -4,6 +4,7 @@
 
 ## Unreleased
 
+- 現況の GitHub の台座と紋の看板を、輪の手前の床から、輪の並びの奥の CEO の印より上の空へ移した（外のクラウドはインターネットの向こうに在るので。roster の t-c53r。CEO が選んだ案）。CI の記録が在る時は、最初の目に看板の頭まで収める（全体がわずかに小さく写る）
 - 現況の紋の看板を、台座が遠い時も描く: 画面の mark が 24px より小さくなる時、描かずに済ませず 24px に揃えて描く（前は描かなかったので、メンバーが多く輪が広い環境では、最初の目の位置で看板が見えなかった。roster の t-c53r。CEO の承認）。名札より先に描く・台座の札が避ける・下の板に掛かれば上へずらす、はそのまま
 - 紋の看板の mark の読みを、今の GitHub の Octicons（`icons/mark-github-24.svg`・`-16.svg`）が読める形に広げた: 塗りの規則は属性の `fill-rule` の `evenodd` に加えて `nonzero`（書かない時の規則）を読み、画面も同じ規則（巻き数）で塗る。path の命令に弧（A）と S を足した（弧の旗を `01` と詰めて書いた物も読む）。前は evenodd と M・L・H・V・C・Z だけを読み、今の Octicons は「塗りの規則が evenodd でない」で読まなかった。守りは緩めず、`style` で書いた塗りの規則と path ごとに違う規則は読まない。`GET /api/github-mark` の JSON に `fill`（`evenodd`・`nonzero`）を足した。説明書の「GitHub の mark」は今の `icons/mark-github-24.svg` を名指す（roster の t-c53r。前は無い `mark-github.svg` を名指していた）
 - CI と release の image の build で、元の image（`public.ecr.aws/docker/library/rust`）を ECR Public が送り元の IP の月の上限（`toomanyrequests: Data limit exceeded`。GitHub の runner は IP を共用し、待っても直らない）で断った時と、取り直しを使い切った時に、同じ digest を予備の `mirror.gcr.io/library/rust` から取って build するようにした（`ci/pull-image.sh --build-args`。docker build に `--build-context` で渡す）。前は待って取り直すだけで、上限に届いた runner では落ちていた。上流の要る版と動かし方（設定・image）は変わらない（roster の t-8z27）
