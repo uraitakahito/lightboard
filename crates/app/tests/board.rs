@@ -381,7 +381,7 @@ fn asked(answerer: Answerer, from_id: &str) -> Turn {
 }
 
 #[test]
-fn 返事の無い頼みを持つ者は_状態でなく頼みの答える者で浮き_手を動かす者は頼みが在っても浮かない() {
+fn 返事の無い頼みを持つ者は_状態でなく頼みの答える者で浮き_手を動かしていても浮く() {
     let one = |wait: Option<Wait>, pace: Pace| {
         let mut one = member("one", "software-engineer", Some("APP-12"), Some("tpm"));
         one.wait = wait;
@@ -405,11 +405,13 @@ fn 返事の無い頼みを持つ者は_状態でなく頼みの答える者で�
         lift(&tpm_wait, Some(&asked(Answerer::OtherTpm, "one"))),
         Some((2, Role::Tpm))
     );
-    // 待ちの字が作業中でも、頼みが在れば浮く。手を動かしている者は浮かない。
+    // 待ちの字が作業中でも、手を動かしていても、頼みが在れば浮く（名札の「答えを待つ」とそろう。t-nast confirm-12 の 2 の A）。
     let working = one(waiting(WaitKind::Work, Some("実装"), false), quiet);
     assert_eq!(lift(&working, Some(&ceo)), Some((3, Role::Human)));
     let busy = one(waiting(WaitKind::Tpm, None, false), Pace::Busy);
-    assert_eq!(lift(&busy, Some(&ceo)), None);
+    assert_eq!(lift(&busy, Some(&ceo)), Some((3, Role::Human)));
+    // 頼みの無い、手を動かしている者は、今のとおり浮かない。
+    assert_eq!(lift(&busy, None), None);
     // 頼みの無い者は、今のとおり状態で。
     assert_eq!(lift(&tpm_wait, None), Some((2, Role::Tpm)));
 }
@@ -1952,6 +1954,10 @@ fn director_が居ない間も_director_の番が在れば_左の板に出す() 
     });
     let harness = opened(&board);
     assert!(has(&harness, "Director への依頼"));
+    // 行は、頼んだ者の名と、宛先を外した字（見出しが宛先を言うので。t-nast confirm-12 の 1 の A）。
+    assert!(has(&harness, "tpm/ai"));
+    assert!(has(&harness, "頼み"));
+    assert!(!has(&harness, "Director に頼む"));
 }
 
 /// 右下の版の透かしの枠。

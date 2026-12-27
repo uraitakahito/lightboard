@@ -250,15 +250,16 @@ pub fn size(role: Role) -> f32 {
 
 /// 答えを待つ者の浮く段（1〜3）と、輪の面から下ろす糸の色の役。返事の無い頼み `asking`（名札の「答えを待つ」と同じ 1 つ。
 /// [`super::turns::asking`]）が在れば、その答える者で決める（CEO 3・TPM と Director 2・レビュー 1。線の色と同じ。CEO の決め、
-/// t-nast confirm-8 の A）。無ければ待つ相手の状態で決める: レビュー 1・TPM と Tech Lead 2・CEO 3（CEO の手待ちも 3）。手を
-/// 動かしている者は、頼みが在っても浮かない（名札は「答えを待つ」のまま）。作業中・許し待ち・ほかの待ち・待ちの無い者も浮かない
+/// t-nast confirm-8 の A）。頼みが在れば、手を動かしていても浮く（頼みの在る間は高さが動かない。CEO の決め、t-nast
+/// confirm-12 の 2 の A）。無ければ待つ相手の状態で決める: レビュー 1・TPM と Tech Lead 2・CEO 3（CEO の手待ちも 3）。手を
+/// 動かしている者は、頼みが無ければ浮かない。作業中・許し待ち・ほかの待ち・待ちの無い者も浮かない
 /// （`None`）。止まっている者も種類のとおり浮く（止まりは名札の字で読む）。置き場と糸の描きの両方が、これだけで決める。
 pub fn lift(member: &Member, asking: Option<&Turn>) -> Option<(u8, Role)> {
-    if member.pace == Pace::Busy {
-        return None;
-    }
     if let Some(turn) = asking {
         return Some(super::turns::level(turn.answerer));
+    }
+    if member.pace == Pace::Busy {
+        return None;
     }
     let wait = member.wait.as_ref()?;
     if wait.text.as_deref().and_then(permit_wait).is_some() {

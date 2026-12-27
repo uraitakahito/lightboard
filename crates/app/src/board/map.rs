@@ -121,6 +121,9 @@ pub struct Map {
     bead_pin: Option<String>,
     /// 前の回に出した線の札の枠（札の上では、図の当たりを見ない）。
     card_rect: Option<Rect>,
+    /// 前の回に、粒から離した札へ引いた引き線（粒・札の端）。カーソルがこの上に居る間も札を残す（粒から札へ、ホバーのまま
+    /// 移れるように。review-88 の指摘 1）。
+    card_lead: Option<(Pos2, Pos2)>,
     /// 線の札の「左の一覧で見る」で押した、一覧の行の id（現況の画面が取り、行へ送って光らせる）。
     reveal: Option<String>,
     /// CI の設定が在る（読めた時は GitHub の台座と看板を、読めない・止まった時は台座の所に 1 行を描く）。在る時だけ、全体が
@@ -293,9 +296,7 @@ impl Map {
         self.headings(&painter, &view, members, rects, time);
         let under = response.hover_pos().filter(|_| !response.dragged());
         // 線の札の上では、図の物を拾わない（札のボタンが受ける）。
-        let on_card = under
-            .zip(self.card_rect)
-            .is_some_and(|(at, card)| card.contains(at));
+        let on_card = under.is_some_and(|at| on_card(at, self.card_rect, self.card_lead));
         let under = under.filter(|_| !on_card);
         // 看板の上では、図の物を拾わない（押すと GitHub を開く。名札の上は名札が受ける）。
         let sign = sign.zip(plinth.owner_href());
@@ -1075,6 +1076,7 @@ impl Map {
         follow: &mut Vec<Follow>,
     ) {
         self.card_rect = None;
+        self.card_lead = None;
         let Some(id) = self.bead_near.clone().or_else(|| self.bead_pin.clone()) else {
             return;
         };
@@ -1130,8 +1132,14 @@ impl Map {
             + GAP * 2.0
             + buttons[0].y;
         let size = vec2(width, height) + Vec2::splat(PAD * 2.0);
-        let rect = card_spot(bead, size, avoid, view.rect);
+        let (rect, far) = card_spot(bead, size, avoid, view.rect);
         self.card_rect = Some(rect);
+        // 離した輪に出した札へは、粒から細い引き線を引く（どの粒の札かを示し、カーソルの通り道にする）。
+        let end = rect.clamp(bead);
+        if far {
+            painter.line_segment([bead, end], egui::Stroke::new(1.5, color));
+            self.card_lead = Some((bead, end));
+        }
         painter.rect_filled(rect, 6.0, GROUND.gamma_multiply(0.94));
         painter.rect_stroke(
             rect,
@@ -2024,9 +2032,24 @@ fn card_text(
     }
 }
 
+/// 引き線のまわりで、札を残す幅（片側）。
+const LEAD_REACH: f32 = 10.0;
+
+/// カーソル `at` が線の札 `card` の上か、粒から札への引き線 `lead` の近くに居るか（その間は札を残し、図の物を拾わない）。
+fn on_card(at: Pos2, card: Option<Rect>, lead: Option<(Pos2, Pos2)>) -> bool {
+    let on_lead = lead.is_some_and(|(from, to)| {
+        let way = to - from;
+        let share = ((at - from).dot(way) / way.length_sq().max(1.0)).clamp(0.0, 1.0);
+        (from + way * share).distance(at) <= LEAD_REACH
+    });
+    card.is_some_and(|card| card.contains(at)) || on_lead
+}
+
 /// 線の札の置き場: 粒 `bead` のまわりの 6 か所（名札の置き場と同じ順）から、描く枠 `frame` の内で、板と名札（`avoid`）に
-/// 掛からない所。どこも掛かるなら、掛かる数のいちばん少ない所（札はその上に乗る）。
-fn card_spot(bead: Pos2, size: Vec2, avoid: &[Rect], frame: Rect) -> Rect {
+/// 掛からない所。どこも掛かるなら、粒から札の高さ 1 つ分・2 つ分（と間 8）離した 6 か所も同じ順に試す（混んだ所で、名札に重ねない。
+/// t-nast brief-178 の (c)）。それでも無ければ、近い 6 か所のうち掛かる数のいちばん少ない所（札はその上に乗る）。
+/// 返す 2 つ目は、離した輪から選んだか（その時だけ、粒から引き線を引く）。
+fn card_spot(bead: Pos2, size: Vec2, avoid: &[Rect], frame: Rect) -> (Rect, bool) {
     let fit = |rect: Rect| {
         let shift = vec2(
             (frame.left() - rect.left()).max(0.0) + (frame.right() - rect.right()).min(0.0),
@@ -2035,13 +2058,16 @@ fn card_spot(bead: Pos2, size: Vec2, avoid: &[Rect], frame: Rect) -> Rect {
         rect.translate(shift)
     };
     let hits = |rect: &Rect| avoid.iter().filter(|other| other.intersects(*rect)).count();
-    let spots = spots(bead, 10.0, size).map(fit);
-    spots
-        .iter()
-        .find(|rect| hits(rect) == 0)
-        .or_else(|| spots.iter().min_by_key(|rect| hits(rect)))
-        .copied()
-        .unwrap_or_else(|| Rect::from_min_size(bead, size))
+    let rings = [0.0, 1.0, 2.0].map(|far| spots(bead, 10.0 + (size.y + 8.0) * far, size).map(fit));
+    let free = rings.iter().enumerate().find_map(|(ring, spots)| {
+        let rect = spots.iter().find(|rect| hits(rect) == 0)?;
+        Some((*rect, ring > 0))
+    });
+    free.or_else(|| {
+        let rect = rings[0].iter().min_by_key(|rect| hits(rect))?;
+        Some((*rect, false))
+    })
+    .unwrap_or_else(|| (Rect::from_min_size(bead, size), false))
 }
 
 /// 飛ぶ光の札 `rect` が、先に置いた札 `placed` のどれとも重ならないか（間を 4px 空ける）。
@@ -2891,25 +2917,55 @@ mod tests {
     }
 
     #[test]
-    fn 線の札は板と名札に掛からない所に置き_どこも掛かれば掛かる数の少ない所() {
+    fn 線の札は板と名札に掛からない所に置き_近くが掛かれば離し_どこも掛かれば掛かる数の少ない所() {
         let frame = Rect::from_min_size(pos2(0.0, 0.0), vec2(1000.0, 800.0));
         let bead = pos2(500.0, 400.0);
         let size = vec2(200.0, 100.0);
-        let free = card_spot(bead, size, &[], frame);
+        let (free, far) = card_spot(bead, size, &[], frame);
+        assert!(!far, "近い札には引き線を引かない");
         assert_eq!(free, spots(bead, 10.0, size)[0], "右上から");
-        let blocked = card_spot(bead, size, &[free], frame);
+        let (blocked, far) = card_spot(bead, size, &[free], frame);
         assert!(!blocked.intersects(free));
+        assert!(!far, "近い 6 か所の別の所も、引き線を引かない（review-89）");
+        // 近い 6 か所がみな掛かれば、離した所に（名札に重ねない）。
         let all = spots(bead, 10.0, size);
-        let mut avoid: Vec<Rect> = all.to_vec();
-        avoid.push(all[0]);
+        let (farther, far) = card_spot(bead, size, &all, frame);
+        assert!(far, "離した札には引き線を引く");
+        assert!(!all.iter().any(|rect| rect.intersects(farther)), "離した所");
+        assert!(frame.contains_rect(farther));
+        // 離した所もみな掛かれば、近い 6 か所のうち掛かる数の少ない所。
+        let avoid = [frame, all[0]];
         assert_eq!(
             card_spot(bead, size, &avoid, frame),
-            all[1],
+            (all[1], false),
             "掛かる数の少ない所"
         );
         // 描く枠の外へは出さない。
-        let edge = card_spot(pos2(990.0, 10.0), size, &[], frame);
+        let (edge, _) = card_spot(pos2(990.0, 10.0), size, &[], frame);
         assert!(frame.contains_rect(edge));
+    }
+
+    #[test]
+    fn 離した線の札へは_粒からの引き線の上もホバーのまま札を残す() {
+        let card = Rect::from_min_size(pos2(600.0, 100.0), vec2(200.0, 100.0));
+        let bead = pos2(500.0, 400.0);
+        let lead = (bead, card.clamp(bead));
+        let middle = bead + (lead.1 - bead) * 0.5;
+        assert!(on_card(middle, Some(card), Some(lead)), "引き線の中ほど");
+        assert!(
+            on_card(middle + vec2(6.0, 0.0), Some(card), Some(lead)),
+            "線の少し横"
+        );
+        assert!(
+            on_card(pos2(700.0, 150.0), Some(card), Some(lead)),
+            "札の上"
+        );
+        assert!(
+            !on_card(pos2(300.0, 300.0), Some(card), Some(lead)),
+            "離れた所"
+        );
+        // 近くの札には引き線が無く、札の上だけ。
+        assert!(!on_card(middle, Some(card), None));
     }
 
     #[test]

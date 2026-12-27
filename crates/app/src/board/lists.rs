@@ -110,7 +110,7 @@ impl<'a> Lists<'a> {
                 self.director_count(),
             );
             for (task, turn) in &director {
-                self.turn(ui, task, turn, &task.key);
+                self.asked(ui, task, turn);
             }
         }
         head(ui, Some(Holder::Tpm), t("board-tpm"), self.tpm_count());
@@ -539,6 +539,19 @@ impl<'a> Lists<'a> {
             ui.horizontal(|ui| {
                 ui.label(name);
                 ui.label(RichText::new(kind(&turn.heading)).small().strong());
+                faint(ui, since);
+            });
+        });
+    }
+
+    /// Director が答える番 1 つ: 頼んだ者の名・宛先の名を外した種類の字（宛先は見出しの「Director への依頼」で読む）・待った長さ。
+    fn asked(&mut self, ui: &mut Ui, task: &Task, turn: &Turn) {
+        let since = lasted(self.now - turn.since);
+        let href = task::href(&task.key, &task.project, Some(&turn.id));
+        self.row(ui, ("turn", &turn.id), 1, &href, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(super::plan::called(&turn.from));
+                ui.label(RichText::new(way_kind(&turn.heading)).small().strong());
                 faint(ui, since);
             });
         });
