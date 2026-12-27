@@ -1009,10 +1009,7 @@ mod tests {
             &members,
             vec![pr(30, "success"), pr(10, "cancelled"), pr(5, "skipped")],
         );
-        assert_eq!(
-            built(&members, &board).blocks[0].state,
-            Some(State::Passed)
-        );
+        assert_eq!(built(&members, &board).blocks[0].state, Some(State::Passed));
         // 取り消しだけなら、run が無いのと同じ（灰で、弧は引かない）。
         let board = web_board(&members, vec![pr(10, "cancelled")]);
         let plinth = built(&members, &board);
