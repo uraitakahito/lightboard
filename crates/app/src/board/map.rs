@@ -251,7 +251,13 @@ impl Map {
         let tier_names = self.tiers(&painter, &view, &placed);
         // GitHub の台座の札は、名札と段の名と板を避ける（出なかった塊の札は、カーソルを合わせた時に出す）。
         let pointer = response.hover_pos().filter(|_| !response.dragged());
-        let named: Vec<Rect> = placed.iter().chain(&tier_names).copied().collect();
+        // 看板の四角も避ける（札を mark の上に載せない。review-16 の指摘 1）。
+        let named: Vec<Rect> = placed
+            .iter()
+            .chain(&tier_names)
+            .chain(&sign)
+            .copied()
+            .collect();
         let moving = if self.still {
             0.0
         } else {
@@ -559,7 +565,6 @@ impl Map {
         scene
     }
 
-    /// GitHub の台座（[`super::github`]）。
     /// 紋の看板を描き、地の四角を返す（描けない時は無い）。
     fn sign(
         &mut self,
@@ -570,16 +575,19 @@ impl Map {
         rects: &[Rect],
     ) -> Option<Rect> {
         let plate = plinth.sign_plate(view, rects)?;
-        let d = super::github::mark_size(plate);
+        // 塗る行は画素で作る（直径が 1 画素より替わった時だけ作り直す）。
+        let ppp = painter.pixels_per_point();
+        let d = (super::github::mark_size(plate) * ppp).round();
         let rows = match self.sign_rows.take() {
-            Some((size, rows)) if (size - d).abs() < 0.5 => rows,
+            Some((size, rows)) if size == d => rows,
             _ => super::github::rows(mark, d),
         };
-        super::github::paint_sign(painter, plate, &rows);
+        super::github::paint_sign(painter, plate, &rows, ppp);
         self.sign_rows = Some((d, rows));
         Some(plate)
     }
 
+    /// GitHub の台座（[`super::github`]）。
     fn plinth(&self, members: &[Member], board: &Board) -> super::github::Plinth {
         let spots: Vec<Option<Point>> = members.iter().map(|m| self.spot(&m.id)).collect();
         super::github::Plinth::of(&self.plan, members, &spots, board)

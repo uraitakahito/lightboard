@@ -46,9 +46,13 @@ const PILLAR: f32 = 100.0;
 const PILLAR_LIVE: f32 = 70.0;
 /// 札の段の数（並びの 3 つおきに、台の下へずらす）。
 const ROWS: usize = 3;
-/// 紋の看板: mark の 3D の大きさ（直径）・台の上の面からの高さ（床から 120。柱の頭 100 より上）・画面の大きさの下限と上限（px）。
+/// release の柱の頭の星の大きさ。
+const STAR: f32 = 11.0;
+/// 紋の看板: mark の 3D の大きさ（直径）・画面の大きさの下限と上限（px）。
 const SIGN: f32 = 26.0;
-const SIGN_LIFT: f32 = 120.0 - TOP;
+/// 看板の真ん中の、台の上の面からの高さ: 柱の根（塊の上の面）から柱の頭・星を越え、地の半分と 4 を空けた所（床から
+/// およそ 174）。真ん中の塊の柱が看板の後ろを通っても、柱の頭・星・札が mark に重ならない（review-16 の指摘 1）。
+const SIGN_LIFT: f32 = 2.0 * BLOCK + PILLAR + STAR + SIGN * (1.0 + 2.0 * CLEAR) / 2.0 + 4.0;
 const SIGN_MIN: f32 = 24.0;
 const SIGN_MAX: f32 = 96.0;
 /// 看板の地（先例の印と同じ）と、まわりの空き（mark の大きさに対する割合）。
@@ -452,7 +456,7 @@ impl Plinth {
             scene.marks.push(Mark::new(
                 Sign::Star(0.3),
                 top,
-                11.0,
+                STAR,
                 Ink::new(SHIP, 1.0, 2.2),
             ));
         }
@@ -527,8 +531,8 @@ impl Plinth {
         let ([x, y, z], _) = self.center?;
         let at = [x, y + SIGN_LIFT, z];
         let center = view.place(at)?;
-        let edge = view.place([x + SIGN / 2.0, y + SIGN_LIFT, z])?;
-        plate_spot(center, (edge - center).length() * 2.0, rects)
+        // 平らな絵なので、大きさは目の向きでなく奥行きで決める（目を回しても縮まない。review-16 の指摘 2）。
+        plate_spot(center, view.unit(view.depth(at)) * SIGN, rects)
     }
 
     /// 看板を押して開く所: 測る repo の owner の GitHub のページ（owner が 2 つ以上なら、塊の多い owner。同じ数なら並びの先）。
@@ -612,17 +616,17 @@ pub fn rows(mark: &Outline, d: f32) -> Rows {
         .collect()
 }
 
-/// 看板を描く: 暗い地（角の丸い四角）と、白 1 色の mark（影も光も足さない）。
-pub fn paint_sign(painter: &Painter, plate: Rect, rows: &Rows) {
+/// 看板を描く: 暗い地（角の丸い四角）と、白 1 色の mark（影も光も足さない）。`rows` は画素（`ppp` は 1 点の画素の数）で作った
+/// 物で、行を画素の真ん中に揃えて 1 画素の太さで引く（Retina でも縁が 2 画素の段にならない。review-16 の提案 3）。
+pub fn paint_sign(painter: &Painter, plate: Rect, rows: &Rows, ppp: f32) {
     painter.rect_filled(plate, plate.width() * 0.12, PLATE);
     let c = plate.center();
-    for (dy, spans) in rows {
+    let top = (c.y * ppp - rows.len() as f32 / 2.0).round();
+    let stroke = Stroke::new(1.0 / ppp, Color32::WHITE);
+    for (i, (_, spans)) in rows.iter().enumerate() {
+        let y = (top + i as f32 + 0.5) / ppp;
         for (from, to) in spans {
-            painter.hline(
-                c.x + from..=c.x + to,
-                c.y + dy,
-                Stroke::new(1.0, Color32::WHITE),
-            );
+            painter.hline(c.x + from / ppp..=c.x + to / ppp, y, stroke);
         }
     }
 }
@@ -1271,5 +1275,63 @@ mod tests {
         // 数が同じなら、並びの先の owner。
         assert_eq!(mixed.owner_href().as_deref(), Some("https://github.com/b"));
         assert_eq!(Plinth::default().owner_href(), None);
+    }
+
+    /// 台座の真ん中を、`yaw` だけ回った目で見た図（800×600）。
+    fn seen(plinth: &Plinth, yaw: f32) -> View {
+        let ([x, y, z], _) = plinth.center.unwrap();
+        let camera = crate::scene::Camera {
+            target: [x, y + 80.0, z],
+            yaw,
+            pitch: 0.35,
+            distance: 420.0,
+        };
+        camera.view(Rect::from_min_size(
+            egui::pos2(0.0, 0.0),
+            egui::vec2(800.0, 600.0),
+        ))
+    }
+
+    #[test]
+    fn 看板は柱の頭と星より上で_真ん中の塊の_release_の柱と札に重ならない() {
+        // 世界の高さ: 地の下の端が、柱の頭と星より上。
+        let bottom = SIGN_LIFT - SIGN * (1.0 + 2.0 * CLEAR) / 2.0;
+        assert!(bottom > 2.0 * BLOCK + PILLAR + STAR, "{bottom}");
+        // 画面: repo 1 つ（看板の真後ろに柱が立つ）の release の柱の頭と星が、地の四角に入らない。
+        let members = members();
+        let push = attempt(
+            "web",
+            "push",
+            "v1.3.0",
+            None,
+            NOW - 9 * MINUTE,
+            Some(NOW - 2 * MINUTE),
+            true,
+        );
+        let board = web_board(&members, vec![with(push, "release.yml", Some("success"))]);
+        let plinth = built(&members, &board);
+        let release = &plinth.releases[0];
+        let view = seen(&plinth, 0.0);
+        let plate = plinth.sign_plate(&view, &[]).unwrap();
+        let top = [release.base[0], release.base[1] + PILLAR, release.base[2]];
+        let star = view.place(top).unwrap();
+        let reach = view.unit(view.depth(top)) * STAR;
+        assert!(star.y - reach > plate.bottom(), "{star:?} {plate:?}");
+    }
+
+    #[test]
+    fn 看板の大きさは目を回しても変わらない() {
+        let members = members();
+        let plinth = built(&members, &board(&members));
+        let width = |yaw: f32| {
+            plinth
+                .sign_plate(&seen(&plinth, yaw), &[])
+                .map(|r| r.width())
+        };
+        let front = width(0.0).unwrap();
+        for yaw in [0.6, 1.4, 1.57, -1.2] {
+            let w = width(yaw).unwrap();
+            assert!((w - front).abs() < 0.01, "yaw {yaw}: {w} != {front}");
+        }
     }
 }
