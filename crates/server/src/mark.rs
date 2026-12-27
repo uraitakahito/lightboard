@@ -12,7 +12,6 @@ use axum::response::{IntoResponse, Response};
 use lightboard_core::mark::{Mark, Unread, outline};
 use tokio::io::AsyncReadExt;
 
-
 /// mark の file の上限（byte）。
 pub const MARK_LIMIT: u64 = 64 * 1024;
 
