@@ -101,6 +101,9 @@ fn 読めない塗りの規則と_style_で書いた規則と_path_ごとに違�
         r#"<svg><path style="fill-rule:evenodd" d="M0 0H4V4H0Z"/></svg>"#,
         r#"<svg><style>path{fill-rule:evenodd}</style><path d="M0 0H4V4H0Z"/></svg>"#,
         r#"<svg><path d="M0 0H4V4H0Z"/><path fill-rule="evenodd" d="M5 5H9V9H5Z"/></svg>"#,
+        // g と入れ子の svg の規則は path へ受け継がれるが読まないので、読まない（書かない時の nonzero と取り違えない）。
+        r#"<svg><g fill-rule="evenodd"><path d="M0 0H4V4H0Z"/></g></svg>"#,
+        r#"<svg><svg fill-rule="evenodd"><path d="M0 0H4V4H0Z"/></svg></svg>"#,
     ] {
         assert_eq!(outline(svg), Err(Unread::Fill), "{svg}");
     }
@@ -151,6 +154,22 @@ fn 弧の旗で_大きい方と回る向きを選ぶ() {
         line[5][1] < line[0][1]
     };
     assert_ne!(side("M0 0A2 2 0 0 1 4 0"), side("M0 0A2 2 0 0 0 4 0"));
+}
+
+#[test]
+fn 極端な半径で有限でない点が出る弧は読まない() {
+    for d in ["M0 0A1e-30 1e-30 0 0 1 4 0Z", "M0 0A1e30 1e30 0 0 1 4 0Z"] {
+        let read = outline(&svg(&format!(r#"d="{d}""#)));
+        assert!(
+            read.as_ref().map_or(true, |m| m
+                .outlines
+                .iter()
+                .flatten()
+                .flatten()
+                .all(|v| v.is_finite())),
+            "{d}: {read:?}"
+        );
+    }
 }
 
 #[test]

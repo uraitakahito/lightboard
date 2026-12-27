@@ -86,6 +86,7 @@ pub fn outline(svg: &str) -> Result<Mark, Unread> {
     let svg = without_comments(svg);
     let root = tags(&svg, "svg").into_iter().next();
     let root_fill = root.and_then(|tag| attribute(tag, "fill-rule"));
+    let mut seen_root = false;
     for (name, tag) in every_tag(&svg) {
         if HIDDEN.contains(&name) {
             return Err(Unread::Hidden(name.to_owned()));
@@ -97,6 +98,12 @@ pub fn outline(svg: &str) -> Result<Mark, Unread> {
         }
         // style で書いた塗りの規則は属性より強いが読まないので、在れば読まない（形を変えない）。
         if name == "style" || attribute(tag, "style").is_some_and(|s| s.contains("fill-rule")) {
+            return Err(Unread::Fill);
+        }
+        // 塗りの規則を読むのは、path と、いちばん外の svg だけ。ほかの tag（g・入れ子の svg）の規則は path へ受け継がれる
+        // が読まないので、在れば読まない（書かない時の nonzero と取り違えない。review-26 の指摘 1）。
+        let root_tag = name == "svg" && !std::mem::replace(&mut seen_root, true);
+        if name != "path" && !root_tag && attribute(tag, "fill-rule").is_some() {
             return Err(Unread::Fill);
         }
     }
@@ -146,6 +153,11 @@ fn fit(outlines: Vec<Vec<[f32; 2]>>, fill: Fill) -> Result<Mark, Unread> {
             low[i] = low[i].min(p[i]);
             high[i] = high[i].max(p[i]);
         }
+    }
+    // 極端な半径の弧などで有限でない点が出たら、読まない（min・max は NaN を飛ばすので、広さの守りを抜けるため。
+    // review-26 の提案 2）。
+    if all().flatten().any(|v| !v.is_finite()) {
+        return Err(Unread::Number);
     }
     let half = (high[0] - low[0]).max(high[1] - low[1]) / 2.0;
     if !half.is_finite() || half <= 0.0 {
