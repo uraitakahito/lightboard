@@ -66,10 +66,10 @@ const BENEATH: f32 = 30.0;
 const RIM: Color32 = Color32::from_rgb(100, 152, 212);
 const RIM_WIDTH: f32 = 1.1;
 pub(crate) const RIM_SIDES: usize = 72;
-/// 段の厚みの帯: 縁から下への長さ・1 層の縦の棒の数・棒の太さ。
+/// 段の厚みの帯: 縁から下への長さ・1 層の縦の棒の数・棒の太さ（棒の間より太くし、横から縦縞でなく面に見えるように）。
 const BAND: f32 = 22.0;
-pub(crate) const BAND_SIDES: usize = 128;
-const BAND_WIDTH: f32 = 2.6;
+pub(crate) const BAND_SIDES: usize = 192;
+const BAND_WIDTH: f32 = 4.0;
 /// 全体が入る目の、段の並べの半径（[`super::plan::Hub::reach`]）の外の余り（陣の円の 18 と名札の分）。
 const FIT: f32 = 40.0;
 /// 影のずれ（影の半径あたり）。
