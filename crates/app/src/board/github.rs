@@ -1,6 +1,7 @@
 //! 現況の GitHub の台座と、その上の紋の看板（roster の t-c53r。CEO が選んだ案 D）。
 //!
-//! 軸の真ん中の手前の床に台を置き、測る repo（actions-stopwatch の一覧の順）を光の塊で並べる。
+//! 軸の真ん中の、輪の並びの奥の CEO の印より上の空に台を浮かべ（外のクラウドは「インターネットの向こう」に在るので。
+//! brief-58・CEO が選んだ案 D）、測る repo（actions-stopwatch の一覧の順）を光の塊で並べる。
 //! - **塊の色**: repo の CI の今（走っている = 青・落ちた = 赤と ×・通った = 緑・まだ無い = 灰）。走っている間は縁を白い粒が上る。
 //! - **弧**: 課題の Key を受け持つメンバーから、その Key の今の PR の run の repo の塊へ、CI の色で。走っている間は粒が流れる。
 //! - **merge の返り**: 仕事の記録の merged（3 時間の内・PR の repo が塊に在る物）で、塊から merge したメンバーへ緑の弧と粒。
@@ -10,8 +11,9 @@
 //!   file から読んだ輪郭（`GET /api/github-mark`）で、無ければ描かない。指針の「込んだ背に置かない」「地との差」に合わせ、
 //!   先例の印（`dest.rs`）と同じ地 `#24292f` に、まわりを mark の大きさの 25% 空けて載せる。押すと GitHub を新しい tab で開く。
 //!
-//! CI の記録が無い（聞く先の設定が無い・読めない）時は、何も描かない。目の収め（`fitted`・`uncover`）には入れない（目が引いて
-//! 名札が詰まらないように）。
+//! CI の記録が無い（聞く先の設定が無い・読めない）時は、何も描かない。在る時は、全体が入る目（`fitted`）に看板の頭を収める
+//! （[`sign_top`]。奥の空は、目の収めの外だと最初の目で上に切れる）。台・塊・札は板から離す目（`uncover`）には入れない（目が
+//! 引いて名札が詰まらないように）。
 use std::collections::HashMap;
 use std::f32::consts::TAU;
 
@@ -38,7 +40,7 @@ const WINDOW: i64 = 3 * 3_600_000;
 const PLINTH: f32 = 34.0;
 const BLOCK: f32 = 11.0;
 const BLOCK_GAP: f32 = 46.0;
-/// 台の上の面の高さ（床から）と、床の手前の端から台の真ん中までの距離。
+/// 台の上の面の高さ（台の底から）と、輪の並びの奥の端から台の真ん中までの距離。
 const TOP: f32 = 14.0;
 const AHEAD: f32 = 80.0;
 /// release の柱の高さ（走っている間は低く、伸び縮みする）。
@@ -50,7 +52,7 @@ const ROWS: usize = 3;
 const STAR: f32 = 11.0;
 /// 紋の看板: mark の 3D の大きさ（直径）・画面の大きさの下限と上限（px）。
 const SIGN: f32 = 26.0;
-/// 看板の真ん中の、台の上の面からの高さ: 柱の根（塊の上の面）から柱の頭・星を越え、地の半分と 4 を空けた所（床から
+/// 看板の真ん中の、台の上の面からの高さ: 柱の根（塊の上の面）から柱の頭・星を越え、地の半分と 4 を空けた所（台の底から
 /// およそ 170）。真ん中の塊の柱が看板の後ろを通っても、柱の頭・星・札が mark に重ならない（review-16 の指摘 1）。
 const SIGN_LIFT: f32 = 2.0 * BLOCK + PILLAR + STAR + SIGN * (1.0 + 2.0 * CLEAR) / 2.0 + 4.0;
 /// mark の画面の直径の下限と上限（px）。遠くて下限を割る時は下限で描く。
@@ -212,12 +214,9 @@ impl Plinth {
         let Some(ci) = board.ci.as_ref().and_then(|ci| ci.ready()) else {
             return Self::default();
         };
-        let floor = plan.hubs.iter().map(|hub| hub.at[1]).reduce(f32::min);
-        let front = plan.hubs.iter().map(|h| h.at[2] + h.rim).reduce(f32::max);
-        let (Some(floor), Some(front)) = (floor, front) else {
+        let Some(center) = spot(plan) else {
             return Self::default();
         };
-        let center = [plan.person[0], floor + TOP, front + AHEAD];
         let count = ci.repos.len();
         let half = count.max(1) as f32 * BLOCK_GAP / 2.0 + 14.0;
         let first = center[0] - count.saturating_sub(1) as f32 * BLOCK_GAP / 2.0;
@@ -522,6 +521,23 @@ impl Plinth {
     }
 }
 
+/// 台の上の面の真ん中: 輪の並びの奥の、CEO の印より上の空（奥の床では Director の段の輪に、CEO と同じ高さでは CEO の
+/// 印に重なって写る。t-c53r の confirm-6）。輪が無ければ無い。
+pub fn spot(plan: &Plan) -> Option<Point> {
+    // 奥は段の描く縁（島の物の外を回る。t-nast plan-20）で測る。
+    let back = plan.hubs.iter().map(|h| h.at[2] - h.rim).reduce(f32::min)?;
+    Some([plan.person[0], plan.person[1] + RAISE + TOP, back - AHEAD])
+}
+
+/// 看板の頭。CI の記録が在る時、全体が入る目に、この点も収める（map.rs の `fitted`）。
+pub fn sign_top(plan: &Plan) -> Option<Point> {
+    let [x, y, z] = spot(plan)?;
+    Some([x, y + SIGN_LIFT + SIGN, z])
+}
+
+/// CEO の印より上へ浮かす高さ。
+const RAISE: f32 = 110.0;
+
 impl Plinth {
     /// 紋の看板の地の四角（画面）。台座が無い・板を避けられない時は無い（[`plate_spot`]）。
     pub fn sign_plate(&self, view: &View, rects: &[Rect]) -> Option<Rect> {
@@ -688,7 +704,7 @@ fn beam(from: Point, to: Point, radius: f32, ink: Ink) -> Beam {
     }
 }
 
-/// 床に平らな四角の縁（横の半分・奥の半分）。角を返す。
+/// 平らな四角の縁（横の半分・奥の半分）。角を返す。
 fn outline(
     scene: &mut Scene,
     [x, y, z]: Point,
@@ -983,6 +999,23 @@ mod tests {
         );
         let (center, _) = plinth.center.unwrap();
         assert!((xs[3] - center[0]).abs() < 1e-3);
+        // 台は輪の並びの奥（目から遠い側）の、CEO の印より上の空に浮かべる。
+        let plan = plan(&members, &[]);
+        let back = plan
+            .hubs
+            .iter()
+            .map(|h| h.at[2] - h.rim)
+            .fold(f32::MAX, f32::min);
+        assert_eq!(
+            center,
+            [plan.person[0], plan.person[1] + RAISE + TOP, back - AHEAD]
+        );
+        assert!(
+            plinth
+                .blocks
+                .iter()
+                .all(|b| b.at[2] < back && b.at[1] > plan.person[1] + RAISE)
+        );
     }
 
     #[test]

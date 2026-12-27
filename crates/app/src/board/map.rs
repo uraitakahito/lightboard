@@ -123,6 +123,8 @@ pub struct Map {
     card_rect: Option<Rect>,
     /// 線の札の「左の一覧で見る」で押した、一覧の行の id（現況の画面が取り、行へ送って光らせる）。
     reveal: Option<String>,
+    /// CI の記録が在る（GitHub の台座と看板を描く）。在る時だけ、全体が入る目に看板の頭も収める。
+    sky: bool,
     /// 紋の看板の塗る行（mark の画面の直径ごとに作り直す）。
     sign_rows: Option<(f32, super::github::Rows)>,
 }
@@ -210,6 +212,7 @@ impl Map {
             // 全体が入る所へ、目を戻す。
             self.held = false;
         }
+        self.sky = board.ci.as_ref().and_then(|ci| ci.ready()).is_some();
         self.look(
             ui,
             &response,
@@ -508,7 +511,12 @@ impl Map {
         // CEO の横に居る者と、その名札の分。
         let beside = self.plan.beside.iter().map(|n| self.plan.spots[*n]);
         let beside = beside.map(|[x, y, z]| [x + 70.0, y, z]);
-        let ends: Vec<Point> = ends.chain([top]).chain(beside).collect();
+        // 奥の空に浮かべた GitHub の看板の頭（t-c53r の案 D）。CI の記録が無く描かない時は、目を引かない。
+        let sky = self
+            .sky
+            .then_some(&self.plan)
+            .and_then(super::github::sign_top);
+        let ends: Vec<Point> = ends.chain([top]).chain(beside).chain(sky).collect();
         let square = Rect::from_center_size(Pos2::ZERO, vec2(aspect, 1.0) * 1000.0);
         let mut camera = Camera {
             target: [person[0], 0.0, 0.0],
