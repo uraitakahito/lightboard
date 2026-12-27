@@ -123,7 +123,8 @@ pub struct Map {
     card_rect: Option<Rect>,
     /// 線の札の「左の一覧で見る」で押した、一覧の行の id（現況の画面が取り、行へ送って光らせる）。
     reveal: Option<String>,
-    /// CI の記録が在る（GitHub の台座と看板を描く）。在る時だけ、全体が入る目に看板の頭も収める。
+    /// CI の設定が在る（読めた時は GitHub の台座と看板を、読めない・止まった時は台座の所に 1 行を描く）。在る時だけ、全体が
+    /// 入る目に看板の頭も収める。
     sky: bool,
     /// 紋の看板の塗る行（mark の画面の直径ごとに作り直す）。
     sign_rows: Option<(f32, super::github::Rows)>,
@@ -212,7 +213,7 @@ impl Map {
             // 全体が入る所へ、目を戻す。
             self.held = false;
         }
-        self.sky = board.ci.as_ref().and_then(|ci| ci.ready()).is_some();
+        self.sky = board.ci.is_some();
         self.look(
             ui,
             &response,
@@ -267,12 +268,18 @@ impl Map {
         // GitHub の台座の札は、名札と段の名と板を避ける（出なかった塊の札は、カーソルを合わせた時に出す）。
         let pointer = response.hover_pos().filter(|_| !response.dragged());
         // 看板の四角も避ける（札を mark の上に載せない。review-16 の指摘 1）。
-        let named: Vec<Rect> = placed
+        let mut named: Vec<Rect> = placed
             .iter()
             .chain(&tier_names)
             .chain(&sign)
             .copied()
             .collect();
+        // CI を読めない・止まった時の 1 行。名札・段の名・看板を避けて置き、台座の札がそれを避ける（t-kjxc）。
+        let bounds = cover.map_or(rect, |cover| cover.narrow);
+        if let Some(note) = self.ci_note(ui, &painter, &view, board, &plinth, bounds, sign, &named)
+        {
+            named.push(note);
+        }
         let moving = if self.still {
             0.0
         } else {
@@ -511,7 +518,8 @@ impl Map {
         // CEO の横に居る者と、その名札の分。
         let beside = self.plan.beside.iter().map(|n| self.plan.spots[*n]);
         let beside = beside.map(|[x, y, z]| [x + 70.0, y, z]);
-        // 奥の空に浮かべた GitHub の看板の頭（t-c53r の案 D）。CI の記録が無く描かない時は、目を引かない。
+        // 奥の空に浮かべた GitHub の看板の頭（t-c53r の案 D）。読めない時の 1 行もその下に出す（t-kjxc）。CI の設定が無く
+        // 何も描かない時は、目を引かない。
         let sky = self
             .sky
             .then_some(&self.plan)
@@ -635,6 +643,41 @@ impl Map {
         super::github::paint_sign(painter, plate, &rows, ppp);
         self.sign_rows = Some((d, rows));
         Some(plate)
+    }
+
+    /// CI の記録を読めない・止まった時の 1 行の札（[`super::github::note_rect`]）を描き、その四角を返す。重ねると、切らない字と
+    /// repo ごとの取れた所を出す。記録が良い時・CI の設定が無い時は描かない。
+    #[allow(clippy::too_many_arguments)]
+    fn ci_note(
+        &self,
+        ui: &Ui,
+        painter: &Painter,
+        view: &View,
+        board: &Board,
+        plinth: &super::github::Plinth,
+        bounds: Rect,
+        sign: Option<Rect>,
+        avoid: &[Rect],
+    ) -> Option<Rect> {
+        let health = board.ci.as_ref().map(crate::network::health)?;
+        if health.fine {
+            return None;
+        }
+        let color = crate::theme::colors(ui).warn;
+        let galley = super::github::note_galley(painter, &health.text, color, bounds.width());
+        let rect =
+            super::github::note_rect(view, &self.plan, plinth, galley.size(), bounds, sign, avoid)?;
+        super::github::paint_note(painter, rect, galley, color);
+        let mut full = health.text.clone();
+        for repo in &health.repos {
+            full.push('\n');
+            full.push_str(repo);
+        }
+        let response = ui.interact(rect, ui.scope_id().with("board-ci-note"), Sense::hover());
+        response
+            .widget_info(|| WidgetInfo::labeled(egui::accesskit::Role::Label, true, &health.text));
+        response.on_hover_text(full);
+        Some(rect)
     }
 
     /// GitHub の台座（[`super::github`]）。
