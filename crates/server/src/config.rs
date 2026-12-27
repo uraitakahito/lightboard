@@ -15,12 +15,15 @@
 //! | `LIGHTBOARD_TOKEN_USAGE_VIEW_LINK_URL` | 上の帯と、時系列のセッションのパネルから token-usage-view を開く URL の頭。前の使用量の画面（`/usage/`）も、ここへ送る（無ければ link を出さず、送らない） | 無い（任意） |
 //! | `LIGHTBOARD_LOCAL_ISSUES_VIEW_LINK_URL` | 上の帯から local-issues-view（課題の結びを見る画面）を開く URL の頭（無ければ link を出さない） | 無い（任意） |
 //! | `LIGHTBOARD_EXCHANGES_SINCE` | メッセージを送る側が、返事の先を付け始めた時刻（RFC 3339） | 無い |
+//! | `LIGHTBOARD_GITHUB_MARK_FILE` | 現況の「紋の看板」に描く GitHub の mark（SVG）の path。lightboard は mark を配らないので、使う人が置く（無ければ看板を描かない） | 無い（任意） |
 //! | `LIGHTBOARD_DIRECTOR_PROJECT` | 組織の段で上に立つ project（その TPM の席が Director。folder の最後の段か path の全部。無ければ組織の段を描かない） | 無い（任意） |
 //!
 //! 聞く先と link の頭は別に持つ。lightboard は container の中から聞き（`http://castlist.box:8080` など）、link は人が host の
 //! ブラウザで開くので、届く所が違う。どちらも `http://<host>:<port>` の形だけを受ける。
 //!
 //! 名と中身は callboard の `CALLBOARD_…` と揃えてある（入れ替える時に、値をそのまま写せるように）。
+use std::path::PathBuf;
+
 use lightboard_core::links::Links;
 use lightboard_core::org::Org;
 use time::OffsetDateTime;
@@ -32,7 +35,7 @@ pub const NEEDED: [&str; 3] = [
     "LIGHTBOARD_MESSAGE_RECORDS_URL",
     "LIGHTBOARD_ARTIFACT_SHELF_URL",
 ];
-pub const OPTIONAL: [&str; 11] = [
+pub const OPTIONAL: [&str; 12] = [
     "LIGHTBOARD_LISTEN",
     "LIGHTBOARD_ACTIONS_STOPWATCH_URL",
     "LIGHTBOARD_ARTIFACT_SHELF_LINK_URL",
@@ -44,6 +47,7 @@ pub const OPTIONAL: [&str; 11] = [
     "LIGHTBOARD_LOCAL_ISSUES_VIEW_LINK_URL",
     "LIGHTBOARD_DIRECTOR_PROJECT",
     "LIGHTBOARD_EXCHANGES_SINCE",
+    "LIGHTBOARD_GITHUB_MARK_FILE",
 ];
 
 /// 待ち受ける所の既定（container の中）。
@@ -69,6 +73,8 @@ pub struct Settings {
     pub exchanges_since: Option<i64>,
     /// 組織の段（上に立つ project）。
     pub org: Org,
+    /// 現況の「紋の看板」に描く mark の file（起きる時に 1 度読む。`crate::mark`）。
+    pub github_mark_file: Option<PathBuf>,
 }
 
 impl Settings {
@@ -137,6 +143,7 @@ impl Settings {
                     })
                     .transpose()?,
             },
+            github_mark_file: get("LIGHTBOARD_GITHUB_MARK_FILE").map(PathBuf::from),
         })
     }
 }

@@ -46,11 +46,21 @@ Settings are environment variables, read once at startup. If one is malformed, t
 | `LIGHTBOARD_TOKEN_USAGE_VIEW_LINK_URL` | Where the top bar and the session panel of the timeline open token-usage-view (the usage screen). The top bar reads "Usage ↗"; the panel opens that session (`/?session=<session id>`). The former Usage screen URL (`/usage/`) is sent here too. Without it, the links are not shown and nothing is sent | None (optional) |
 | `LIGHTBOARD_LOCAL_ISSUES_VIEW_LINK_URL` | Where the top bar opens local-issues-view (the screen of the links between issues). The top bar reads "Issue links ↗". Without it, the link is not shown | None (optional) |
 | `LIGHTBOARD_EXCHANGES_SINCE` | When the sender of messages started to record what each reply answers (RFC 3339). Earlier requests never count as waiting | none (every request counts) |
+| `LIGHTBOARD_GITHUB_MARK_FILE` | The path of the GitHub mark (SVG) drawn on the board's mark sign (see "The GitHub mark" below). Read once at start | none (no mark sign) |
 | `LIGHTBOARD_DIRECTOR_PROJECT` | For older rows (a TPM with role `tpm` on top): the project on top (its TPM seat is the Director). Whoever has roster's role `director` is read as the Director without this setting (see the organization on the board in Screens). The last part of the folder (e.g. `hq`; split at `/`, not at `-`) or the whole folder path; letters, digits, `.`, `_`, `-` and `/` only. When it matches more than one project, no Director is placed | none (no organization tier) |
 
 - Every URL must have the form `http://<host>:<port>`.
 - **Upstream URLs and link URLs are different things.** lightboard itself connects to the upstream URLs; inside a container, `127.0.0.1` is the container, so use a container name on the same network or the name of the host. Link URLs are opened by a person's browser.
 - Names and values match callboard's `CALLBOARD_…`, so you can copy them and change the prefix.
+
+### The GitHub mark
+
+The "mark sign" above the GitHub plinth on the board draws the GitHub mark (the Invertocat) in white on a dark plate. The mark is a trademark of GitHub, Inc., and its use follows [GitHub's logo guidelines](https://brand.github.com/foundations/logo). **lightboard does not distribute the mark file** (it is in neither the repository nor the image). To show the sign, put the mark SVG that GitHub distributes (`mark-github.svg` from GitHub's [Octicons](https://github.com/primer/octicons): one path, `fill-rule="evenodd"`, `scale(n)`) on your machine and name its path in `LIGHTBOARD_GITHUB_MARK_FILE` (in a container, mount the folder that holds the file read-only and give the path inside).
+
+- It is read once at start. Restart after replacing the file.
+- Only a regular file of up to 64 KiB is read. Path commands M, L, H, V, C and Z (upper or lower case), the transform `scale(n)` only, and `fill-rule="evenodd"` only are read (anything else would change the shape, so it is not read). The SVG in the zip on GitHub's logo page does not use the evenodd rule, so it is not read. A file with a transform on a tag other than a path (such as `g`), or with a tag that can hold shapes that are not shown (`defs`, `clipPath`, `mask`, `symbol`, `pattern`, `use`), is not read either.
+- When it cannot be read, the start log gets one line that starts with `github-mark=<path>:` and gives the reason (in Japanese), and no sign is drawn (the server keeps running). When it is read: `github-mark=<path> outlines=<count> points=<count>`.
+- The screen gets only the outline points, from `GET /api/github-mark` (404 when unset or unreadable).
 
 The upstream versions each release needs are in the <span lang="ja">「上流」</span> (upstream) line of its section in the [CHANGELOG](https://github.com/uraitakahito/lightboard/blob/main/CHANGELOG.md) (Japanese).
 
