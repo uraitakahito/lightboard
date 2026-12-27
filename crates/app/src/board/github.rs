@@ -53,6 +53,7 @@ const SIGN: f32 = 26.0;
 /// 看板の真ん中の、台の上の面からの高さ: 柱の根（塊の上の面）から柱の頭・星を越え、地の半分と 4 を空けた所（床から
 /// およそ 170）。真ん中の塊の柱が看板の後ろを通っても、柱の頭・星・札が mark に重ならない（review-16 の指摘 1）。
 const SIGN_LIFT: f32 = 2.0 * BLOCK + PILLAR + STAR + SIGN * (1.0 + 2.0 * CLEAR) / 2.0 + 4.0;
+/// mark の画面の直径の下限と上限（px）。遠くて下限を割る時は下限で描く。
 const SIGN_MIN: f32 = 24.0;
 const SIGN_MAX: f32 = 96.0;
 /// 看板の地（先例の印と同じ）と、まわりの空き（mark の大きさに対する割合）。
@@ -526,7 +527,7 @@ impl Plinth {
 }
 
 impl Plinth {
-    /// 紋の看板の地の四角（画面）。台座が無い・小さすぎる・板を避けられない時は無い（[`plate_spot`]）。
+    /// 紋の看板の地の四角（画面）。台座が無い・板を避けられない時は無い（[`plate_spot`]）。
     pub fn sign_plate(&self, view: &View, rects: &[Rect]) -> Option<Rect> {
         let ([x, y, z], _) = self.center?;
         let at = [x, y + SIGN_LIFT, z];
@@ -550,15 +551,16 @@ impl Plinth {
     }
 }
 
-/// 看板の地の四角: mark の画面の直径 `d` に、まわり 25% の空きを足す。`d` が下限より小さければ描かない（潰れた mark を
-/// 出さない）、上限で止める。下の板（`rects`）に掛かれば、板の上の端から 12px 上へずらす。ずらす長さが地の 2 つ分を越える・
+/// 看板の地の四角: mark の画面の直径 `d` に、まわり 25% の空きを足す。`d` は下限と上限で止める（下限は潰れた mark を
+/// 出さない大きさ。遠くても描く）。下の板（`rects`）に掛かれば、板の上の端から 12px 上へずらす。ずらす長さが地の 2 つ分を越える・
 /// ずらしても板に掛かる時は描かない。
 pub fn plate_spot(center: Pos2, d: f32, rects: &[Rect]) -> Option<Rect> {
-    // NaN も描かない。
-    if d.is_nan() || d < SIGN_MIN {
+    // NaN は描かない。
+    if d.is_nan() {
         return None;
     }
-    let side = d.min(SIGN_MAX) * (1.0 + 2.0 * CLEAR);
+    // 遠くて下限を割る時も、下限に揃えて描く（台座が遠い最初の目の位置でも看板が見える。t-c53r の brief-55・CEO の承認）。
+    let side = d.clamp(SIGN_MIN, SIGN_MAX) * (1.0 + 2.0 * CLEAR);
     let mut plate = Rect::from_center_size(center, vec2(side, side));
     let hit = rects
         .iter()
@@ -1225,9 +1227,12 @@ mod tests {
     }
 
     #[test]
-    fn 看板は小さすぎれば描かず_上限で止め_まわりを_25_空ける() {
+    fn 看板は下限と上限で止め_まわりを_25_空ける() {
         let at = egui::pos2(400.0, 300.0);
-        assert_eq!(plate_spot(at, 23.0, &[]), None);
+        // 下限を割っても描かずに済ませず、下限（24）に揃える。
+        assert_eq!(mark_size(plate_spot(at, 23.0, &[]).unwrap()), 24.0);
+        assert_eq!(mark_size(plate_spot(at, 3.0, &[]).unwrap()), 24.0);
+        assert_eq!(plate_spot(at, f32::NAN, &[]), None);
         let plate = plate_spot(at, 40.0, &[]).unwrap();
         assert_eq!(plate.width(), 60.0);
         assert_eq!(plate.center(), at);
