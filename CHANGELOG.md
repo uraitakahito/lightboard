@@ -2,6 +2,8 @@
 
 版ごとに、画面と、上流（castlist・artifact-shelf・message-records・actions-stopwatch。1.16.1 までは four-keys も）の要る版と、動かし方（設定・image）が変わったかを書く。release の workflow は、tag の版の節（`## <版>`）が無いと何も出さない（`ci/check-release-version.sh`）。出す前の変更は `## Unreleased` の節に書き、出す時にその節を版の節にする。
 
+## Unreleased
+
 ## 1.29.0
 
 現況の GitHub の台座と紋の看板を、輪の奥の CEO の上の空へ移し、看板を遠くても 24px で描き、mark の読みを今の GitHub の Octicons に合わせた版（roster の t-c53r。CEO が選んだ confirm-6 の案 D）と、現況から CI の板を消した版（t-kjxc）。上流の要る版は 1.28.0 と同じ。動かし方（設定・image）は変わらない（`LIGHTBOARD_GITHUB_MARK_FILE` には、今の Octicons の `icons/mark-github-24.svg` をそのまま置ける）。`GET /api/github-mark` の JSON に `fill` が足された。説明書の写し（日英）は docs-shots の回 52076891787 で撮り直した。
