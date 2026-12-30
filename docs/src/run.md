@@ -56,7 +56,7 @@ LIGHTBOARD_ARTIFACT_SHELF_URL=http://<host>:<port> \
 
 ### GitHub の mark
 
-現況の GitHub の台座の上の「紋の看板」は、GitHub の mark（Invertocat）を、暗い地に白 1 色で描く。mark は GitHub, Inc. の商標で、使い方は [GitHub の logo の決まり](https://brand.github.com/foundations/logo)に従う。**lightboard は mark の file を配らない**（repo にも image にも入れない）。看板を出すには、使う人が GitHub の配る mark の SVG（GitHub の [Octicons](https://github.com/primer/octicons) の [`icons/mark-github-24.svg`](https://github.com/primer/octicons/blob/main/icons/mark-github-24.svg)。16 の物も読める）を手元に置き、`LIGHTBOARD_GITHUB_MARK_FILE` でその path を名指す（container なら、file の在る folder を読むだけで mount し、中の path を書く）。
+現況の GitHub の台座の上の「紋の看板」は、GitHub の mark（Invertocat）を、暗い地に白 1 色で描く。mark は GitHub, Inc. の商標で、使い方は [GitHub の logo の決まり](https://brand.github.com/foundations/logo)に従う。**lightboard は、看板の mark の file を配らない**（repo にも image にも入れない。現況の一覧で GitHub へ飛ぶ行の横に出す小さい印は別で、[NOTICE](https://github.com/uraitakahito/lightboard/blob/main/NOTICE) のとおり画面に入れて配る）。看板を出すには、使う人が GitHub の配る mark の SVG（GitHub の [Octicons](https://github.com/primer/octicons) の [`icons/mark-github-24.svg`](https://github.com/primer/octicons/blob/main/icons/mark-github-24.svg)。16 の物も読める）を手元に置き、`LIGHTBOARD_GITHUB_MARK_FILE` でその path を名指す（container なら、file の在る folder を読むだけで mount し、中の path を書く）。
 
 - 読むのは起きる時の 1 度だけ。file を替えたら起こし直す。
 - 64 KiB までの、普通の file だけを読む。path の命令は M・L・H・V・C・S・A・Z（大文字・小文字。弧の旗を `01` と詰めて書いた物も）、変形は `scale(n)` だけ、塗りの規則は属性の `fill-rule` の `evenodd`・`nonzero`（書かなければ nonzero）だけを読み、画面も同じ規則で塗る（ほかは形が変わるので読まない。`style` で書いた規則・path ごとに違う規則も読まない）。path でない tag（`g` など）の変形と、見えない形を持ちうる tag（`defs`・`clipPath`・`mask`・`symbol`・`pattern`・`use`）の在る file も読まない。

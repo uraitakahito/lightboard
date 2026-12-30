@@ -1,6 +1,7 @@
 //! 現況の「紋の看板」に描く mark の輪郭（`GET /api/github-mark`）。
 //!
-//! mark（GitHub の Invertocat）は GitHub, Inc. の商標なので、lightboard は配らない（repo にも image にも入れない）。
+//! mark（GitHub の Invertocat）は GitHub, Inc. の商標なので、看板の mark は lightboard が配らない（repo にも image にも入れない。
+//! 現況の一覧の行き先の小さい印は別で、画面に入れて配る。NOTICE）。
 //! 使う人が手元に置いた SVG を、server が起きる時に 1 度読み（[`outline`]）、画面へは輪郭の点と塗りの規則だけを渡す。
 //! 画面は描く大きさごとに、SVG と同じ塗りの規則（偶奇か巻き数）で白 1 色に塗る（線で描くので、どの大きさでもぼけない）。
 //!
