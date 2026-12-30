@@ -67,7 +67,7 @@ pub fn ceo(wait: &Wait, owed: usize) -> Option<(String, bool)> {
     Some((line, wait.hand || owed > 0))
 }
 
-/// 許し待ち（CPU負荷が高い試し。t-9eh8）なら、その印の字。
+/// 割り当て待ち（CPU負荷が高い試し。t-9eh8）なら、その印の字。
 pub fn permit(wait: &Wait) -> Option<String> {
     let (permit, _) = permit_wait(wait.text.as_deref()?)?;
     Some(match permit {
@@ -190,29 +190,29 @@ mod tests {
         // 印と残りを合わせて MOST で切り、1 行は前の上限（MOST＋「…」）を越えない（名札が図の置き場を失わない。review-7）。
         let asked = member(
             WaitKind::Tpm,
-            "回答待ち(TPM): 許し待ち（返事待ち）: wasm の release build。CEO の手: 要りません（判じるのは DevOps）",
+            "回答待ち(TPM): 割り当て待ち（返事待ち）: wasm の release build。CEO の手: 要りません（判じるのは DevOps）",
         );
         let (line, ink) = brief(&asked, 0, INK, None).unwrap();
-        assert_eq!(line, "許し待ち・返事待ち: wasm の releas…");
+        assert_eq!(line, "割り当て待ち・返事待ち: wasm の rele…");
         assert_eq!(ink, INK);
         assert_eq!(line.chars().count(), MOST + 1);
         // 答えの後の待ち（頭の無い字。種類は other）。
         let queue = member(
             WaitKind::Other,
-            "許し待ち（順番待ち）: e2e。2026-12-25T23:06:37Z の後に頼み直す。CEO の手: 要りません（判じるのは DevOps）",
+            "割り当て待ち（順番待ち）: e2e。2026-12-25T23:06:37Z の後に頼み直す。CEO の手: 要りません（判じるのは DevOps）",
         );
         assert_eq!(
             brief(&queue, 0, INK, None).unwrap().0,
-            "許し待ち・順番待ち: e2e。2026-12-2…"
+            "割り当て待ち・順番待ち: e2e。2026-12…"
         );
         assert_eq!(
             words(queue.wait.as_ref().unwrap()),
             "e2e。2026-12-25T23:06:37Z の後に頼み直す。CEO の手: 要りません（判じるのは DevOps）"
         );
-        let load = member(WaitKind::Other, "許し待ち（環境が混んでいる）: build");
+        let load = member(WaitKind::Other, "割り当て待ち（環境が混んでいる）: build");
         assert_eq!(
             permit(load.wait.as_ref().unwrap()).as_deref(),
-            Some("許し待ち・環境が混んでいる")
+            Some("割り当て待ち・環境が混んでいる")
         );
     }
 
@@ -304,10 +304,13 @@ mod tests {
             brief(&tpm, 0, INK, Some((3, MUTE))).unwrap(),
             ("回答待ち(TPM): 次の依頼".to_owned(), Role::Tpm.color())
         );
-        let asked = member(WaitKind::Tpm, "回答待ち(TPM): 許し待ち（返事待ち）: build");
+        let asked = member(
+            WaitKind::Tpm,
+            "回答待ち(TPM): 割り当て待ち（返事待ち）: build",
+        );
         assert_eq!(
             brief(&asked, 0, INK, Some((3, MUTE))).unwrap().0,
-            "許し待ち・返事待ち: build"
+            "割り当て待ち・返事待ち: build"
         );
     }
 

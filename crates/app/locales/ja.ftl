@@ -593,10 +593,10 @@ board-wait-tpm = TPM の答え待ち
 board-wait-review = レビュー待ち
 board-wait-lead = Tech Lead の答え待ち
 board-wait-other = ほかの物を待っている
-# CPU負荷が高い試しの許し待ちの印（roster の字の頭から読む。判じるのは DevOps なので、CEO の手は要らない）。
-board-permit-asked = 許し待ち・返事待ち
-board-permit-queue = 許し待ち・順番待ち
-board-permit-load = 許し待ち・環境が混んでいる
+# CPU負荷が高い試しの CPU の割り当て待ちの印（roster の字の頭から読む。前の名は「許し待ち」。判じるのは DevOps なので、CEO の手は要らない）。
+board-permit-asked = 割り当て待ち・返事待ち
+board-permit-queue = 割り当て待ち・順番待ち
+board-permit-load = 割り当て待ち・環境が混んでいる
 board-late = まだ届いていないメッセージ { $count } 件
 board-pm = CEO への確認
 board-reviews = レビュー依頼

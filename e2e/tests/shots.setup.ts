@@ -14,8 +14,8 @@ const T = {
     review: 'レビュー中: 花壇の計画',
     pm: '回答待ち(CEO): 水やりの時刻',
     next: '回答待ち(TPM): 次の依頼',
-    // CPU負荷が高い試しの許し待ち（roster の t-9eh8 の字の頭。現況は頭を印に替えて出す）。
-    compare: '許し待ち（順番待ち）: 肥料の比べを 5 回。前の枠の後に頼み直す。CEO の手: 要りません（判じるのは DevOps）',
+    // CPU の割り当て待ち（roster の t-9eh8 の字の頭。local-8 から「割り当て待ち」。現況は頭を印に替えて出す）。
+    compare: '割り当て待ち（順番待ち）: 肥料の比べを 5 回。前の割り当ての後に頼み直す。CEO の手: 要りません（判じるのは DevOps）',
     director: '作業中: 課題の順を決める',
     audit: '監査中: 記録を読む',
     plan: '花壇の計画',
@@ -42,7 +42,7 @@ const T = {
     pm: '回答待ち(CEO): watering',
     next: 'Waiting (TPM): next',
     // roster の字の頭は日本語のまま（現況は頭を印に替え、残りの字だけを出す）。
-    compare: '許し待ち（順番待ち）: fertilizer trial ×5. Ask again after the earlier slot.',
+    compare: '割り当て待ち（順番待ち）: fertilizer trial ×5. Ask again after the earlier allocation.',
     director: 'Working: priorities',
     audit: 'Auditing: records',
     plan: 'Flower bed plan',
