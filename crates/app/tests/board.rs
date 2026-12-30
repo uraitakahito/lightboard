@@ -1835,6 +1835,45 @@ fn local_issues_view_の_link_は設定に在る時だけ_token_usage_view_の�
     }
 }
 
+#[test]
+fn machine_metrics_view_の_link_は設定に在る時だけ_local_issues_view_の後に名のまま出し_狭い帯でも歯車を押し出さない()
+ {
+    use egui::accesskit::Role;
+    // 設定に無ければ出さない。
+    let harness = opened(&board());
+    assert!(!has(&harness, "machine-metrics-view"));
+    for (lang, issues, gear) in [
+        (Lang::Ja, "課題の結び ↗", "設定"),
+        (Lang::En, "Issue links ↗", "Settings"),
+    ] {
+        for width in [1280.0, 375.0] {
+            let mut app = App::new(lang, "/board", "");
+            app.calm(true);
+            common::answer_fetch_with(&mut app, BOARD, json(&board()), common::LINKS_WITH_VIEWS);
+            let mut harness = common::sized(app, vec2(width, 900.0));
+            harness.run();
+            let issues = harness.get_by_role_and_label(Role::Link, issues).rect();
+            let link = harness.get_by_role_and_label(Role::Link, "machine-metrics-view ↗");
+            let rects = [issues, link.rect(), harness.get_by_label(gear).rect()];
+            for rect in rects {
+                assert!(
+                    rect.max.x <= width && rect.height() < 30.0,
+                    "{width} {rect:?}"
+                );
+            }
+            // 並びは local-issues-view の後（同じ行の右か、入らなければ項目ごと次の行）。
+            assert!(
+                issues.max.x <= link.rect().min.x || issues.max.y <= link.rect().min.y,
+                "{width} {issues:?} {:?}",
+                link.rect()
+            );
+            link.click();
+            harness.run();
+            assert_eq!(left(&mut harness), ["http://127.0.0.1:9024/"]);
+        }
+    }
+}
+
 /// 道 `id`: swe → tpm の 1 段（`age` は分）。
 fn walked(id: &str, age: i64, old: bool) -> Route {
     let end = |id: &str, name: &str| End {

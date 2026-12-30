@@ -558,6 +558,7 @@ fn この画面については_設定に無い外の画面を_設定されてい
             "four-keys-view",
             "token-usage-view",
             "local-issues-view",
+            "machine-metrics-view",
         ]
         .into_iter()
         .filter(|name| {
@@ -569,7 +570,12 @@ fn この画面については_設定に無い外の画面を_設定されてい
     };
     assert_eq!(
         unset(common::LINKS_WITH_STOPWATCH),
-        ["four-keys-view", "token-usage-view", "local-issues-view"]
+        [
+            "four-keys-view",
+            "token-usage-view",
+            "local-issues-view",
+            "machine-metrics-view"
+        ]
     );
     assert_eq!(
         unset(common::LINKS),
@@ -577,7 +583,8 @@ fn この画面については_設定に無い外の画面を_設定されてい
             "stopwatch-view",
             "four-keys-view",
             "token-usage-view",
-            "local-issues-view"
+            "local-issues-view",
+            "machine-metrics-view"
         ]
     );
     assert_eq!(unset(common::LINKS_WITH_VIEWS), Vec::<&str>::new());
