@@ -23,6 +23,7 @@ impl super::Client {
     ///   - [`state(SessionState)`](crate::operation::get_session::GetSessionOutput::state): 今の状態。
     ///   - [`as_of(DateTime)`](crate::operation::get_session::GetSessionOutput::as_of): 読み始める前の castlist の時刻。
     ///   - [`cli(Option<String>)`](crate::operation::get_session::GetSessionOutput::cli): セッションを動かす CLI の名（6.1.0 から。例 `claude`・`codex`）。登録で送られなかった行は、鍵の付随する id の種類（`claude.session`・`codex.session`）から引く。どちらでも分からなければ無い。
+    ///   - [`external_key(Option<String>)`](crate::operation::get_session::GetSessionOutput::external_key): 外へ書く課題の名（7.3.0 から。登録の `externalKey` のまま）。登録で送られなかったセッションには無い。
     /// - On failure, responds with [`SdkError<GetSessionError>`](crate::operation::get_session::GetSessionError)
     pub fn get_session(&self) -> crate::operation::get_session::builders::GetSessionFluentBuilder {
         crate::operation::get_session::builders::GetSessionFluentBuilder::new(self.handle.clone())

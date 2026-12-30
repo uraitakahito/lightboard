@@ -3,7 +3,7 @@ use lightboard_core::graph::lanes::{
     Costs, Edge, Place, Placed, Row, Span, Spend, build, events_from, from_name, tick_step, ticks,
 };
 use lightboard_core::graph::presence::Presence::{In, Lost, Out};
-use lightboard_core::graph::{self, Cost, Source, window_of};
+use lightboard_core::graph::{self, Cost, Source, ci, window_of};
 use lightboard_core::org::Org;
 use lightboard_core::period::Window;
 use lightboard_core::section::Section;
@@ -631,4 +631,90 @@ fn 時系列の_director_は今居るセッションの_folder_から決め_末�
         running(tpm("next", "/w/hq/")),
     ];
     assert_eq!(directors(rows, Some("hq")), ["boss", "next"]);
+}
+
+/// `branches` の PR の run（10 分から 20 分まで動いて通った物）だけの CI の記録。
+fn ci_source(branches: &[&str]) -> ci::Source {
+    let run = |(n, branch): (i64, &&str)| ci::Run {
+        repo: "example/repo".to_owned(),
+        run: n + 1,
+        attempt: 1,
+        workflow: ".github/workflows/ci.yml".to_owned(),
+        event: "pull_request".to_owned(),
+        branch: Some((*branch).to_owned()),
+        status: "completed".to_owned(),
+        conclusion: Some("success".to_owned()),
+        started: T0 + 10 * MINUTE,
+        ended: Some(T0 + 20 * MINUTE),
+        jobs_known: true,
+        seen: T0 + 20 * MINUTE,
+        running: vec![(T0 + 10 * MINUTE, Some(T0 + 20 * MINUTE))],
+        ..ci::Run::default()
+    };
+    ci::Source {
+        state: ci::State::Running,
+        state_since: Some(T0),
+        resumes: None,
+        repos: vec![ci::Repo {
+            name: "example/repo".to_owned(),
+            until: Some(T0 + HOUR),
+            since: Some(T0 - HOUR),
+            failures: 0,
+        }],
+        runs: (0..).zip(branches).map(run).collect(),
+        truncated: false,
+    }
+}
+
+#[test]
+fn ci_の_run_は_筋のセッションの外へ書く名でも筋に結び_同じ名なら先に始まった筋に結ぶ() {
+    let now = T0 + DAY;
+    let with = |row: Row, external: &str| Row {
+        external_key: Some(external.to_owned()),
+        ..row
+    };
+    let swe = |id: &str, key: &str| row(id, "se.1", &[(ROLE, "software-engineer"), (KEY, key)]);
+    let later = Row {
+        entered: Some(T0 + 30 * MINUTE),
+        ..swe("b", "local-2")
+    };
+    let rows = vec![
+        with(swe("a", "local-1"), "EXAMPLE-1"),
+        // 同じ外へ書く名を持つ、後から始まった筋（子の課題など）。
+        with(later, "EXAMPLE-1"),
+        with(swe("c", "local-3"), "example/repo#1"),
+    ];
+    let answer = graph::build(Source {
+        window: window(T0, now),
+        now,
+        as_of: now - 1,
+        rows,
+        edges: Vec::new(),
+        truncated: false,
+        costs: free(),
+        ci: Some(Section::Ready(ci_source(&[
+            "example-1/impl",
+            "local-2/impl",
+            "local-3/impl",
+            "example-2/impl",
+        ]))),
+        org: Org::default(),
+    });
+    let Some(Section::Ready(checks)) = answer.ci else {
+        panic!("CI の記録が無い");
+    };
+    let bound: Vec<(Option<&str>, Option<&str>)> = checks
+        .attempts
+        .iter()
+        .map(|a| (a.key.as_deref(), a.lane.as_deref()))
+        .collect();
+    assert_eq!(
+        bound,
+        [
+            (Some("example-1"), Some("local-1")),
+            (Some("local-2"), Some("local-2")),
+            (Some("local-3"), Some("local-3")),
+            (Some("example-2"), None),
+        ]
+    );
 }

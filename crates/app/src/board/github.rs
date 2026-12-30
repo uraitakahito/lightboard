@@ -168,6 +168,13 @@ fn key_of(task: &str) -> String {
     task.split('.').next().unwrap_or(task).to_ascii_lowercase()
 }
 
+/// run を受け持つ課題の Key（小文字）: 今居るメンバーの課題に結べていればその Key（branch の頭が外へ書く名の物も。
+/// [`lightboard_core::board::tasks_of`]）、無ければ branch の頭の Key。
+fn task_of(attempt: &Attempt) -> Option<String> {
+    let lane = attempt.lane.as_deref().map(key_of);
+    lane.or_else(|| attempt.key.clone())
+}
+
 /// 課題の PR を出す側か（Software Engineer・Sustaining Engineer・Tech Lead と repo のメンバー）。
 fn doer(member: &Member) -> bool {
     matches!(
@@ -262,25 +269,22 @@ impl Plinth {
         let block = |repo: &str| blocks.iter().find(|b| b.repo == repo).map(|b| b.at);
         let owners = |key: &str| owners(members, spots, key);
         let mut runs = Vec::new();
-        let mut keys: Vec<&str> = ci
+        let pulls: Vec<(&Attempt, String)> = ci
             .attempts
             .iter()
             .filter(|a| a.event == "pull_request")
-            .filter_map(|a| a.key.as_deref())
+            .filter_map(|a| Some((a, task_of(a)?)))
             .collect();
+        let mut keys: Vec<&str> = pulls.iter().map(|(_, key)| key.as_str()).collect();
         keys.sort_unstable();
         keys.dedup();
         for key in keys {
             // Key の PR の run のうち、いちばん新しい物の repo の、workflow ごとの最新をまとめた今。
-            let of_key = |a: &&Attempt| a.event == "pull_request" && a.key.as_deref() == Some(key);
-            let Some(newest) = ci.attempts.iter().filter(of_key).max_by_key(|a| a.start) else {
+            let of_key = pulls.iter().filter(|(_, k)| k == key).map(|(a, _)| *a);
+            let Some(newest) = of_key.clone().max_by_key(|a| a.start) else {
                 continue;
             };
-            let same = ci
-                .attempts
-                .iter()
-                .filter(of_key)
-                .filter(|a| a.repo == newest.repo);
+            let same = of_key.filter(|a| a.repo == newest.repo);
             let (Some(to), Some(state)) = (block(&newest.repo), State::combined(same)) else {
                 continue;
             };
@@ -1148,6 +1152,40 @@ mod tests {
                 (plan.spots[2], top("api"), State::Failed),
                 (plan.spots[3], top("api"), State::Failed),
             ]
+        );
+    }
+
+    #[test]
+    fn 弧は_外へ書く名で結んだ_run_も_受け持つ者から引く() {
+        let members = vec![
+            member("tpm", "tpm", None),
+            member("swe", "software-engineer", Some("local-1")),
+        ];
+        // branch の頭は外へ書く名（EXAMPLE-1）で、server が名簿の Key（local-1）に結んだ物。
+        let bound = Attempt {
+            lane: Some("local-1".to_owned()),
+            ..attempt(
+                "web",
+                "pull_request",
+                "example-1/impl",
+                Some("example-1"),
+                NOW - 5 * MINUTE,
+                None,
+                true,
+            )
+        };
+        let board = web_board(&members, vec![bound]);
+        let plan = plan(&members, &[]);
+        let plinth = built(&members, &board);
+        let at = plinth.blocks[0].at;
+        let links: Vec<(Point, Point, State)> = plinth
+            .runs
+            .iter()
+            .map(|l| (l.from, l.to, l.state))
+            .collect();
+        assert_eq!(
+            links,
+            [(plan.spots[1], [at[0], at[1] + BLOCK, at[2]], State::Running)]
         );
     }
 

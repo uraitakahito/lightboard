@@ -18,38 +18,41 @@ pub fn ser_register_session_input_input(
     if let Some(var_5) = &input.cli {
         object.key("cli").string(var_5.as_str());
     }
-    if let Some(var_6) = &input.issuer {
-        object.key("issuer").string(var_6.as_str());
+    if let Some(var_6) = &input.external_key {
+        object.key("externalKey").string(var_6.as_str());
     }
-    if let Some(var_7) = &input.kind {
-        object.key("kind").string(var_7.as_str());
+    if let Some(var_7) = &input.issuer {
+        object.key("issuer").string(var_7.as_str());
     }
-    if let Some(var_8) = &input.labels {
+    if let Some(var_8) = &input.kind {
+        object.key("kind").string(var_8.as_str());
+    }
+    if let Some(var_9) = &input.labels {
         #[allow(unused_mut)]
-        let mut object_9 = object.key("labels").start_object();
-        for (key_10, value_11) in var_8 {
+        let mut object_10 = object.key("labels").start_object();
+        for (key_11, value_12) in var_9 {
             {
-                object_9.key(key_10.as_str()).string(value_11.as_str());
+                object_10.key(key_11.as_str()).string(value_12.as_str());
             }
         }
-        object_9.finish();
+        object_10.finish();
     }
-    if let Some(var_12) = &input.name_prefix {
-        object.key("namePrefix").string(var_12.as_str());
+    if let Some(var_13) = &input.name_prefix {
+        object.key("namePrefix").string(var_13.as_str());
     }
-    if let Some(var_13) = &input.sent_at {
+    if let Some(var_14) = &input.sent_at {
         object
             .key("sentAt")
-            .date_time(var_13, ::aws_smithy_types::date_time::Format::DateTime)?;
+            .date_time(var_14, ::aws_smithy_types::date_time::Format::DateTime)?;
     }
-    if let Some(var_14) = &input.settings {
+    if let Some(var_15) = &input.settings {
         #[allow(unused_mut)]
-        let mut object_15 = object.key("settings").start_object();
+        let mut object_16 = object.key("settings").start_object();
         crate::protocol_serde::shape_requested_settings::ser_requested_settings(
-            &mut object_15,
-            var_14,
+            &mut object_16,
+            var_15,
         )?;
-        object_15.finish();
+        object_16.finish();
     }
     Ok(())
 }

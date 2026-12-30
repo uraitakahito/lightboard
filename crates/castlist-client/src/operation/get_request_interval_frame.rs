@@ -400,7 +400,7 @@ mod get_request_interval_frame_test {
                                 .unwrap(),
                         ))
                         .set_unit(::std::option::Option::Some("{request}".to_owned()))
-                        .set_agg(::std::option::Option::Some({
+                        .set_aggregate(::std::option::Option::Some({
                             let json_bytes = br#""sum""#;
                             let mut tokens =
                                 ::aws_smithy_json::deserialize::json_token_iter(json_bytes)
@@ -447,7 +447,7 @@ mod get_request_interval_frame_test {
         let mut http_response = ::aws_smithy_runtime_api::http::Response::try_from(::http_1x::response::Builder::new()
         .header("Content-Type", "application/json")
         .status(200)
-                    .body(::aws_smithy_types::body::SdkBody::from("{\"protocol\":\"heptascope/1\",\"source\":{\"name\":\"request-intervals\",\"title\":{\"ja\":\"リクエストの間隔と cache\",\"en\":\"Cache gaps\"}},\"from\":\"2026-11-24T00:00:00Z\",\"to\":\"2026-11-25T00:00:00Z\",\"asOf\":\"2026-11-24T12:00:00Z\",\"fields\":[{\"name\":\"requests\",\"type\":\"integer\",\"role\":\"measure\",\"label\":{\"ja\":\"リクエスト\",\"en\":\"Requests\"},\"unit\":\"{request}\",\"agg\":\"sum\",\"decimals\":0}],\"values\":[[1]],\"truncated\":false,\"hints\":{\"defaults\":{\"scatter\":{\"x\":\"intervalMinutes\"}}}}"))
+                    .body(::aws_smithy_types::body::SdkBody::from("{\"protocol\":\"heptascope/1\",\"source\":{\"name\":\"request-intervals\",\"title\":{\"ja\":\"リクエストの間隔と cache\",\"en\":\"Cache gaps\"}},\"from\":\"2026-11-24T00:00:00Z\",\"to\":\"2026-11-25T00:00:00Z\",\"asOf\":\"2026-11-24T12:00:00Z\",\"fields\":[{\"name\":\"requests\",\"type\":\"integer\",\"role\":\"measure\",\"label\":{\"ja\":\"リクエスト\",\"en\":\"Requests\"},\"unit\":\"{request}\",\"aggregate\":\"sum\",\"decimals\":0}],\"values\":[[1]],\"truncated\":false,\"hints\":{\"defaults\":{\"scatter\":{\"x\":\"intervalMinutes\"}}}}"))
                     .unwrap()
                     ).unwrap();
         use ::aws_smithy_runtime_api::client::runtime_plugin::RuntimePlugin;

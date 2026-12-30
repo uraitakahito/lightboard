@@ -1,6 +1,8 @@
 //! 筋に添える CI（GitHub Actions の run の試み）。
 //!
 //! - **課題**は、branch の名（`<Key>/<段>`）から読む。push の run は、merge の commit の 1 行目の branch からも読む。
+//!   読んだ Key は、筋の Key のほか、筋のセッションの外へ書く名（[`super::lanes::Row::external_key`]。共有の課題の対の課題を
+//!   受け持つメンバーは、名簿の Key が `local-12`、branch の頭が Jira の Key（`abc-12`）になる）とも照らす（[`build`]）。
 //! - **待ち**は、どの job も動かずに runner を待った間のうち、[`LONG_WAIT`] より長い物だけ。長さは、期間で切る前の物で見る。
 //! - **終わっていない試み**は、最後に見た時刻で切る（収集が止まっている間に、終わったかもしれない）。
 use std::collections::HashMap;
@@ -76,7 +78,7 @@ pub struct Attempt {
     pub branch: Option<String>,
     /// commit の 1 行目。
     pub title: Option<String>,
-    /// 課題の Key（小文字）と、その筋が図に在れば、筋の Key（[`super::lanes::Lane::key`]）。
+    /// 課題の Key（小文字）と、その筋が図に在れば、筋の Key（[`super::lanes::Lane::key`]。外へ書く名で結んだ物も）。
     pub key: Option<String>,
     pub lane: Option<String>,
     /// GitHub の語（`in_progress`・`completed` など）と、終わった試みの結び（`success`・`failure` など）。
@@ -143,7 +145,7 @@ pub struct Run {
     pub running: Vec<Open>,
 }
 
-/// branch の名（`<Key>/<段>`）の、課題の Key（`t-abcd`・`ea-1` の形）。
+/// branch の名（`<Key>/<段>`）の、課題の Key（`t-abcd`・`ea-1`・`local-12` の形）。
 pub fn key_of_branch(branch: &str) -> Option<&str> {
     let (key, stage) = branch.split_once('/')?;
     let (space, number) = key.split_once('-')?;
@@ -263,14 +265,18 @@ fn clip(spans: Vec<Span>, window: Window) -> Vec<Span> {
         .collect()
 }
 
-/// 読んだ物を、期間と、図に在る筋の Key（`lanes`）に合わせる。
+/// 読んだ物を、期間と、図に在る筋に合わせる。`lanes` は、run の課題の Key と照らす名と、それで結ぶ筋の Key の組（筋の Key は
+/// 自身と、外へ書く名と）。大小を見ずに照らし、同じ名が何度も来れば、先の物で結ぶ（筋の Key を先に渡す）。
 pub fn build<'a>(
     source: &Source,
     window: Window,
     now: i64,
-    lanes: impl IntoIterator<Item = &'a str>,
+    lanes: impl IntoIterator<Item = (&'a str, &'a str)>,
 ) -> Ci {
-    let lanes: HashMap<String, &str> = lanes.into_iter().map(|key| (fold(key), key)).collect();
+    let mut bound: HashMap<String, &str> = HashMap::new();
+    for (name, lane) in lanes {
+        bound.entry(fold(name)).or_insert(lane);
+    }
     // 今走っていると言えるのは、期間が今まで届き、収集が止まっておらず、近ごろ見た試みだけ。
     let watched = window.to >= now && source.state != State::Stopped;
     let attempt = |run: &Run| {
@@ -292,7 +298,7 @@ pub fn build<'a>(
             title: run.title.clone(),
             lane: key
                 .as_ref()
-                .and_then(|key| lanes.get(key))
+                .and_then(|key| bound.get(key))
                 .map(|&key| key.to_owned()),
             key,
             status: run.status.clone(),

@@ -167,6 +167,7 @@ pub(crate) fn row(row: SessionRow) -> Row {
         entered: row.first_entered_at.map(millis),
         exited: row.last_exited_at.map(millis),
         presence: Vec::new(),
+        external_key: row.external_key,
     }
 }
 

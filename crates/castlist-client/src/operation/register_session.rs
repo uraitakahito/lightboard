@@ -200,6 +200,11 @@ impl ::aws_smithy_runtime_api::client::interceptors::Intercept
                 captured.insert("cli", value);
             }
         }
+        if requested.should_capture("externalKey") {
+            if let ::std::option::Option::Some(value) = input.external_key.as_deref() {
+                captured.insert("externalKey", value);
+            }
+        }
 
         cfg.interceptor_state().store_put(captured);
         ::std::result::Result::Ok(())
@@ -412,6 +417,60 @@ mod register_session_test {
         let body = http_request.body().bytes().expect("body should be strict");
         ::aws_smithy_protocol_test::assert_ok(
         ::aws_smithy_protocol_test::validate_body(body, "{\"issuer\":\"tpm\",\"kind\":\"ai\",\"namePrefix\":\"se\",\"labels\":{\"project\":\"castlist\"},\"bindings\":[{\"type\":\"claude.session\",\"value\":\"s-1\"},{\"type\":\"cmux.workspace.ref\",\"value\":\"workspace:1\"}],\"sentAt\":\"2026-11-24T00:00:00Z\",\"settings\":{\"model\":\"claude-opus-5-5\",\"effort\":\"high\"}}", ::aws_smithy_protocol_test::MediaType::from("application/json"))
+        );
+        let uri: ::http_1x::Uri = http_request.uri().parse().expect("invalid URI sent");
+        ::pretty_assertions::assert_eq!(http_request.method(), "POST", "method was incorrect");
+        ::pretty_assertions::assert_eq!(uri.path(), "/api/sessions", "path was incorrect");
+    }
+
+    /// 外へ書く課題の名（externalKey）は無くてよい。付ける時は Jira の Key か GitHub の owner/repo#番号
+    /// Test ID: RegisterSessionRequestWithExternalKey
+    #[::tokio::test]
+    #[::tracing_test::traced_test]
+    async fn register_session_request_with_external_key_request() {
+        let (http_client, request_receiver) =
+            ::aws_smithy_http_client::test_util::capture_request(None);
+        let config_builder = crate::config::Config::builder()
+            .with_test_defaults()
+            // TODO(https://github.com/smithy-lang/smithy-rs/issues/4177):
+            //  Until the incorrect separation is addressed, we need to rely on this workaround.
+            .allow_no_auth()
+            .endpoint_url("https://example.com");
+
+        let client = crate::Client::from_conf(config_builder.http_client(http_client).build());
+        let result = client
+            .register_session()
+            .set_issuer(::std::option::Option::Some("tpm".to_owned()))
+            .set_kind(::std::option::Option::Some("ai".to_owned()))
+            .set_name_prefix(::std::option::Option::Some("se".to_owned()))
+            .set_labels(::std::option::Option::Some({
+                let mut ret = ::std::collections::HashMap::new();
+                ret.insert("tpm.key".to_owned(), "local-12".to_owned());
+                ret
+            }))
+            .set_bindings(::std::option::Option::Some(vec![
+                crate::types::Binding::builder()
+                    .set_type(::std::option::Option::Some("claude.session".to_owned()))
+                    .set_value(::std::option::Option::Some("s-1".to_owned()))
+                    .build()
+                    .unwrap(),
+            ]))
+            .set_sent_at(::std::option::Option::Some(
+                ::aws_smithy_types::DateTime::from_fractional_secs(1795478400, 0_f64),
+            ))
+            .set_external_key(::std::option::Option::Some("EXAMPLE-12".to_owned()))
+            .send()
+            .await;
+        let _ = dbg!(result);
+        let http_request = request_receiver.expect_request();
+        let expected_headers = [("Content-Type", "application/json")];
+        ::aws_smithy_protocol_test::assert_ok(::aws_smithy_protocol_test::validate_headers(
+            http_request.headers(),
+            expected_headers,
+        ));
+        let body = http_request.body().bytes().expect("body should be strict");
+        ::aws_smithy_protocol_test::assert_ok(
+        ::aws_smithy_protocol_test::validate_body(body, "{\"issuer\":\"tpm\",\"kind\":\"ai\",\"namePrefix\":\"se\",\"labels\":{\"tpm.key\":\"local-12\"},\"bindings\":[{\"type\":\"claude.session\",\"value\":\"s-1\"}],\"sentAt\":\"2026-11-24T00:00:00Z\",\"externalKey\":\"EXAMPLE-12\"}", ::aws_smithy_protocol_test::MediaType::from("application/json"))
         );
         let uri: ::http_1x::Uri = http_request.uri().parse().expect("invalid URI sent");
         ::pretty_assertions::assert_eq!(http_request.method(), "POST", "method was incorrect");

@@ -38,7 +38,7 @@ pub struct SessionRow {
     pub model: ::std::option::Option<::std::string::String>,
     /// 最新の effort（受けた順で）。
     pub effort: ::std::option::Option<::std::string::String>,
-    /// セッションの盤（相関図で、そのセッションを選んだ画面）の path と query（`/graph/network?session={id}`）。画面は lightboard が出す（castlist は 2.0.0 から画面を持たない）。3.3.0 より前は、プロフィールの path（`/actors/{id}`）で、callboard 5.0.0 から同じ盤へ 308 で送られる。
+    /// セッションの盤（lightboard の時系列の画面で、そのセッションを選んだ画面）の path と query（`/timeline?session={id}`）。画面は lightboard が出す（castlist は 2.0.0 から画面を持たない）。7.0.0 までは前の画面の名（相関図）の path（`/graph/network?session={id}`）、3.3.0 より前はプロフィールの path（`/actors/{id}`）で、どちらも今の lightboard は送らない（開くと 404）。
     pub url: ::std::string::String,
     /// セッションを動かす CLI の名（6.1.0 から。例 `claude`・`codex`）。登録で送られなかった行は、鍵の付随する id の種類（`claude.session`・`codex.session`）から引く。どちらでも分からなければ無い。
     pub cli: ::std::option::Option<::std::string::String>,
@@ -46,6 +46,8 @@ pub struct SessionRow {
     pub wait: ::std::option::Option<crate::types::SessionWait>,
     /// 最後に道具を呼んだ時刻（鍵の `claude.session` の道具の呼びのうち、`kind` が `tool` の最後の `at`。6.2.0 から）。 道具の呼びは、その会話の id を鍵として初めに持ったセッションだけに当てる（別の出し手が後から同じ値を鍵にしたセッションには付かない）。 ListSessions に `include=wait` を付けた時だけ、道具の呼びのあるセッションに在る。
     pub last_active_at: ::std::option::Option<::aws_smithy_types::DateTime>,
+    /// 外へ書く課題の名（7.3.0 から。登録の `externalKey` のまま）。登録で送られなかったセッションには無い。 lightboard が、CI の run（branch の頭の Key）を、それを受け持つセッションに結ぶのに読む。
+    pub external_key: ::std::option::Option<::std::string::String>,
 }
 impl SessionRow {
     /// セッションの id（castlist が出す UUID v7 の字。小文字の 16 進）。
@@ -122,7 +124,7 @@ impl SessionRow {
     pub fn effort(&self) -> ::std::option::Option<&str> {
         self.effort.as_deref()
     }
-    /// セッションの盤（相関図で、そのセッションを選んだ画面）の path と query（`/graph/network?session={id}`）。画面は lightboard が出す（castlist は 2.0.0 から画面を持たない）。3.3.0 より前は、プロフィールの path（`/actors/{id}`）で、callboard 5.0.0 から同じ盤へ 308 で送られる。
+    /// セッションの盤（lightboard の時系列の画面で、そのセッションを選んだ画面）の path と query（`/timeline?session={id}`）。画面は lightboard が出す（castlist は 2.0.0 から画面を持たない）。7.0.0 までは前の画面の名（相関図）の path（`/graph/network?session={id}`）、3.3.0 より前はプロフィールの path（`/actors/{id}`）で、どちらも今の lightboard は送らない（開くと 404）。
     pub fn url(&self) -> &str {
         use std::ops::Deref;
         self.url.deref()
@@ -138,6 +140,10 @@ impl SessionRow {
     /// 最後に道具を呼んだ時刻（鍵の `claude.session` の道具の呼びのうち、`kind` が `tool` の最後の `at`。6.2.0 から）。 道具の呼びは、その会話の id を鍵として初めに持ったセッションだけに当てる（別の出し手が後から同じ値を鍵にしたセッションには付かない）。 ListSessions に `include=wait` を付けた時だけ、道具の呼びのあるセッションに在る。
     pub fn last_active_at(&self) -> ::std::option::Option<&::aws_smithy_types::DateTime> {
         self.last_active_at.as_ref()
+    }
+    /// 外へ書く課題の名（7.3.0 から。登録の `externalKey` のまま）。登録で送られなかったセッションには無い。 lightboard が、CI の run（branch の頭の Key）を、それを受け持つセッションに結ぶのに読む。
+    pub fn external_key(&self) -> ::std::option::Option<&str> {
+        self.external_key.as_deref()
     }
 }
 impl SessionRow {
@@ -176,6 +182,7 @@ pub struct SessionRowBuilder {
     pub(crate) cli: ::std::option::Option<::std::string::String>,
     pub(crate) wait: ::std::option::Option<crate::types::SessionWait>,
     pub(crate) last_active_at: ::std::option::Option<::aws_smithy_types::DateTime>,
+    pub(crate) external_key: ::std::option::Option<::std::string::String>,
 }
 impl SessionRowBuilder {
     /// セッションの id（castlist が出す UUID v7 の字。小文字の 16 進）。
@@ -462,18 +469,18 @@ impl SessionRowBuilder {
     pub fn get_effort(&self) -> &::std::option::Option<::std::string::String> {
         &self.effort
     }
-    /// セッションの盤（相関図で、そのセッションを選んだ画面）の path と query（`/graph/network?session={id}`）。画面は lightboard が出す（castlist は 2.0.0 から画面を持たない）。3.3.0 より前は、プロフィールの path（`/actors/{id}`）で、callboard 5.0.0 から同じ盤へ 308 で送られる。
+    /// セッションの盤（lightboard の時系列の画面で、そのセッションを選んだ画面）の path と query（`/timeline?session={id}`）。画面は lightboard が出す（castlist は 2.0.0 から画面を持たない）。7.0.0 までは前の画面の名（相関図）の path（`/graph/network?session={id}`）、3.3.0 より前はプロフィールの path（`/actors/{id}`）で、どちらも今の lightboard は送らない（開くと 404）。
     /// This field is required.
     pub fn url(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
         self.url = ::std::option::Option::Some(input.into());
         self
     }
-    /// セッションの盤（相関図で、そのセッションを選んだ画面）の path と query（`/graph/network?session={id}`）。画面は lightboard が出す（castlist は 2.0.0 から画面を持たない）。3.3.0 より前は、プロフィールの path（`/actors/{id}`）で、callboard 5.0.0 から同じ盤へ 308 で送られる。
+    /// セッションの盤（lightboard の時系列の画面で、そのセッションを選んだ画面）の path と query（`/timeline?session={id}`）。画面は lightboard が出す（castlist は 2.0.0 から画面を持たない）。7.0.0 までは前の画面の名（相関図）の path（`/graph/network?session={id}`）、3.3.0 より前はプロフィールの path（`/actors/{id}`）で、どちらも今の lightboard は送らない（開くと 404）。
     pub fn set_url(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
         self.url = input;
         self
     }
-    /// セッションの盤（相関図で、そのセッションを選んだ画面）の path と query（`/graph/network?session={id}`）。画面は lightboard が出す（castlist は 2.0.0 から画面を持たない）。3.3.0 より前は、プロフィールの path（`/actors/{id}`）で、callboard 5.0.0 から同じ盤へ 308 で送られる。
+    /// セッションの盤（lightboard の時系列の画面で、そのセッションを選んだ画面）の path と query（`/timeline?session={id}`）。画面は lightboard が出す（castlist は 2.0.0 から画面を持たない）。7.0.0 までは前の画面の名（相関図）の path（`/graph/network?session={id}`）、3.3.0 より前はプロフィールの path（`/actors/{id}`）で、どちらも今の lightboard は送らない（開くと 404）。
     pub fn get_url(&self) -> &::std::option::Option<::std::string::String> {
         &self.url
     }
@@ -521,6 +528,20 @@ impl SessionRowBuilder {
     /// 最後に道具を呼んだ時刻（鍵の `claude.session` の道具の呼びのうち、`kind` が `tool` の最後の `at`。6.2.0 から）。 道具の呼びは、その会話の id を鍵として初めに持ったセッションだけに当てる（別の出し手が後から同じ値を鍵にしたセッションには付かない）。 ListSessions に `include=wait` を付けた時だけ、道具の呼びのあるセッションに在る。
     pub fn get_last_active_at(&self) -> &::std::option::Option<::aws_smithy_types::DateTime> {
         &self.last_active_at
+    }
+    /// 外へ書く課題の名（7.3.0 から。登録の `externalKey` のまま）。登録で送られなかったセッションには無い。 lightboard が、CI の run（branch の頭の Key）を、それを受け持つセッションに結ぶのに読む。
+    pub fn external_key(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
+        self.external_key = ::std::option::Option::Some(input.into());
+        self
+    }
+    /// 外へ書く課題の名（7.3.0 から。登録の `externalKey` のまま）。登録で送られなかったセッションには無い。 lightboard が、CI の run（branch の頭の Key）を、それを受け持つセッションに結ぶのに読む。
+    pub fn set_external_key(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
+        self.external_key = input;
+        self
+    }
+    /// 外へ書く課題の名（7.3.0 から。登録の `externalKey` のまま）。登録で送られなかったセッションには無い。 lightboard が、CI の run（branch の頭の Key）を、それを受け持つセッションに結ぶのに読む。
+    pub fn get_external_key(&self) -> &::std::option::Option<::std::string::String> {
+        &self.external_key
     }
     /// Consumes the builder and constructs a [`SessionRow`](crate::types::SessionRow).
     /// This method will fail if any of the following fields are not set:
@@ -618,6 +639,7 @@ impl SessionRowBuilder {
             cli: self.cli,
             wait: self.wait,
             last_active_at: self.last_active_at,
+            external_key: self.external_key,
         })
     }
 }

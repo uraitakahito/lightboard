@@ -142,8 +142,8 @@ where
                                     )?,
                                 );
                             }
-                            "agg" => {
-                                builder = builder.set_agg(Some(
+                            "aggregate" => {
+                                builder = builder.set_aggregate(Some(
                                     ::aws_smithy_json::deserialize::token::expect_document(tokens)?,
                                 ));
                             }

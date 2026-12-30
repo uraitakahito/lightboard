@@ -646,6 +646,11 @@ mod get_session_test {
             expected_output.cli,
             "Unexpected value for `cli`"
         );
+        ::pretty_assertions::assert_eq!(
+            parsed.external_key,
+            expected_output.external_key,
+            "Unexpected value for `external_key`"
+        );
     }
 }
 

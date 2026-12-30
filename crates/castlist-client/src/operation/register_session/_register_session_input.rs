@@ -21,6 +21,8 @@ pub struct RegisterSessionInput {
     pub settings: ::std::option::Option<crate::types::RequestedSettings>,
     /// セッションを動かす CLI の名（6.1.0 から。例 `claude`・`codex`）。新しく作った時だけ書く（鍵が既にあれば読まない）。
     pub cli: ::std::option::Option<::std::string::String>,
+    /// 外へ書く課題の名（7.3.0 から。Jira の `ABC-12` か GitHub の `owner/repo#12`）。git の branch の頭・PR の題に書く名で、名簿の Key（ラベル `tpm.key`）とは別に持つ。 新しく作った時だけ書く（鍵が既にあれば読まない）。
+    pub external_key: ::std::option::Option<::std::string::String>,
 }
 impl RegisterSessionInput {
     /// 出し手（tpm など）。名の番号と鍵は、出し手ごとに分かれる。
@@ -61,6 +63,10 @@ impl RegisterSessionInput {
     pub fn cli(&self) -> ::std::option::Option<&str> {
         self.cli.as_deref()
     }
+    /// 外へ書く課題の名（7.3.0 から。Jira の `ABC-12` か GitHub の `owner/repo#12`）。git の branch の頭・PR の題に書く名で、名簿の Key（ラベル `tpm.key`）とは別に持つ。 新しく作った時だけ書く（鍵が既にあれば読まない）。
+    pub fn external_key(&self) -> ::std::option::Option<&str> {
+        self.external_key.as_deref()
+    }
 }
 impl RegisterSessionInput {
     /// Creates a new builder-style object to manufacture [`RegisterSessionInput`](crate::operation::register_session::RegisterSessionInput).
@@ -85,6 +91,7 @@ pub struct RegisterSessionInputBuilder {
     pub(crate) sent_at: ::std::option::Option<::aws_smithy_types::DateTime>,
     pub(crate) settings: ::std::option::Option<crate::types::RequestedSettings>,
     pub(crate) cli: ::std::option::Option<::std::string::String>,
+    pub(crate) external_key: ::std::option::Option<::std::string::String>,
 }
 impl RegisterSessionInputBuilder {
     /// 出し手（tpm など）。名の番号と鍵は、出し手ごとに分かれる。
@@ -237,6 +244,20 @@ impl RegisterSessionInputBuilder {
     pub fn get_cli(&self) -> &::std::option::Option<::std::string::String> {
         &self.cli
     }
+    /// 外へ書く課題の名（7.3.0 から。Jira の `ABC-12` か GitHub の `owner/repo#12`）。git の branch の頭・PR の題に書く名で、名簿の Key（ラベル `tpm.key`）とは別に持つ。 新しく作った時だけ書く（鍵が既にあれば読まない）。
+    pub fn external_key(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
+        self.external_key = ::std::option::Option::Some(input.into());
+        self
+    }
+    /// 外へ書く課題の名（7.3.0 から。Jira の `ABC-12` か GitHub の `owner/repo#12`）。git の branch の頭・PR の題に書く名で、名簿の Key（ラベル `tpm.key`）とは別に持つ。 新しく作った時だけ書く（鍵が既にあれば読まない）。
+    pub fn set_external_key(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
+        self.external_key = input;
+        self
+    }
+    /// 外へ書く課題の名（7.3.0 から。Jira の `ABC-12` か GitHub の `owner/repo#12`）。git の branch の頭・PR の題に書く名で、名簿の Key（ラベル `tpm.key`）とは別に持つ。 新しく作った時だけ書く（鍵が既にあれば読まない）。
+    pub fn get_external_key(&self) -> &::std::option::Option<::std::string::String> {
+        &self.external_key
+    }
     /// Consumes the builder and constructs a [`RegisterSessionInput`](crate::operation::register_session::RegisterSessionInput).
     pub fn build(
         self,
@@ -253,6 +274,7 @@ impl RegisterSessionInputBuilder {
             sent_at: self.sent_at,
             settings: self.settings,
             cli: self.cli,
+            external_key: self.external_key,
         })
     }
 }

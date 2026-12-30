@@ -94,3 +94,4 @@ The log goes to stdout only (`docker logs <name>`). It has the start and stop li
 | The screen stays blank | Whether the browser supports WebAssembly and WebGPU or WebGL2. The reason is in the browser console |
 | The screen is still the old version after an upgrade | A screen that was already open keeps running the old version until you reload it |
 | No waiting text and no "Working right now" | castlist is older than 6.2.0. Everything else works |
+| CI of a shared task (roster key `local-12`, branch starting with the Jira key) is not tied to the member holding it | castlist is older than 7.3.0, or the session has no name written outside (`externalKey`; it was created before castlist was upgraded or before that name was set, and the next session will be tied). See whether the row in castlist's `GET /api/sessions` has `externalKey` |

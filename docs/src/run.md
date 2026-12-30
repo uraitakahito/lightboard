@@ -94,3 +94,4 @@ log は stdout だけに出る（`docker logs <名>`）。出るのは、起き�
 | 画面が白いまま | ブラウザが WebAssembly と、WebGPU か WebGL2 を使えるか。ブラウザの console に訳が出る |
 | 新しい版にしたのに、画面が前のまま | 開いたままの画面は、読み直すまで前の版で動く |
 | 現況に、待ちと「手を動かしている」が出ない | castlist が 6.2.0 より前。ほかの画面はそのまま使える |
+| 共有の課題（名簿の Key が `local-12` で、branch の頭が Jira の Key）の CI が、受け持つメンバーに結ばれない | castlist が 7.3.0 より前か、セッションが外へ書く名（`externalKey`）を持たない（castlist を上げる前か、外へ書く名を決める前に作ったセッション。次のセッションから結ぶ）。castlist の `GET /api/sessions` の行に `externalKey` が在るかを見る |

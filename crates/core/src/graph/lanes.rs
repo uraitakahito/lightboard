@@ -147,6 +147,10 @@ pub struct Row {
     pub exited: Option<i64>,
     /// 居る・居ないを替えた出来事（受けた順）。
     pub presence: Vec<(i64, Presence)>,
+    /// 外へ書く課題の名（castlist 7.3.0 からの `externalKey`。Jira の `ABC-12` か GitHub の `owner/repo#12`）。git の branch の
+    /// 頭に書く名で、名簿の Key（ラベル `tpm.key`）とは別。CI の run を、このセッションの筋に結ぶのに使う（[`super::ci::build`]）。
+    /// 送られなかったセッションには無い。
+    pub external_key: Option<String>,
 }
 
 /// セッションの置き場。

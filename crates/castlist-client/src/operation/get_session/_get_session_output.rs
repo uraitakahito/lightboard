@@ -39,6 +39,8 @@ pub struct GetSessionOutput {
     pub as_of: ::aws_smithy_types::DateTime,
     /// セッションを動かす CLI の名（6.1.0 から。例 `claude`・`codex`）。登録で送られなかった行は、鍵の付随する id の種類（`claude.session`・`codex.session`）から引く。どちらでも分からなければ無い。
     pub cli: ::std::option::Option<::std::string::String>,
+    /// 外へ書く課題の名（7.3.0 から。登録の `externalKey` のまま）。登録で送られなかったセッションには無い。
+    pub external_key: ::std::option::Option<::std::string::String>,
 }
 impl GetSessionOutput {
     /// セッションの id（castlist が出す UUID v7 の字。小文字の 16 進）。
@@ -125,6 +127,10 @@ impl GetSessionOutput {
     pub fn cli(&self) -> ::std::option::Option<&str> {
         self.cli.as_deref()
     }
+    /// 外へ書く課題の名（7.3.0 から。登録の `externalKey` のまま）。登録で送られなかったセッションには無い。
+    pub fn external_key(&self) -> ::std::option::Option<&str> {
+        self.external_key.as_deref()
+    }
 }
 impl GetSessionOutput {
     /// Creates a new builder-style object to manufacture [`GetSessionOutput`](crate::operation::get_session::GetSessionOutput).
@@ -160,6 +166,7 @@ pub struct GetSessionOutputBuilder {
     pub(crate) state: ::std::option::Option<crate::types::SessionState>,
     pub(crate) as_of: ::std::option::Option<::aws_smithy_types::DateTime>,
     pub(crate) cli: ::std::option::Option<::std::string::String>,
+    pub(crate) external_key: ::std::option::Option<::std::string::String>,
 }
 impl GetSessionOutputBuilder {
     /// セッションの id（castlist が出す UUID v7 の字。小文字の 16 進）。
@@ -509,6 +516,20 @@ impl GetSessionOutputBuilder {
     pub fn get_cli(&self) -> &::std::option::Option<::std::string::String> {
         &self.cli
     }
+    /// 外へ書く課題の名（7.3.0 から。登録の `externalKey` のまま）。登録で送られなかったセッションには無い。
+    pub fn external_key(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
+        self.external_key = ::std::option::Option::Some(input.into());
+        self
+    }
+    /// 外へ書く課題の名（7.3.0 から。登録の `externalKey` のまま）。登録で送られなかったセッションには無い。
+    pub fn set_external_key(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
+        self.external_key = input;
+        self
+    }
+    /// 外へ書く課題の名（7.3.0 から。登録の `externalKey` のまま）。登録で送られなかったセッションには無い。
+    pub fn get_external_key(&self) -> &::std::option::Option<::std::string::String> {
+        &self.external_key
+    }
     /// Consumes the builder and constructs a [`GetSessionOutput`](crate::operation::get_session::GetSessionOutput).
     /// This method will fail if any of the following fields are not set:
     /// - [`id`](crate::operation::get_session::builders::GetSessionOutputBuilder::id)
@@ -618,6 +639,8 @@ impl GetSessionOutputBuilder {
                     )?
                 ,
                 cli: self.cli
+                ,
+                external_key: self.external_key
                 ,
             }
         )
