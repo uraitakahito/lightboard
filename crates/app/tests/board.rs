@@ -359,7 +359,7 @@ fn 答えを待つ者は待つ相手で浮く段と糸の色が決まり_手を�
     );
     assert_eq!(lifted(waiting(WaitKind::Other, None, false), quiet), None);
     assert_eq!(lifted(None, quiet), None);
-    let permit = "許し待ち（順番待ち）: release build";
+    let permit = "割り当て待ち（順番待ち）: release build";
     assert_eq!(
         lifted(waiting(WaitKind::Tpm, Some(permit), false), quiet),
         None
@@ -574,26 +574,26 @@ fn say(board: &mut Board, id: &str, wait: Option<(WaitKind, &str, i64)>, active:
 
 #[test]
 fn 許し待ちは_印と_頭を外した字を出す() {
-    // CPU負荷が高い試しの許し待ち（roster の字の頭。t-9eh8）。判じるのは DevOps なので、CEO の手待ちの印は出さない。
+    // CPU負荷が高い試しの割り当て待ち（roster の字の頭。t-9eh8）。判じるのは DevOps なので、CEO の手待ちの印は出さない。
     let mut board = board();
     say(
         &mut board,
         "swe",
         Some((
             WaitKind::Other,
-            "許し待ち（順番待ち）: wasm の release build。2026-12-25T23:06:37Z の後に頼み直す。CEO の手: 要りません（判じるのは DevOps）",
+            "割り当て待ち（順番待ち）: wasm の release build。2026-12-25T23:06:37Z の後に頼み直す。CEO の手: 要りません（判じるのは DevOps）",
             3,
         )),
         Some(3),
     );
     let harness = opened(&board);
-    assert!(has(&harness, "許し待ち・順番待ち"));
+    assert!(has(&harness, "割り当て待ち・順番待ち"));
     assert!(has(
         &harness,
         "wasm の release build。2026-12-25T23:06:37Z の後に頼み直す。"
     ));
     assert!(
-        !has(&harness, "許し待ち（順番待ち）: "),
+        !has(&harness, "割り当て待ち（順番待ち）: "),
         "頭は印に替えて、字からは外す"
     );
     assert!(!has(&harness, "CEO の手待ち"));
