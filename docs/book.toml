@@ -9,6 +9,8 @@ src = "src"
 
 [build]
 build-dir = "book"
+# SUMMARY.md に在って file の無い章を、空のページで作らずに落とす（既定の true では、黙って空の file を作る）。
+create-missing = false
 
 [output.html]
 git-repository-url = "https://github.com/uraitakahito/lightboard"
