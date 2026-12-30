@@ -10,6 +10,7 @@ CI の run の課題の Key を、セッションの名簿の Key のほか、ca
 
 - 時系列の筋の CI と、現況の GitHub の台座の弧で、run の課題の Key（branch の頭）を、メンバーの課題の Key（名簿の Key）と、セッションの外へ書く名（castlist 7.3.0 の `externalKey`。Jira の `ABC-12` か GitHub の `owner/repo#12`）とに、大小を見ずに照らす。roster が課題の Key をローカルの番号（`local-12`）にそろえた後、共有の課題の対の課題を受け持つメンバーは、名簿の Key が `local-12`、branch の頭が Jira の Key（`abc-12/impl` など）になり、前は CI の run を受け持つメンバーに結べなかった。名簿の Key 自身を先に照らし、同じ外へ書く名の筋・メンバーがいくつも在れば、先に始まった筋・先に来たメンバーの課題に結ぶ。外へ書く名は castlist がセッションを作った時だけ書くので、居る間に替わった名は次のセッションから照らす。GitHub の `owner/repo#12` の形は branch の頭（`<Key>/<段>`）に来ないので、その名では結ばない。現況の台座の弧は、server が結んだ課題の Key（無ければ今までどおり branch の頭の Key）で受け持つ者を引く。merged の返りの弧は、仕事の記録の Key（名簿の Key）のままで替わらない（roster の t-ga44 plan-7 の 7c）
 - 呼ぶ側の crate の元にする上流の定義を、castlist v6.5.0 から v7.3.0 へ上げた（roster の t-ga44）。lightboard に効くのは `ListSessions` の行（`SessionRow`）に足された `externalKey` だけ。間の版の変わり（7.0.0 の frame の列の欄 `agg` から `aggregate` への改名・7.1.0 のセッションの行の `url` の path・7.2.0 の道具の呼びの frame の時刻）は、lightboard が frame の操作も行の `url` も呼ばない・読まないので効かない。`common.smithy` は替わっていない（artifact-shelf・message-records の定義と合ったまま）。試験と smoke が相手にする上流の image（`ci/upstream.env`）も 7.3.0 へ上げた
+- docs: 動かすの「状態の数で見張る」の道が、どれも lightboard の道（上流が止まれば 503）だと読めなかったので明記し、castlist の口を直に見るなら castlist の `GET /healthz` と添えた（日英）。
 
 ## 1.30.0
 

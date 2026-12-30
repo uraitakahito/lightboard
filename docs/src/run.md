@@ -72,7 +72,7 @@ LIGHTBOARD_ARTIFACT_SHELF_URL=http://<host>:<port> \
 2. ブラウザで `http://127.0.0.1:<port>/` を開く。入口の「上流」に、つながっている物は版が、つながらない物は訳が出る。画面を開かずに見るなら `curl -s http://127.0.0.1:<port>/api/home`。上流（castlist・artifact-shelf・message-records など）を起こし直した直後は、上流の名が DNS に新しい IP で載るまで（1 分を超えることがある）、入口にその上流が届かない訳（`upstream-unreachable`・`Name does not resolve`）が出て、その上流の API（`/api/pages` など）が 503 を返す。上流の docs の「確かめる」の名の引きが通ってから、もう 1 度見る。
 3. LAN に開いていないかを見る: `lsof -nP -iTCP:<port> -sTCP:LISTEN` が `127.0.0.1:<port>` だけを出す。`*:<port>` なら、`-p` に `127.0.0.1:` を書き忘れている。
 
-**画面の URL は、上流が止まっていても、引数が誤っていても 200 を返す**（画面が起きてから読み、訳を中に出す）。状態の数で見張るなら、lightboard は `/healthz`、castlist は `/api/network/lanes`、message-records は `/api/messages`、artifact-shelf は `/api/pages` を見る（上流から取得できなければ 503）。`/api/home`・`/api/board` は、上流が止まっていても 200 を返し、訳を本文に書く。
+**画面の URL は、上流が止まっていても、引数が誤っていても 200 を返す**（画面が起きてから読み、訳を中に出す）。状態の数で見張るなら、どれも lightboard の道で、lightboard は `/healthz`、上流の castlist は `/api/network/lanes`、message-records は `/api/messages`、artifact-shelf は `/api/pages` を見る（lightboard がその上流から取得できなければ 503。上流そのものの口ではない。castlist の口を直に見るなら castlist の `GET /healthz`）。`/api/home`・`/api/board` は、上流が止まっていても 200 を返し、訳を本文に書く。
 
 ## 版を上げる
 
