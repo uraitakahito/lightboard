@@ -4,6 +4,12 @@
 
 ## Unreleased
 
+## 1.31.1
+
+上の帯に machine-metrics-view（計算機の負荷の数の画面）への link を足した版（roster の t-ga44）。上流の要る版は 1.31.0 と同じ。設定が 1 つ増えた（任意の `LIGHTBOARD_MACHINE_METRICS_VIEW_LINK_URL`。無ければ 1.31.0 と同じに動く）。image は変わらない。
+
+- 上の帯に machine-metrics-view（計算機の負荷の数の画面）への link「machine-metrics-view ↗」を local-issues-view の後に足した（roster の t-ga44）。行き先は新しい任意の設定 `LIGHTBOARD_MACHINE_METRICS_VIEW_LINK_URL`（`http://<host>:<port>`）で、無ければ link を出さない。
+
 ## 1.31.0
 
 CI の run の課題の Key を、セッションの名簿の Key のほか、castlist 7.3.0 からの外へ書く名（`externalKey`）でも照らす版（roster の t-ga44 plan-7 の 7c）。上流の要る版は 1.30.0 と同じ（castlist が 7.3.0 より前か、外へ書く名の無いセッションは、今までどおり名簿の Key だけで照らす）。共有の課題の CI を受け持つメンバーに結ぶには castlist 7.3.0 が要る。動かし方（設定・image）は変わらない。画面の見た目は変わらないので、説明書の写しは撮り直していない。

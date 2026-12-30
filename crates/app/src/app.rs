@@ -1029,6 +1029,10 @@ fn optional(links: &Links) -> impl Iterator<Item = (&'static str, Option<&str>)>
         ("four-keys-view", links.four_keys_view.as_deref()),
         (TOKEN_USAGE_VIEW, links.token_usage_view.as_deref()),
         (LOCAL_ISSUES_VIEW, links.local_issues_view.as_deref()),
+        (
+            "machine-metrics-view",
+            links.machine_metrics_view.as_deref(),
+        ),
     ]
     .into_iter()
 }
