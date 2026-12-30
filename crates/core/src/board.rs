@@ -148,7 +148,12 @@ pub enum Permit {
 }
 
 /// 許し待ちの頭（roster の字のまま。替える時は roster の `HEAVY_WAIT` と揃える）。
-const PERMIT_HEADS: [(&str, Permit); 3] = [
+/// roster は「許しの枠」を「CPU の割り当て」に言い替え（roster の local-8）、頭も「割り当て待ち（…）」に替える。
+/// 前の版の roster のメンバーと、替える前に出した待ちの字が残るので、新旧の両方を読む。
+const PERMIT_HEADS: [(&str, Permit); 6] = [
+    ("割り当て待ち（返事待ち）: ", Permit::Asked),
+    ("割り当て待ち（順番待ち）: ", Permit::Queue),
+    ("割り当て待ち（環境が混んでいる）: ", Permit::Load),
     ("許し待ち（返事待ち）: ", Permit::Asked),
     ("許し待ち（順番待ち）: ", Permit::Queue),
     ("許し待ち（環境が混んでいる）: ", Permit::Load),

@@ -1130,6 +1130,36 @@ fn 許し待ちの頭を読み_頭を外した残りを返す() {
 }
 
 #[test]
+fn 割り当て待ちの頭も_許し待ちと同じ種類で読む() {
+    // roster は「許しの枠」を「CPU の割り当て」に言い替え、頭も「割り当て待ち（…）」にする（roster の local-8）。
+    // 前の頭「許し待ち（…）」も読み続ける（上の試験）。
+    assert_eq!(
+        permit_wait(
+            "回答待ち(TPM): 割り当て待ち（返事待ち）: wasm の build。CEO の手: 要りません（判じるのは DevOps）"
+        ),
+        Some((
+            Permit::Asked,
+            "wasm の build。CEO の手: 要りません（判じるのは DevOps）"
+        ))
+    );
+    assert_eq!(
+        permit_wait("割り当て待ち（順番待ち）: e2e。2026-12-25T23:06:37Z の後に頼み直す。"),
+        Some((Permit::Queue, "e2e。2026-12-25T23:06:37Z の後に頼み直す。"))
+    );
+    assert_eq!(
+        permit_wait("  割り当て待ち（環境が混んでいる）: build "),
+        Some((Permit::Load, "build"))
+    );
+    for text in [
+        "作業中: 割り当て待ち（順番待ち）: e2e",
+        "割り当て待ち: e2e",
+        "割り当て待ち（順番待ち）e2e",
+    ] {
+        assert_eq!(permit_wait(text), None, "{text}");
+    }
+}
+
+#[test]
 fn ci_の_run_と照らす名は_課題の_key_を先に_外へ書く名は先に来たメンバーの課題に結ぶ() {
     let with = |row: Row, external: &str| Row {
         external_key: Some(external.to_owned()),
