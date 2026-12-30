@@ -3,7 +3,7 @@ use std::collections::HashMap;
 
 use lightboard_core::board::{
     BUSY, Board, Flow, Member, Messages, Pace, Permit, Present, STUCK, Shelf, Source, Still, Wait,
-    WaitKind, Work, build, pace, permit_wait, still,
+    WaitKind, Work, build, pace, permit_wait, still, tasks_of,
 };
 use lightboard_core::exchanges::Holder;
 use lightboard_core::graph::lanes::Row;
@@ -1127,4 +1127,37 @@ fn 許し待ちの頭を読み_頭を外した残りを返す() {
     ] {
         assert_eq!(permit_wait(text), None, "{text}");
     }
+}
+
+#[test]
+fn ci_の_run_と照らす名は_課題の_key_を先に_外へ書く名は先に来たメンバーの課題に結ぶ() {
+    let with = |row: Row, external: &str| Row {
+        external_key: Some(external.to_owned()),
+        ..row
+    };
+    let here = [
+        // 後から来た、同じ外へ書く名のメンバー（子の課題など）。
+        quiet(with(
+            row("b", "software-engineer", Some("local-2"), 200),
+            "EXAMPLE-1",
+        )),
+        quiet(with(
+            row("a", "software-engineer", Some("local-1"), 100),
+            "EXAMPLE-1",
+        )),
+        quiet(row("c", "software-engineer", Some("local-3"), 300)),
+        // 課題をまたぐ役割は結ばない。
+        quiet(with(row("t", "tpm", None, 50), "example/repo#1")),
+    ];
+    let pair = |name: &str, task: &str| (name.to_owned(), task.to_owned());
+    assert_eq!(
+        tasks_of(&here),
+        [
+            pair("local-1", "local-1"),
+            pair("local-2", "local-2"),
+            pair("local-3", "local-3"),
+            pair("EXAMPLE-1", "local-1"),
+            pair("EXAMPLE-1", "local-2"),
+        ]
+    );
 }

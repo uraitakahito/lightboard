@@ -171,6 +171,11 @@ fn attempt(run: i64, branch: &str, start: &str, end: Option<&str>) -> Value {
 
 /// 収集の様子が `state` の actions-stopwatch。試みは 2 ページ。測っていない repo も 1 つ在る。
 pub fn stopwatch(state: &'static str) -> Router {
+    stopwatch_on(state, "app-12/impl")
+}
+
+/// [`stopwatch`] の、初めのページの試み（7）の branch を `branch` にした物。
+pub fn stopwatch_on(state: &'static str, branch: &'static str) -> Router {
     let collector = json!({
         "state": state, "since": "2026-12-03T00:30:00Z",
         "repos": [{"name": "octo/hello", "listedAt": "2026-12-03T11:00:00Z", "failures": 3}],
@@ -178,11 +183,11 @@ pub fn stopwatch(state: &'static str) -> Router {
     let repos = json!({
         "repos": [{"name": "octo/hello", "recordedSince": "2026-12-03T02:00:00Z"}, {"name": "octo/once"}],
     });
-    let page = |RawQuery(query): RawQuery| async move {
+    let page = move |RawQuery(query): RawQuery| async move {
         let pairs = parse(query.as_deref().unwrap_or_default());
         match one(&pairs, "nextToken") {
             None => ok(&json!({
-                "timelines": [attempt(7, "app-12/impl", "03:00", Some("03:10"))], "nextToken": "p2",
+                "timelines": [attempt(7, branch, "03:00", Some("03:10"))], "nextToken": "p2",
             })),
             Some("p2") => ok(&json!({"timelines": [attempt(8, "main", "05:00", None)]})),
             Some(_) => refusal(StatusCode::BAD_REQUEST, "ValidationException", "nextToken"),

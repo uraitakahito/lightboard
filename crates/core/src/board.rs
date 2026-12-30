@@ -415,12 +415,23 @@ pub fn build(source: Source) -> Board {
     }
 }
 
-/// 今居るメンバーの課題の Key。
-pub fn tasks_of(here: &[Present]) -> Vec<String> {
-    let mut keys: Vec<String> = here.iter().filter_map(|one| task_of(&one.row)).collect();
-    keys.sort_unstable();
-    keys.dedup();
-    keys
+/// CI の run の課題の Key と照らす名と、それで結ぶ今居るメンバーの課題の Key の組（[`crate::graph::ci::build`] に渡す）:
+/// 課題の Key 自身を先に、次にメンバーの外へ書く名（[`Row::external_key`]）。同じ外へ書く名のメンバーがいくつも居れば、
+/// 先に来たメンバーの課題に結ぶ。
+pub fn tasks_of(here: &[Present]) -> Vec<(String, String)> {
+    let mut placed: Vec<(&Row, String)> = here
+        .iter()
+        .filter_map(|one| Some((&one.row, task_of(&one.row)?)))
+        .collect();
+    placed.sort_by(|(a, _), (b, _)| {
+        let since = |row: &Row| row.entered.unwrap_or(row.received);
+        (since(a), &a.id).cmp(&(since(b), &b.id))
+    });
+    let own = placed.iter().map(|(_, task)| (task.clone(), task.clone()));
+    let external = placed
+        .iter()
+        .filter_map(|(row, task)| Some((row.external_key.clone()?, task.clone())));
+    own.chain(external).collect()
 }
 
 fn task_of(row: &Row) -> Option<String> {

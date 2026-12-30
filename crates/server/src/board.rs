@@ -80,8 +80,11 @@ fn since(now: i64, length: i64) -> Window {
     }
 }
 
-fn checks(source: &ci::Source, now: i64, tasks: &[String]) -> Ci {
-    let tasks = tasks.iter().map(String::as_str);
+/// `tasks` は、照らす名と、結ぶ課題の Key の組（[`board::tasks_of`]）。
+fn checks(source: &ci::Source, now: i64, tasks: &[(String, String)]) -> Ci {
+    let tasks = tasks
+        .iter()
+        .map(|(name, task)| (name.as_str(), task.as_str()));
     ci::build(source, since(now, CI_MS), now, tasks)
 }
 

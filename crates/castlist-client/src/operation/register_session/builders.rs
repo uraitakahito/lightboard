@@ -264,4 +264,18 @@ impl RegisterSessionFluentBuilder {
     pub fn get_cli(&self) -> &::std::option::Option<::std::string::String> {
         self.inner.get_cli()
     }
+    /// 外へ書く課題の名（7.3.0 から。Jira の `ABC-12` か GitHub の `owner/repo#12`）。git の branch の頭・PR の題に書く名で、名簿の Key（ラベル `tpm.key`）とは別に持つ。 新しく作った時だけ書く（鍵が既にあれば読まない）。
+    pub fn external_key(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
+        self.inner = self.inner.external_key(input.into());
+        self
+    }
+    /// 外へ書く課題の名（7.3.0 から。Jira の `ABC-12` か GitHub の `owner/repo#12`）。git の branch の頭・PR の題に書く名で、名簿の Key（ラベル `tpm.key`）とは別に持つ。 新しく作った時だけ書く（鍵が既にあれば読まない）。
+    pub fn set_external_key(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
+        self.inner = self.inner.set_external_key(input);
+        self
+    }
+    /// 外へ書く課題の名（7.3.0 から。Jira の `ABC-12` か GitHub の `owner/repo#12`）。git の branch の頭・PR の題に書く名で、名簿の Key（ラベル `tpm.key`）とは別に持つ。 新しく作った時だけ書く（鍵が既にあれば読まない）。
+    pub fn get_external_key(&self) -> &::std::option::Option<::std::string::String> {
+        self.inner.get_external_key()
+    }
 }

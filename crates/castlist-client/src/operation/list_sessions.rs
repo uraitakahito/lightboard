@@ -633,7 +633,7 @@ mod list_sessions_test {
                     .set_model(::std::option::Option::Some("claude-opus-5-5".to_owned()))
                     .set_effort(::std::option::Option::Some("high".to_owned()))
                     .set_url(::std::option::Option::Some(
-                        "/graph/network?session=019abcde-0000-7000-8000-000000000001".to_owned(),
+                        "/timeline?session=019abcde-0000-7000-8000-000000000001".to_owned(),
                     ))
                     .build()
                     .unwrap(),
@@ -643,7 +643,7 @@ mod list_sessions_test {
         let mut http_response = ::aws_smithy_runtime_api::http::Response::try_from(::http_1x::response::Builder::new()
         .header("Content-Type", "application/json")
         .status(200)
-                    .body(::aws_smithy_types::body::SdkBody::from("{\"asOf\":\"2026-11-24T00:00:02Z\",\"sessions\":[{\"id\":\"019abcde-0000-7000-8000-000000000001\",\"name\":\"se.1\",\"kind\":\"ai\",\"issuer\":\"tpm\",\"sentAt\":\"2026-11-24T00:00:00Z\",\"receivedAt\":\"2026-11-24T00:00:01Z\",\"clockSkew\":false,\"labels\":{\"project\":\"castlist\"},\"firstEnteredAt\":\"2026-11-24T00:00:01Z\",\"lastExitedAt\":\"2026-11-24T00:00:02Z\",\"lastExitType\":\"closed\",\"present\":false,\"inferred\":true,\"model\":\"claude-opus-5-5\",\"effort\":\"high\",\"url\":\"/graph/network?session=019abcde-0000-7000-8000-000000000001\"}]}"))
+                    .body(::aws_smithy_types::body::SdkBody::from("{\"asOf\":\"2026-11-24T00:00:02Z\",\"sessions\":[{\"id\":\"019abcde-0000-7000-8000-000000000001\",\"name\":\"se.1\",\"kind\":\"ai\",\"issuer\":\"tpm\",\"sentAt\":\"2026-11-24T00:00:00Z\",\"receivedAt\":\"2026-11-24T00:00:01Z\",\"clockSkew\":false,\"labels\":{\"project\":\"castlist\"},\"firstEnteredAt\":\"2026-11-24T00:00:01Z\",\"lastExitedAt\":\"2026-11-24T00:00:02Z\",\"lastExitType\":\"closed\",\"present\":false,\"inferred\":true,\"model\":\"claude-opus-5-5\",\"effort\":\"high\",\"url\":\"/timeline?session=019abcde-0000-7000-8000-000000000001\"}]}"))
                     .unwrap()
                     ).unwrap();
         use ::aws_smithy_runtime_api::client::runtime_plugin::RuntimePlugin;
@@ -722,7 +722,7 @@ mod list_sessions_test {
                     .set_present(::std::option::Option::Some(true))
                     .set_inferred(::std::option::Option::Some(false))
                     .set_url(::std::option::Option::Some(
-                        "/graph/network?session=019abcde-0000-7000-8000-000000000001".to_owned(),
+                        "/timeline?session=019abcde-0000-7000-8000-000000000001".to_owned(),
                     ))
                     .set_wait(::std::option::Option::Some(
                         crate::types::SessionWait::builder()
@@ -749,7 +749,7 @@ mod list_sessions_test {
         let mut http_response = ::aws_smithy_runtime_api::http::Response::try_from(::http_1x::response::Builder::new()
         .header("Content-Type", "application/json")
         .status(200)
-                    .body(::aws_smithy_types::body::SdkBody::from("{\"asOf\":\"2026-11-24T00:10:00Z\",\"sessions\":[{\"id\":\"019abcde-0000-7000-8000-000000000001\",\"name\":\"se.1\",\"kind\":\"ai\",\"issuer\":\"tpm\",\"sentAt\":\"2026-11-24T00:00:00Z\",\"receivedAt\":\"2026-11-24T00:00:01Z\",\"clockSkew\":false,\"labels\":{},\"present\":true,\"inferred\":false,\"url\":\"/graph/network?session=019abcde-0000-7000-8000-000000000001\",\"wait\":{\"kind\":\"work\",\"text\":\"作業中: 計画を書く\",\"hand\":false,\"changedAt\":\"2026-11-24T00:05:00Z\",\"skewed\":false},\"lastActiveAt\":\"2026-11-24T00:08:00Z\"}]}"))
+                    .body(::aws_smithy_types::body::SdkBody::from("{\"asOf\":\"2026-11-24T00:10:00Z\",\"sessions\":[{\"id\":\"019abcde-0000-7000-8000-000000000001\",\"name\":\"se.1\",\"kind\":\"ai\",\"issuer\":\"tpm\",\"sentAt\":\"2026-11-24T00:00:00Z\",\"receivedAt\":\"2026-11-24T00:00:01Z\",\"clockSkew\":false,\"labels\":{},\"present\":true,\"inferred\":false,\"url\":\"/timeline?session=019abcde-0000-7000-8000-000000000001\",\"wait\":{\"kind\":\"work\",\"text\":\"作業中: 計画を書く\",\"hand\":false,\"changedAt\":\"2026-11-24T00:05:00Z\",\"skewed\":false},\"lastActiveAt\":\"2026-11-24T00:08:00Z\"}]}"))
                     .unwrap()
                     ).unwrap();
         use ::aws_smithy_runtime_api::client::runtime_plugin::RuntimePlugin;

@@ -461,7 +461,7 @@ mod get_usage_frame_test {
                             .unwrap(),
                     ))
                     .set_unit(::std::option::Option::Some("{event}".to_owned()))
-                    .set_agg(::std::option::Option::Some({
+                    .set_aggregate(::std::option::Option::Some({
                         let json_bytes = br#""sum""#;
                         let mut tokens =
                             ::aws_smithy_json::deserialize::json_token_iter(json_bytes).peekable();
@@ -484,7 +484,7 @@ mod get_usage_frame_test {
                     .set_currency(::std::option::Option::Some("USD".to_owned()))
                     .set_log(::std::option::Option::Some(true))
                     .set_floor(::std::option::Option::Some(0.001_f64))
-                    .set_agg(::std::option::Option::Some({
+                    .set_aggregate(::std::option::Option::Some({
                         let json_bytes = br#""sum""#;
                         let mut tokens =
                             ::aws_smithy_json::deserialize::json_token_iter(json_bytes).peekable();
@@ -535,7 +535,7 @@ mod get_usage_frame_test {
         let mut http_response = ::aws_smithy_runtime_api::http::Response::try_from(::http_1x::response::Builder::new()
         .header("Content-Type", "application/json")
         .status(200)
-                    .body(::aws_smithy_types::body::SdkBody::from("{\"protocol\":\"heptascope/1\",\"source\":{\"name\":\"castlist\",\"title\":{\"ja\":\"AI の記録\",\"en\":\"AI records\"}},\"table\":\"events\",\"from\":\"2026-11-24T00:00:00Z\",\"to\":\"2026-11-25T00:00:00Z\",\"asOf\":\"2026-11-24T12:00:00Z\",\"fields\":[{\"name\":\"events\",\"type\":\"integer\",\"role\":\"measure\",\"label\":{\"ja\":\"出来事の数\",\"en\":\"Events\"},\"unit\":\"{event}\",\"agg\":\"sum\",\"decimals\":0},{\"name\":\"cost\",\"type\":\"number\",\"role\":\"measure\",\"currency\":\"USD\",\"log\":true,\"floor\":0.001,\"agg\":\"sum\",\"decimals\":{\"min\":2,\"max\":4}}],\"values\":[[1],[0.25]],\"truncated\":false,\"hints\":{\"primary\":\"events\"}}"))
+                    .body(::aws_smithy_types::body::SdkBody::from("{\"protocol\":\"heptascope/1\",\"source\":{\"name\":\"castlist\",\"title\":{\"ja\":\"AI の記録\",\"en\":\"AI records\"}},\"table\":\"events\",\"from\":\"2026-11-24T00:00:00Z\",\"to\":\"2026-11-25T00:00:00Z\",\"asOf\":\"2026-11-24T12:00:00Z\",\"fields\":[{\"name\":\"events\",\"type\":\"integer\",\"role\":\"measure\",\"label\":{\"ja\":\"出来事の数\",\"en\":\"Events\"},\"unit\":\"{event}\",\"aggregate\":\"sum\",\"decimals\":0},{\"name\":\"cost\",\"type\":\"number\",\"role\":\"measure\",\"currency\":\"USD\",\"log\":true,\"floor\":0.001,\"aggregate\":\"sum\",\"decimals\":{\"min\":2,\"max\":4}}],\"values\":[[1],[0.25]],\"truncated\":false,\"hints\":{\"primary\":\"events\"}}"))
                     .unwrap()
                     ).unwrap();
         use ::aws_smithy_runtime_api::client::runtime_plugin::RuntimePlugin;

@@ -65,9 +65,14 @@ fn source(runs: Vec<Run>) -> Source {
     }
 }
 
+/// 筋の Key を、照らす名と結ぶ筋の Key の組にする（筋の Key は自身と照らす）。
+fn lanes<'a>(keys: &'a [&'a str]) -> impl Iterator<Item = (&'a str, &'a str)> {
+    keys.iter().map(|key| (*key, *key))
+}
+
 /// 今（61 分）の答え。
 fn answer(source: &Source) -> Ci {
-    build(source, WINDOW, m(61), ["APP-12", "t-a1b2"])
+    build(source, WINDOW, m(61), lanes(&["APP-12", "t-a1b2"]))
 }
 
 fn one(run: Run) -> Attempt {
@@ -90,6 +95,9 @@ fn branch_の名から_key_を読む() {
         ("APP-12/impl", Some("APP-12")),
         ("t-a1b2/a/b", Some("t-a1b2")),
         ("gh-12/fix", Some("gh-12")),
+        // roster のローカルの番号の Key と、外へ書く名の Key（子の課題の branch も頭は同じ）。
+        ("local-1/impl", Some("local-1")),
+        ("example-1/sub-a1b2-impl", Some("example-1")),
         ("main", None),
         ("app-12", None),
         ("app-12/", None),
@@ -161,6 +169,36 @@ fn 筋は大小を見ずに合わせ_図に無い課題は_key_だけを返す()
 }
 
 #[test]
+fn 外へ書く名でも筋に結び_同じ名なら先に渡した筋に結ぶ() {
+    let on = |branch: &str, keys: &[(&str, &str)]| {
+        let source = source(vec![Run {
+            branch: Some(branch.to_owned()),
+            ..run()
+        }]);
+        let mut attempts = build(&source, WINDOW, m(61), keys.iter().copied()).attempts;
+        let attempt = attempts.remove(0);
+        (attempt.key, attempt.lane)
+    };
+    let pair = |key: &str, lane: &str| (Some(key.to_owned()), Some(lane.to_owned()));
+    // 名簿の Key が local-1 で、外へ書く名が EXAMPLE-1 のセッションの筋。GitHub の名は branch の頭に来ない。
+    let keys = [
+        ("local-1", "local-1"),
+        ("EXAMPLE-1", "local-1"),
+        ("example/repo#1", "local-1"),
+    ];
+    assert_eq!(on("example-1/impl", &keys), pair("example-1", "local-1"));
+    assert_eq!(on("EXAMPLE-1/impl", &keys), pair("example-1", "local-1"));
+    assert_eq!(on("local-1/impl", &keys), pair("local-1", "local-1"));
+    assert_eq!(
+        on("example-2/impl", &keys),
+        (Some("example-2".to_owned()), None)
+    );
+    // 筋の Key 自身を先に渡せば、同じ名の外へ書く名より勝つ。
+    let both = [("EXAMPLE-1", "EXAMPLE-1"), ("example-1", "local-1")];
+    assert_eq!(on("example-1/impl", &both), pair("example-1", "EXAMPLE-1"));
+}
+
+#[test]
 fn runner_待ちは_どの_job_も動かない_3_分より長い間だけ() {
     let waited = one(Run {
         started: m(0),
@@ -222,7 +260,12 @@ fn 過去の期間と_収集が止まっている時は_走っているとしな
         to: m(20),
         ..WINDOW
     };
-    let past = build(&source(vec![unfinished(m(55))]), past, m(61), ["APP-12"]);
+    let past = build(
+        &source(vec![unfinished(m(55))]),
+        past,
+        m(61),
+        lanes(&["APP-12"]),
+    );
     assert!(!past.attempts[0].live);
     assert_eq!(past.attempts[0].running, [span(10, 20)]);
     let stopped = answer(&Source {

@@ -72,7 +72,7 @@ LIGHTBOARD_ARTIFACT_SHELF_URL=http://<host>:<port> \
 2. ブラウザで `http://127.0.0.1:<port>/` を開く。入口の「上流」に、つながっている物は版が、つながらない物は訳が出る。画面を開かずに見るなら `curl -s http://127.0.0.1:<port>/api/home`。上流（castlist・artifact-shelf・message-records など）を起こし直した直後は、上流の名が DNS に新しい IP で載るまで（1 分を超えることがある）、入口にその上流が届かない訳（`upstream-unreachable`・`Name does not resolve`）が出て、その上流の API（`/api/pages` など）が 503 を返す。上流の docs の「確かめる」の名の引きが通ってから、もう 1 度見る。
 3. LAN に開いていないかを見る: `lsof -nP -iTCP:<port> -sTCP:LISTEN` が `127.0.0.1:<port>` だけを出す。`*:<port>` なら、`-p` に `127.0.0.1:` を書き忘れている。
 
-**画面の URL は、上流が止まっていても、引数が誤っていても 200 を返す**（画面が起きてから読み、訳を中に出す）。状態の数で見張るなら、lightboard は `/healthz`、castlist は `/api/network/lanes`、message-records は `/api/messages`、artifact-shelf は `/api/pages` を見る（上流から取得できなければ 503）。`/api/home`・`/api/board` は、上流が止まっていても 200 を返し、訳を本文に書く。
+**画面の URL は、上流が止まっていても、引数が誤っていても 200 を返す**（画面が起きてから読み、訳を中に出す）。状態の数で見張るなら、どれも lightboard の道で、lightboard は `/healthz`、上流の castlist は `/api/network/lanes`、message-records は `/api/messages`、artifact-shelf は `/api/pages` を見る（lightboard がその上流から取得できなければ 503。上流そのものの口ではない。castlist の口を直に見るなら castlist の `GET /healthz`）。`/api/home`・`/api/board` は、上流が止まっていても 200 を返し、訳を本文に書く。
 
 ## 版を上げる
 
@@ -94,3 +94,4 @@ log は stdout だけに出る（`docker logs <名>`）。出るのは、起き�
 | 画面が白いまま | ブラウザが WebAssembly と、WebGPU か WebGL2 を使えるか。ブラウザの console に訳が出る |
 | 新しい版にしたのに、画面が前のまま | 開いたままの画面は、読み直すまで前の版で動く |
 | 現況に、待ちと「手を動かしている」が出ない | castlist が 6.2.0 より前。ほかの画面はそのまま使える |
+| 共有の課題（名簿の Key が `local-12` で、branch の頭が Jira の Key）の CI が、受け持つメンバーに結ばれない | castlist が 7.3.0 より前か、セッションが外へ書く名（`externalKey`）を持たない（castlist を上げる前か、外へ書く名を決める前に作ったセッション。次のセッションから結ぶ）。castlist の `GET /api/sessions` の行に `externalKey` が在るかを見る |

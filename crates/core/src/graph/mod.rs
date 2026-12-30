@@ -4,6 +4,8 @@ pub mod lanes;
 pub mod panel;
 pub mod presence;
 
+use std::collections::HashMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::org::Org;
@@ -98,8 +100,22 @@ pub fn build(source: Source) -> Graph {
         cost,
     } = lanes::build(&source.rows, &source.edges, window, now, source.costs);
     let ci = source.ci.map(|ci| {
-        let keys = lanes.iter().map(|lane| lane.key.as_str());
-        ci.map(|ci| ci::build(&ci, window, now, keys))
+        // 筋の Key と、筋のセッションの外へ書く名（筋の始めの順。同じ名の筋がいくつも在れば、先に始まった筋に結ぶ）。
+        let external: HashMap<&str, &str> = source
+            .rows
+            .iter()
+            .filter_map(|row| Some((row.id.as_str(), row.external_key.as_deref()?)))
+            .collect();
+        let external = &external;
+        let own = lanes
+            .iter()
+            .map(|lane| (lane.key.as_str(), lane.key.as_str()));
+        let named = lanes.iter().flat_map(move |lane| {
+            let key = lane.key.as_str();
+            let ids = lane.sessions.iter();
+            ids.filter_map(move |id| Some((*external.get(id.as_str())?, key)))
+        });
+        ci.map(|ci| ci::build(&ci, window, now, own.chain(named)))
     });
     mark_director(&mut sessions, &source.rows, &source.org);
     Graph {

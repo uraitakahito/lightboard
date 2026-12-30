@@ -10,7 +10,7 @@ use axum::routing::get as route;
 use common::castlist::{asked, page, refusal, sessions as usage_sessions, usage_route};
 use common::network::{
     DAY, PM, STAFF, STRAY, SWE, TPM, drawn, ok, session, sessions, sessions_route, spent,
-    stopwatch, timeline, timeline_route, usage,
+    stopwatch, stopwatch_on, timeline, timeline_route, usage,
 };
 use common::{Fake, NOWHERE, get, problem, read, send, settings_with};
 use lightboard_core::clock;
@@ -409,6 +409,37 @@ async fn ci_は_みなのページの試みを_筋の_key_と合わせて返す(
     assert_eq!(one(&asked[0], "from"), Some("2026-12-03T00:00:00Z"));
     assert_eq!(one(&asked[0], "to"), Some("2026-12-04T00:00:00Z"));
     assert_eq!(one(&asked[0], "maxResults"), Some("1000"));
+}
+
+#[tokio::test]
+async fn ci_は_筋のセッションの外へ書く名でも筋に結ぶ() {
+    // 名簿の Key は local-1、branch の頭は外へ書く名（EXAMPLE-1）。
+    let stopwatch = Fake::start(stopwatch_on("running", "example-1/impl")).await;
+    let labels = json!({"tpm.key": "local-1", "tpm.role": "software-engineer"});
+    let mut swe = session(SWE, "se.1", labels, true);
+    swe["externalKey"] = json!("EXAMPLE-1");
+    let castlist = sessions_route(vec![swe], 2).merge(timeline_route(timeline()));
+    let castlist = Fake::start(castlist).await;
+    let (castlist, stopwatch) = (castlist.url(), stopwatch.url());
+    let settings = settings_with(&[
+        ("LIGHTBOARD_CASTLIST_URL", &*castlist),
+        ("LIGHTBOARD_ACTIONS_STOPWATCH_URL", &*stopwatch),
+    ]);
+    let graph: Graph = read(&lightboard::app(&settings), DAY).await;
+    assert_eq!(graph.lanes.len(), 1);
+    assert_eq!(graph.lanes[0].key, "local-1");
+    let Some(Section::Ready(ci)) = graph.ci else {
+        panic!("読めない");
+    };
+    let attempts: Vec<_> = ci
+        .attempts
+        .iter()
+        .map(|a| (a.run, a.key.as_deref(), a.lane.as_deref()))
+        .collect();
+    assert_eq!(
+        attempts,
+        [(7, Some("example-1"), Some("local-1")), (8, None, None)]
+    );
 }
 
 #[tokio::test]
