@@ -32,20 +32,18 @@ pub enum Card {
     Waiting,
     /// 今の流れ（右上）。
     Flow,
-    /// メンバー・片付いた物（下に 2 枚）。
-    Members,
+    /// 片付いた物（右下）。
     Done,
 }
 
 impl Card {
-    pub const ALL: [Self; 4] = [Self::Waiting, Self::Flow, Self::Members, Self::Done];
+    pub const ALL: [Self; 3] = [Self::Waiting, Self::Flow, Self::Done];
 
     /// 覚える時の名。
     fn name(self) -> &'static str {
         match self {
             Self::Waiting => "waiting",
             Self::Flow => "flow",
-            Self::Members => "members",
             Self::Done => "done",
         }
     }
@@ -59,13 +57,12 @@ impl Card {
         match self {
             Self::Waiting => t("board-waiting"),
             Self::Flow => t("board-flow"),
-            Self::Members => t("board-members"),
             Self::Done => t("board-done"),
         }
     }
 
     fn below(self) -> bool {
-        matches!(self, Self::Members | Self::Done)
+        matches!(self, Self::Done)
     }
 }
 
@@ -111,7 +108,7 @@ impl Folds {
 pub struct Placed {
     /// 図の上に出した、板と札の枠（GPU がぼかし、名札が避ける）。
     pub cover: Vec<Rect>,
-    /// 目を収める枠（開いた右と下の板を除いた所）と、左の板の列も除いた枠（左の板の下にメンバーが入る時に使う）。
+    /// 目を収める枠（開いた右と下の板を除いた所）と、左の板の列も除いた枠（狭い枠。図の真ん中を左右の板の間に寄せる時に使う）。
     pub lens: Rect,
     pub narrow: Rect,
     /// たたんだ・開いた板が在れば、その後のたたみ方。
@@ -128,8 +125,8 @@ pub fn show(ui: &mut Ui, area: Rect, folds: Folds, lists: &mut Lists<'_>) -> Pla
     };
     let mut after = folds;
     let width = area.width();
-    let below = Card::ALL.into_iter().filter(|card| card.below());
-    let open_below = below.clone().any(|card| !folds.folded(card));
+    let mut below = Card::ALL.into_iter().filter(|card| card.below());
+    let open_below = below.any(|card| !folds.folded(card));
     // 下の板の高さは決めた値（中身の行の数で替えると、読み直すたびに図が上下に動く）。
     let low = (area.height() * 0.24).clamp(120.0, 200.0);
     let floor = if open_below {
@@ -139,9 +136,9 @@ pub fn show(ui: &mut Ui, area: Rect, folds: Folds, lists: &mut Lists<'_>) -> Pla
     };
     let side = |share: f32, least: f32, most: f32| (width * share).clamp(least, most);
     let room = floor - GAP - (area.top() + GAP);
-    // 下の板は、窓の幅を等しく分ける。
-    let count = below.count() as f32;
-    let each = (width - (count + 1.0) * GAP) / count;
+    // 下の板（片付いた物）は、窓の幅を 2 つに分けた右の枠に置く（左のメンバーの板を外した後も、大きさと場所を前のままに
+    // 保つ。左下は空ける。AI-134）。
+    let each = (width - 3.0 * GAP) / 2.0;
     let mut right_edge = area.right();
     let mut left_edge = area.left();
     for card in Card::ALL {
@@ -157,9 +154,8 @@ pub fn show(ui: &mut Ui, area: Rect, folds: Folds, lists: &mut Lists<'_>) -> Pla
                 Align2::RIGHT_TOP,
                 vec2(side(0.24, 260.0, 420.0), room),
             ),
-            _ => {
-                let n = card.index() - Card::Members.index();
-                let left = area.left() + GAP + (each + GAP) * n as f32;
+            Card::Done => {
+                let left = area.left() + GAP + each + GAP;
                 (
                     pos2(left, area.bottom() - BOTTOM),
                     Align2::LEFT_BOTTOM,
@@ -231,7 +227,6 @@ fn board(
                 match card {
                     Card::Waiting => lists.waiting(ui),
                     Card::Flow => lists.flow(ui),
-                    Card::Members => lists.members(ui),
                     Card::Done => lists.done(ui),
                 }
             });
@@ -327,11 +322,6 @@ fn summary(ui: &mut Ui, card: Card, lists: &Lists<'_>) {
                     .small()
                     .color(colors(ui).warn);
                 ui.label(cut);
-            }
-        }
-        Card::Members => {
-            if let Some(n) = lists.board.members.ready().map(Vec::len) {
-                ui.label(RichText::new(n.to_string()).strong());
             }
         }
         Card::Done => {
