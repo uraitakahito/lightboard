@@ -231,8 +231,9 @@ impl Plan {
         (!self.hubs.is_empty()).then_some(0.0)
     }
 
-    /// 輪ごとの物の縁の点（縁を `pad` だけ外へ広げる）: 班の輪は、床の島の縁（[`Hub::rim`]）の開きの分の弧と、TPM の層の
-    /// 板（[`Hub::ring`]）の左右と手前・奥。Director の輪は、縁の左右と手前・奥。目の寄せ（map の `fitted`・`uncover`）と
+    /// 輪ごとの物の縁の点（縁を `pad` だけ外へ広げる）: 班の輪は、床の島の並べの半径（[`Hub::reach`]。島が 3 人までなら、
+    /// 人が来ても去っても替わらないので、目・置物・床が揺れない）の開きの分の弧と、TPM の層の板（[`Hub::ring`]）の左右と
+    /// 手前・奥。Director の輪は、縁の左右と手前・奥。目の寄せ（map の `fitted`・`uncover`）と
     /// [`Self::extent`] が使う。
     pub fn outline(&self, pad: f32) -> Vec<Point> {
         let mut points = Vec::new();
@@ -246,7 +247,7 @@ impl Plan {
             }
             points.extend(square(hub.at, hub.ring + pad));
             let [x, y, z] = hub.base;
-            let r = hub.rim + pad;
+            let r = hub.reach + pad;
             points.extend((0..=ARC_POINTS).map(|n| {
                 let angle = hub.open * (n as f32 / ARC_POINTS as f32 - 0.5);
                 [x + r * angle.sin(), y, z + r * angle.cos()]

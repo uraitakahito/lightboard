@@ -3751,4 +3751,28 @@ mod tests {
             assert!(two > one, "{size:?}: 1 重 {one} 2 重 {two}");
         }
     }
+
+    #[test]
+    fn 島が_3_人までなら_人が来ても去っても_物の範囲と置物と目は動かない() {
+        let at = |n: usize| {
+            let mut members = fan_teams(&[2, 1]);
+            for k in 1..n {
+                let (id, project) = (format!("f00-0-{k}"), "f00");
+                let mut swe = member(&id, "software-engineer", project, Some("F0-0"), None);
+                swe.address = Some(id);
+                members.push(swe);
+            }
+            let mut map = Map::default();
+            map.renew(&members, Vec::new(), &[]);
+            map.settle(&members, 0.0, true);
+            let camera = map.fitted(16.0 / 9.0);
+            (
+                map.plan.extent(),
+                super::super::prop::spot(&map.plan),
+                camera.distance,
+            )
+        };
+        assert_eq!(at(1), at(2));
+        assert_eq!(at(1), at(3));
+    }
 }
