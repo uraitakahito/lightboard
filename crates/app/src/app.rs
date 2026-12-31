@@ -865,8 +865,8 @@ impl App {
                     link::link(ui, &t("no-screen-home"), "/", &mut follow);
                 }
             });
-        // どの画面にも、右下の角に版の透かし。
-        mark::show(ui.ctx());
+        // どの画面にも、右下の角に版と日時の透かし。
+        mark::show(ui.ctx(), now);
         if reload {
             self.reload();
         }

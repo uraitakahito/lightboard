@@ -107,8 +107,8 @@ saved-none = None
 saved-join = {", "}
 settings-about = About this screen
 about-version = Version of this screen: { $version }
-# 窓の右下の角の透かし（ja・en とも同じ字）。
-version-mark = lightboard { $version }
+# 窓の右下の角の透かし（ja・en とも同じ字）。time は描いた時の日本時間（2026-12-30 23:41:07。秒まで）。
+version-mark = lightboard { $version } · { $time } JST
 about-server-newer = The server is { $version }. Reload to get the new screen
 about-links = External link targets
 about-link-unset = Not set

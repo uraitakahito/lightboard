@@ -18,7 +18,7 @@ pub const FOLDED: &str = "board-folded";
 
 /// 窓の縁と、板どうしの間。
 const GAP: f32 = 12.0;
-/// 下の板（と札）の下の端を、窓の下の端から離す幅。窓の右下の角の版の透かしの分を空ける（roster の t-6hm3）。
+/// 下の板（と札）の下の端を、窓の下の端から離す幅。窓の右下の角の版と日時の透かしの分を空ける（roster の t-6hm3）。
 const BOTTOM: f32 = crate::mark::ROOM;
 /// 板の角の丸み（GPU のぼかしと、egui の線で同じ値）。
 pub const ROUND: f32 = 10.0;
