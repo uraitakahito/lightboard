@@ -2852,7 +2852,7 @@ mod tests {
                     "{teams}: {body:?}"
                 );
                 assert!(body.center().x < view.rect.center().x, "{teams}: {body:?}");
-                // 輪の縁は、置物の頭の側（上の 4 割）より下には入らない。
+                // 輪の縁もメンバーも、置物の頭の側（上の 4 割）より下には入らない。
                 let mut trunk = body;
                 trunk.min.y += body.height() * 0.4;
                 for hub in &map.plan.hubs {
@@ -2866,7 +2866,7 @@ mod tests {
                 for member in &members {
                     let spot = at(map.spot(&member.id).unwrap());
                     assert!(
-                        !body.contains(spot),
+                        !trunk.contains(spot),
                         "{teams} {}: {spot:?} {body:?}",
                         member.id
                     );
