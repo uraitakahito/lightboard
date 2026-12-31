@@ -48,6 +48,10 @@ impl Default for Limits {
 const DEPTH: usize = 32;
 /// 絵の 1 辺の限り（画素）。越える絵は、解く時にブラウザが縮める。
 pub const SIDE: u32 = 1024;
+/// 映り込みの絵のいちばん大きい段の、横と縦の画素の数と、段の数（作るのは `ci/surround.py`。粗さごとの段を、大きい順に並べた
+/// RGB9E5 の byte だけの file）。
+pub const SURROUND: [u32; 2] = [256, 128];
+pub const SURROUND_LEVELS: u32 = 6;
 /// 光る色の明るさの限り（大きすぎる値が、滲みで図の全体に広がらないため）。
 const GLOW: f32 = 64.0;
 
@@ -148,6 +152,8 @@ pub struct Model {
     /// 三角を、材質ごとに分けた並び（みな合わせると [`Model::indices`] の全部）。
     pub parts: Vec<Part>,
     pub pictures: Vec<Picture>,
+    /// まわりの映り込みの絵（`.glb` には無い。[`Model::surrounded`] で足す。無ければ、まわりは一様に明るいとする）。
+    pub surround: Option<Vec<u8>>,
     /// 頂点を囲む箱の、小さい角と大きい角。
     pub low: [f32; 3],
     pub high: [f32; 3],
@@ -158,6 +164,19 @@ pub struct Model {
 impl Model {
     pub fn triangles(&self) -> usize {
         self.indices.len() / 3
+    }
+
+    /// まわりの映り込みの絵が要る（材質の無い形だけなら、要らない）。
+    pub fn reflects(&self) -> bool {
+        self.parts.iter().any(|part| part.material.is_some())
+    }
+
+    /// まわりの映り込みの絵を受ける。大きさの合わない物は、GPU に送れないので使わない。
+    pub fn surrounded(&mut self, body: Option<Vec<u8>>) {
+        let [width, height] = SURROUND;
+        let levels = (0..SURROUND_LEVELS).map(|level| (width >> level) * (height >> level));
+        let bytes = levels.sum::<u32>() as usize * 4;
+        self.surround = body.filter(|body| body.len() == bytes);
     }
 
     /// 解いた絵を受ける。解けなかった絵は、貼らずに訳を残す。
@@ -212,6 +231,8 @@ pub enum Skipped {
     Undecoded(usize),
     /// 2 つ目からの絵の座標（UV）を使う絵。中は絵の番号。
     Coordinates(usize),
+    /// 絵の座標を読めないので、絵を貼らなかった形。中は mesh の番号。
+    Spread(usize),
     /// 絵の数が限りを越えるので使わなかった絵。中は絵の番号。
     Pictures(usize),
     /// 半透明の材質（切り抜きとして描く）。中は材質の番号。
@@ -274,6 +295,7 @@ pub fn read_with(bytes: &[u8], limits: Limits) -> Result<Model, Unread> {
         model: Model::default(),
         seen: vec![false; document.nodes().len()],
         values: 0,
+        dress: None,
         skipped: HashSet::new(),
     };
     for buffer in document.buffers() {
@@ -329,6 +351,8 @@ struct Reading<'a> {
     seen: Vec<bool>,
     /// 読んだ値の数（[`Limits::values`]）。
     values: usize,
+    /// 終わりの部分の材質の番号と、絵の座標が在るか。
+    dress: Option<(Option<usize>, bool)>,
     /// 残した訳（同じ訳を 2 度残さないための控え。順は [`Model::skipped`] が持つ）。
     skipped: HashSet<Skipped>,
 }
@@ -402,32 +426,19 @@ impl Reading<'_> {
         if self.model.triangles() + corners / 3 > self.limits.triangles {
             return Err(Skipped::Triangles(mesh));
         }
-        // 絵の座標は、絵を使う材質の時だけ読む。座標の無い形には、絵を貼らない。
-        let spread = primitive.get(&Semantic::TexCoords(0));
-        let mut material = self.material(&primitive.material(), spread.is_some());
-        let painted = material
-            .as_ref()
-            .is_some_and(|m| m.paints.iter().any(Option::is_some));
-        let spread = spread.filter(|_| painted);
+        // 絵の座標は、絵を使う材質の時だけ読む。座標の無い形と、座標を読めない形には、絵を貼らない。
+        let from = primitive.material();
+        let painted = textures(&from).iter().any(Option::is_some);
+        let given = primitive.get(&Semantic::TexCoords(0)).filter(|_| painted);
         let vec2 = |a: &gltf::Accessor<'_>| {
             let kind = matches!(a.data_type(), DataType::F32 | DataType::U8 | DataType::U16);
             plain(a) && kind && a.dimensions() == Dimensions::Vec2
         };
-        if spread
+        let spread = given
             .as_ref()
-            .is_some_and(|a| !vec2(a) || a.count() != positions.count())
-        {
-            return Err(shape);
-        }
-        let more = match self.model.parts.last() {
-            Some(last) => last.material != material,
-            None => true,
-        };
-        if more && self.model.parts.len() >= self.limits.parts {
-            return Err(Skipped::Parts(mesh));
-        }
+            .filter(|a| vec2(a) && a.count() == positions.count());
         let facings = normals.as_ref().map_or(0, |n| n.count());
-        let spreads = spread.as_ref().map_or(0, |a| a.count());
+        let spreads = spread.map_or(0, |a| a.count());
         let values = self.values + positions.count() + facings + spreads + corners;
         if values > self.limits.values {
             return Err(Skipped::Values(mesh));
@@ -465,27 +476,35 @@ impl Reading<'_> {
             }
             None => None,
         };
-        let uvs: Option<Vec<[f32; 2]>> = match spread {
-            Some(_) => {
-                let read = reader.read_tex_coords(0).ok_or(shape.clone())?;
-                let uvs: Vec<[f32; 2]> = read.into_f32().collect();
-                if uvs.len() != points.len() || uvs.iter().flatten().any(|v| !v.is_finite()) {
-                    return Err(shape);
-                }
-                Some(uvs)
-            }
-            None => None,
-        };
+        let uvs: Option<Vec<[f32; 2]>> = spread
+            .and_then(|_| reader.read_tex_coords(0))
+            .map(|read| read.into_f32().collect())
+            .filter(|uvs: &Vec<[f32; 2]>| {
+                uvs.len() == points.len() && uvs.iter().flatten().all(|v| v.is_finite())
+            });
         let uv = |i: usize| uvs.as_ref().map_or([0.0; 2], |uvs| uvs[i]);
-        // ここから先は、断らない（部分と頂点を足す）。
+        // 続けて置く形の材質が同じなら、1 つの部分にまとめる。
+        let dress = Some((from.index(), uvs.is_some()));
+        let more = self.dress != dress;
+        if more && self.model.parts.len() >= self.limits.parts {
+            return Err(Skipped::Parts(mesh));
+        }
+        // ここから先は、断らない（部分と頂点を足す）。材質の絵と訳も、描く形の物だけを残す。
+        if given.is_some() && uvs.is_none() {
+            self.skip(Skipped::Spread(mesh));
+        }
         let count = corners as u32;
         match self.model.parts.last_mut() {
             Some(last) if !more => last.count += count,
-            _ => self.model.parts.push(Part {
-                first: self.model.indices.len() as u32,
-                count,
-                material: material.take(),
-            }),
+            _ => {
+                let part = Part {
+                    first: self.model.indices.len() as u32,
+                    count,
+                    material: self.material(&from, uvs.is_some()),
+                };
+                self.model.parts.push(part);
+                self.dress = dress;
+            }
         }
         // 鏡に写す置き方（行列式が負）では、三角の回る向きを戻す。面の向きに掛ける余因子の行列は「行列式 × 逆の転置」なので、
         // 鏡の時は正負も返す（返さないと、面の向きが内を向く）。
@@ -559,19 +578,12 @@ impl Reading<'_> {
         };
         let strength = from.emissive_strength().unwrap_or(1.0).clamp(0.0, GLOW);
         let normal = from.normal_texture();
-        let bump = normal.as_ref().map_or(0.0, |n| n.scale().clamp(-8.0, 8.0));
-        let info = |i: gltf::texture::Info<'_>| (i.tex_coord(), place_of(&i.texture()));
-        let used = [
-            pbr.base_color_texture().map(info),
-            pbr.metallic_roughness_texture().map(info),
-            normal.map(|n| (n.tex_coord(), place_of(&n.texture()))),
-            from.emissive_texture().map(info),
-        ];
+        let bump = normal.map_or(0.0, |n| n.scale().clamp(-8.0, 8.0));
         // 絵の座標の無い形には、絵を貼らない（どの頂点も同じ点を指してしまう）。
-        let used = if spread { used } else { [None; 4] };
+        let used = if spread { textures(from) } else { [None; 4] };
         let mut paints = [None; 4];
         for (slot, used) in used.into_iter().enumerate() {
-            let Some((coordinates, (image, wrap))) = used else {
+            let Some((coordinates, image, wrap)) = used else {
                 continue;
             };
             if coordinates != 0 {
@@ -632,16 +644,26 @@ impl Reading<'_> {
     }
 }
 
-/// 絵の番号と、絵の外の座標の扱い。
-fn place_of(texture: &gltf::Texture<'_>) -> (usize, [Wrap; 2]) {
-    let wrap = |mode| match mode {
-        WrappingMode::ClampToEdge => Wrap::Edge,
-        WrappingMode::MirroredRepeat => Wrap::Mirror,
-        WrappingMode::Repeat => Wrap::Repeat,
+/// 材質が使う絵（並びは [`Material::paints`]）: 絵の座標の組の番号・絵の番号・絵の外の座標の扱い。
+fn textures(from: &gltf::Material<'_>) -> [Option<(u32, usize, [Wrap; 2])>; 4] {
+    let pbr = from.pbr_metallic_roughness();
+    let place = |coordinates, texture: gltf::Texture<'_>| {
+        let sampler = texture.sampler();
+        let wraps = [sampler.wrap_s(), sampler.wrap_t()].map(|mode| match mode {
+            WrappingMode::ClampToEdge => Wrap::Edge,
+            WrappingMode::MirroredRepeat => Wrap::Mirror,
+            WrappingMode::Repeat => Wrap::Repeat,
+        });
+        (coordinates, texture.source().index(), wraps)
     };
-    let sampler = texture.sampler();
-    let wraps = [wrap(sampler.wrap_s()), wrap(sampler.wrap_t())];
-    (texture.source().index(), wraps)
+    let info = |i: gltf::texture::Info<'_>| place(i.tex_coord(), i.texture());
+    let normal = from.normal_texture();
+    [
+        pbr.base_color_texture().map(info),
+        pbr.metallic_roughness_texture().map(info),
+        normal.map(|n| place(n.tex_coord(), n.texture())),
+        from.emissive_texture().map(info),
+    ]
 }
 
 /// 絵の形（glTF が決める 2 つだけ。書いてある名でなく、byte の頭で見分ける）。

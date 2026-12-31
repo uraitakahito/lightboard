@@ -1,6 +1,6 @@
 //! `GET /api/github-mark`: 現況の「紋の看板」に描く mark の輪郭（[`lightboard_core::mark`]）。
 //!
-//! mark の file は lightboard が配らない。使う人が手元に置き、`LIGHTBOARD_GITHUB_MARK_FILE` で名指す。server は起きる時に
+//! 看板の mark の file は lightboard が配らない（一覧の行き先の小さい印は、画面に入れて配る。NOTICE）。使う人が手元に置き、`LIGHTBOARD_GITHUB_MARK_FILE` で名指す。server は起きる時に
 //! 1 度だけ読み（[`load`]）、読んだ輪郭を返す。設定が無い・読めない時は `null`（画面は看板を描かない）。
 use std::fmt;
 use std::path::Path;

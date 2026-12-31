@@ -8,6 +8,9 @@ use lightboard_app::model::{Pixels, Skipped, Unread};
 use lightboard_app::{Failure, Lang};
 use serde_json::json;
 
+/// server が配る、まわりの映り込みの絵。
+const SURROUND: &[u8] = include_bytes!("../../server/web-src/surround.bin");
+
 fn loaded(answer: Result<Vec<u8>, Failure>) -> Loader {
     let mut loader = Loader::default();
     assert!(loader.due());
@@ -31,6 +34,13 @@ fn 読めたモデルは_置物になり_中身の無い答えと届かない時
         panic!("{:?}", ready.stand());
     };
     assert_eq!(model.triangles(), 1);
+    // 材質の無い形には、まわりの映り込みの絵を頼まない。
+    let mut ready = ready;
+    assert_eq!(ready.surround(8), None);
+    let Stand::Ready(model) = ready.stand() else {
+        panic!("{:?}", ready.stand());
+    };
+    assert_eq!(model.surround, None);
     assert_eq!(note(ready.stand()), None);
 
     for answer in [Ok(Vec::new()), Err(Failure::Unreachable)] {
@@ -42,7 +52,7 @@ fn 読めたモデルは_置物になり_中身の無い答えと届かない時
 }
 
 #[test]
-fn 絵の在るモデルは_みな解けてから置物になる() {
+fn 材質の在るモデルは_絵がみなそろってから置物になる() {
     const PNG: &[u8] = b"\x89PNG\r\n\x1a\n";
     let mut loader = Loader::default();
     loader.fetch(1);
@@ -51,6 +61,10 @@ fn 絵の在るモデルは_みな解けてから置物になる() {
     assert_eq!(asked, [(0, "image/png"), (1, "image/png")]);
     assert_eq!(wanted[0].body.as_slice(), PNG);
     assert_eq!(loader.state(), "loading");
+    // まわりの映り込みの絵は、1 度だけ頼む。
+    let fetch = loader.surround(2).unwrap();
+    assert_eq!((fetch.id, fetch.url.as_str()), (2, "/static/surround.bin"));
+    assert_eq!(loader.surround(3), None);
     let pixels = Pixels {
         size: [1, 1],
         rgba: vec![255; 4],
@@ -59,12 +73,37 @@ fn 絵の在るモデルは_みな解けてから置物になる() {
     assert_eq!((loader.state(), loader.stand()), ("loading", &Stand::None));
     // 解けない絵が在っても、置物は出す（訳を札に出す）。
     loader.decoded(0, None);
+    assert_eq!(loader.state(), "loading");
+    assert_eq!(loader.answered(2, &Ok(SURROUND.to_vec())), []);
     assert_eq!(loader.state(), "partial");
+    let Stand::Ready(model) = loader.stand() else {
+        panic!("{:?}", loader.stand());
+    };
+    assert_eq!(model.surround.as_deref(), Some(SURROUND));
     let (_, detail) = note(loader.stand()).unwrap();
     assert_eq!(detail.len(), 1);
     // 後から来た物は、何も変えない。
     loader.decoded(0, None);
     assert_eq!(loader.state(), "partial");
+}
+
+#[test]
+fn 映り込みの絵が_読めなくても_大きさが違っても_置物は出す() {
+    for answer in [Err(Failure::Unreachable), Ok(b"short".to_vec())] {
+        let mut loader = Loader::default();
+        loader.fetch(1);
+        loader.answered(1, &Ok(common::painted_glb(b"\x89PNG\r\n\x1a\n")));
+        loader.surround(2).unwrap();
+        // 映り込みの答えが先に来ても、絵を待つ。
+        loader.answered(2, &answer);
+        assert_eq!(loader.state(), "loading");
+        loader.decoded(0, None);
+        loader.decoded(1, None);
+        let Stand::Ready(model) = loader.stand() else {
+            panic!("{:?}", loader.stand());
+        };
+        assert_eq!(model.surround, None);
+    }
 }
 
 #[test]

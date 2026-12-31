@@ -614,6 +614,38 @@ fn 使えない絵と材質は_落ちずに訳を残す() {
 }
 
 #[test]
+fn 絵の座標を読めない形は_絵を貼らずに描き_描かない形の絵は残さない() {
+    let mut bin = Bin::default();
+    let p = bin.vec3(&TRIANGLE);
+    bin.push(PNG, 5121, "SCALAR", PNG.len());
+    let image = bin.views.len() - 1;
+    // 絵の座標に、値が 3 つずつの並びを指す。
+    let attributes = json!({"POSITION": p, "TEXCOORD_0": p});
+    let shape = json!({"primitives": [{"attributes": attributes, "material": 0}]});
+    let extra = json!({
+        "materials": [{
+            "alphaMode": "BLEND",
+            "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}},
+        }],
+        "textures": [{"source": 0}],
+        "images": [{"bufferView": image}],
+    });
+    let bytes = bin.glb_with(json!([shape]), json!([{"mesh": 0}]), json!([0]), extra);
+    let model = read(&bytes).unwrap();
+    assert_eq!(model.triangles(), 1);
+    assert_eq!(model.parts[0].material.as_ref().unwrap().paints, [None; 4]);
+    assert_eq!(model.pictures, []);
+    assert_eq!(model.skipped, [Skipped::Spread(0), Skipped::Blend(0)]);
+    // 限りで断った形の材質の訳は、残さない。
+    let limits = Limits {
+        parts: 0,
+        ..Limits::default()
+    };
+    let refused = read_with(&bytes, limits);
+    assert_eq!(refused, Err(Unread::Empty(vec![Skipped::Parts(0)])));
+}
+
+#[test]
 fn 同じ材質の形はまとめ_部分と絵の数の限りを越えたら読まない() {
     let mut bin = Bin::default();
     let p = bin.vec3(&TRIANGLE);

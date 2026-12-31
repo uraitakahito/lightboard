@@ -1,8 +1,8 @@
-//! 置物の材質を GPU に置く: 絵（縮めた段つき）と、材質 1 つの値・絵・絵の読み方の組。
+//! 置物の材質を GPU に置く: 絵（縮めた段つき）と、材質 1 つの値・絵・絵の読み方と、まわりの映り込みの絵の組。
 use bytemuck::{Pod, Zeroable};
 use wgpu::util::DeviceExt as _;
 
-use crate::model::{Kind, Material, Model, Paint, Part, Pixels, Wrap};
+use crate::model::{Kind, Material, Model, Paint, Part, Pixels, SURROUND, SURROUND_LEVELS, Wrap};
 
 /// 絵と読み方の組の数（地の色・金属と粗さ・凹凸・光る色）。
 const PAINTS: u32 = 4;
@@ -57,7 +57,8 @@ pub(super) fn layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
             min_binding_size: None,
         },
     )];
-    for paint in 0..PAINTS {
+    // 終わりの 1 組は、まわりの映り込みの絵。
+    for paint in 0..=PAINTS {
         entries.push(entry(
             1 + paint * 2,
             wgpu::BindingType::Texture {
@@ -95,6 +96,10 @@ pub(super) fn groups(
         rgba: vec![255; 4],
     };
     let white = texture(device, queue, &white, Kind::Value);
+    let surround = model.surround.as_ref();
+    let surround =
+        surround.map_or_else(|| white.clone(), |body| self::surround(device, queue, body));
+    let around = sampler(device, Some([Wrap::Repeat, Wrap::Edge]));
     let group = |part: &Part| {
         let material = part.material.as_ref();
         let values = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -109,12 +114,16 @@ pub(super) fn groups(
             binding: 0,
             resource: values.as_entire_binding(),
         }];
-        for (slot, (paint, sampler)) in paints.iter().zip(&samplers).enumerate() {
+        let views = paints.map(|paint| {
             let view = paint.and_then(|p| pictures.get(p.picture)?.as_ref());
+            view.unwrap_or(&white)
+        });
+        let pairs = views.into_iter().zip(&samplers);
+        for (slot, (view, sampler)) in pairs.chain([(&surround, &around)]).enumerate() {
             let binding = 1 + slot as u32 * 2;
             entries.push(wgpu::BindGroupEntry {
                 binding,
-                resource: wgpu::BindingResource::TextureView(view.unwrap_or(&white)),
+                resource: wgpu::BindingResource::TextureView(view),
             });
             entries.push(wgpu::BindGroupEntry {
                 binding: binding + 1,
@@ -177,6 +186,31 @@ fn texture(
         },
         wgpu::util::TextureDataOrder::LayerMajor,
         &levels.concat(),
+    );
+    texture.create_view(&wgpu::TextureViewDescriptor::default())
+}
+
+/// まわりの映り込みの絵（byte の数は、[`Model::surrounded`] で確かめてある）。
+fn surround(device: &wgpu::Device, queue: &wgpu::Queue, body: &[u8]) -> wgpu::TextureView {
+    let [width, height] = SURROUND;
+    let texture = device.create_texture_with_data(
+        queue,
+        &wgpu::TextureDescriptor {
+            label: Some("図の映り込み"),
+            size: wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: SURROUND_LEVELS,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgb9e5Ufloat,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        },
+        wgpu::util::TextureDataOrder::LayerMajor,
+        body,
     );
     texture.create_view(&wgpu::TextureViewDescriptor::default())
 }

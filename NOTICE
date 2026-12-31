@@ -23,6 +23,19 @@ to GitHub, only to say that those rows open GitHub.
   place (LIGHTBOARD_GITHUB_MARK_FILE, see docs/en/run.md); without that file,
   no sign is drawn.
 
+The surroundings reflected in the ornament
+------------------------------------------
+
+The ornament on the board (a model the operator puts in place) reflects a photo
+studio. The image is made from an HDRI released under CC0.
+
+- Source: "Studio Small 01" by Greg Zaal, Poly Haven
+  (https://polyhaven.com/a/studio_small_01), the 1K Radiance HDR file
+  (SHA-256 a2d308672f077b0872686a439d76dc3ace91274380ae2e5f02c653c3ccbc8407).
+- License: CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/).
+- crates/server/web-src/surround.bin is that image scaled down and blurred
+  (ci/surround.py).
+
 GitHub の印
 -----------
 
@@ -36,3 +49,13 @@ GitHub の印
 - lightboard の license（LICENSE）は、GitHub の印には及ばない。
 - 現況の「紋の看板」の大きな mark は、lightboard が配らない。使う人が置いた file を、server が起きる時に読む
   （LIGHTBOARD_GITHUB_MARK_FILE。docs/src/run.md）。file が無ければ看板を描かない。
+
+置物の映り込みの絵
+------------------
+
+現況の置物（使う人が置くモデル）には、撮影場の景色が映り込む。その絵は、CC0 で配られている HDRI から作った。
+
+- 元: Poly Haven の「Studio Small 01」（Greg Zaal。https://polyhaven.com/a/studio_small_01）の 1K の Radiance HDR
+  （digest は上の英語の節）。
+- license: CC0 1.0（https://creativecommons.org/publicdomain/zero/1.0/）。
+- crates/server/web-src/surround.bin は、その絵を縮めてぼかした物（ci/surround.py）。

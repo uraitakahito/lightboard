@@ -11,10 +11,12 @@ use crate::model::{self, Limits, Model, Pixels, Skipped, Unread};
 use crate::remote::{Failure, Fetch};
 use crate::scene::{Ink, Point, Prop, View};
 
-/// 置物の大きさ（モデルを囲む箱のいちばん長い辺の、図の長さ。メンバーの立体の 4 倍ほど）。
-pub const SIZE: f32 = 110.0;
+/// 置物の大きさ（モデルを囲む箱のいちばん長い辺の、図の長さ。メンバーの立体の 8 倍ほど）。
+pub const SIZE: f32 = 220.0;
 /// 輪の並びの右の縁から、置物の真ん中までの間（床の格子は縁の外 300 まで続く）。
-const AWAY: f32 = 150.0;
+const AWAY: f32 = 185.0;
+/// まわりの映り込みの絵。
+const SURROUND: &str = "/static/surround.bin";
 /// 材質の無い形の色（床の板と同じ青みの、明るい灰）。
 const CLAY: Color32 = Color32::from_rgb(168, 184, 204);
 /// 札と置物の間（点）。
@@ -36,8 +38,11 @@ pub enum Stand {
 pub struct Loader {
     asked: bool,
     waiting: Option<u64>,
-    /// 読んだモデルと、まだ解けていない絵の数（みな解けたら、置物にする）。
-    decoding: Option<(Model, usize)>,
+    /// 読んだモデルと、まだそろっていない物（解く絵と、まわりの映り込みの絵）の数。みなそろったら、置物にする。
+    gathering: Option<(Model, usize)>,
+    /// まわりの映り込みの絵を、まだ頼んでいない。
+    surround_due: bool,
+    surround_waiting: Option<u64>,
     stand: Stand,
 }
 
@@ -65,8 +70,25 @@ impl Loader {
         }
     }
 
+    /// まわりの映り込みの絵の頼み（モデルの材質が使う時に、1 度だけ）。
+    pub fn surround(&mut self, id: u64) -> Option<Fetch> {
+        std::mem::take(&mut self.surround_due).then(|| {
+            self.surround_waiting = Some(id);
+            Fetch {
+                id,
+                url: SURROUND.to_owned(),
+            }
+        })
+    }
+
     /// 答えを受け、解いてもらう絵を返す。待っている頼みの番号でなければ、何もしない。
     pub fn answered(&mut self, id: u64, answer: &Result<Vec<u8>, Failure>) -> Vec<Decode> {
+        if self.surround_waiting == Some(id) {
+            self.surround_waiting = None;
+            // 読めない時は、映り込みの無いまま置く。
+            let body = answer.as_ref().ok().cloned();
+            self.gathered(|model| model.surrounded(body));
+        }
         if self.waiting != Some(id) {
             return Vec::new();
         }
@@ -78,8 +100,8 @@ impl Loader {
             Ok(body) if body.is_empty() => Stand::None,
             Err(_) => Stand::None,
             Ok(body) => match model::read(body) {
-                Ok(model) if model.pictures.is_empty() => Stand::Ready(Arc::new(model)),
-                // 絵をみな解いてから置く（GPU へ送るのを 1 度で済ませ、色の無い姿を見せない）。
+                Ok(model) if !model.reflects() => Stand::Ready(Arc::new(model)),
+                // 絵がみなそろってから置く（GPU へ送るのを 1 度で済ませ、色の無い姿を見せない）。
                 Ok(model) => {
                     let pictures = model.pictures.iter().enumerate();
                     wanted = pictures
@@ -89,7 +111,8 @@ impl Loader {
                             body: picture.bytes.clone(),
                         })
                         .collect();
-                    self.decoding = Some((model, wanted.len()));
+                    self.surround_due = true;
+                    self.gathering = Some((model, wanted.len() + 1));
                     Stand::None
                 }
                 Err(why) => Stand::Unread(why),
@@ -100,12 +123,17 @@ impl Loader {
 
     /// 解いた絵を受ける（解けなければ無い）。
     pub fn decoded(&mut self, index: usize, pixels: Option<Pixels>) {
-        let Some((mut model, left)) = self.decoding.take() else {
+        self.gathered(|model| model.decoded(index, pixels));
+    }
+
+    /// そろった物 1 つを、モデルに足す。
+    fn gathered(&mut self, add: impl FnOnce(&mut Model)) {
+        let Some((mut model, left)) = self.gathering.take() else {
             return;
         };
-        model.decoded(index, pixels);
+        add(&mut model);
         if left > 1 {
-            self.decoding = Some((model, left - 1));
+            self.gathering = Some((model, left - 1));
         } else {
             self.stand = Stand::Ready(Arc::new(model));
         }
@@ -117,7 +145,7 @@ impl Loader {
 
     /// 様子の名（`loading`・`ready`・`partial`（一部を読まなかった）・`unread`・`none`。まだ頼んでいなければ空）。
     pub fn state(&self) -> &'static str {
-        if self.waiting.is_some() || self.decoding.is_some() {
+        if self.waiting.is_some() || self.gathering.is_some() {
             return "loading";
         }
         match (&self.stand, self.asked) {
@@ -180,6 +208,7 @@ fn skipped(part: &Skipped) -> String {
         Skipped::Coordinates(index) => {
             t_with("board-model-skip-coordinates", [("n", n(index).into())])
         }
+        Skipped::Spread(index) => t_with("board-model-skip-spread", [("n", n(index).into())]),
         Skipped::Pictures(index) => {
             let most = Limits::default().pictures as u64;
             t_with(

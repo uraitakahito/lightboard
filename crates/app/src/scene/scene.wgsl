@@ -201,6 +201,9 @@ struct Skin {
 @group(1) @binding(6) var bump_read: sampler;
 @group(1) @binding(7) var glow_map: texture_2d<f32>;
 @group(1) @binding(8) var glow_read: sampler;
+// まわりの映り込み（図の座標の向きごとの明るさ。段は粗さ 0・0.2・…・1。無い時は一様な白）。
+@group(1) @binding(9) var around_map: texture_2d<f32>;
+@group(1) @binding(10) var around_read: sampler;
 
 struct Posed {
     @builtin(position) pos: vec4<f32>,
@@ -262,7 +265,8 @@ fn model_fs(i: Posed, @builtin(front_facing) front: bool) -> @location(0) vec4<f
     let dv = dpdy(i.uv);
 
     // 裏から見える面（閉じていない形）は、向きを返して照らす。長さの無い向きは、目を向いた面とする。
-    let side = i.normal * select(-1.0, 1.0, front);
+    let facing = select(-1.0, 1.0, front);
+    let side = i.normal * facing;
     var n = select(vec3<f32>(0.0, 0.0, 1.0), normalize(side), dot(side, side) > 1e-12);
     // 材質の無い形は、立体と同じ照らし方の 1 色。
     if (skin.more.w > 0.5) {
@@ -273,7 +277,8 @@ fn model_fs(i: Posed, @builtin(front_facing) front: bool) -> @location(0) vec4<f
         discard;
     }
     if (skin.more.z != 0.0) {
-        n = bumped(n, vec3<f32>(bump.xy * skin.more.z, bump.z), across, down, du, dv);
+        // 裏では、凹凸も面と一緒に返す。
+        n = bumped(n, vec3<f32>(bump.xy * skin.more.z * facing, bump.z), across, down, du, dv);
     }
     // 切り抜く色の絵は、濃さを掛けた色で置いてある。ほかの色の絵の濃さは 1（scene/skin.rs）。
     let base = skin.base.rgb * painted.rgb / max(painted.a, 1e-3);
@@ -281,6 +286,18 @@ fn model_fs(i: Posed, @builtin(front_facing) front: bool) -> @location(0) vec4<f
     let rough = max(skin.more.y * rough_metal.g, 0.08);
     let light = skin.glow.rgb * glow.rgb;
     return vec4<f32>(lit(n, normalize(i.toward), base, metal, rough) + light, 1.0);
+}
+
+// まわりの光の強さ。
+const AROUND: f32 = 0.45;
+
+// 目の場の向き `v` に見える、まわりの明るさ。並びは ci/surround.py の direction と同じ（横の真ん中が奥、上が天頂）。
+fn around(v: vec3<f32>, rough: f32) -> vec3<f32> {
+    let to = u.right.xyz * v.x + u.up.xyz * v.y + u.back.xyz * v.z;
+    let turn = select(atan2(to.x, -to.z) / 6.2831853, 0.0, abs(to.x) + abs(to.z) < 1e-6);
+    let at = vec2<f32>(turn + 0.5, acos(clamp(to.y, -1.0, 1.0)) / 3.1415927);
+    // 光の点が小さく鋭い時に、明るさに限りを付ける（下の gloss と同じ訳）。
+    return min(textureSampleLevel(around_map, around_read, at, rough * 5.0).rgb, vec3<f32>(8.0));
 }
 
 // 金属と粗さの材質の明るさ（目の場）。光の向きと強さは shade と同じ。つやは glTF の決まる式（GGX・Smith・Schlick）。
@@ -300,8 +317,13 @@ fn lit(n: vec3<f32>, v: vec3<f32>, base: vec3<f32>, metal: f32, rough: f32) -> v
     let edge = mirror + (1.0 - mirror) * pow(1.0 - clamp(dot(v, h), 0.0, 1.0), 5.0);
     // 光の点が小さく鋭い時に、明るさに限りを付ける（1 画素だけの強い光が、滲みでちらつかない）。
     let gloss = min(spread * hidden * edge * nl, vec3<f32>(6.0));
-    let rim = pow(1.0 - clamp(n.z, 0.0, 1.0), 3.0);
-    return (diffuse + mirror) * (0.22 + 0.5 * rim) + 0.95 * (diffuse * nl + gloss);
+    // まわりの光。つやの分は、粗さと見る角度で返る割合（B. Karis の近似の式）を掛ける。
+    let r = rough * vec4<f32>(-1.0, -0.0275, -0.572, 0.022) + vec4<f32>(1.0, 0.0425, 1.04, -0.04);
+    let k = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y;
+    let back = mirror * (r.z - 1.04 * k) + r.w + 1.04 * k;
+    // つやで返った分は、中へ入らない。
+    let room = diffuse * (1.0 - back) * around(n, 1.0) + back * around(reflect(-v, n), rough);
+    return AROUND * room + 0.95 * (diffuse * (1.0 - edge) * nl + gloss);
 }
 
 // ---- 札 ----
