@@ -16,7 +16,7 @@
 //! | `LIGHTBOARD_LOCAL_ISSUES_VIEW_LINK_URL` | 上の帯から local-issues-view（課題の結びを見る画面）を開く URL の頭（無ければ link を出さない） | 無い（任意） |
 //! | `LIGHTBOARD_MACHINE_METRICS_VIEW_LINK_URL` | 上の帯から machine-metrics-view（計算機の負荷の数の画面）を開く URL の頭（無ければ link を出さない） | 無い（任意） |
 //! | `LIGHTBOARD_EXCHANGES_SINCE` | メッセージを送る側が、返事の先を付け始めた時刻（RFC 3339） | 無い |
-//! | `LIGHTBOARD_GITHUB_MARK_FILE` | 現況の「紋の看板」に描く GitHub の mark（SVG）の path。lightboard は mark を配らないので、使う人が置く（無ければ看板を描かない） | 無い（任意） |
+//! | `LIGHTBOARD_GITHUB_MARK_FILE` | 現況の「紋の看板」に描く GitHub の mark（SVG）の path。看板の mark は lightboard が配らないので、使う人が置く（無ければ看板を描かない） | 無い（任意） |
 //! | `LIGHTBOARD_MODEL_FILE` | 現況の図に置くモデル（glTF の `.glb`）の path。lightboard はモデルを配らないので、使う人が置く（無ければ置物を描かない。中身は画面が読む） | 無い（任意） |
 //! | `LIGHTBOARD_DIRECTOR_PROJECT` | 組織の段で上に立つ project（その TPM の席が Director。folder の最後の段か path の全部。無ければ組織の段を描かない） | 無い（任意） |
 //!

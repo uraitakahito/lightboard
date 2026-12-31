@@ -654,6 +654,7 @@ board-model-skip-buffer = buffer { $n }: glb の外（別の file か data: の 
 board-model-skip-picture = 絵 { $n }: glb の外（別の file か data: の URI）を指すので、読みません
 board-model-skip-undecoded = 絵 { $n }: 解けないので、貼りません（PNG か JPEG だけ）
 board-model-skip-coordinates = 絵 { $n }: 2 つ目からの UV を使うので、貼りません
+board-model-skip-spread = mesh { $n }: 絵の座標（UV）を読めないので、絵を貼りません
 board-model-skip-pictures = 絵 { $n }: 絵が多すぎるので、貼りません。合わせて { $most } 枚まで
 board-model-skip-blend = 材質 { $n }: 半透明は、薄い所を切り抜いて描きます
 board-model-skip-extension = 拡張 { $name }: 使わずに描きます

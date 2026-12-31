@@ -658,6 +658,7 @@ board-model-skip-buffer = buffer { $n }: points outside the glb (another file or
 board-model-skip-picture = image { $n }: points outside the glb (another file or a data: URI), so it is not read
 board-model-skip-undecoded = image { $n }: cannot be decoded, so it is not used (PNG or JPEG only)
 board-model-skip-coordinates = image { $n }: uses a second UV map, so it is not used
+board-model-skip-spread = mesh { $n }: the UV map cannot be read, so no image is put on it
 board-model-skip-pictures = image { $n }: too many images, so it is not used; up to { $most } in total
 board-model-skip-blend = material { $n }: drawn as a cutout instead of translucent
 board-model-skip-extension = extension { $name }: drawn without it

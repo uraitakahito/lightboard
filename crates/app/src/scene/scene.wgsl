@@ -265,7 +265,8 @@ fn model_fs(i: Posed, @builtin(front_facing) front: bool) -> @location(0) vec4<f
     let dv = dpdy(i.uv);
 
     // 裏から見える面（閉じていない形）は、向きを返して照らす。長さの無い向きは、目を向いた面とする。
-    let side = i.normal * select(-1.0, 1.0, front);
+    let facing = select(-1.0, 1.0, front);
+    let side = i.normal * facing;
     var n = select(vec3<f32>(0.0, 0.0, 1.0), normalize(side), dot(side, side) > 1e-12);
     // 材質の無い形は、立体と同じ照らし方の 1 色。
     if (skin.more.w > 0.5) {
@@ -276,7 +277,8 @@ fn model_fs(i: Posed, @builtin(front_facing) front: bool) -> @location(0) vec4<f
         discard;
     }
     if (skin.more.z != 0.0) {
-        n = bumped(n, vec3<f32>(bump.xy * skin.more.z, bump.z), across, down, du, dv);
+        // 裏では、凹凸も面と一緒に返す。
+        n = bumped(n, vec3<f32>(bump.xy * skin.more.z * facing, bump.z), across, down, du, dv);
     }
     // 切り抜く色の絵は、濃さを掛けた色で置いてある。ほかの色の絵の濃さは 1（scene/skin.rs）。
     let base = skin.base.rgb * painted.rgb / max(painted.a, 1e-3);
@@ -319,8 +321,9 @@ fn lit(n: vec3<f32>, v: vec3<f32>, base: vec3<f32>, metal: f32, rough: f32) -> v
     let r = rough * vec4<f32>(-1.0, -0.0275, -0.572, 0.022) + vec4<f32>(1.0, 0.0425, 1.04, -0.04);
     let k = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y;
     let back = mirror * (r.z - 1.04 * k) + r.w + 1.04 * k;
-    let room = diffuse * around(n, 1.0) + back * around(reflect(-v, n), rough);
-    return AROUND * room + 0.95 * (diffuse * nl + gloss);
+    // つやで返った分は、中へ入らない。
+    let room = diffuse * (1.0 - back) * around(n, 1.0) + back * around(reflect(-v, n), rough);
+    return AROUND * room + 0.95 * (diffuse * (1.0 - edge) * nl + gloss);
 }
 
 // ---- 札 ----

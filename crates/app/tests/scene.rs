@@ -664,6 +664,40 @@ fn 凹凸の絵は_右を向くと暗く_上を向くと明るい() {
 }
 
 #[test]
+fn 裏から見える面では_凹凸も裏返る() {
+    // 立方体を裏返す（面の回る向きと、面の向きを逆にする）。手前の面は、裏が見える。
+    let at = |texel: [u8; 4]| {
+        let (material, pictures) = painted(PAPER, 2, [texel; 2]);
+        let mut model = cube();
+        model
+            .indices
+            .as_chunks_mut::<3>()
+            .0
+            .iter_mut()
+            .for_each(|t| t.swap(1, 2));
+        model
+            .vertices
+            .iter_mut()
+            .for_each(|v| v.normal = v.normal.map(|n| -n));
+        model.parts[0].material = Some(material);
+        model.pictures = pictures;
+        let scene = Scene {
+            prop: Some(Prop {
+                model: Arc::new(model),
+                at: [0.0, -100.0, -100.0],
+                size: 200.0,
+                ink: ink(1.0),
+            }),
+            ..Scene::default()
+        };
+        draw(&scene, &CAMERA, 0.0).light([30.0, 30.0, 0.0], [0.0; 2])
+    };
+    // 表で右へ傾く所は、裏から見ると左へ傾き、光を向く。
+    let (right, left) = (at([218, 128, 218, 255]), at([38, 128, 218, 255]));
+    assert!(right > left + 40, "左 {left}・右 {right}");
+}
+
+#[test]
 fn 粗さと金属の絵は_緑が粗さ_青が金属() {
     // 金属では、地の色に向きの光の当たる所（つやでない方）が無くなり、正面の面は暗くなる。
     let metal = Material {

@@ -208,6 +208,7 @@ fn skipped(part: &Skipped) -> String {
         Skipped::Coordinates(index) => {
             t_with("board-model-skip-coordinates", [("n", n(index).into())])
         }
+        Skipped::Spread(index) => t_with("board-model-skip-spread", [("n", n(index).into())]),
         Skipped::Pictures(index) => {
             let most = Limits::default().pictures as u64;
             t_with(
