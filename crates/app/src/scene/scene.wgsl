@@ -317,7 +317,7 @@ fn shown(c: vec3<f32>) -> vec3<f32> {
 }
 
 // まわりの光の強さ。
-const AROUND: f32 = 0.45;
+const AROUND: f32 = 1.2;
 
 // 目の場の向き `v` に見える、まわりの明るさ。並びは ci/surround.py の direction と同じ（横の真ん中が奥、上が天頂）。
 fn around(v: vec3<f32>, rough: f32) -> vec3<f32> {
