@@ -1,10 +1,12 @@
 //! 現況の図の置き方: 今居るメンバーを、project ごとの輪に、課題ごとの島にして置く。
 //!
-//! - 輪の真ん中が、その project の TPM（Director の project なら Director）。輪の上に、課題の島と、課題を持たないメンバーの島が、
-//!   来た順に並ぶ。
-//! - project の輪は横に並び、CEO は、みなの上に居る。
+//! - 層は 4 つ: 床（高さ 0）に島の SWE・レビュアー、その上（[`ABOVE`]）に班の TPM の輪、その上に Director の輪、いちばん上に
+//!   CEO。Director が居なければ、TPM の輪の上が CEO（AI-137。CEO が選んだ confirm-2 の案 1「扇」）。
+//! - 班の輪（TPM）は、CEO の真下の床の点を要に、手前へ開いた 120° の扇に、名の順で左から並ぶ（[`fan`]）。班が [`DOUBLE`] から
+//!   は 2 重にする。島は、輪の真下の床の点（[`Hub::base`]）のまわりの手前に、答える番の近い島ほど真ん中に並ぶ（[`slots`]）。
 //! - Director（役 director の者か、前の版の行の設定 [`lightboard_core::org`] の project の TPM）が居れば、Director の project の輪を、
-//!   ほかの輪と CEO の間の段に上げる。CEO の横に居る者（Auditor）は、輪に入れず、CEO の横に並べる。Director が居なければ、今までどおり。
+//!   班の輪と CEO の間の層に置く。Director の輪は今までどおり、輪の上（左の半分）に島を置く。CEO の横に居る者（Auditor）は、
+//!   輪に入れず、CEO の横に並べる。
 //! - 島の中は、課題のメンバーが内、ほか（レビューのメンバーなど）が外。
 use std::collections::BTreeMap;
 use std::f32::consts::{PI, TAU};
@@ -32,8 +34,16 @@ pub const MARK: f32 = 1.75;
 const ISLAND_MOST: f32 = 13.0;
 /// 並べの値の、境の誤差の余り（3 人の島の縁と [`reach_floor`] が等しくなり、浮動小数で並べが揺れないように）。
 const SPARE: f32 = 2.0;
-/// CEO の高さ（組織の段が在れば、これは Director の輪の高さで、CEO はその倍）。
+/// 層の 1 段の高さ: 班の TPM の輪が床からこの高さ、Director の輪がその倍、CEO はその上の 1 段（Director が居なければ、
+/// TPM の輪の上の 1 段）。
 const ABOVE: f32 = 175.0;
+/// 班の輪を並べる扇の開き（手前へ 120°）。
+const FAN: f32 = 2.0 * PI / 3.0;
+/// 班がこの数から、扇を 2 重にする（境は AI-137 plan-3 の見積もりの 6・7 班の比べで決めた）。
+pub const DOUBLE: usize = 7;
+/// 島を手前の半円に並べる、いちばん多い島の数。これより多ければ、島 1 つに [`WEDGE`] ずつ開く（360° まで）。
+const HALF: usize = 6;
+const WEDGE: f32 = PI / 6.0;
 /// CEO と、その横に居る者の間。
 const BESIDE: f32 = 150.0;
 /// 答えを待つ者が浮く 1 段の高さ。3 段（CEO の答え待ち）でも、Director の段（[`ABOVE`]）より下に収まる。
@@ -57,9 +67,13 @@ pub struct Hub {
     pub project: String,
     /// 輪の真ん中（TPM か Director の置き場。段の板の真ん中）。
     pub at: Point,
-    /// 島を並べる真ん中。島の人の置き場と、[`Self::radius`]・[`Self::rim`]・[`Self::reach`] は、ここから測る。今は
-    /// [`Self::at`] と同じ。
+    /// 島を並べる真ん中。島の人の置き場と、[`Self::radius`]・[`Self::rim`]・[`Self::reach`] は、ここから測る。班の輪では
+    /// 輪の真下の床の点、Director の輪では [`Self::at`] と同じ。
     pub base: Point,
+    /// 輪の板の半径。班の輪では TPM の層の小さい板（TPM の立体の端の外。[`lead_ring`]）、Director の輪では [`Self::rim`]。
+    pub ring: f32,
+    /// 島を並べる角の開き（弧度）。班の輪では手前を真ん中に開いた角（[`spread`]）、Director の輪では左の半分の π。
+    pub open: f32,
     /// 輪の半径（島を並べる半径。島の初めの人が、この上に乗る）。
     pub radius: f32,
     /// 描く縁の半径（板・輪の線・陣の円・Director の円盤と灯）。島のいちばん外の物の端（作業中の印まで）の外を回る（[`rim`]。
@@ -124,8 +138,12 @@ pub fn plan(members: &[Member], turns: &[&Turn]) -> Plan {
                 .into_iter()
                 .partition(|n| matches!(role(&members[*n]), Role::Tpm | Role::Director));
             let islands = islands(members, project, &rest);
-            let around = APART * islands.len() as f32 / TAU;
-            let radius = around.max(LEAST);
+            let director = leads.iter().any(|n| tier(*n) == Some(Tier::Director));
+            let (radius, open) = if director {
+                ((APART * islands.len() as f32 / TAU).max(LEAST), PI)
+            } else {
+                spread(islands.len())
+            };
             let rim = rim(members, radius, &islands);
             Hub {
                 project: project.to_owned(),
@@ -134,20 +152,16 @@ pub fn plan(members: &[Member], turns: &[&Turn]) -> Plan {
                 radius,
                 rim,
                 reach: rim.max(reach_floor(radius)),
-                director: leads.iter().any(|n| tier(*n) == Some(Tier::Director)),
+                ring: if director { rim } else { lead_ring(leads.len()) },
+                open,
+                director,
                 leads,
                 islands,
             }
         })
         .collect();
-    // 輪を横に並べる（Director の輪は、後で真ん中の上に置く）。
-    let mut left = 0.0;
-    for hub in hubs.iter_mut().filter(|hub| !hub.director) {
-        hub.at = [left + hub.reach, 0.0, 0.0];
-        hub.base = hub.at;
-        left += 2.0 * hub.reach + BETWEEN;
-    }
-    let middle = (left - BETWEEN).max(0.0) / 2.0;
+    // CEO と Director の段の真ん中、扇の要の x。
+    let middle = 0.0;
     let directors = hubs.iter().filter(|hub| hub.director).count();
     // Director の段は、幅を足し合わせてから真ん中に寄せる（段ごとに縁が違っても、真ん中に揃い、重ならない）。
     let wide: f32 = hubs
@@ -158,16 +172,30 @@ pub fn plan(members: &[Member], turns: &[&Turn]) -> Plan {
         + directors.saturating_sub(1) as f32 * BETWEEN;
     let mut across = middle - wide / 2.0;
     for hub in hubs.iter_mut().filter(|hub| hub.director) {
-        hub.at = [across + hub.reach, ABOVE, 0.0];
+        hub.at = [across + hub.reach, 2.0 * ABOVE, 0.0];
         hub.base = hub.at;
         across += 2.0 * hub.reach + BETWEEN;
+    }
+    // 班の輪を、要 [middle, 0, 0] から手前へ開いた扇に並べる（名の順。BTreeMap の並び）。
+    let reaches: Vec<f32> = hubs
+        .iter()
+        .filter(|hub| !hub.director)
+        .map(|hub| hub.reach)
+        .collect();
+    let arcs = if reaches.len() >= DOUBLE { 2 } else { 1 };
+    let half = if directors > 0 { wide / 2.0 } else { 0.0 };
+    let placed = fan(&reaches, half, arcs);
+    for (hub, (angle, far)) in hubs.iter_mut().filter(|hub| !hub.director).zip(placed) {
+        let [x, z] = [middle + far * angle.sin(), far * angle.cos()];
+        hub.at = [x, ABOVE, z];
+        hub.base = [x, 0.0, z];
     }
     let mut spots = vec![[0.0; 3]; members.len()];
     let mut rises = vec![0.0; members.len()];
     for hub in &hubs {
         place(hub, members, turns, &mut spots, &mut rises);
     }
-    let height = if directors > 0 { 2.0 * ABOVE } else { ABOVE };
+    let height = if directors > 0 { 3.0 * ABOVE } else { 2.0 * ABOVE };
     let person = [middle, height, 0.0];
     for (k, n) in beside.iter().enumerate() {
         spots[*n] = [middle + BESIDE + k as f32 * STEP, height, 0.0];
@@ -182,9 +210,9 @@ pub fn plan(members: &[Member], turns: &[&Turn]) -> Plan {
 }
 
 impl Plan {
-    /// 床の高さ: いちばん低い、島を並べる真ん中の高さ。輪が無ければ無い。
+    /// 床の高さ: 輪が在れば 0（Director の輪だけの時も、床は 0 に敷く）。輪が無ければ無い。
     pub fn floor(&self) -> Option<f32> {
-        self.hubs.iter().map(|hub| hub.base[1]).reduce(f32::min)
+        (!self.hubs.is_empty()).then_some(0.0)
     }
 }
 
@@ -195,20 +223,38 @@ fn place(hub: &Hub, members: &[Member], turns: &[&Turn], spots: &mut [Point], ri
         spots[*lead] = [x, y, z + STEP * n as f32];
     }
     let [x, y, z] = hub.base;
+    let level = |n: usize| {
+        let member = &members[n];
+        let asking = super::turns::asking(turns.iter().copied(), member);
+        lift(member, asking).map_or(0, |(level, _)| level)
+    };
+    let angles = if hub.director {
+        Vec::new()
+    } else {
+        let groups: Vec<u8> = hub
+            .islands
+            .iter()
+            .map(|island| group(island.members.iter().map(|n| level(*n)).max()))
+            .collect();
+        slots(&groups, hub.open)
+    };
     for (n, island) in hub.islands.iter().enumerate() {
-        // 1 つ目は手前の左から。真上（奥）には、CEO への線が通る。Director の輪は、左の半分だけに置く（真ん中の奥に
-        // 置くと、Director と前後に重なる。右は名札の出る側）。
-        let sweep = if hub.director { PI } else { TAU };
-        let angle = sweep * (n as f32 + 0.5) / hub.islands.len() as f32;
-        let (out, side) = ([-angle.sin(), angle.cos()], [angle.cos(), angle.sin()]);
+        let (out, side) = match angles.get(n) {
+            // 班の島: 手前を 0 とした角（負が左）。
+            Some(angle) => ([angle.sin(), angle.cos()], [angle.cos(), -angle.sin()]),
+            None => {
+                // Director の輪は、左の半分だけに、手前の左から置く（真ん中の奥に置くと、Director と前後に重なる。右は
+                // 名札の出る側。真上（奥）には、CEO への線が通る）。
+                let angle = hub.open * (n as f32 + 0.5) / hub.islands.len() as f32;
+                ([-angle.sin(), angle.cos()], [angle.cos(), angle.sin()])
+            }
+        };
         for (k, member) in island.members.iter().enumerate() {
             let (far, across) = offset(k);
             let r = hub.radius + far;
             // 答えを待つ者は、待つ相手で浮かぶ（Director の輪の島は、段の読みを守るため浮かべない）。
-            let member_at = &members[*member];
-            let asking = super::turns::asking(turns.iter().copied(), member_at);
-            let rise = match lift(member_at, asking) {
-                Some((level, _)) if !hub.director => f32::from(level) * RISE,
+            let rise = match level(*member) {
+                level if level > 0 && !hub.director => f32::from(level) * RISE,
                 _ => 0.0,
             };
             rises[*member] = rise;
@@ -219,6 +265,82 @@ fn place(hub: &Hub, members: &[Member], turns: &[&Turn], spots: &mut [Point], ri
             ];
         }
     }
+}
+
+/// 扇に並べる班の輪の、手前を 0 とした角（負が左）と、要からの離れ。`reaches` は名の順の班の並べの半径、`half` は Director
+/// の段の幅の半分（居なければ 0）、`arcs` は弧の数（1 か 2）。
+///
+/// k 番目の角は -60° + 120° × k / (班の数 - 1)（1 班なら真正面）。離れは、同じ弧の隣（2 重なら 1 つおき）の島の並べの縁
+/// どうしが [`BETWEEN`] より離れる最小の値と、要から「Director の段の幅の半分 + 並べの半径 + [`BETWEEN`]」の大きい方。2 重
+/// なら奇数番目を外の弧（内の離れ + いちばん大きい並べの半径 × 2 + [`BETWEEN`]）に出す。内と外の隣どうしは、離れの差で離れる。
+pub fn fan(reaches: &[f32], half: f32, arcs: usize) -> Vec<(f32, f32)> {
+    let n = reaches.len();
+    let step = if n > 1 { FAN / (n - 1) as f32 } else { 0.0 };
+    let arcs = arcs.clamp(1, 2);
+    let most = reaches.iter().copied().fold(0.0, f32::max);
+    let out = if arcs > 1 { 2.0 * most + BETWEEN } else { 0.0 };
+    // k 番目の、内の弧からの足し。
+    let outer = |k: usize| if k % arcs == 1 { out } else { 0.0 };
+    let mut inner = 0.0_f32;
+    for (k, reach) in reaches.iter().enumerate() {
+        inner = inner.max(half + reach + BETWEEN - outer(k));
+    }
+    // 同じ弧の隣どうしの弦: 2R sin(角の差 / 2) >= 2 つの並べの半径 + BETWEEN。
+    let chord = 2.0 * (step * arcs as f32 / 2.0).sin();
+    for k in 0..n.saturating_sub(arcs) {
+        let need = (reaches[k] + reaches[k + arcs] + BETWEEN) / chord;
+        inner = inner.max(need - outer(k));
+    }
+    (0..n)
+        .map(|k| {
+            let angle = if n > 1 { -FAN / 2.0 + step * k as f32 } else { 0.0 };
+            (angle, inner + outer(k))
+        })
+        .collect()
+}
+
+/// 班の輪の島の、並べの角の開きと、輪の半径。開きは島 [`HALF`] つまで手前の半円（π）、それより多ければ島 1 つに [`WEDGE`]
+/// （2π まで）。半径は、隣の島の間が弧で [`APART`] 以上になる値と [`LEAST`] の大きい方。
+fn spread(islands: usize) -> (f32, f32) {
+    let open = if islands <= HALF {
+        PI
+    } else {
+        (WEDGE * islands as f32).min(TAU)
+    };
+    ((APART * islands as f32 / open).max(LEAST), open)
+}
+
+/// 班の輪の板の半径: 交代の途中で TPM がいくつも居ても（[`place`] で奥へ [`STEP`] ずつ）、いちばん奥の TPM の立体の端の
+/// 外。
+fn lead_ring(leads: usize) -> f32 {
+    STEP * leads.saturating_sub(1) as f32 + size(Role::Tpm) * MARK + CLEAR
+}
+
+/// 島の番の組: CEO の番（浮く段 3）が 2、TPM・Director・Tech Lead・レビューの番（1・2）が 1、ほかは 0。島のメンバーの
+/// いちばん高い段で決める。
+fn group(level: Option<u8>) -> u8 {
+    match level {
+        Some(3..) => 2,
+        Some(1..=2) => 1,
+        _ => 0,
+    }
+}
+
+/// 班の島の置き場の角（島の来た順の並び）。置き場は、開き `open` を島の数で割った区間の中点（手前を 0、負が左）。島を、番の
+/// 組 `groups` の高い順・同じ組は来た順に並べ、置き場を、真正面に近い順・同じ近さなら左が先に並べて、前から組む。中点
+/// なので、全円でも真後ろは半目盛り空き、Director への線が通る。
+pub fn slots(groups: &[u8], open: f32) -> Vec<f32> {
+    let s = groups.len();
+    let mut islands: Vec<usize> = (0..s).collect();
+    islands.sort_by_key(|n| (std::cmp::Reverse(groups[*n]), *n));
+    // 真正面からの離れは |2j + 1 - s|（半目盛りの数）。同じなら j の小さい（左の）方が先。
+    let mut places: Vec<usize> = (0..s).collect();
+    places.sort_by_key(|j| ((2 * j + 1).abs_diff(s), *j));
+    let mut angles = vec![0.0; s];
+    for (island, place) in islands.into_iter().zip(places) {
+        angles[island] = open * ((place as f32 + 0.5) / s as f32 - 0.5);
+    }
+    angles
 }
 
 /// 島の k 人目（0 から）の、輪の上からの外への離れと、横への振れ。2 人目からは、外へ少し、左右に振り分ける。
@@ -329,4 +451,251 @@ fn islands(members: &[Member], project: &str, own: &[usize]) -> Vec<Island> {
         island.members.sort_by_key(own);
     }
     islands
+}
+
+#[cfg(test)]
+mod tests {
+    use lightboard_core::board::Wait;
+
+    use super::*;
+
+    fn member(id: &str, role: &str, project: &str, task: Option<&str>) -> Member {
+        Member {
+            id: id.to_owned(),
+            name: format!("{id}.1"),
+            role: Some(role.to_owned()),
+            project: Some(project.to_owned()),
+            task: task.map(str::to_owned),
+            address: Some(task.unwrap_or(id).to_owned()),
+            org: None,
+            lead: None,
+            tier: None,
+            model: None,
+            effort: None,
+            since: 0,
+            active: None,
+            wait: None,
+            still: None,
+            pace: Pace::Quiet,
+        }
+    }
+
+    fn waiting(mut member: Member, kind: WaitKind) -> Member {
+        member.wait = Some(Wait {
+            kind,
+            text: None,
+            hand: false,
+            changed: 0,
+            skewed: false,
+        });
+        member
+    }
+
+    /// 班 `n` つ（名は t00・t01…）。班ごとに TPM 1 人と、`islands[k]` の数の島（SWE 1 人ずつ）。
+    fn teams(islands: &[usize]) -> Vec<Member> {
+        let mut members = Vec::new();
+        for (k, count) in islands.iter().enumerate() {
+            let project = format!("t{k:02}");
+            members.push(member(&format!("{project}-tpm"), "tpm", &project, None));
+            for j in 0..*count {
+                let task = format!("{project}-{j}");
+                members.push(member(&task, "software-engineer", &project, Some(&task)));
+            }
+        }
+        members
+    }
+
+    fn director(members: &mut Vec<Member>, project: &str) {
+        let mut boss = member(&format!("{project}-dir"), "director", project, None);
+        boss.tier = Some(Tier::Director);
+        members.push(boss);
+    }
+
+    /// 島を並べる真ん中（床）の横の離れ。
+    fn apart(a: &Hub, b: &Hub) -> f32 {
+        (a.base[0] - b.base[0]).hypot(a.base[2] - b.base[2])
+    }
+
+    #[test]
+    fn 層は床_0_tpm_175_director_350_ceo_525で_director_が居なければ_ceo_は_350() {
+        let alone = plan(&teams(&[1, 2, 1]), &[]);
+        assert_eq!(alone.floor(), Some(0.0));
+        assert!(alone.hubs.iter().all(|hub| hub.at[1] == 175.0 && hub.base[1] == 0.0));
+        assert_eq!(alone.person[1], 350.0);
+        for island in alone.hubs.iter().flat_map(|hub| &hub.islands) {
+            assert!(island.members.iter().all(|n| alone.spots[*n][1] == 0.0));
+        }
+
+        let mut members = teams(&[1, 2, 1]);
+        director(&mut members, "z-org");
+        let both = plan(&members, &[]);
+        let boss = both.hubs.iter().find(|hub| hub.director).unwrap();
+        assert_eq!((boss.at[1], boss.base[1]), (350.0, 350.0));
+        assert_eq!(both.person[1], 525.0);
+        assert!(both.hubs.iter().filter(|hub| !hub.director).all(|hub| hub.at[1] == 175.0));
+
+        let mut only = Vec::new();
+        director(&mut only, "z-org");
+        let only = plan(&only, &[]);
+        assert_eq!(only.floor(), Some(0.0));
+        assert_eq!(only.hubs[0].at[1], 350.0);
+        assert_eq!(plan(&[], &[]).floor(), None);
+    }
+
+    #[test]
+    fn 班の輪は名の順に左から右へ扇に並び_みな要より手前で_1_班は真正面() {
+        for directors in 0..=2 {
+            let mut members = teams(&[1, 5, 2, 1, 1]);
+            for d in 0..directors {
+                director(&mut members, &format!("z-org{d}"));
+            }
+            let plan = plan(&members, &[]);
+            let pivot = [plan.person[0], 0.0];
+            let teams: Vec<&Hub> = plan.hubs.iter().filter(|hub| !hub.director).collect();
+            let angles: Vec<f32> = teams
+                .iter()
+                .map(|hub| (hub.base[0] - pivot[0]).atan2(hub.base[2] - pivot[1]))
+                .collect();
+            assert!(teams.windows(2).all(|pair| pair[0].project < pair[1].project));
+            assert!(angles.windows(2).all(|pair| pair[0] < pair[1]), "{angles:?}");
+            assert!((angles[0] + FAN / 2.0).abs() < 1e-4);
+            assert!((angles[4] - FAN / 2.0).abs() < 1e-4);
+            assert!(teams.iter().all(|hub| hub.base[2] > 0.0));
+            // 要は CEO の真下で、Director の段の真ん中。
+            let bosses: Vec<f32> = plan.hubs.iter().filter(|h| h.director).map(|h| h.at[0]).collect();
+            if let (Some(low), Some(high)) = (bosses.first(), bosses.last()) {
+                assert!(((low + high) / 2.0 - pivot[0]).abs() < 1e-3);
+            }
+        }
+        let one = plan(&teams(&[2]), &[]);
+        assert_eq!(one.hubs[0].base[0], one.person[0]);
+        assert!(one.hubs[0].base[2] > 0.0);
+    }
+
+    #[test]
+    fn _6_班までは同じ弧の隣の縁が並べの間より離れ_離れはそれを満たす最小か下限() {
+        let shapes: [&[usize]; 7] = [
+            &[1],
+            &[1, 5],
+            &[5, 1, 1],
+            &[1, 5, 2, 1],
+            &[1, 1, 5, 1, 1],
+            &[5, 1, 2, 1, 1, 5],
+            &[2, 2, 2, 2, 2, 2],
+        ];
+        for shape in shapes {
+            for with_director in [false, true] {
+                let mut members = teams(shape);
+                if with_director {
+                    director(&mut members, "z-org");
+                }
+                let plan = plan(&members, &[]);
+                let teams: Vec<&Hub> = plan.hubs.iter().filter(|hub| !hub.director).collect();
+                for pair in teams.windows(2) {
+                    let gap = apart(pair[0], pair[1]) - pair[0].reach - pair[1].reach;
+                    assert!(gap >= BETWEEN - 1e-2, "{shape:?} {gap}");
+                }
+                let reaches: Vec<f32> = teams.iter().map(|hub| hub.reach).collect();
+                let half = if with_director {
+                    plan.hubs.iter().find(|h| h.director).unwrap().reach
+                } else {
+                    0.0
+                };
+                let far = fan(&reaches, half, 1)[0].1;
+                // 1 縮めると、隣の縁が並べの間を割るか、要からの下限を割る。
+                let floor = reaches.iter().map(|r| half + r + BETWEEN).fold(0.0, f32::max);
+                let step = if reaches.len() > 1 { FAN / (reaches.len() - 1) as f32 } else { 0.0 };
+                let tight = reaches.windows(2).any(|pair| {
+                    2.0 * (far - 1.0) * (step / 2.0).sin() < pair[0] + pair[1] + BETWEEN
+                });
+                assert!(tight || far - 1.0 < floor, "{shape:?} {far}");
+            }
+        }
+    }
+
+    #[test]
+    fn _7_班からは奇数番目が外の弧で_同じ弧の_1_つおきも内外の隣も離れる() {
+        let shapes: [&[usize]; 4] = [
+            &[1, 5, 2, 1, 1, 2, 1],
+            &[1, 5, 2, 1, 1, 2, 1, 3],
+            &[5, 1, 1, 1, 1, 1, 1, 5],
+            &[1, 5, 2, 1, 1, 2, 1, 3, 1, 2, 4, 1],
+        ];
+        for shape in shapes {
+            let plan = plan(&teams(shape), &[]);
+            let pivot = plan.person[0];
+            let far = |hub: &Hub| (hub.base[0] - pivot).hypot(hub.base[2]);
+            let teams: Vec<&Hub> = plan.hubs.iter().collect();
+            let inner = far(teams[0]);
+            for (k, hub) in teams.iter().enumerate() {
+                assert_eq!(far(hub) > inner + 1.0, k % 2 == 1, "{shape:?} {k}");
+            }
+            for gap in [1, 2] {
+                for k in 0..teams.len() - gap {
+                    let (a, b) = (teams[k], teams[k + gap]);
+                    let space = apart(a, b) - a.reach - b.reach;
+                    assert!(space >= BETWEEN - 1e-2, "{shape:?} {k} {gap} {space}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn 島は手前の半円から_7_つで開き_真後ろに半目盛り空き_置き場は重ならない() {
+        for s in 1..=6 {
+            let angles = slots(&vec![0; s], spread(s).1);
+            assert!(angles.iter().all(|a| a.cos() > 0.0), "{s} {angles:?}");
+        }
+        for s in [7, 12, 13] {
+            let (radius, open) = spread(s);
+            assert!(open <= TAU + 1e-6);
+            let mut angles = slots(&vec![0; s], open);
+            angles.sort_by(f32::total_cmp);
+            let wedge = open / s as f32;
+            assert!(angles.iter().all(|a| a.abs() <= PI - wedge / 2.0 + 1e-4), "{s}");
+            // 隣の島の初めの人の間は、弧でも弦でも APART を割らない。
+            for pair in angles.windows(2) {
+                let chord = 2.0 * radius * ((pair[1] - pair[0]) / 2.0).sin();
+                assert!(chord >= APART * 0.95, "{s} {chord}");
+            }
+        }
+    }
+
+    #[test]
+    fn ceo_の番の島が真ん中で_番の無い島が両端_同じ組は来た順で左が先() {
+        // 来た順に 0..5。2 が CEO の番、4 がレビューの番。
+        let angles = slots(&[0, 0, 2, 0, 1], PI);
+        let order = |k: usize| angles[k];
+        assert!(order(2).abs() < 1e-6);
+        // 次に真正面に近い 2 つの置き場（左が先）に、レビューの番の 4、来た順の 0。
+        assert!(order(4) < 0.0 && order(0) > 0.0 && (order(4) + order(0)).abs() < 1e-5);
+        // 両端に 1 と 3（左が先）。
+        assert!(order(1) < order(4) && order(3) > order(0));
+        // 番が替われば、並びが替わる。
+        let later = slots(&[2, 0, 0, 0, 1], PI);
+        assert!(later[0].abs() < 1e-6 && later[2].abs() > 1e-3);
+        // 入れ替わった後も、行き先は重ならない。
+        let mut sorted = later.clone();
+        sorted.sort_by(f32::total_cmp);
+        assert!(sorted.windows(2).all(|pair| pair[1] - pair[0] > 0.5));
+    }
+
+    #[test]
+    fn 島の初めの人は輪の真下より手前で_答えを待って浮いても_tpm_の層より下() {
+        let mut members = teams(&[5, 1]);
+        members[1] = waiting(members[1].clone(), WaitKind::Pm);
+        members[3] = waiting(members[3].clone(), WaitKind::Review);
+        let plan = plan(&members, &[]);
+        for hub in &plan.hubs {
+            for island in &hub.islands {
+                let first = plan.spots[island.members[0]];
+                assert!(first[2] > hub.base[2], "{first:?} {:?}", hub.base);
+            }
+        }
+        assert_eq!(plan.rises[1], 3.0 * RISE);
+        assert!(plan.spots[1][1] < ABOVE - 50.0);
+        // CEO の番の島は真正面。
+        let hub = &plan.hubs[0];
+        assert!((plan.spots[1][0] - hub.base[0]).abs() < 1e-3);
+    }
 }
