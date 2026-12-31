@@ -87,7 +87,7 @@ fn 読めない訳と_読まなかった部分を_札の字にする() {
 
     // 絵が外の file を指す `.glb`: 形は読め、読まなかった部分の数を出す。
     let partial = loaded(Ok(glb(&json!({"images": [{"uri": "skin.png"}]}))));
-    assert_eq!(partial.state(), "ready");
+    assert_eq!(partial.state(), "partial");
     let (line, detail) = note(partial.stand()).unwrap();
     assert!(line.contains("一部を読んでいません"), "{line}");
     assert!(line.contains('1'), "{line}");
