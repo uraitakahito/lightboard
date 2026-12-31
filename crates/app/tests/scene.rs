@@ -732,7 +732,7 @@ fn 置物の色は_blender_の_agx_の値で写る() {
             );
         }
     }
-    // 滲む明るさ（Blender の値で 141 ほど）より上は、滲みの分だけ Blender より明るく写り、白くは飛ばない。
+    // 滲む明るさ（Blender の値で 141 ほど）より上でも、Blender より暗くならず、白くは飛ばない。
     let lamp = Material {
         base: [0.0, 0.0, 0.0, 1.0],
         metallic: 1.0,
