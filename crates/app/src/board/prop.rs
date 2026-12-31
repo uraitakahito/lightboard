@@ -1,4 +1,4 @@
-//! 現況の図の置物: server の設定で置いたモデル（`GET /api/model`）を 1 度だけ読み、輪の並びの右の床に 1 体据える。
+//! 現況の図の置物: server の設定で置いたモデル（`GET /api/model`）を 1 度だけ読み、輪の並びの手前の床に 1 体据える。
 //!
 //! 読めない・一部を読まなかった時は、訳を 1 行の札にして、置物の所に出す（server は中身を見ないので、画面が出す）。
 use std::sync::Arc;
@@ -13,8 +13,11 @@ use crate::scene::{Ink, Point, Prop, View};
 
 /// 置物の大きさ（モデルを囲む箱のいちばん長い辺の、図の長さ。メンバーの立体の 8 倍ほど）。
 pub const SIZE: f32 = 220.0;
-/// 輪の並びの右の縁から、置物の真ん中までの間（床の格子は縁の外 300 まで続く）。
-const AWAY: f32 = 185.0;
+/// 輪の並びの手前の縁から、置物の真ん中までの間。目は浅く見下ろすので、近いと、頭が手前の輪と、そのすぐ下に
+/// 出るメンバーの名札に重なる（320 では名札が頭に掛かった）。
+const AWAY: f32 = 520.0;
+/// 輪の並びの真ん中から、置物の真ん中までの、いちばん短い横の間。輪が 1 つか 2 つの時に、輪の左の外へ離す。
+const ASIDE: f32 = 360.0;
 /// まわりの映り込みの絵。
 const SURROUND: &str = "/static/surround.bin";
 /// 材質の無い形の色（床の板と同じ青みの、明るい灰）。
@@ -158,16 +161,17 @@ impl Loader {
     }
 }
 
-/// 置物の足もとを置く所: 輪の並びの右の、いちばん下の床の上（奥行きは並びの真ん中）。輪が無ければ無い（床も描かない）。
+/// 置物の足もとを置く所: 輪の並びの手前の、いちばん下の床の上。横は、並びの左の縁と真ん中の間（画面の右下には、片付いた物の
+/// 板が在る。左の縁に寄せると、図の全体が引いて小さくなる）。輪が無ければ無い（床も描かない）。
 pub fn spot(plan: &Plan) -> Option<Point> {
     let hubs = &plan.hubs;
     let floor = hubs.iter().map(|hub| hub.at[1]).reduce(f32::min)?;
-    let right = hubs.iter().map(|hub| hub.at[0] + hub.reach);
-    let right = right.reduce(f32::max)?;
-    let back = hubs.iter().map(|hub| hub.at[2] - hub.reach);
+    let left = hubs.iter().map(|hub| hub.at[0] - hub.reach);
     let front = hubs.iter().map(|hub| hub.at[2] + hub.reach);
-    let (back, front) = (back.reduce(f32::min)?, front.reduce(f32::max)?);
-    Some([right + AWAY, floor, (back + front) / 2.0])
+    let (left, front) = (left.reduce(f32::min)?, front.reduce(f32::max)?);
+    let middle = plan.person[0];
+    let across = f32::midpoint(left, middle).min(middle - ASIDE);
+    Some([across, floor, front + AWAY])
 }
 
 /// 置物（と札）の端。全体が入る目に、この点も収める。
@@ -293,8 +297,8 @@ pub fn note(stand: &Stand) -> Option<(String, Vec<String>)> {
     }
 }
 
-/// 札の四角（`size` は字の大きさ。余白は呼ぶ側が足した物）: 置物の足もとの下。名札など（`avoid`）に掛かれば置物の頭の上へ
-/// 移し、それでも掛かれば初めの所に置く（知らせを黙って消さない）。輪が無い時（置物の所が無い）は、枠の下の真ん中。どれも
+/// 札の四角（`size` は字の大きさ。余白は呼ぶ側が足した物）: 置物の足もとの下。名札など（`avoid`）に掛かるか、枠の下に
+/// 入りきらず置物の足もとまで押し上がれば、置物の頭の上へ移し、それでも掛かれば初めの所に置く（知らせを黙って消さない）。輪が無い時（置物の所が無い）は、枠の下の真ん中。どれも
 /// `bounds` の内へ寄せる。
 pub fn note_rect(view: &View, plan: &Plan, size: Vec2, bounds: Rect, avoid: &[Rect]) -> Rect {
     let within = |rect: Rect| {
@@ -315,7 +319,8 @@ pub fn note_rect(view: &View, plan: &Plan, size: Vec2, bounds: Rect, avoid: &[Re
     let first = within(Align2::CENTER_TOP.anchor_size(below + vec2(0.0, GAP), size));
     let second = within(Align2::CENTER_BOTTOM.anchor_size(above - vec2(0.0, GAP), size));
     let clear = |rect: &Rect| !avoid.iter().any(|other| other.intersects(*rect));
-    if !clear(&first) && clear(&second) {
+    let lifted = first.top() < below.y;
+    if (lifted || !clear(&first)) && clear(&second) {
         second
     } else {
         first
