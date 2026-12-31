@@ -238,6 +238,19 @@ fn skipped(part: &Skipped) -> String {
                 [("n", n(index).into()), ("most", most.into())],
             )
         }
+        Skipped::Rig(index) => {
+            let most = Limits::default().bones as u64;
+            t_with(
+                "board-model-skip-rig",
+                [("n", n(index).into()), ("most", most.into())],
+            )
+        }
+        Skipped::Motion => t("board-model-skip-motion"),
+        Skipped::Motions(count) => t_with("board-model-skip-motions", [("n", n(count).into())]),
+        Skipped::Long => {
+            let most = u64::from(Limits::default().seconds);
+            t_with("board-model-skip-long", [("most", most.into())])
+        }
         Skipped::Depth => t("board-model-skip-depth"),
         Skipped::Again(index) => t_with("board-model-skip-again", [("n", n(index).into())]),
     }

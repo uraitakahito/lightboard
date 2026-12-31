@@ -5,9 +5,11 @@
 //! （[`Limits`]）を越えた部分・読めない部分は読まずに、訳を [`Model::skipped`] に残す。
 //!
 //! 読むのは、形（位置・面の向き・絵の座標・三角）と、材質（地の色・金属と粗さ・凹凸・光る色・切り抜き）と、材質が使う絵の
-//! byte。絵を解くのはブラウザ（`crate::picture`）で、解いた画素は後から [`Model::decoded`] に渡す。骨・動きは、描く所を足す時に
-//! 読む。描くのは [`crate::scene::gpu`]、据えるのは [`crate::board::prop`]。
-use std::collections::HashSet;
+//! byte と、骨と動き（[`pose`] が表に刻む）。絵を解くのはブラウザ（`crate::picture`）で、解いた画素は後から [`Model::decoded`] に
+//! 渡す。描くのは [`crate::scene::gpu`]、据えるのは [`crate::board::prop`]。
+mod pose;
+
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use bytemuck::{Pod, Zeroable};
@@ -15,6 +17,9 @@ use gltf::accessor::{DataType, Dimensions};
 use gltf::material::AlphaMode;
 use gltf::mesh::{Mode, Semantic};
 use gltf::texture::WrappingMode;
+
+pub use pose::Motion;
+use pose::{Bone, Clip, Stood};
 
 /// 読む限り。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,6 +35,10 @@ pub struct Limits {
     pub parts: usize,
     /// 使う絵の数。
     pub pictures: usize,
+    /// 骨の数（骨組みの骨と、骨組みの無い動く部品）。
+    pub bones: usize,
+    /// 動きの長さ（秒）。
+    pub seconds: u32,
 }
 
 impl Default for Limits {
@@ -40,6 +49,8 @@ impl Default for Limits {
             values: 8_000_000,
             parts: 256,
             pictures: 16,
+            bones: 64,
+            seconds: 10,
         }
     }
 }
@@ -55,7 +66,9 @@ pub const SURROUND_LEVELS: u32 = 6;
 /// 光る色の明るさの限り（大きすぎる値が、滲みで図の全体に広がらないため）。
 const GLOW: f32 = 64.0;
 
-/// 頂点 1 つ（位置・面の向き・絵の座標。モデルの場。glTF の決まりで、上が +Y・手前が +Z・単位は m）。この並びのまま GPU へ送る。
+/// 頂点 1 つ（位置・面の向き・絵の座標・骨。glTF の決まりで、上が +Y・手前が +Z・単位は m）。この並びのまま GPU へ送る。
+///
+/// 位置と面の向きは、骨（[`Motion`]）を掛ける前の物。動かない頂点は 0 番の骨だけを指し、モデルの場の値のまま。
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable)]
 pub struct Vertex {
@@ -63,7 +76,13 @@ pub struct Vertex {
     pub normal: [f32; 3],
     /// 絵の座標（左上が 0。絵を使わない形では 0）。
     pub uv: [f32; 2],
+    /// 骨の番号と、その重み（65535 が 1。合わせて 1）。
+    pub joints: [u8; 4],
+    pub weights: [u16; 4],
 }
+
+/// 骨 1 本だけに付く頂点の重み（1 つめの骨。0 番の骨なら、動かない）。
+pub const FIXED: [u16; 4] = [u16::MAX, 0, 0, 0];
 
 /// 続けて描ける部分（同じ材質の三角の並び）。
 #[derive(Clone, Debug, PartialEq)]
@@ -145,7 +164,7 @@ pub struct Pixels {
 /// 読んだモデル。
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Model {
-    /// 頂点（node の置き方を掛けた後。三角が使う物だけ）。
+    /// 頂点（三角が使う物だけ）。
     pub vertices: Vec<Vertex>,
     /// 三角（頂点の番号 3 つずつ。表は反時計回り）。
     pub indices: Vec<u32>,
@@ -154,7 +173,9 @@ pub struct Model {
     pub pictures: Vec<Picture>,
     /// まわりの映り込みの絵（`.glb` には無い。[`Model::surrounded`] で足す。無ければ、まわりは一様に明るいとする）。
     pub surround: Option<Vec<u8>>,
-    /// 頂点を囲む箱の、小さい角と大きい角。
+    /// 骨ごとの姿の表。
+    pub motion: Motion,
+    /// 頂点を囲む箱（動く物は、始めのコマの姿）の、小さい角と大きい角。
     pub low: [f32; 3],
     pub high: [f32; 3],
     /// 読まなかった部分と訳（読んだ順。同じ訳は 1 度だけ）。
@@ -249,6 +270,14 @@ pub enum Skipped {
     Values(usize),
     /// 材質の替わる所が多すぎるので読まなかった形。中は mesh の番号。
     Parts(usize),
+    /// 骨組みか動きを使えない（形が違う・骨が多すぎる）ので、動かさずに描いた形。中は mesh の番号。
+    Rig(usize),
+    /// 動きの一部を読まなかった（形が違う・値が多すぎる・shape key）。
+    Motion,
+    /// 動きが 2 つ以上在り、初めの 1 つだけを使う。中は数。
+    Motions(usize),
+    /// 動きが長すぎるので、動かさない。
+    Long,
     /// node の重なりが深すぎるので、その先を読まなかった。
     Depth,
     /// 2 度目に来た node（親が 2 つ以上在る・輪になっている）。中は node の番号。2 度目からは、その先を読まない。
@@ -293,7 +322,12 @@ pub fn read_with(bytes: &[u8], limits: Limits) -> Result<Model, Unread> {
         images: &document.as_json().images,
         views: document.views().collect(),
         model: Model::default(),
-        seen: vec![false; document.nodes().len()],
+        at: vec![None; document.nodes().len()],
+        order: Vec::new(),
+        clip: Clip::default(),
+        bones: Vec::new(),
+        carried: HashMap::new(),
+        rigs: HashMap::new(),
         values: 0,
         dress: None,
         skipped: HashSet::new(),
@@ -317,27 +351,55 @@ pub fn read_with(bytes: &[u8], limits: Limits) -> Result<Model, Unread> {
     let scene = document
         .default_scene()
         .or_else(|| document.scenes().next());
+    let (clip, why) = Clip::read(document, blob, &limits, &mut reading.values);
+    reading.clip = clip;
+    why.into_iter().for_each(|why| reading.skip(why));
     if let Some(scene) = scene {
+        // 先にみなたどる（骨は、形より後に出てくることがある）。
         for node in scene.nodes() {
-            reading.node(&node, &UNIT, 0);
+            reading.walk(node, None, 0);
         }
     }
+    for at in 0..reading.order.len() {
+        if let Some(mesh) = reading.order[at].node.mesh() {
+            let rig = reading.rig(at, mesh.index());
+            for primitive in mesh.primitives() {
+                if let Err(why) = reading.primitive(&primitive, at, rig, mesh.index()) {
+                    reading.skip(why);
+                }
+            }
+        }
+    }
+    let motion = pose::table(&reading.order, &reading.bones, &reading.clip);
     let mut model = reading.model;
     if model.indices.is_empty() {
         return Err(Unread::Empty(model.skipped));
     }
+    if motion.rows.iter().flatten().any(|v| !v.is_finite()) {
+        return Err(Unread::Broken("a pose is not finite".to_owned()));
+    }
     let (mut low, mut high) = ([f32::INFINITY; 3], [f32::NEG_INFINITY; 3]);
     for vertex in &model.vertices {
+        let [x, y, z] = vertex.position;
         for axis in 0..3 {
-            low[axis] = low[axis].min(vertex.position[axis]);
-            high[axis] = high[axis].max(vertex.position[axis]);
+            let bones = vertex.joints.into_iter().zip(vertex.weights);
+            let posed: f32 = bones
+                .filter(|&(_, weight)| weight > 0)
+                .map(|(bone, weight)| {
+                    let row = motion.first(bone)[axis];
+                    let at = row[0] * x + row[1] * y + row[2] * z + row[3];
+                    at * (f32::from(weight) / f32::from(u16::MAX))
+                })
+                .sum();
+            low[axis] = low[axis].min(posed);
+            high[axis] = high[axis].max(posed);
         }
     }
     // 頂点がみな有限でも、幅は溢れうる（置物の大きさを決められず、黙って消える）。
     if (0..3).any(|axis| !(high[axis] - low[axis]).is_finite()) {
         return Err(Unread::Broken("the bounds are too large".to_owned()));
     }
-    (model.low, model.high) = (low, high);
+    (model.low, model.high, model.motion) = (low, high, motion);
     Ok(model)
 }
 
@@ -347,8 +409,16 @@ struct Reading<'a> {
     images: &'a [gltf::json::Image],
     views: Vec<gltf::buffer::View<'a>>,
     model: Model,
-    /// たどった node（番号ごと）。
-    seen: Vec<bool>,
+    /// たどった node と、node の番号からその並びの番号への表。
+    order: Vec<Stood<'a>>,
+    at: Vec<Option<usize>>,
+    clip: Clip,
+    /// 骨（0 番の動かない骨は入れない）。
+    bones: Vec<Bone>,
+    /// 骨組みの無い動く node（並びの番号）の骨。
+    carried: HashMap<usize, u8>,
+    /// 骨組み（番号）ごとの骨。使えない物は無い。
+    rigs: HashMap<usize, Option<Rig>>,
     /// 読んだ値の数（[`Limits::values`]）。
     values: usize,
     /// 終わりの部分の材質の番号と、絵の座標が在るか。
@@ -357,7 +427,25 @@ struct Reading<'a> {
     skipped: HashSet<Skipped>,
 }
 
-impl Reading<'_> {
+/// 骨組みの骨。
+#[derive(Clone, Copy)]
+struct Rig {
+    first: u8,
+    count: usize,
+    /// 骨が、形を鏡に写す。
+    mirrored: bool,
+}
+
+/// 形 1 つの据え方。
+struct Placing {
+    /// 頂点に掛けておく置き方（動く形では、掛けずに骨へ任せる）。
+    world: Mat,
+    /// 描く時に鏡に写るので、三角の回る向きを返す。
+    mirrored: bool,
+    bone: u8,
+}
+
+impl<'a> Reading<'a> {
     /// 読まなかった訳を残す（同じ訳は 1 度だけ）。
     fn skip(&mut self, why: Skipped) {
         if self.skipped.insert(why.clone()) {
@@ -365,26 +453,115 @@ impl Reading<'_> {
         }
     }
 
-    fn node(&mut self, node: &gltf::Node<'_>, parent: &Mat, depth: usize) {
+    fn walk(&mut self, node: gltf::Node<'a>, parent: Option<usize>, depth: usize) {
         if depth > DEPTH {
             return self.skip(Skipped::Depth);
         }
         // node の親は 1 つまで、が glTF の決まり。2 度目に来た node はたどらない（輪でも、1 つの node をいくつもの親が指す
         // 木でも、たどる数が node の数を越えない）。
-        match self.seen.get_mut(node.index()) {
-            Some(seen) if !*seen => *seen = true,
+        let at = self.order.len();
+        match self.at.get_mut(node.index()) {
+            Some(seen) if seen.is_none() => *seen = Some(at),
             _ => return self.skip(Skipped::Again(node.index())),
         }
-        let world = mul(parent, &node.transform().matrix());
-        if let Some(mesh) = node.mesh() {
-            for primitive in mesh.primitives() {
-                if let Err(why) = self.primitive(&primitive, &world, mesh.index()) {
-                    self.skip(why);
-                }
-            }
-        }
+        let local = node.transform().matrix();
+        let (world, moved) = parent.map_or((local, false), |parent| {
+            let parent = &self.order[parent];
+            (mul(&parent.world, &local), parent.moved)
+        });
+        self.order.push(Stood {
+            node: node.clone(),
+            parent,
+            world,
+            moved: moved || self.clip.moves(node.index()),
+        });
         for child in node.children() {
-            self.node(&child, &world, depth + 1);
+            self.walk(child, Some(at), depth + 1);
+        }
+    }
+
+    /// 形の骨組みの骨を用意する。骨組みが無い・使えない（訳を残す）なら無い。
+    fn rig(&mut self, at: usize, mesh: usize) -> Option<Rig> {
+        let skin = self.order[at].node.skin()?;
+        let index = skin.index();
+        if !self.rigs.contains_key(&index) {
+            let rig = self.bones_of(&skin);
+            self.rigs.insert(index, rig);
+        }
+        let rig = self.rigs[&index];
+        if rig.is_none() {
+            self.skip(Skipped::Rig(mesh));
+        }
+        rig
+    }
+
+    fn bones_of(&mut self, skin: &gltf::Skin<'_>) -> Option<Rig> {
+        let joints: Option<Vec<usize>> = skin
+            .joints()
+            .map(|joint| self.at.get(joint.index()).copied().flatten())
+            .collect();
+        let joints = joints?;
+        let count = joints.len();
+        if count == 0 || self.bones.len() + count > self.limits.bones {
+            return None;
+        }
+        let before: Vec<Mat> = match skin.inverse_bind_matrices() {
+            Some(a) => {
+                let fine = plain(&a)
+                    && a.data_type() == DataType::F32
+                    && a.dimensions() == Dimensions::Mat4
+                    && a.count() >= count;
+                if !fine {
+                    return None;
+                }
+                let blob = self.blob;
+                let reader = skin.reader(|buffer| match buffer.source() {
+                    gltf::buffer::Source::Bin => blob,
+                    gltf::buffer::Source::Uri(_) => None,
+                });
+                reader.read_inverse_bind_matrices()?.take(count).collect()
+            }
+            None => vec![UNIT; count],
+        };
+        if before.len() != count {
+            return None;
+        }
+        let mirrored = det3(&mul(&self.order[joints[0]].world, &before[0])) < 0.0;
+        let first = self.bones.len() as u8 + 1;
+        let bones = joints.into_iter().zip(before);
+        self.bones
+            .extend(bones.map(|(at, before)| Bone { at, before }));
+        Some(Rig {
+            first,
+            count,
+            mirrored,
+        })
+    }
+
+    /// 骨組みを使わない形の据え方。動く node の物は、node ごとに骨を 1 本使う。
+    fn placing(&mut self, at: usize, mesh: usize) -> Placing {
+        let (world, moved) = (self.order[at].world, self.order[at].moved);
+        let mirrored = det3(&world) < 0.0;
+        let bone = self.carried.get(&at).copied();
+        if moved && bone.is_none() && self.bones.len() >= self.limits.bones {
+            self.skip(Skipped::Rig(mesh));
+        } else if moved {
+            let bone = bone.unwrap_or_else(|| {
+                self.bones.push(Bone { at, before: UNIT });
+                let bone = self.bones.len() as u8;
+                self.carried.insert(at, bone);
+                bone
+            });
+            return Placing {
+                world: UNIT,
+                mirrored,
+                bone,
+            };
+        }
+        Placing {
+            world,
+            mirrored,
+            bone: 0,
         }
     }
 
@@ -392,7 +569,8 @@ impl Reading<'_> {
     fn primitive(
         &mut self,
         primitive: &gltf::Primitive<'_>,
-        world: &Mat,
+        at: usize,
+        rig: Option<Rig>,
         mesh: usize,
     ) -> Result<(), Skipped> {
         if primitive.mode() != Mode::Triangles {
@@ -426,9 +604,12 @@ impl Reading<'_> {
         if self.model.triangles() + corners / 3 > self.limits.triangles {
             return Err(Skipped::Triangles(mesh));
         }
-        // 絵の座標は、絵を使う材質の時だけ読む。座標の無い形と、座標を読めない形には、絵を貼らない。
+        // 絵の座標は、絵を使う材質（座標の組が 1 つめの物）の時だけ読む。座標の無い形と、座標を読めない形には、絵を貼らない。
         let from = primitive.material();
-        let painted = textures(&from).iter().any(Option::is_some);
+        let painted = textures(&from)
+            .iter()
+            .flatten()
+            .any(|(coordinates, ..)| *coordinates == 0);
         let given = primitive.get(&Semantic::TexCoords(0)).filter(|_| painted);
         let vec2 = |a: &gltf::Accessor<'_>| {
             let kind = matches!(a.data_type(), DataType::F32 | DataType::U8 | DataType::U16);
@@ -437,9 +618,24 @@ impl Reading<'_> {
         let spread = given
             .as_ref()
             .filter(|a| vec2(a) && a.count() == positions.count());
+        // 骨の番号と重み（形が違えば、骨組みを使わずに据える）。
+        let vec4 = |a: &gltf::Accessor<'_>, float: bool| {
+            let kind = match a.data_type() {
+                DataType::U8 | DataType::U16 => true,
+                DataType::F32 => float,
+                _ => false,
+            };
+            plain(a) && kind && a.dimensions() == Dimensions::Vec4 && a.count() == positions.count()
+        };
+        let held = rig.filter(|_| {
+            let given = |semantic| primitive.get(&semantic);
+            given(Semantic::Joints(0)).is_some_and(|a| vec4(&a, false))
+                && given(Semantic::Weights(0)).is_some_and(|a| vec4(&a, true))
+        });
+        let holds = held.map_or(0, |_| 2 * positions.count());
         let facings = normals.as_ref().map_or(0, |n| n.count());
         let spreads = spread.map_or(0, |a| a.count());
-        let values = self.values + positions.count() + facings + spreads + corners;
+        let values = self.values + positions.count() + facings + spreads + holds + corners;
         if values > self.limits.values {
             return Err(Skipped::Values(mesh));
         }
@@ -461,6 +657,31 @@ impl Reading<'_> {
         if order.len() != corners || order.iter().any(|&i| i as usize >= points.len()) {
             return Err(shape);
         }
+        let holds = held.and_then(|rig| {
+            let joints = reader.read_joints(0)?.into_u16();
+            let weights = reader.read_weights(0)?.into_f32();
+            let holds: Option<Vec<_>> = joints
+                .zip(weights)
+                .map(|(joints, weights)| hold(joints, weights, rig))
+                .collect();
+            holds.filter(|holds| holds.len() == points.len())
+        });
+        if rig.is_some() && holds.is_none() {
+            self.skip(Skipped::Rig(mesh));
+        }
+        let placing = match rig.filter(|_| holds.is_some()) {
+            Some(rig) => Placing {
+                world: UNIT,
+                mirrored: rig.mirrored,
+                bone: 0,
+            },
+            None => self.placing(at, mesh),
+        };
+        let world = &placing.world;
+        let hold = |i: usize| match &holds {
+            Some(holds) => holds[i],
+            None => ([placing.bone, 0, 0, 0], FIXED),
+        };
         // 数でない値は、node の置き方を掛けた後も見る（置き方の数が大きすぎると、掛けた後に無限大になる）。
         let finite = |p: &[f32; 3]| p.iter().chain(&place(world, *p)).all(|v| v.is_finite());
         if !points.iter().all(finite) {
@@ -507,10 +728,11 @@ impl Reading<'_> {
             }
         }
         // 鏡に写す置き方（行列式が負）では、三角の回る向きを戻す。面の向きに掛ける余因子の行列は「行列式 × 逆の転置」なので、
-        // 鏡の時は正負も返す（返さないと、面の向きが内を向く）。
+        // 鏡の時は正負も返す（返さないと、面の向きが内を向く）。骨が写す物は、面の向きを shader が返す。
         let turn = normal_matrix(world);
-        let mirrored = det3(world) < 0.0;
-        let sign = if mirrored { -1.0 } else { 1.0 };
+        let mirrored = placing.mirrored;
+        let sign = if det3(world) < 0.0 { -1.0 } else { 1.0 };
+        let flat = if mirrored { -sign } else { 1.0 };
         match facing {
             Some(facing) => {
                 // 三角が使う頂点だけを足す（番号を付け直す）。使われない頂点は、頂点の数に入れない。
@@ -526,10 +748,13 @@ impl Reading<'_> {
                         if renumbered[old] == UNUSED {
                             renumbered[old] = self.model.vertices.len() as u32;
                             let normal = apply3(&turn, facing[old]).map(|v| v * sign);
+                            let (joints, weights) = hold(old);
                             self.model.vertices.push(Vertex {
                                 position: place(world, points[old]),
                                 normal: unit(normal),
                                 uv: uv(old),
+                                joints,
+                                weights,
                             });
                         }
                         self.model.indices.push(renumbered[old]);
@@ -546,13 +771,17 @@ impl Reading<'_> {
                     };
                     let corners = [corner[0], b, c].map(|i| i as usize);
                     let at = corners.map(|i| place(world, points[i]));
-                    let normal = unit(cross(sub(at[1], at[0]), sub(at[2], at[0])));
+                    let normal = cross(sub(at[1], at[0]), sub(at[2], at[0]));
+                    let normal = unit(normal.map(|v| v * flat));
                     let first = self.model.vertices.len() as u32;
                     for (position, i) in at.into_iter().zip(corners) {
+                        let (joints, weights) = hold(i);
                         self.model.vertices.push(Vertex {
                             position,
                             normal,
                             uv: uv(i),
+                            joints,
+                            weights,
                         });
                     }
                     self.model.indices.extend([first, first + 1, first + 2]);
@@ -642,6 +871,22 @@ impl Reading<'_> {
         });
         Some(self.model.pictures.len() - 1)
     }
+}
+
+/// 頂点 1 つの骨と重み。重みは合わせて 1 に揃える。骨組みに無い骨を指す・重みが決まらない物は無い。
+fn hold(joints: [u16; 4], weights: [f32; 4], rig: Rig) -> Option<([u8; 4], [u16; 4])> {
+    let whole: f32 = weights.iter().sum();
+    let fine = weights.iter().all(|w| *w >= 0.0) && whole.is_finite() && whole > 0.0;
+    let inside = |i: usize| weights[i] == 0.0 || usize::from(joints[i]) < rig.count;
+    if !fine || !(0..4).all(inside) {
+        return None;
+    }
+    let bone = |i: usize| match weights[i] {
+        0.0 => 0,
+        _ => rig.first + joints[i] as u8,
+    };
+    let weight = |w: f32| (w / whole * f32::from(u16::MAX)).round() as u16;
+    Some((std::array::from_fn(bone), weights.map(weight)))
 }
 
 /// 材質が使う絵（並びは [`Material::paints`]）: 絵の座標の組の番号・絵の番号・絵の外の座標の扱い。
