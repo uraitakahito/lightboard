@@ -209,7 +209,8 @@ impl Screen {
             };
             if !wide {
                 ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-                    let size = vec2(ui.available_width(), 380.0);
+                    // 4 層の高さに合わせた帯（AI-137。380 では扇が 2 割ほど小さく写った）。
+                    let size = vec2(ui.available_width(), 480.0);
                     map.show(ui, size, &mut lists, around.calm, around.crown, None);
                     lists.waiting(ui);
                     lists.flow(ui);

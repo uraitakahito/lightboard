@@ -535,11 +535,13 @@ impl Plinth {
     }
 }
 
-/// 台の上の面の真ん中: 輪の並びの奥の、CEO の印より上の空（奥の床では Director の段の輪に、CEO と同じ高さでは CEO の
-/// 印に重なって写る。t-c53r の confirm-6）。輪が無ければ無い。
+/// 台の上の面の真ん中: 床の上の物と CEO の奥の、CEO の印より上の空（奥の床では Director の段の輪に、CEO と同じ高さでは
+/// CEO の印に重なって写る。t-c53r の confirm-6）。輪が無ければ無い。
 pub fn spot(plan: &Plan) -> Option<Point> {
-    // 奥は段の描く縁（島の物の外を回る。t-nast plan-20）で測る。
-    let back = plan.hubs.iter().map(|h| h.at[2] - h.rim).reduce(f32::min)?;
+    // 奥は床の上の物の範囲（[`Plan::extent`]）の奥の端で測る。班の扇は CEO の真下の要より手前に在るので、Director が居ない
+    // 時も CEO の奥に置くよう、CEO の奥行きとの小さい方を取る（AI-137 review-12）。
+    let [_, _, back, _] = plan.extent()?;
+    let back = back.min(plan.person[2]);
     Some([plan.person[0], plan.person[1] + RAISE + TOP, back - AHEAD])
 }
 
@@ -1104,13 +1106,9 @@ mod tests {
         );
         let (center, _) = plinth.center.unwrap();
         assert!((xs[3] - center[0]).abs() < 1e-3);
-        // 台は輪の並びの奥（目から遠い側）の、CEO の印より上の空に浮かべる。
+        // 台は床の上の物と CEO の奥（目から遠い側）の、CEO の印より上の空に浮かべる。
         let plan = plan(&members, &[]);
-        let back = plan
-            .hubs
-            .iter()
-            .map(|h| h.at[2] - h.rim)
-            .fold(f32::MAX, f32::min);
+        let back = plan.extent().unwrap()[2].min(plan.person[2]);
         assert_eq!(
             center,
             [plan.person[0], plan.person[1] + RAISE + TOP, back - AHEAD]
