@@ -806,7 +806,8 @@ impl Map {
         if self.stand
             && let Some(foot) = super::prop::spot(&self.plan)
         {
-            half = half.max(across(middle, foot) + MARGIN);
+            // 格子は縁の 45% の外から薄れる（scene.wgsl の patch_fs）。足もとが、まだ濃い所に入る広さ。
+            half = half.max(across(middle, foot) * 1.5);
         }
         // （高さ・床と板なら 0、影なら 1・板）
         let mut patches = vec![(
