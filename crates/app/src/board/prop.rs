@@ -7,7 +7,7 @@ use egui::{Align2, Color32, Rect, Vec2, vec2};
 
 use super::plan::Plan;
 use crate::i18n::{t, t_with};
-use crate::model::{self, Limits, Model, Skipped, Unread};
+use crate::model::{self, Limits, Model, Pixels, Skipped, Unread};
 use crate::remote::{Failure, Fetch};
 use crate::scene::{Ink, Point, Prop, View};
 
@@ -15,7 +15,7 @@ use crate::scene::{Ink, Point, Prop, View};
 pub const SIZE: f32 = 110.0;
 /// 輪の並びの右の縁から、置物の真ん中までの間（床の格子は縁の外 300 まで続く）。
 const AWAY: f32 = 150.0;
-/// 形だけを描く時の色（床の板と同じ青みの、明るい灰）。
+/// 材質の無い形の色（床の板と同じ青みの、明るい灰）。
 const CLAY: Color32 = Color32::from_rgb(168, 184, 204);
 /// 札と置物の間（点）。
 const GAP: f32 = 10.0;
@@ -36,7 +36,18 @@ pub enum Stand {
 pub struct Loader {
     asked: bool,
     waiting: Option<u64>,
+    /// 読んだモデルと、まだ解けていない絵の数（みな解けたら、置物にする）。
+    decoding: Option<(Model, usize)>,
     stand: Stand,
+}
+
+/// 解いてもらう絵。解いた画素は、番号を添えて [`Loader::decoded`] に渡す。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Decode {
+    pub index: usize,
+    /// 形の名（`image/png` など）。
+    pub media: &'static str,
+    pub body: Arc<Vec<u8>>,
 }
 
 impl Loader {
@@ -54,11 +65,12 @@ impl Loader {
         }
     }
 
-    /// 答えを受ける。待っている頼みの番号でなければ、何もしない。
-    pub fn answered(&mut self, id: u64, answer: &Result<Vec<u8>, Failure>) {
+    /// 答えを受け、解いてもらう絵を返す。待っている頼みの番号でなければ、何もしない。
+    pub fn answered(&mut self, id: u64, answer: &Result<Vec<u8>, Failure>) -> Vec<Decode> {
         if self.waiting != Some(id) {
-            return;
+            return Vec::new();
         }
+        let mut wanted = Vec::new();
         self.waiting = None;
         self.stand = match answer {
             // 中身の無い答えは、置物が無い印。server に届かない・前の版の server の時も、置物を描かないだけ（届かない事は、
@@ -66,24 +78,54 @@ impl Loader {
             Ok(body) if body.is_empty() => Stand::None,
             Err(_) => Stand::None,
             Ok(body) => match model::read(body) {
-                Ok(model) => Stand::Ready(Arc::new(model)),
+                Ok(model) if model.pictures.is_empty() => Stand::Ready(Arc::new(model)),
+                // 絵をみな解いてから置く（GPU へ送るのを 1 度で済ませ、色の無い姿を見せない）。
+                Ok(model) => {
+                    let pictures = model.pictures.iter().enumerate();
+                    wanted = pictures
+                        .map(|(index, picture)| Decode {
+                            index,
+                            media: picture.media,
+                            body: picture.bytes.clone(),
+                        })
+                        .collect();
+                    self.decoding = Some((model, wanted.len()));
+                    Stand::None
+                }
                 Err(why) => Stand::Unread(why),
             },
         };
+        wanted
+    }
+
+    /// 解いた絵を受ける（解けなければ無い）。
+    pub fn decoded(&mut self, index: usize, pixels: Option<Pixels>) {
+        let Some((mut model, left)) = self.decoding.take() else {
+            return;
+        };
+        model.decoded(index, pixels);
+        if left > 1 {
+            self.decoding = Some((model, left - 1));
+        } else {
+            self.stand = Stand::Ready(Arc::new(model));
+        }
     }
 
     pub fn stand(&self) -> &Stand {
         &self.stand
     }
 
-    /// 様子の名（`loading`・`ready`・`unread`・`none`。まだ頼んでいなければ空）。
+    /// 様子の名（`loading`・`ready`・`partial`（一部を読まなかった）・`unread`・`none`。まだ頼んでいなければ空）。
     pub fn state(&self) -> &'static str {
-        match (&self.stand, self.waiting, self.asked) {
-            (_, Some(_), _) => "loading",
-            (Stand::Ready(_), ..) => "ready",
-            (Stand::Unread(_), ..) => "unread",
-            (Stand::None, _, true) => "none",
-            (Stand::None, _, false) => "",
+        if self.waiting.is_some() || self.decoding.is_some() {
+            return "loading";
+        }
+        match (&self.stand, self.asked) {
+            (Stand::Ready(model), _) if !model.skipped.is_empty() => "partial",
+            (Stand::Ready(_), _) => "ready",
+            (Stand::Unread(_), _) => "unread",
+            (Stand::None, true) => "none",
+            (Stand::None, false) => "",
         }
     }
 }
@@ -134,6 +176,22 @@ fn skipped(part: &Skipped) -> String {
     match part {
         Skipped::Buffer(index) => t_with("board-model-skip-buffer", [("n", n(index).into())]),
         Skipped::Picture(index) => t_with("board-model-skip-picture", [("n", n(index).into())]),
+        Skipped::Undecoded(index) => t_with("board-model-skip-undecoded", [("n", n(index).into())]),
+        Skipped::Coordinates(index) => {
+            t_with("board-model-skip-coordinates", [("n", n(index).into())])
+        }
+        Skipped::Pictures(index) => {
+            let most = Limits::default().pictures as u64;
+            t_with(
+                "board-model-skip-pictures",
+                [("n", n(index).into()), ("most", most.into())],
+            )
+        }
+        Skipped::Blend(index) => t_with("board-model-skip-blend", [("n", n(index).into())]),
+        Skipped::Extension(name) => t_with(
+            "board-model-skip-extension",
+            [("name", name.clone().into())],
+        ),
         Skipped::Mode(index) => t_with("board-model-skip-mode", [("n", n(index).into())]),
         Skipped::Shape(index) => t_with("board-model-skip-shape", [("n", n(index).into())]),
         Skipped::Triangles(index) => {
@@ -144,6 +202,13 @@ fn skipped(part: &Skipped) -> String {
             )
         }
         Skipped::Values(index) => t_with("board-model-skip-values", [("n", n(index).into())]),
+        Skipped::Parts(index) => {
+            let most = Limits::default().parts as u64;
+            t_with(
+                "board-model-skip-parts",
+                [("n", n(index).into()), ("most", most.into())],
+            )
+        }
         Skipped::Depth => t("board-model-skip-depth"),
         Skipped::Again(index) => t_with("board-model-skip-again", [("n", n(index).into())]),
     }

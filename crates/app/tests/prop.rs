@@ -4,7 +4,7 @@ mod common;
 
 use common::tiny_glb as glb;
 use lightboard_app::board::prop::{Loader, Stand, note};
-use lightboard_app::model::{Skipped, Unread};
+use lightboard_app::model::{Pixels, Skipped, Unread};
 use lightboard_app::{Failure, Lang};
 use serde_json::json;
 
@@ -16,7 +16,7 @@ fn loaded(answer: Result<Vec<u8>, Failure>) -> Loader {
     assert_eq!(fetch.url, "/api/model");
     assert_eq!(loader.state(), "loading");
     // ほかの頼みの答えは受けない。
-    loader.answered(6, &Ok(b"x".to_vec()));
+    assert_eq!(loader.answered(6, &Ok(b"x".to_vec())), []);
     assert_eq!(loader.state(), "loading");
     loader.answered(7, &answer);
     assert!(!loader.due(), "読み直さない");
@@ -39,6 +39,32 @@ fn 読めたモデルは_置物になり_中身の無い答えと届かない時
         assert_eq!(*none.stand(), Stand::None);
         assert_eq!(note(none.stand()), None);
     }
+}
+
+#[test]
+fn 絵の在るモデルは_みな解けてから置物になる() {
+    const PNG: &[u8] = b"\x89PNG\r\n\x1a\n";
+    let mut loader = Loader::default();
+    loader.fetch(1);
+    let wanted = loader.answered(1, &Ok(common::painted_glb(PNG)));
+    let asked: Vec<_> = wanted.iter().map(|d| (d.index, d.media)).collect();
+    assert_eq!(asked, [(0, "image/png"), (1, "image/png")]);
+    assert_eq!(wanted[0].body.as_slice(), PNG);
+    assert_eq!(loader.state(), "loading");
+    let pixels = Pixels {
+        size: [1, 1],
+        rgba: vec![255; 4],
+    };
+    loader.decoded(1, Some(pixels));
+    assert_eq!((loader.state(), loader.stand()), ("loading", &Stand::None));
+    // 解けない絵が在っても、置物は出す（訳を札に出す）。
+    loader.decoded(0, None);
+    assert_eq!(loader.state(), "partial");
+    let (_, detail) = note(loader.stand()).unwrap();
+    assert_eq!(detail.len(), 1);
+    // 後から来た物は、何も変えない。
+    loader.decoded(0, None);
+    assert_eq!(loader.state(), "partial");
 }
 
 #[test]

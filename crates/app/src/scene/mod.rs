@@ -7,6 +7,7 @@ pub mod gpu;
 mod mesh;
 #[cfg(target_arch = "wasm32")]
 pub mod paint;
+mod skin;
 
 pub use camera::{Camera, View};
 pub use mesh::Form;
@@ -34,7 +35,7 @@ pub struct Scene {
 }
 
 /// 置物: 読んだモデル 1 体を、図の座標に据える。立体（[`Solid`]）と違い、目に合わせて回さず（目を回すと、置物も回って
-/// 見える）、遠くでも大きくしない。光は立体と同じ式で、同じ側（画面の左上の手前）から当たる。
+/// 見える）、遠くでも大きくしない。光は立体と同じ側（画面の左上の手前）から当たる。
 #[derive(Clone, Debug)]
 pub struct Prop {
     /// 形。GPU へ送るのは、前に描いた物と別の物の時だけ（[`Arc::ptr_eq`]）。
@@ -43,6 +44,7 @@ pub struct Prop {
     pub at: Point,
     /// 大きさ（モデルを囲む箱のいちばん長い辺を、この長さにする）。
     pub size: f32,
+    /// 材質の無い形の色（立体と同じ式で照らす）。
     pub ink: Ink,
 }
 
@@ -50,7 +52,8 @@ impl Prop {
     /// モデルの場の、足もとの真ん中。
     pub fn pivot(&self) -> Point {
         let (low, high) = (self.model.low, self.model.high);
-        [(low[0] + high[0]) / 2.0, low[1], (low[2] + high[2]) / 2.0]
+        let middle = |i: usize| low[i] + (high[i] - low[i]) / 2.0;
+        [middle(0), low[1], middle(2)]
     }
 
     /// モデルの長さ 1 の、図の長さ。

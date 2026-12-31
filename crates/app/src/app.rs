@@ -17,6 +17,7 @@ use crate::i18n::{self, Lang, t, t_with, text};
 use crate::link::{self, Follow, link, tab};
 use crate::mark;
 use crate::messages;
+use crate::model::Pixels;
 use crate::network::{self, stage::Pick};
 use crate::pages;
 use crate::parts::{gear, heading, note, remote};
@@ -59,6 +60,8 @@ pub enum Effect {
     Chime(Tone),
     /// この URL の図を読んで、見本の大きさに縮める。[`App::pictured`] に渡す。
     Picture(String),
+    /// 置物のモデルの絵を解く。[`App::decoded`] に渡す。
+    Decode(board::prop::Decode),
     /// file を送る。答えは [`App::answered`] に渡す。
     Upload {
         id: u64,
@@ -485,7 +488,8 @@ impl App {
         self.home.answered(id, &answer);
         self.links.answered(id, &answer);
         self.mark.answered(id, &answer);
-        self.model.answered(id, &answer);
+        let wanted = self.model.answered(id, &answer);
+        self.effects.extend(wanted.into_iter().map(Effect::Decode));
         self.tasks.tasks.answered(id, &answer);
         self.task.answered(id, &answer);
         let rung = self.board.answered(id, &answer);
@@ -522,6 +526,11 @@ impl App {
     /// 図の見本を受ける（読めなければ無い）。
     pub fn pictured(&mut self, url: &str, picture: Option<ColorImage>) {
         self.pages.shelf.pictured(url, picture);
+    }
+
+    /// 置物のモデルの、解いた絵を受ける（解けなければ無い）。
+    pub fn decoded(&mut self, index: usize, pixels: Option<Pixels>) {
+        self.model.decoded(index, pixels);
     }
 
     /// URL が替わった（開いた・移った・ブラウザの戻ると進む）。

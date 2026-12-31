@@ -6,11 +6,13 @@
 //! 図の上に板（[`Frost`]）が在れば、絵の全体を 1/2・1/4・1/8 に縮めてから戻したぼかしの絵も作り、仕上げで板の所だけ、それを
 //! 地の色と混ぜて、明るさに限りを付ける。
 use std::collections::BTreeMap;
+use std::ops::Range;
 use std::sync::Arc;
 
 use bytemuck::{Pod, Zeroable};
 use wgpu::util::DeviceExt as _;
 
+use super::skin;
 use super::{Beam, Form, Frost, Ink, Mark, Patch, Prop, Scene, Solid, Spark, View};
 use crate::model::{Model, Vertex};
 
@@ -160,11 +162,17 @@ struct Shape {
     of: Arc<Model>,
     vertices: wgpu::Buffer,
     indices: wgpu::Buffer,
-    count: u32,
+    /// 部分ごとの、番号の範囲と材質の組。
+    parts: Vec<(Range<u32>, wgpu::BindGroup)>,
 }
 
 impl Shape {
-    fn new(device: &wgpu::Device, model: &Arc<Model>) -> Self {
+    fn new(
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        skins: &wgpu::BindGroupLayout,
+        model: &Arc<Model>,
+    ) -> Self {
         let buffer = |contents, usage| {
             device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
                 label: Some("図の置物"),
@@ -182,7 +190,12 @@ impl Shape {
                 bytemuck::cast_slice(&model.indices),
                 wgpu::BufferUsages::INDEX,
             ),
-            count: u32::try_from(model.indices.len()).unwrap_or(0),
+            parts: model
+                .parts
+                .iter()
+                .map(|part| part.first..part.first + part.count)
+                .zip(skin::groups(device, queue, skins, model))
+                .collect(),
         }
     }
 }
@@ -231,6 +244,8 @@ pub struct Gpu {
     cover: wgpu::Buffer,
     sampler: wgpu::Sampler,
     meshes: BTreeMap<Form, Rows>,
+    /// 置物の材質の組の形。
+    skins: wgpu::BindGroupLayout,
     /// 置物の形（置物が無くなったら手放す）。
     shape: Option<Shape>,
     placed: Placed,
@@ -352,10 +367,12 @@ impl Gpu {
                 resource: uniform.as_entire_binding(),
             }],
         });
+        let skins = skin::layout(device);
+        let layouts = [&eye, &read, &covering, &skins];
         Self {
             format,
             samples,
-            pipelines: Pipelines::new(device, [&eye, &read, &covering], format, samples, target),
+            pipelines: Pipelines::new(device, layouts, format, samples, target),
             uniform,
             bind,
             read,
@@ -370,6 +387,7 @@ impl Gpu {
                 .into_iter()
                 .filter_map(|form| Some((form, Rows::new(device, &form.triangles())?)))
                 .collect(),
+            skins,
             shape: None,
             placed: Placed::default(),
             pictures: None,
@@ -377,7 +395,7 @@ impl Gpu {
     }
 
     /// 図に置く物を替える。
-    pub fn place(&mut self, device: &wgpu::Device, scene: &Scene) {
+    pub fn place(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, scene: &Scene) {
         let of = |form| {
             let rows = scene.solids.iter().filter(|(f, _)| *f == form);
             let rows: Vec<Solid> = rows.map(|(_, solid)| *solid).collect();
@@ -393,7 +411,7 @@ impl Gpu {
             _ => false,
         };
         if !same {
-            self.shape = model.map(|model| Shape::new(device, model));
+            self.shape = model.map(|model| Shape::new(device, queue, &self.skins, model));
         }
         let stand = scene.prop.as_ref().map(Stand::new);
         self.placed = Placed {
@@ -476,7 +494,10 @@ impl Gpu {
             pass.set_vertex_buffer(0, shape.vertices.slice(..));
             pass.set_vertex_buffer(1, rows.buffer.slice(..));
             pass.set_index_buffer(shape.indices.slice(..), wgpu::IndexFormat::Uint32);
-            pass.draw_indexed(0..shape.count, 0, 0..rows.count);
+            for (part, skin) in &shape.parts {
+                pass.set_bind_group(1, skin, &[]);
+                pass.draw_indexed(part.clone(), 0, 0..rows.count);
+            }
         }
         for (pipeline, rows) in [
             (&self.pipelines.beam, &self.placed.beams),
@@ -649,7 +670,7 @@ impl Gpu {
 impl Pipelines {
     fn new(
         device: &wgpu::Device,
-        [eye, read, covering]: [&wgpu::BindGroupLayout; 3],
+        [eye, read, covering, skins]: [&wgpu::BindGroupLayout; 4],
         format: wgpu::TextureFormat,
         samples: u32,
         target: wgpu::TextureFormat,
@@ -669,8 +690,9 @@ impl Pipelines {
                 immediate_size: 0,
             })
         };
-        let (eye, last) = (
+        let (eye, skinned, last) = (
             layout_of(&[Some(eye)]),
+            layout_of(&[Some(eye), Some(skins)]),
             layout_of(&[Some(read), Some(covering)]),
         );
         let read = layout_of(&[Some(read)]);
@@ -679,7 +701,7 @@ impl Pipelines {
             let add = wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING;
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(name),
-                layout: Some(&eye),
+                layout: Some(if name == "model" { &skinned } else { &eye }),
                 vertex: wgpu::VertexState {
                     module: &things,
                     entry_point: Some(&format!("{name}_vs")),
@@ -760,6 +782,7 @@ impl Pipelines {
             wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4, 2 => Unorm8x4, 3 => Float32];
         let corner = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3];
         let solid = wgpu::vertex_attr_array![2 => Float32x4, 3 => Unorm8x4, 4 => Float32];
+        let vertex = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3, 6 => Float32x2];
         let stand =
             wgpu::vertex_attr_array![2 => Float32x4, 3 => Float32x4, 4 => Unorm8x4, 5 => Float32];
         let mark = wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x2, 2 => Float32x2, 3 => Unorm8x4, 4 => Float32];
@@ -785,14 +808,13 @@ impl Pipelines {
                 ],
                 true,
             ),
-            // 置物の頂点は、立体の形（位置と面の向き）と同じ並び。
             model: thing(
                 "model",
                 &[
                     Some(layout(
                         size_of::<Vertex>(),
                         wgpu::VertexStepMode::Vertex,
-                        &corner,
+                        &vertex,
                     )),
                     Some(layout(size_of::<Stand>(), each, &stand)),
                 ],
