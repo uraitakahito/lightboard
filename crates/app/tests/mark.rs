@@ -26,7 +26,7 @@ fn mark_rect(harness: &Harness<'_, App>) -> Rect {
 }
 
 #[test]
-fn どの画面にも_右下の角に版の透かしを_1_つ出す() {
+fn どの画面にも_右下の角に版と日時の透かしを_1_つ出す() {
     for lang in [Lang::Ja, Lang::En] {
         for path in [
             "/",
