@@ -48,6 +48,7 @@ Settings are environment variables, read once at startup. If one is malformed, t
 | `LIGHTBOARD_MACHINE_METRICS_VIEW_LINK_URL` | Where the top bar opens machine-metrics-view (the screen of the load figures of the machine). Without it, the link is not shown | None (optional) |
 | `LIGHTBOARD_EXCHANGES_SINCE` | When the sender of messages started to record what each reply answers (RFC 3339). Earlier requests never count as waiting | none (every request counts) |
 | `LIGHTBOARD_GITHUB_MARK_FILE` | The path of the GitHub mark (SVG) drawn on the board's mark sign (see "The GitHub mark" below). Read once at start | none (no mark sign) |
+| `LIGHTBOARD_MODEL_FILE` | The path of the model (a glTF `.glb`) to place on the board (see "The model" below). Read once at start | none (no model is drawn) |
 | `LIGHTBOARD_DIRECTOR_PROJECT` | For older rows (a TPM with role `tpm` on top): the project on top (its TPM seat is the Director). Whoever has roster's role `director` is read as the Director without this setting (see the organization on the board in Screens). The last part of the folder (e.g. `hq`; split at `/`, not at `-`) or the whole folder path; letters, digits, `.`, `_`, `-` and `/` only. When it matches more than one project, no Director is placed | none (no organization tier) |
 
 - Every URL must have the form `http://<host>:<port>`.
@@ -62,6 +63,17 @@ The "mark sign" above the GitHub plinth on the board draws the GitHub mark (the 
 - Only a regular file of up to 64 KiB is read. Path commands M, L, H, V, C, S, A and Z (upper or lower case, including arc flags packed as `01`), the transform `scale(n)` only, and the fill rule only as a `fill-rule` attribute of `evenodd` or `nonzero` (nonzero when not written) are read, and the screen fills with the same rule (anything else would change the shape, so it is not read; neither is a rule written in `style`, or rules that differ between paths). A file with a transform on a tag other than a path (such as `g`), or with a tag that can hold shapes that are not shown (`defs`, `clipPath`, `mask`, `symbol`, `pattern`, `use`), is not read either.
 - When it cannot be read, the start log gets one line that starts with `github-mark=<path>:` and gives the reason (in Japanese), and no sign is drawn (the server keeps running). When it is read: `github-mark=<path> outlines=<count> points=<count>`.
 - The screen gets only the outline points and the fill rule, from `GET /api/github-mark` (`null` when unset or unreadable, so that the screen's console shows no 404 where the mark is not used).
+
+### The model
+
+A setting for placing one 3D model (a binary glTF, `.glb`, exported from Blender or the like) on the board as an ornament. **In this version the server only reads the file and serves it; the screen does not draw it yet** (drawing comes in a later version). **lightboard does not distribute a model file** (it is in neither the repository nor the image). Put a `.glb` on your machine and name its path in `LIGHTBOARD_MODEL_FILE` (in a container, mount the folder that holds the file read-only and give the path inside).
+
+- It is read once at start. Restart after replacing the file.
+- Only a regular file of up to 8 MiB is read. The server looks only at the header (the `glTF` magic and version 2) and does not check the contents. The text form (`.gltf`) is not read.
+- When it cannot be read, the start log gets one line that starts with `model=<path>:` and gives the reason (in Japanese), and the server keeps running. When it is read: `model=<path> bytes=<size>`.
+- The screen gets the bytes as they are, from `GET /api/model` (`Content-Type: model/gltf-binary`; like every `/api/` answer it is not cached, so the screen reads it again each time it opens). When unset or unreadable the answer is a 204 with no body (so that the screen's console shows no 404 where no model is used).
+- If the listen address is open beyond the host, anyone who can open the screen can download the model file as it is. Place only a model you may distribute.
+- Do not put a screenshot that shows the model in a public place (the manual, a pull request, an issue) until the model's owner says you may. The manual's screenshots are taken where no model is placed.
 
 The upstream versions each release needs are in the <span lang="ja">「上流」</span> (upstream) line of its section in the [CHANGELOG](https://github.com/uraitakahito/lightboard/blob/main/CHANGELOG.md) (Japanese).
 
