@@ -2545,25 +2545,28 @@ mod tests {
             .iter()
             .filter(|p| matches!(p.ground(), Ground::Shadow(_)));
         assert_eq!(shadows.count(), members.len() + map.plan.hubs.len() + 1);
-        // 段の板の影は、立体の影と違って遠くでも大きくしない（grow しない）。高い段ほど広く淡く（Director の段 350 で板の
-        // 0.7 × 2.17 倍）、それより大きくしない。
+        // 段の板の影は、立体の影と違って遠くでも大きくしない（grow しない）。影は板ごとに、自分の板の半径と高さで決まる:
+        // 板の半径 × 0.7 × (1 + 床からの高さ / 300)（高い段ほど広く淡く）。右の手前へ SLANT だけずれる。
         let cast: Vec<&Patch> = scene
             .patches
             .iter()
             .filter(|p| p.ground() == Ground::Shadow(false))
             .collect();
         assert_eq!(cast.len(), map.plan.hubs.len());
-        let widest = map
-            .plan
-            .hubs
-            .iter()
-            .map(|hub| map.plate(hub).1)
-            .fold(0.0, f32::max);
-        assert!(
-            cast.iter()
-                .all(|c| c.radius <= widest * 0.7 * (1.0 + 350.0 / 300.0) + 0.01),
-            "{cast:?}"
-        );
+        for hub in &map.plan.hubs {
+            let ([x, y, z], radius) = map.plate(hub);
+            let r = radius * 0.7 * (1.0 + (y - 1.0) / 300.0);
+            let found = cast.iter().find(|c| {
+                (c.at[0] - (x + r * SLANT)).abs() < 0.01 && (c.at[2] - (z + r * SLANT)).abs() < 0.01
+            });
+            let found = found.unwrap_or_else(|| panic!("{} の影が無い: {cast:?}", hub.project));
+            assert!(
+                (found.radius - r).abs() < 0.01,
+                "{} {} {r}",
+                hub.project,
+                found.radius
+            );
+        }
         // 床は 0。
         assert_eq!(scene.patches[0].at[1], 0.0);
     }
