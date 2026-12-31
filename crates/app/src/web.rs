@@ -10,9 +10,11 @@ use std::time::Duration;
 use wasm_bindgen::prelude::*;
 
 use crate::app::{AWAY, SAVED};
+use crate::board::prop::Decode;
 use crate::chooser::{self, Chooser};
 use crate::frame::PageFrame;
 use crate::live::{Live, hidden};
+use crate::model::SIDE;
 use crate::settings::{LANG_COOKIE, Tone};
 use crate::unread::SEEN;
 use crate::{App, Effect, Failure, Fetch, Lang, picture, scene, theme};
@@ -177,6 +179,16 @@ impl Shell {
                         .inspect_err(|error| log::warn!("{url} の図を読めない: {error:?}"))
                         .ok();
                     move |app: &mut App| app.pictured(&url, picture)
+                });
+                Ok(())
+            }
+            Effect::Decode(Decode { index, media, body }) => {
+                self.later(ctx, async move {
+                    let pixels = picture::pixels(&body, media, SIDE).await;
+                    let pixels = pixels
+                        .inspect_err(|error| log::warn!("モデルの絵 {index} を解けない: {error:?}"))
+                        .ok();
+                    move |app: &mut App| app.decoded(index, pixels)
                 });
                 Ok(())
             }

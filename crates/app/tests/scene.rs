@@ -6,7 +6,9 @@ use std::sync::{Arc, LazyLock};
 use std::task::{Context, Poll, Waker};
 
 use egui::{Color32, Pos2, Rect, vec2};
-use lightboard_app::model::{Model, Vertex};
+use lightboard_app::model::{
+    Kind, Material, Model, Paint, Part, Picture as Painting, Pixels, Vertex, Wrap,
+};
 use lightboard_app::scene::gpu::Gpu;
 use lightboard_app::scene::{
     Beam, Camera, Form, Frost, Ground, Ink, Mark, Patch, Prop, Scene, Sign, Solid, Spark, View,
@@ -108,7 +110,7 @@ fn draw_under(scene: &Scene, camera: &Camera, time: f32, frost: &Frost) -> Pictu
     let rect = Rect::from_min_size(Pos2::ZERO, vec2(width as f32, height as f32));
     let view = camera.view(rect);
     let mut gpu = Gpu::new(adapter, device, format);
-    gpu.place(device, scene);
+    gpu.place(device, queue, scene);
     let mut encoder = device.create_command_encoder(&Default::default());
     gpu.draw(device, queue, &mut encoder, &view, SIZE, time, frost);
     let onto = target.create_view(&Default::default());
@@ -398,7 +400,7 @@ fn 立体は_自分の下の板と影で暗くならない() {
 }
 
 /// 一辺 2 の立方体のモデル（真ん中が原点。面ごとに平らな向き）。
-fn cube() -> Arc<Model> {
+fn cube() -> Model {
     let mut model = Model {
         low: [-1.0; 3],
         high: [1.0; 3],
@@ -415,7 +417,12 @@ fn cube() -> Arc<Model> {
                 position[v] = b;
                 let mut normal = [0.0; 3];
                 normal[axis] = side;
-                Vertex { position, normal }
+                // 絵の座標は、手前の面で、左上が 0・右下が 1。
+                Vertex {
+                    position,
+                    normal,
+                    uv: [(a * side + 1.0) / 2.0, (1.0 - b) / 2.0],
+                }
             };
             let first = model.vertices.len() as u32;
             model.vertices.extend([
@@ -427,13 +434,18 @@ fn cube() -> Arc<Model> {
             model.indices.extend([0, 1, 2, 0, 2, 3].map(|i| first + i));
         }
     }
-    Arc::new(model)
+    model.parts.push(Part {
+        first: 0,
+        count: model.indices.len() as u32,
+        material: None,
+    });
+    model
 }
 
 /// 真ん中が `[x, 0, z]` に来る、一辺 `size` の立方体の置物。
 fn prop(x: f32, z: f32, size: f32, power: f32) -> Option<Prop> {
     Some(Prop {
-        model: cube(),
+        model: Arc::new(cube()),
         at: [x, -size / 2.0, z],
         size,
         ink: ink(power),
@@ -516,4 +528,140 @@ fn 置物は_立体と同じ側から照らされ_目を回すと向きが変わ
     for (a, b) in ball_turned.into_iter().zip(ball) {
         assert!(a.abs_diff(b) <= 8, "回した球 {ball_turned:?}・球 {ball:?}");
     }
+}
+
+/// つやの無い白。
+const PAPER: Material = Material {
+    base: [1.0; 4],
+    metallic: 0.0,
+    roughness: 1.0,
+    glow: [0.0; 3],
+    cutoff: None,
+    bump: 1.0,
+    paints: [None; 4],
+};
+
+/// `slot` 番目に、横 2 × 縦 1 の絵を貼る。
+fn painted(material: Material, slot: usize, texels: [[u8; 4]; 2]) -> (Material, Vec<Painting>) {
+    let mut material = material;
+    material.paints[slot] = Some(Paint {
+        picture: 0,
+        wrap: [Wrap::Edge; 2],
+    });
+    let picture = Painting {
+        image: 0,
+        kind: match slot {
+            0 if material.cutoff.is_some() => Kind::Cutout,
+            0 | 3 => Kind::Color,
+            _ => Kind::Value,
+        },
+        media: "image/png",
+        bytes: Arc::default(),
+        pixels: Some(Pixels {
+            size: [2, 1],
+            rgba: texels.concat(),
+        }),
+    };
+    (material, vec![picture])
+}
+
+/// 図の真ん中に据えた、一辺 200 の立方体を正面から描く。
+fn skinned((material, pictures): (Material, Vec<Painting>)) -> Picture {
+    let mut model = cube();
+    model.parts[0].material = Some(material);
+    model.pictures = pictures;
+    let scene = Scene {
+        prop: Some(Prop {
+            model: Arc::new(model),
+            at: [0.0, -100.0, -100.0],
+            size: 200.0,
+            ink: ink(1.0),
+        }),
+        ..Scene::default()
+    };
+    draw(&scene, &CAMERA, 0.0)
+}
+
+/// 正面の面の、左の方と右の方の色。
+fn halves(picture: &Picture) -> [[u8; 3]; 2] {
+    [-70.0, 70.0].map(|x| picture.at(picture.view.place([x, 0.0, 0.0]).unwrap()))
+}
+
+#[test]
+fn 材質の地の色と絵が_面に写る() {
+    let red = Material {
+        base: [0.4, 0.0, 0.0, 1.0],
+        ..PAPER
+    };
+    for [r, g, b] in halves(&skinned((red, Vec::new()))) {
+        assert!(r > g + 60 && r > b + 60, "赤でない: {r} {g} {b}");
+    }
+    // 左が赤・右が青の絵。
+    let texels = [[160, 0, 0, 255], [0, 0, 160, 255]];
+    let [left, right] = halves(&skinned(painted(PAPER, 0, texels)));
+    assert!(left[0] > left[2] + 60, "左が赤でない: {left:?}");
+    assert!(right[2] > right[0] + 60, "右が青でない: {right:?}");
+}
+
+#[test]
+fn 薄い所は切り抜かれ_後ろの地が見える() {
+    let cut = Material {
+        cutoff: Some(0.5),
+        ..PAPER
+    };
+    let texels = [[255, 255, 255, 255], [255, 255, 255, 0]];
+    let sum = |[r, g, b]: [u8; 3]| u32::from(r) + u32::from(g) + u32::from(b);
+    let [left, right] = halves(&skinned(painted(cut, 0, texels))).map(sum);
+    // 切り抜いた所からは、奥の面（内側）も同じ所が切り抜かれているので、地が見える。
+    assert!(left > right + 150, "左 {left}・右 {right}");
+    // 境が無ければ、濃さは見ない。
+    let [left, right] = halves(&skinned(painted(PAPER, 0, texels))).map(sum);
+    assert!(left.abs_diff(right) <= 20, "左 {left}・右 {right}");
+}
+
+#[test]
+fn 光る色は_まわりへ滲む() {
+    let dark = Material {
+        base: [0.0, 0.0, 0.0, 1.0],
+        ..PAPER
+    };
+    let lamp = Material {
+        glow: [4.0, 4.0, 4.0],
+        ..dark.clone()
+    };
+    // 立方体の外（右の縁から少し離れた所）の明るさ。
+    let out = |material| skinned((material, Vec::new())).light([118.0, 0.0, 0.0], [0.0; 2]);
+    let (off, on) = (out(dark), out(lamp));
+    assert!(on > off + 40, "光らない {off}・光る {on}");
+}
+
+#[test]
+fn 凹凸の絵は_右を向くと暗く_上を向くと明るい() {
+    // 光は、画面の左上の手前から。絵の赤は右、緑は上への傾き。
+    let at = |texel: [u8; 4]| {
+        let picture = skinned(painted(PAPER, 2, [texel; 2]));
+        picture.light([30.0, 30.0, 0.0], [0.0; 2])
+    };
+    let flat = at([128, 128, 255, 255]);
+    let (right, left) = (at([218, 128, 218, 255]), at([38, 128, 218, 255]));
+    let (up, down) = (at([128, 218, 218, 255]), at([128, 38, 218, 255]));
+    assert!(left > right + 40, "左 {left}・右 {right}");
+    assert!(up > down + 40, "上 {up}・下 {down}");
+    assert!(
+        right < flat && down < flat,
+        "平ら {flat}・右 {right}・下 {down}"
+    );
+}
+
+#[test]
+fn 粗さと金属の絵は_緑が粗さ_青が金属() {
+    // 金属では、地の色に向きの光の当たる所（つやでない方）が無くなり、正面の面は暗くなる。
+    let metal = Material {
+        metallic: 1.0,
+        ..PAPER
+    };
+    let texels = [[0, 255, 0, 255], [0, 255, 255, 255]];
+    let sum = |[r, g, b]: [u8; 3]| u32::from(r) + u32::from(g) + u32::from(b);
+    let [plain, metal] = halves(&skinned(painted(metal, 1, texels))).map(sum);
+    assert!(plain > metal + 30, "金属でない {plain}・金属 {metal}");
 }

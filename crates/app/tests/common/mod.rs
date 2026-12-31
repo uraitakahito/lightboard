@@ -84,11 +84,37 @@ pub fn answer_fetch_with(app: &mut App, url: &str, answer: Result<Vec<u8>, Failu
 
 /// 三角 1 つのモデル（`.glb`。code で作る）。`extra` は、JSON の根に足す物。
 pub fn tiny_glb(extra: &serde_json::Value) -> Vec<u8> {
-    let bin: Vec<u8> = [[0.0f32, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]
+    glb_of(extra, &[])
+}
+
+/// 三角 1 つに、絵 `image` を地の色と粗さに貼ったモデル。
+pub fn painted_glb(image: &[u8]) -> Vec<u8> {
+    let extra = serde_json::json!({
+        "meshes": [{"primitives": [{"attributes": {"POSITION": 0, "TEXCOORD_0": 1}, "material": 0}]}],
+        "materials": [{"pbrMetallicRoughness": {
+            "baseColorTexture": {"index": 0},
+            "metallicRoughnessTexture": {"index": 0},
+        }}],
+        "textures": [{"source": 0}],
+        "images": [{"bufferView": 1, "mimeType": "image/png"}],
+    });
+    glb_of(&extra, image)
+}
+
+/// 位置 3 つと、その後ろに `image` を並べたモデル。
+fn glb_of(extra: &serde_json::Value, image: &[u8]) -> Vec<u8> {
+    let mut bin: Vec<u8> = [[0.0f32, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]
         .iter()
         .flatten()
         .flat_map(|v| v.to_le_bytes())
         .collect();
+    let shape = bin.len();
+    bin.extend(image);
+    let mut views = vec![serde_json::json!({"buffer": 0, "byteOffset": 0, "byteLength": shape})];
+    if !image.is_empty() {
+        views
+            .push(serde_json::json!({"buffer": 0, "byteOffset": shape, "byteLength": image.len()}));
+    }
     let mut root = serde_json::json!({
         "asset": {"version": "2.0"},
         "scene": 0,
@@ -96,13 +122,16 @@ pub fn tiny_glb(extra: &serde_json::Value) -> Vec<u8> {
         "nodes": [{"mesh": 0}],
         "meshes": [{"primitives": [{"attributes": {"POSITION": 0}}]}],
         "buffers": [{"byteLength": bin.len()}],
-        "bufferViews": [{"buffer": 0, "byteOffset": 0, "byteLength": bin.len()}],
+        "bufferViews": views,
         "accessors": [{"bufferView": 0, "componentType": 5126, "type": "VEC3", "count": 3,
-            "min": [0.0, 0.0, 0.0], "max": [1.0, 1.0, 0.0]}],
+            "min": [0.0, 0.0, 0.0], "max": [1.0, 1.0, 0.0]},
+            // 絵の座標（位置と同じ byte を、2 つずつ読む）。
+            {"bufferView": 0, "componentType": 5126, "type": "VEC2", "count": 3}],
     });
     for (key, value) in extra.as_object().unwrap() {
         root[key] = value.clone();
     }
+    bin.resize(bin.len().next_multiple_of(4), 0);
     let mut text = root.to_string().into_bytes();
     text.resize(text.len().next_multiple_of(4), b' ');
     let total = 12 + 8 + text.len() + 8 + bin.len();

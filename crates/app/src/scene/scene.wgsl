@@ -184,24 +184,124 @@ fn solid_fs(i: Solid) -> @location(0) vec4<f32> {
 
 // ---- 置物（読んだモデル） ----
 
+struct Skin {
+    base: vec4<f32>,
+    // 光る色と、切り抜きの境（0 なら切り抜かない）。
+    glow: vec4<f32>,
+    // 金属・粗さ・凹凸の強さ・材質が無ければ 1。
+    more: vec4<f32>,
+};
+@group(1) @binding(0) var<uniform> skin: Skin;
+@group(1) @binding(1) var base_map: texture_2d<f32>;
+@group(1) @binding(2) var base_read: sampler;
+// 緑が粗さ、青が金属。
+@group(1) @binding(3) var rough_map: texture_2d<f32>;
+@group(1) @binding(4) var rough_read: sampler;
+@group(1) @binding(5) var bump_map: texture_2d<f32>;
+@group(1) @binding(6) var bump_read: sampler;
+@group(1) @binding(7) var glow_map: texture_2d<f32>;
+@group(1) @binding(8) var glow_read: sampler;
+
+struct Posed {
+    @builtin(position) pos: vec4<f32>,
+    // 面の向きと、目への向き（目の場: 画面の右・上・手前。目への向きの長さは、目までの距離）。
+    @location(0) normal: vec3<f32>,
+    @location(1) toward: vec3<f32>,
+    @location(2) uv: vec2<f32>,
+    // 材質の無い形の色。
+    @location(3) ink: vec3<f32>,
+};
+
+// 図の向きを、目の場（画面の右・上・手前）へ写す。
+fn seen(v: vec3<f32>) -> vec3<f32> {
+    return vec3<f32>(dot(v, u.right.xyz), dot(v, u.up.xyz), dot(v, u.back.xyz));
+}
+
 @vertex
-fn model_vs(@location(0) position: vec3<f32>, @location(1) normal: vec3<f32>, @location(2) at: vec4<f32>,
-            @location(3) pivot: vec4<f32>, @location(4) color: vec4<f32>, @location(5) power: f32) -> Solid {
+fn model_vs(@location(0) position: vec3<f32>, @location(1) normal: vec3<f32>, @location(6) uv: vec2<f32>,
+            @location(2) at: vec4<f32>, @location(3) pivot: vec4<f32>, @location(4) color: vec4<f32>,
+            @location(5) power: f32) -> Posed {
     // 図の座標に据える（立体と違い、目に合わせて回さず、遠くでも大きくしない）。
-    var out: Solid;
-    out.pos = u.clip * vec4<f32>(at.xyz + (position - pivot.xyz) * at.w, 1.0);
-    // 光は立体と同じく目の場で当てるので、面の向きを、画面の右・上・手前へ写す。
-    out.normal = vec3<f32>(dot(normal, u.right.xyz), dot(normal, u.up.xyz), dot(normal, u.back.xyz));
+    let world = at.xyz + (position - pivot.xyz) * at.w;
+    var out: Posed;
+    out.pos = u.clip * vec4<f32>(world, 1.0);
+    // 光は立体と同じく目の場で当てる。
+    out.normal = seen(normal);
+    out.toward = seen(u.eye.xyz - world);
+    out.uv = uv;
     out.ink = linear(color.rgb) * power * color.a;
     return out;
 }
 
+// 凹凸の絵の向き `bump` を、面の向き `n` のまわりに写す。絵の横と縦の向きは、隣の画素との差から求める（接線を file から
+// 読まない）。`across`・`down` は、目の場の位置の、画面の横と縦の差。`du`・`dv` は、絵の座標の差。
+fn bumped(n: vec3<f32>, bump: vec3<f32>, across: vec3<f32>, down: vec3<f32>, du: vec2<f32>, dv: vec2<f32>) -> vec3<f32> {
+    let a = cross(down, n);
+    let b = cross(n, across);
+    // 画面の縦の差は、GPU の種類（WebGPU と WebGL）で正負が逆になる。面との向きで揃える。
+    let turn = select(-1.0, 1.0, dot(cross(across, down), n) > 0.0);
+    let t = (a * du.x + b * dv.x) * turn;
+    // 絵の座標は下が +、凹凸の絵は上が + なので、縦は返す。
+    let v = -(a * du.y + b * dv.y) * turn;
+    let long = max(dot(t, t), dot(v, v));
+    let mapped = (t * bump.x + v * bump.y) * inverseSqrt(max(long, 1e-30)) + n * bump.z;
+    // 絵の座標が動かない所（向きが決まらない）では、面の向きのまま。
+    return select(n, normalize(mapped), long > 1e-24 && dot(mapped, mapped) > 1e-12);
+}
+
 @fragment
-fn model_fs(i: Solid, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+fn model_fs(i: Posed, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+    // 絵を読むのと、隣との差を取るのは、枝分かれより先（枝の中では、隣の画素が同じ所を通るとは限らない）。
+    let painted = textureSample(base_map, base_read, i.uv);
+    let rough_metal = textureSample(rough_map, rough_read, i.uv);
+    let bump = textureSample(bump_map, bump_read, i.uv).xyz * 2.0 - 1.0;
+    let glow = textureSample(glow_map, glow_read, i.uv);
+    let across = -dpdx(i.toward);
+    let down = -dpdy(i.toward);
+    let du = dpdx(i.uv);
+    let dv = dpdy(i.uv);
+
     // 裏から見える面（閉じていない形）は、向きを返して照らす。長さの無い向きは、目を向いた面とする。
-    let n = i.normal * select(-1.0, 1.0, front);
-    let facing = select(vec3<f32>(0.0, 0.0, 1.0), normalize(n), dot(n, n) > 1e-12);
-    return vec4<f32>(i.ink * shade(facing), 1.0);
+    let side = i.normal * select(-1.0, 1.0, front);
+    var n = select(vec3<f32>(0.0, 0.0, 1.0), normalize(side), dot(side, side) > 1e-12);
+    // 材質の無い形は、立体と同じ照らし方の 1 色。
+    if (skin.more.w > 0.5) {
+        return vec4<f32>(i.ink * shade(n), 1.0);
+    }
+    let alpha = painted.a * skin.base.a;
+    if (alpha < skin.glow.w) {
+        discard;
+    }
+    if (skin.more.z != 0.0) {
+        n = bumped(n, vec3<f32>(bump.xy * skin.more.z, bump.z), across, down, du, dv);
+    }
+    // 切り抜く色の絵は、濃さを掛けた色で置いてある。ほかの色の絵の濃さは 1（scene/skin.rs）。
+    let base = skin.base.rgb * painted.rgb / max(painted.a, 1e-3);
+    let metal = skin.more.x * rough_metal.b;
+    let rough = max(skin.more.y * rough_metal.g, 0.08);
+    let light = skin.glow.rgb * glow.rgb;
+    return vec4<f32>(lit(n, normalize(i.toward), base, metal, rough) + light, 1.0);
+}
+
+// 金属と粗さの材質の明るさ（目の場）。光の向きと強さは shade と同じ。つやは glTF の決まる式（GGX・Smith・Schlick）。
+fn lit(n: vec3<f32>, v: vec3<f32>, base: vec3<f32>, metal: f32, rough: f32) -> vec3<f32> {
+    let l = normalize(vec3<f32>(-0.45, 0.75, 0.55));
+    let h = normalize(l + v);
+    let nl = max(dot(n, l), 0.0);
+    let nv = max(dot(n, v), 1e-3);
+    let nh = max(dot(n, h), 0.0);
+    let diffuse = base * (1.0 - metal);
+    let mirror = mix(vec3<f32>(0.04), base, metal);
+    let a = rough * rough;
+    let a2 = a * a;
+    let d = nh * nh * (a2 - 1.0) + 1.0;
+    let spread = a2 / (d * d);
+    let hidden = 0.5 / max(nl * sqrt(nv * nv * (1.0 - a2) + a2) + nv * sqrt(nl * nl * (1.0 - a2) + a2), 1e-4);
+    let edge = mirror + (1.0 - mirror) * pow(1.0 - clamp(dot(v, h), 0.0, 1.0), 5.0);
+    // 光の点が小さく鋭い時に、明るさに限りを付ける（1 画素だけの強い光が、滲みでちらつかない）。
+    let gloss = min(spread * hidden * edge * nl, vec3<f32>(6.0));
+    let rim = pow(1.0 - clamp(n.z, 0.0, 1.0), 3.0);
+    return (diffuse + mirror) * (0.22 + 0.5 * rim) + 0.95 * (diffuse * nl + gloss);
 }
 
 // ---- 札 ----

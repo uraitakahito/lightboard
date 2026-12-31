@@ -58,7 +58,7 @@ impl egui_wgpu::CallbackTrait for Frame {
         if let Some(held) = resources.get_mut::<Held>() {
             let same = |scene: &Arc<Scene>| Arc::ptr_eq(scene, &self.scene);
             if !held.scene.as_ref().is_some_and(same) {
-                held.gpu.place(device, &self.scene);
+                held.gpu.place(device, queue, &self.scene);
                 held.scene = Some(self.scene.clone());
             }
             // egui が写す先と同じ丸め方で、1 画素もずらさない。

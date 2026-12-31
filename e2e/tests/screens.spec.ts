@@ -233,7 +233,7 @@ test('現況の図は、設定で置いたモデルを読んで、置物とし�
   const response = await answer;
   expect(response.status()).toBe(200);
   expect(response.headers()['content-type']).toBe('model/gltf-binary');
-  // 画面が中身を読めた（読めなければ unread。置物の shader が組めなければ、console に誤りが出る）。
+  // 画面が中身を読み、絵も解けた（読めなければ unread、絵を解けなければ partial。置物の shader が組めなければ、console に誤りが出る）。
   await expectState(page, 'model', 'ready');
   await painted(page);
   await painted(page);

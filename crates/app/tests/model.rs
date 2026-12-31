@@ -1,5 +1,7 @@
 //! モデル（`.glb`）を読む所（`lightboard_app::model`）。code で作った小さい `.glb` だけで調べる（本物のモデルは使わない）。
-use lightboard_app::model::{Limits, Model, Skipped, Unread, read, read_with};
+use lightboard_app::model::{
+    Kind, Limits, Material, Model, Paint, Pixels, Skipped, Unread, Wrap, read, read_with,
+};
 use serde_json::{Value, json};
 
 /// JSON と BIN の塊から `.glb` を作る（塊は 4 byte の境に詰める）。
@@ -87,6 +89,43 @@ impl Bin {
 
 const TRIANGLE: [[f32; 3]; 3] = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
 const UP: [[f32; 3]; 3] = [[0.0, 0.0, 1.0]; 3];
+
+/// PNG の頭だけの byte（解くのはブラウザなので、ここでは頭しか見ない）。
+const PNG: &[u8] = b"\x89PNG\r\n\x1a\nabcd";
+
+/// 絵の座標つきの三角 1 つに、材質 `material` と、絵 `image` を 1 枚付けた物。
+fn dressed(material: Value, image: Option<&[u8]>, extra: Value) -> Vec<u8> {
+    let mut bin = Bin::default();
+    let (p, n) = (bin.vec3(&TRIANGLE), bin.vec3(&UP));
+    let uvs: Vec<u8> = [[0.0f32, 1.0], [1.0, 1.0], [0.0, 0.0]]
+        .iter()
+        .flatten()
+        .flat_map(|v| v.to_le_bytes())
+        .collect();
+    let t = bin.push(&uvs, 5126, "VEC2", 3);
+    let mut root = json!({"materials": [material]});
+    if let Some(image) = image {
+        bin.push(image, 5121, "SCALAR", image.len());
+        let view = bin.views.len() - 1;
+        root["images"] = json!([{"bufferView": view, "mimeType": "image/png"}]);
+        root["samplers"] = json!([{"wrapS": 33071, "wrapT": 33648}]);
+        root["textures"] = json!([{"source": 0, "sampler": 0}]);
+    }
+    for (key, value) in extra.as_object().unwrap() {
+        root[key] = value.clone();
+    }
+    let attributes = json!({"POSITION": p, "NORMAL": n, "TEXCOORD_0": t});
+    bin.glb_with(
+        json!([{"primitives": [{"attributes": attributes, "material": 0}]}]),
+        json!([{"mesh": 0}]),
+        json!([0]),
+        root,
+    )
+}
+
+fn material(model: &Model) -> &Material {
+    model.parts[0].material.as_ref().unwrap()
+}
 
 /// 三角 1 つ（面の向き・番号つき）の mesh を 1 つ持つ `.glb`。
 fn triangle() -> Vec<u8> {
@@ -371,6 +410,8 @@ fn 三角の数の限りを越える形は_読まない() {
             bytes: 8 * 1024 * 1024,
             triangles: 50_000,
             values: 8_000_000,
+            parts: 256,
+            pictures: 16,
         }
     );
     assert_eq!(read(&bytes).unwrap().triangles(), 5);
@@ -481,4 +522,176 @@ fn 大きすぎる物_glb_でない物_壊れた物は_断る() {
 #[test]
 fn 読んだ物は_既定の_model_と比べられる() {
     assert_ne!(read(&triangle()).unwrap(), Model::default());
+}
+
+#[test]
+fn 材質と_絵の座標と_絵の_byte_を読む() {
+    let bytes = dressed(
+        json!({
+            "pbrMetallicRoughness": {
+                "baseColorFactor": [0.5, 0.25, 1.0, 1.0],
+                "baseColorTexture": {"index": 0},
+                "metallicRoughnessTexture": {"index": 0},
+                "metallicFactor": 0.6,
+                "roughnessFactor": 0.35,
+            },
+            "emissiveFactor": [1.0, 0.5, 0.0],
+            "extensions": {"KHR_materials_emissive_strength": {"emissiveStrength": 4.0}},
+            "alphaMode": "MASK",
+        }),
+        Some(PNG),
+        json!({"extensionsUsed": ["KHR_materials_emissive_strength"]}),
+    );
+    let model = read(&bytes).unwrap();
+    assert_eq!(model.skipped, []);
+    assert_eq!(model.vertices[0].uv, [0.0, 1.0]);
+    assert_eq!((model.parts[0].first, model.parts[0].count), (0, 3));
+    let read = material(&model);
+    assert_eq!(read.base, [0.5, 0.25, 1.0, 1.0]);
+    assert_eq!((read.metallic, read.roughness), (0.6, 0.35));
+    assert_eq!(read.glow, [4.0, 2.0, 0.0]);
+    assert_eq!(read.cutoff, Some(0.5));
+    // 同じ絵でも、色として使う物と値として使う物は、分けて持つ。
+    let wrap = [Wrap::Edge, Wrap::Mirror];
+    let paint = |picture| Some(Paint { picture, wrap });
+    assert_eq!(read.paints, [paint(0), paint(1), None, None]);
+    let pictures: Vec<_> = model.pictures.iter().map(|p| (p.image, p.kind)).collect();
+    assert_eq!(pictures, [(0, Kind::Cutout), (0, Kind::Value)]);
+    for picture in &model.pictures {
+        assert_eq!(picture.media, "image/png");
+        assert_eq!(picture.bytes.as_slice(), PNG);
+        assert_eq!(picture.pixels, None);
+    }
+}
+
+#[test]
+fn 値の大きすぎる光は_限りに収まり_数でない値にならない() {
+    let bytes = dressed(
+        json!({
+            "emissiveFactor": [1.0, 0.0, 0.0],
+            "extensions": {"KHR_materials_emissive_strength": {"emissiveStrength": 1e39}},
+        }),
+        None,
+        json!({"extensionsUsed": ["KHR_materials_emissive_strength"]}),
+    );
+    assert_eq!(material(&read(&bytes).unwrap()).glow, [64.0, 0.0, 0.0]);
+}
+
+#[test]
+fn 使えない絵と材質は_落ちずに訳を残す() {
+    let paint = json!({"pbrMetallicRoughness": {"baseColorTexture": {"index": 0}}});
+    let check = |material: &Value, image: &[u8], extra: Value, why: Skipped| {
+        let model = read(&dressed(material.clone(), Some(image), extra)).unwrap();
+        assert_eq!(model.skipped, [why]);
+        assert_eq!(model.triangles(), 1);
+        assert_eq!(model.parts[0].material.as_ref().unwrap().paints, [None; 4]);
+        assert_eq!(model.pictures, []);
+    };
+    // PNG でも JPEG でもない。
+    check(&paint, b"GIF89a..", json!({}), Skipped::Undecoded(0));
+    // 外の file を指す。形の名も byte の並びも無い（crate の読み口は、ここで panic する）。
+    let images = |image: Value| json!({"images": [image]});
+    let outside = images(json!({"uri": "skin.png"}));
+    check(&paint, PNG, outside, Skipped::Picture(0));
+    check(&paint, PNG, images(json!({})), Skipped::Picture(0));
+    // 2 つ目の絵の座標を使う。
+    let second = json!({"pbrMetallicRoughness": {"baseColorTexture": {"index": 0, "texCoord": 1}}});
+    check(&second, PNG, json!({}), Skipped::Coordinates(0));
+    // 形の名（mimeType）の無い絵は、byte の頭で見分けて使う。
+    let nameless = dressed(paint, Some(PNG), images(json!({"bufferView": 3})));
+    let model = read(&nameless).unwrap();
+    assert_eq!((model.skipped.len(), model.pictures.len()), (0, 1));
+    // 半透明は、切り抜きにする。知らない拡張は、名を残す。
+    let bytes = dressed(
+        json!({"alphaMode": "BLEND"}),
+        None,
+        json!({"extensionsUsed": ["KHR_texture_transform"]}),
+    );
+    let model = read(&bytes).unwrap();
+    assert_eq!(material(&model).cutoff, Some(0.5));
+    let extension = Skipped::Extension("KHR_texture_transform".to_owned());
+    assert_eq!(model.skipped, [extension, Skipped::Blend(0)]);
+}
+
+#[test]
+fn 同じ材質の形はまとめ_部分と絵の数の限りを越えたら読まない() {
+    let mut bin = Bin::default();
+    let p = bin.vec3(&TRIANGLE);
+    let shape = |material: Value| {
+        let mut shape = json!({"attributes": {"POSITION": p}});
+        if !material.is_null() {
+            shape["material"] = material;
+        }
+        json!({"primitives": [shape]})
+    };
+    let meshes = json!([
+        shape(json!(0)),
+        shape(json!(0)),
+        shape(json!(1)),
+        shape(json!(null))
+    ]);
+    let nodes: Vec<Value> = (0..4).map(|mesh| json!({"mesh": mesh})).collect();
+    let materials = json!({"materials": [
+        {"pbrMetallicRoughness": {"metallicFactor": 0.0}},
+        {"pbrMetallicRoughness": {"metallicFactor": 1.0}},
+    ]});
+    let bytes = bin.glb_with(meshes, json!(nodes), json!([0, 1, 2, 3]), materials);
+    let ranges = |model: &Model| -> Vec<(u32, u32)> {
+        model.parts.iter().map(|p| (p.first, p.count)).collect()
+    };
+    let model = read(&bytes).unwrap();
+    assert_eq!(ranges(&model), [(0, 6), (6, 3), (9, 3)]);
+    assert_eq!(model.parts[2].material, None);
+    let limits = Limits {
+        parts: 2,
+        ..Limits::default()
+    };
+    let model = read_with(&bytes, limits).unwrap();
+    assert_eq!(ranges(&model), [(0, 6), (6, 3)]);
+    assert_eq!(model.skipped, [Skipped::Parts(3)]);
+
+    let paint = json!({"pbrMetallicRoughness": {"baseColorTexture": {"index": 0}}});
+    let limits = Limits {
+        pictures: 0,
+        ..Limits::default()
+    };
+    let model = read_with(&dressed(paint, Some(PNG), json!({})), limits).unwrap();
+    assert_eq!(model.skipped, [Skipped::Pictures(0)]);
+}
+
+#[test]
+fn 解いた絵を受け_解けない絵は貼らずに訳を残す() {
+    let paint = json!({"pbrMetallicRoughness": {"baseColorTexture": {"index": 0}}});
+    let model = read(&dressed(paint, Some(PNG), json!({}))).unwrap();
+    let pixels = |size: [u32; 2], bytes| Pixels {
+        size,
+        rgba: vec![0; bytes],
+    };
+    let mut good = model.clone();
+    good.decoded(0, Some(pixels([2, 3], 24)));
+    assert_eq!(good.pictures[0].pixels, Some(pixels([2, 3], 24)));
+    assert!(good.pictures[0].bytes.is_empty() && good.skipped.is_empty());
+    assert!(material(&good).paints[0].is_some());
+    // 解けない・数が合わない・大きすぎる・空。
+    for wrong in [
+        None,
+        Some(pixels([2, 3], 23)),
+        Some(pixels([1025, 1], 4100)),
+        Some(pixels([0, 0], 0)),
+    ] {
+        let mut model = model.clone();
+        model.decoded(0, wrong);
+        assert_eq!(model.pictures[0].pixels, None);
+        assert_eq!(material(&model).paints, [None; 4]);
+        assert_eq!(model.skipped, [Skipped::Undecoded(0)]);
+    }
+}
+
+#[test]
+fn 囲む箱の幅が溢れるモデルは_読まない() {
+    let mut bin = Bin::default();
+    let p = bin.vec3(&[[-3e38, 0.0, 0.0], [3e38, 0.0, 0.0], [0.0, 1.0, 0.0]]);
+    let mesh = json!([{"primitives": [{"attributes": {"POSITION": p}}]}]);
+    let read = read(&bin.glb(mesh, json!([{"mesh": 0}])));
+    assert!(matches!(read, Err(Unread::Broken(_))), "{read:?}");
 }

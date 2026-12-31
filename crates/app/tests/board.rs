@@ -2250,7 +2250,7 @@ fn 置物のモデルは_1_度だけ読み_読めない時と一部を読まな�
     // 絵が外の file を指す物: 形は描き、読まなかった事を出す。
     let partial = common::tiny_glb(&serde_json::json!({"images": [{"uri": "skin.png"}]}));
     let harness = with_model(Ok(partial));
-    assert_eq!(harness.state().status()["model"], "ready");
+    assert_eq!(harness.state().status()["model"], "partial");
     assert_eq!(notes(&harness), [0, 1]);
     // みな読めた物: 札は無い。読み直しても、モデルは頼み直さない。
     let mut harness = with_model(Ok(common::tiny_glb(&serde_json::json!({}))));

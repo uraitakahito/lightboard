@@ -37,26 +37,51 @@ function upstream(name: string) {
     reuseExistingServer: false,
   };
 }
-/** 四面体の .glb（位置と番号だけ。面の向きは画面が計算する）を作って置き、その path を返す。 */
+/** 2 × 2 の PNG（赤・緑・青・透けた白）。 */
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAE0lEQVR42mP4z8DwHwyBNAgwAABIyQj4xTT9BQAAAABJRU5ErkJggg==',
+  'base64',
+);
+
+/** 四面体の .glb（位置と絵の座標と番号。面の向きは画面が計算する）に、材質と絵を付けて置き、その path を返す。 */
 function model(): string {
   const positions = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1]);
   // どの面も、外から見て反時計回り。
   const indices = new Uint16Array([0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3]);
-  const bin = Buffer.concat([Buffer.from(positions.buffer), Buffer.from(indices.buffer)]);
+  const uvs = new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]);
+  const parts = [positions, uvs, indices].map((part) => Buffer.from(part.buffer));
+  const shape = Buffer.concat(parts);
+  const bin = Buffer.concat([shape, PNG, Buffer.alloc((4 - (PNG.length % 4)) % 4)]);
+  const [first, second] = [parts[0].length, parts[0].length + parts[1].length];
   const json = JSON.stringify({
     asset: { version: '2.0' },
     scene: 0,
     scenes: [{ nodes: [0] }],
     nodes: [{ mesh: 0 }],
-    meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 1 }] }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0, TEXCOORD_0: 1 }, indices: 2, material: 0 }] }],
+    // 地の色・金属と粗さ・凹凸・光る色と、切り抜きの道をみな通す。
+    materials: [
+      {
+        pbrMetallicRoughness: { baseColorTexture: { index: 0 }, metallicRoughnessTexture: { index: 0 } },
+        normalTexture: { index: 0 },
+        emissiveTexture: { index: 0 },
+        emissiveFactor: [0.1, 0.1, 0.1],
+        alphaMode: 'MASK',
+      },
+    ],
+    textures: [{ source: 0 }],
+    images: [{ bufferView: 3, mimeType: 'image/png' }],
     buffers: [{ byteLength: bin.length }],
     bufferViews: [
       { buffer: 0, byteOffset: 0, byteLength: positions.byteLength },
-      { buffer: 0, byteOffset: positions.byteLength, byteLength: indices.byteLength },
+      { buffer: 0, byteOffset: first, byteLength: uvs.byteLength },
+      { buffer: 0, byteOffset: second, byteLength: indices.byteLength },
+      { buffer: 0, byteOffset: shape.length, byteLength: PNG.length },
     ],
     accessors: [
       { bufferView: 0, componentType: 5126, type: 'VEC3', count: 4, min: [0, 0, 0], max: [1, 1, 1] },
-      { bufferView: 1, componentType: 5123, type: 'SCALAR', count: indices.length },
+      { bufferView: 1, componentType: 5126, type: 'VEC2', count: 4 },
+      { bufferView: 2, componentType: 5123, type: 'SCALAR', count: indices.length },
     ],
   });
   // 塊は 4 byte の境に詰める（JSON は空白で）。
