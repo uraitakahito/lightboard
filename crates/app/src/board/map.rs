@@ -2553,8 +2553,17 @@ mod tests {
             .filter(|p| p.ground() == Ground::Shadow(false))
             .collect();
         assert_eq!(cast.len(), map.plan.hubs.len());
-        let widest = map.plan.hubs.iter().map(|hub| map.plate(hub).1).fold(0.0, f32::max);
-        assert!(cast.iter().all(|c| c.radius <= widest * 0.7 * (1.0 + 350.0 / 300.0) + 0.01), "{cast:?}");
+        let widest = map
+            .plan
+            .hubs
+            .iter()
+            .map(|hub| map.plate(hub).1)
+            .fold(0.0, f32::max);
+        assert!(
+            cast.iter()
+                .all(|c| c.radius <= widest * 0.7 * (1.0 + 350.0 / 300.0) + 0.01),
+            "{cast:?}"
+        );
         // 床は 0。
         assert_eq!(scene.patches[0].at[1], 0.0);
     }
@@ -2569,14 +2578,21 @@ mod tests {
         let [x, _, z] = map.plan.person;
         let found = drops(&scene);
         assert_eq!(found.len(), 1 + map.plan.hubs.len(), "{found:?}");
-        let ceo = found.iter().find(|(_, to)| (to[0], to[2]) == (x, z)).unwrap();
+        let ceo = found
+            .iter()
+            .find(|(_, to)| (to[0], to[2]) == (x, z))
+            .unwrap();
         assert_eq!(ceo.1[1], 0.0);
         assert!(
             ceo.0[1] < map.plan.person[1],
             "CEO の点から引くと、CEO へ結ぶ線に数えられる"
         );
         for hub in &map.plan.hubs {
-            assert!(found.iter().any(|(_, to)| *to == hub.base), "{}", hub.project);
+            assert!(
+                found.iter().any(|(_, to)| *to == hub.base),
+                "{}",
+                hub.project
+            );
         }
         // 組織の段: CEO の真下は Director（線がもう縦に通る）なので、CEO からは引かず、Director の段と班の輪から引く。
         let (members, board) = org_board();
@@ -2584,7 +2600,11 @@ mod tests {
         let boss = map.spot("w-hq-tpm").unwrap();
         let found = drops(&scene);
         assert_eq!(found.len(), map.plan.hubs.len(), "{found:?}");
-        assert!(found.iter().any(|(_, to)| (to[0], to[2]) == (boss[0], boss[2])));
+        assert!(
+            found
+                .iter()
+                .any(|(_, to)| (to[0], to[2]) == (boss[0], boss[2]))
+        );
         // 輪が 1 つで、TPM の真下に人が居れば引かない（班の輪は CEO の真下でなく手前に在り、CEO の垂線は引く）。
         let alone: Vec<Member> = members
             .iter()
@@ -2602,7 +2622,13 @@ mod tests {
         let (map, scene) = drawn(&alone, &board);
         assert_eq!(drops(&scene).len(), 2);
         let mut under = alone.clone();
-        let mut swe = member("w-garden-under", "software-engineer", "w-garden", None, None);
+        let mut swe = member(
+            "w-garden-under",
+            "software-engineer",
+            "w-garden",
+            None,
+            None,
+        );
         swe.address = Some("w-garden-under".to_owned());
         under.push(swe);
         let mut map = map;

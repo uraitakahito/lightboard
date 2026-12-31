@@ -152,7 +152,11 @@ pub fn plan(members: &[Member], turns: &[&Turn]) -> Plan {
                 radius,
                 rim,
                 reach: rim.max(reach_floor(radius)),
-                ring: if director { rim } else { lead_ring(leads.len()) },
+                ring: if director {
+                    rim
+                } else {
+                    lead_ring(leads.len())
+                },
                 open,
                 director,
                 leads,
@@ -195,7 +199,11 @@ pub fn plan(members: &[Member], turns: &[&Turn]) -> Plan {
     for hub in &hubs {
         place(hub, members, turns, &mut spots, &mut rises);
     }
-    let height = if directors > 0 { 3.0 * ABOVE } else { 2.0 * ABOVE };
+    let height = if directors > 0 {
+        3.0 * ABOVE
+    } else {
+        2.0 * ABOVE
+    };
     let person = [middle, height, 0.0];
     for (k, n) in beside.iter().enumerate() {
         spots[*n] = [middle + BESIDE + k as f32 * STEP, height, 0.0];
@@ -293,7 +301,11 @@ pub fn fan(reaches: &[f32], half: f32, arcs: usize) -> Vec<(f32, f32)> {
     }
     (0..n)
         .map(|k| {
-            let angle = if n > 1 { -FAN / 2.0 + step * k as f32 } else { 0.0 };
+            let angle = if n > 1 {
+                -FAN / 2.0 + step * k as f32
+            } else {
+                0.0
+            };
             (angle, inner + outer(k))
         })
         .collect()
@@ -520,7 +532,12 @@ mod tests {
     fn 層は床_0_tpm_175_director_350_ceo_525で_director_が居なければ_ceo_は_350() {
         let alone = plan(&teams(&[1, 2, 1]), &[]);
         assert_eq!(alone.floor(), Some(0.0));
-        assert!(alone.hubs.iter().all(|hub| hub.at[1] == 175.0 && hub.base[1] == 0.0));
+        assert!(
+            alone
+                .hubs
+                .iter()
+                .all(|hub| hub.at[1] == 175.0 && hub.base[1] == 0.0)
+        );
         assert_eq!(alone.person[1], 350.0);
         for island in alone.hubs.iter().flat_map(|hub| &hub.islands) {
             assert!(island.members.iter().all(|n| alone.spots[*n][1] == 0.0));
@@ -532,7 +549,12 @@ mod tests {
         let boss = both.hubs.iter().find(|hub| hub.director).unwrap();
         assert_eq!((boss.at[1], boss.base[1]), (350.0, 350.0));
         assert_eq!(both.person[1], 525.0);
-        assert!(both.hubs.iter().filter(|hub| !hub.director).all(|hub| hub.at[1] == 175.0));
+        assert!(
+            both.hubs
+                .iter()
+                .filter(|hub| !hub.director)
+                .all(|hub| hub.at[1] == 175.0)
+        );
 
         let mut only = Vec::new();
         director(&mut only, "z-org");
@@ -556,13 +578,25 @@ mod tests {
                 .iter()
                 .map(|hub| (hub.base[0] - pivot[0]).atan2(hub.base[2] - pivot[1]))
                 .collect();
-            assert!(teams.windows(2).all(|pair| pair[0].project < pair[1].project));
-            assert!(angles.windows(2).all(|pair| pair[0] < pair[1]), "{angles:?}");
+            assert!(
+                teams
+                    .windows(2)
+                    .all(|pair| pair[0].project < pair[1].project)
+            );
+            assert!(
+                angles.windows(2).all(|pair| pair[0] < pair[1]),
+                "{angles:?}"
+            );
             assert!((angles[0] + FAN / 2.0).abs() < 1e-4);
             assert!((angles[4] - FAN / 2.0).abs() < 1e-4);
             assert!(teams.iter().all(|hub| hub.base[2] > 0.0));
             // 要は CEO の真下で、Director の段の真ん中。
-            let bosses: Vec<f32> = plan.hubs.iter().filter(|h| h.director).map(|h| h.at[0]).collect();
+            let bosses: Vec<f32> = plan
+                .hubs
+                .iter()
+                .filter(|h| h.director)
+                .map(|h| h.at[0])
+                .collect();
             if let (Some(low), Some(high)) = (bosses.first(), bosses.last()) {
                 assert!(((low + high) / 2.0 - pivot[0]).abs() < 1e-3);
             }
@@ -603,8 +637,15 @@ mod tests {
                 };
                 let far = fan(&reaches, half, 1)[0].1;
                 // 1 縮めると、隣の縁が並べの間を割るか、要からの下限を割る。
-                let floor = reaches.iter().map(|r| half + r + BETWEEN).fold(0.0, f32::max);
-                let step = if reaches.len() > 1 { FAN / (reaches.len() - 1) as f32 } else { 0.0 };
+                let floor = reaches
+                    .iter()
+                    .map(|r| half + r + BETWEEN)
+                    .fold(0.0, f32::max);
+                let step = if reaches.len() > 1 {
+                    FAN / (reaches.len() - 1) as f32
+                } else {
+                    0.0
+                };
                 let tight = reaches.windows(2).any(|pair| {
                     2.0 * (far - 1.0) * (step / 2.0).sin() < pair[0] + pair[1] + BETWEEN
                 });
@@ -652,7 +693,10 @@ mod tests {
             let mut angles = slots(&vec![0; s], open);
             angles.sort_by(f32::total_cmp);
             let wedge = open / s as f32;
-            assert!(angles.iter().all(|a| a.abs() <= PI - wedge / 2.0 + 1e-4), "{s}");
+            assert!(
+                angles.iter().all(|a| a.abs() <= PI - wedge / 2.0 + 1e-4),
+                "{s}"
+            );
             // 隣の島の初めの人の間は、弧でも弦でも APART を割らない。
             for pair in angles.windows(2) {
                 let chord = 2.0 * radius * ((pair[1] - pair[0]) / 2.0).sin();
