@@ -29,6 +29,8 @@ nav-messages = メッセージ
 nav-tasks = 課題
 nav-pages = ページ
 nav-settings = 設定
+nav-members = メンバー { $count }
+nav-members-about = 今居るメンバーの数（現況の画面の時だけ）
 # 入り切りの部品の、状態の字。
 switch-on = オン
 switch-off = オフ
@@ -579,14 +581,10 @@ board-since = { $since } から
 # 現況の図で、組織の段が在る時に、段の板の右の縁に書く名。
 board-tier-director = Director の段
 board-tier-tpm = TPM の段
-board-members = メンバー
-board-hand = CEO の手待ち
 board-busy = 手を動かしている
 board-still = 止まって { $lasted }
 board-still-told = この状態になって { $lasted }
 board-still-unknown = 止まっている時間は分からない
-board-active = 最後に道具を呼んだ時刻: { $at }
-board-wait-none = 状態の記録が無い
 board-wait-work = 作業中
 board-wait-pm = CEO の答え待ち
 board-wait-tpm = TPM の答え待ち

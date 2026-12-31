@@ -1,10 +1,9 @@
 //! メンバーの待ちと、止まっている時間の、字と色。
-use egui::{Color32, Ui};
+use egui::Color32;
 use lightboard_core::board::{Member, Pace, Permit, Wait, WaitKind, permit_wait};
 
 use crate::i18n::{lasted, t, t_with};
 use crate::network::stage::Role;
-use crate::theme::colors;
 
 /// 長く止まっている印の色（図の地は、いつも暗い）。
 const STUCK: Color32 = Color32::from_rgb(255, 128, 112);
@@ -139,16 +138,6 @@ pub fn brief(
         }
     };
     Some((line, ink))
-}
-
-/// 一覧の、止まっている時間の色。
-pub fn ink(ui: &Ui, member: &Member) -> Color32 {
-    let colors = colors(ui);
-    match member.pace {
-        Pace::Stuck => colors.bad,
-        Pace::Busy => colors.good,
-        Pace::Quiet => colors.mute,
-    }
 }
 
 #[cfg(test)]
@@ -324,5 +313,31 @@ mod tests {
         crate::i18n::set(crate::i18n::Lang::Ja);
         assert_eq!(none, "0 to confirm · watering_…");
         assert_eq!(hand, "CEO to act · unlock_the_…");
+    }
+
+    #[test]
+    fn 止まっている時間は_手を動かしているか_道具の呼びか待ちの替えからの長さか_分からないと書く() {
+        // 図の点に指を重ねた欄が出す字（前は一覧の板の行も出していた。板を外した後は、ここで見る。AI-134）。
+        use lightboard_core::board::Still;
+        crate::i18n::set(crate::i18n::Lang::Ja);
+        const MINUTE: i64 = 60_000;
+        let now = 100 * MINUTE;
+        let mut someone = member(WaitKind::Work, "作業中: 柵を塗る");
+        someone.pace = Pace::Busy;
+        assert_eq!(still(&someone, now), "手を動かしている");
+        someone.pace = Pace::Quiet;
+        someone.still = Some(Still {
+            since: now - 20 * MINUTE,
+            told: false,
+        });
+        assert_eq!(still(&someone, now), "止まって 20 分");
+        // 道具の呼びの記録が無ければ、この状態になってからの長さだと分かるように。
+        someone.still = Some(Still {
+            since: now - 5 * MINUTE,
+            told: true,
+        });
+        assert_eq!(still(&someone, now), "この状態になって 5 分");
+        someone.still = None;
+        assert_eq!(still(&someone, now), "止まっている時間は分からない");
     }
 }

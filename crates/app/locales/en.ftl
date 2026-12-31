@@ -27,6 +27,8 @@ nav-messages = Messages
 nav-tasks = Tasks
 nav-pages = Pages
 nav-settings = Settings
+nav-members = Members { $count }
+nav-members-about = Members present now (on the Board screen only)
 # The state words of an on/off switch.
 switch-on = On
 switch-off = Off
@@ -580,14 +582,10 @@ board-since = Here since { $since }
 # 現況の図で、組織の段が在る時に、段の板の右の縁に書く名。
 board-tier-director = Director tier
 board-tier-tpm = TPM tier
-board-members = Members
-board-hand = Needs the CEO to act
 board-busy = Working right now
 board-still = Still for { $lasted }
 board-still-told = { $lasted } since the status changed
 board-still-unknown = Unknown how long it has been still
-board-active = Last tool call: { $at }
-board-wait-none = No status recorded
 board-wait-work = Working
 board-wait-pm = Waiting for the CEO
 board-wait-tpm = Waiting for the TPM
