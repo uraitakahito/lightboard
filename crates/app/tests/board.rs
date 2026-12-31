@@ -289,7 +289,7 @@ fn 組織の段が在れば_director_の輪は_ほかの輪と_ceo_の間に上�
 }
 
 #[test]
-fn 組織の段が無ければ_輪はみな同じ高さで_ceo_の横に誰も居ない() {
+fn 組織の段が無ければ_輪はみな_tpm_の層の高さで_ceo_の横に誰も居ない() {
     let mut members = board().members.ready().unwrap().clone();
     let mut audit = member("audit", "auditor", None, Some("tpm"));
     audit.address = Some("audit".to_owned());
@@ -298,7 +298,7 @@ fn 組織の段が無ければ_輪はみな同じ高さで_ceo_の横に誰も�
     assert!(
         plan.hubs
             .iter()
-            .all(|hub| !hub.director && hub.at[1] == 0.0)
+            .all(|hub| !hub.director && hub.at[1] == 175.0 && hub.base[1] == 0.0)
     );
     assert!(plan.beside.is_empty());
 }
@@ -423,7 +423,8 @@ fn 頼みが_2_つの者は_名札と同じく最初の頼みの段で浮く() {
     members[n].wait = waiting(WaitKind::Tpm, None, false);
     members[n].pace = Pace::Quiet;
     let (review, ceo) = (asked(Answerer::Review, "swe"), asked(Answerer::Pm, "swe"));
-    let garden = |plan: &lightboard_app::board::plan::Plan| plan.hubs[0].at[1];
+    // 島の者は、輪の真下の床（島を並べる真ん中）から浮く。
+    let garden = |plan: &lightboard_app::board::plan::Plan| plan.hubs[0].base[1];
     let first_review = plan(&members, &[&review, &ceo]);
     assert_eq!(first_review.spots[n][1], garden(&first_review) + RISE);
     let first_ceo = plan(&members, &[&ceo, &review]);
@@ -434,7 +435,7 @@ fn 頼みが_2_つの者は_名札と同じく最初の頼みの段で浮く() {
 }
 
 #[test]
-fn 浮くのは輪の島の者だけで_真ん中と_director_の輪の島は浮かず_3_段でも_director_の段より下() {
+fn 浮くのは輪の島の者だけで_真ん中と_director_の輪の島は浮かず_3_段でも_tpm_の層より下() {
     let mut members = company().members.ready().unwrap().clone();
     let at = |members: &[Member], id: &str| members.iter().position(|m| m.id == id).unwrap();
     for id in ["tpm", "boss", "shared", "swe"] {
@@ -446,9 +447,10 @@ fn 浮くのは輪の島の者だけで_真ん中と_director_の輪の島は浮
     let (garden, hq) = (&plan.hubs[0], &plan.hubs[1]);
     assert!(hq.director);
     let y = |id: &str| plan.spots[at(&members, id)][1];
-    // 島の者は 3 段浮き、それでも Director の段より下。
-    assert_eq!(y("swe"), garden.at[1] + 3.0 * RISE);
-    assert!(garden.at[1] + 3.0 * RISE < hq.at[1]);
+    // 島の者は床から 3 段浮き、それでも TPM の層（とその上の Director の段）より下。
+    assert_eq!(y("swe"), garden.base[1] + 3.0 * RISE);
+    assert!(garden.base[1] + 3.0 * RISE < garden.at[1]);
+    assert!(garden.at[1] < hq.at[1]);
     // 輪の真ん中（TPM・Director）と、Director の輪の島は浮かない。
     assert_eq!(y("tpm"), garden.at[1]);
     assert_eq!(y("boss"), hq.at[1]);

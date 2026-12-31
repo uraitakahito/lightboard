@@ -454,10 +454,11 @@ impl Map {
         })
     }
 
-    /// 今描く段の板（板・縁の線と帯・陣の円・Director の円盤と灯・粒・垂線の頭）の真ん中と半径。
+    /// 今描く段の板（板・縁の線と帯・陣の円・Director の円盤と灯・粒・垂線の頭）の真ん中と半径。班の輪の板は TPM の層の
+    /// 小さい板（[`Hub::ring`]。島は床に在り、その縁は [`floor_arc`] で描く）、Director の輪の板は島の物の外を回る縁。
     fn plate(&self, hub: &Hub) -> (Point, f32) {
         let edge = self.edge(hub);
-        (edge.at, edge.rim)
+        (edge.at, if hub.director { edge.rim } else { hub.ring })
     }
 
     /// 目を収める枠を、`to` へ寄せる。
@@ -613,7 +614,12 @@ impl Map {
             let (at, rim) = self.plate(hub);
             rim_line(&mut scene, at, rim);
             band(&mut scene, at, rim);
-            // 答えを待って浮いた者から、待つ相手の色の細い糸を下ろす（根元は島を並べる真ん中の高さ。浮く途中でもその下へ伸びない）。
+            if !hub.director {
+                let edge = self.edge(hub);
+                floor_arc(&mut scene, edge.base, edge.rim, hub.open);
+            }
+            // 答えを待って浮いた者から、島の面（班の輪は床、Director の輪は輪の面）へ、待つ相手の色の細い糸を下ろす（浮く途中でも
+            // 面の下へ伸びない）。
             for n in hub.islands.iter().flat_map(|island| &island.members) {
                 let member = &members[*n];
                 let rise = self.plan.rises.get(*n).copied().unwrap_or(0.0);
@@ -840,7 +846,7 @@ impl Map {
         // `at` の真下の、いちばん高い面（段の板か床）の高さ。
         let surface = |at: Point| {
             let under = hubs.iter().filter(|hub| {
-                hub.at[1] <= at[1] + 0.5 && across(hub.at, at) <= hub.rim + 2.0 * BENEATH
+                hub.at[1] <= at[1] + 0.5 && across(hub.at, at) <= hub.ring + 2.0 * BENEATH
             });
             under.map(|hub| hub.at[1]).fold(floor, f32::max)
         };
@@ -1894,6 +1900,18 @@ fn band(scene: &mut Scene, at: Point, rim: f32) {
     }
 }
 
+/// 班の輪の島の、床の縁の淡い弧: 島を並べる真ん中 `base` のまわりの、半径 `rim` の、手前を真ん中に `open` の開きの弧。
+fn floor_arc(scene: &mut Scene, [x, y, z]: Point, rim: f32, open: f32) {
+    let sides = ((RIM_SIDES as f32 * open / std::f32::consts::TAU).ceil() as usize).max(2);
+    let point = |n: usize| {
+        let angle = open * (n as f32 / sides as f32 - 0.5);
+        [x + rim * angle.sin(), y, z + rim * angle.cos()]
+    };
+    let ink = Ink::new(RIM, 0.45, 1.0);
+    let pieces = (0..sides).map(|n| beam(point(n), point(n + 1), RIM_WIDTH * 0.6, ink));
+    scene.beams.extend(pieces);
+}
+
 /// 水平な円の上の `sides + 1` 点（初めと終わりは同じ点）。
 fn circle_points([x, y, z]: Point, radius: f32, sides: usize) -> Vec<Point> {
     (0..=sides)
@@ -2521,53 +2539,76 @@ mod tests {
             assert!(y0 <= y1, "高い板の後に低い板: {order:?}");
             assert!(y0 < y1 || shade1 || !shade0, "影の後に板: {order:?}");
         }
-        // 上の段の板の影と、CEO の影も在る（Director の段の上と、床の上）。
+        // 床より上の板（班の TPM の層と Director の段）の影と、CEO の影も在る。
         let shadows = scene
             .patches
             .iter()
             .filter(|p| matches!(p.ground(), Ground::Shadow(_)));
-        assert_eq!(shadows.count(), members.len() + 2);
-        // 段の板の影は、立体の影と違って遠くでも大きくせず（grow しない）、板より大きくしない。
-        let boss = map.plan.hubs.iter().find(|hub| hub.director).unwrap();
+        assert_eq!(shadows.count(), members.len() + map.plan.hubs.len() + 1);
+        // 段の板の影は、立体の影と違って遠くでも大きくしない（grow しない）。影は板ごとに、自分の板の半径と高さで決まる:
+        // 板の半径 × 0.7 × (1 + 床からの高さ / 300)（高い段ほど広く淡く）。右の手前へ SLANT だけずれる。
         let cast: Vec<&Patch> = scene
             .patches
             .iter()
             .filter(|p| p.ground() == Ground::Shadow(false))
             .collect();
-        assert_eq!(cast.len(), 1);
-        assert!(cast[0].radius <= boss.radius * 1.2, "{}", cast[0].radius);
-        // 床は、いちばん低い段の高さ。
-        let low = map
-            .plan
-            .hubs
-            .iter()
-            .map(|hub| hub.at[1])
-            .fold(f32::MAX, f32::min);
-        assert_eq!(scene.patches[0].at[1], low);
+        assert_eq!(cast.len(), map.plan.hubs.len());
+        for hub in &map.plan.hubs {
+            let ([x, y, z], radius) = map.plate(hub);
+            let r = radius * 0.7 * (1.0 + (y - 1.0) / 300.0);
+            let found = cast.iter().find(|c| {
+                (c.at[0] - (x + r * SLANT)).abs() < 0.01 && (c.at[2] - (z + r * SLANT)).abs() < 0.01
+            });
+            let found = found.unwrap_or_else(|| panic!("{} の影が無い: {cast:?}", hub.project));
+            assert!(
+                (found.radius - r).abs() < 0.01,
+                "{} {} {r}",
+                hub.project,
+                found.radius
+            );
+        }
+        // 床は 0。
+        assert_eq!(scene.patches[0].at[1], 0.0);
     }
 
     #[test]
     fn 垂線は_真下に物の無い上の物から床へ引き_真下に物が在れば引かない() {
         crate::i18n::set(crate::Lang::Ja);
-        // 組織の段が無く輪が 2 つ: CEO の真下（輪と輪の間）には誰も居ないので、CEO から床へ。
+        // 組織の段が無く輪が 2 つ: CEO の真下（扇の要）には誰も居ないので、CEO から床へ。班の TPM の輪は、島が真下から
+        // 離れて並ぶので、島が居ても引く。
         let (members, board) = scene_board(Vec::new());
         let (map, scene) = drawn(&members, &board);
         let [x, _, z] = map.plan.person;
-        assert_eq!(drops(&scene).len(), 1);
-        let (from, to) = drops(&scene)[0];
-        assert_eq!((to[0], to[1], to[2]), (x, 0.0, z));
+        let found = drops(&scene);
+        assert_eq!(found.len(), 1 + map.plan.hubs.len(), "{found:?}");
+        let ceo = found
+            .iter()
+            .find(|(_, to)| (to[0], to[2]) == (x, z))
+            .unwrap();
+        assert_eq!(ceo.1[1], 0.0);
         assert!(
-            from[1] < map.plan.person[1],
+            ceo.0[1] < map.plan.person[1],
             "CEO の点から引くと、CEO へ結ぶ線に数えられる"
         );
-        // 組織の段: CEO の真下は Director（線がもう縦に通る）なので、垂線は Director の段の真ん中からだけ。
+        for hub in &map.plan.hubs {
+            assert!(
+                found.iter().any(|(_, to)| *to == hub.base),
+                "{}",
+                hub.project
+            );
+        }
+        // 組織の段: CEO の真下は Director（線がもう縦に通る）なので、CEO からは引かず、Director の段と班の輪から引く。
         let (members, board) = org_board();
         let (map, scene) = drawn(&members, &board);
         let boss = map.spot("w-hq-tpm").unwrap();
         let found = drops(&scene);
-        assert_eq!(found.len(), 1, "{found:?}");
-        assert_eq!((found[0].1[0], found[0].1[2]), (boss[0], boss[2]));
-        // 輪が 1 つ: CEO の真下は TPM なので、垂線を引かない。
+        assert_eq!(found.len(), map.plan.hubs.len(), "{found:?}");
+        assert!(
+            found
+                .iter()
+                .any(|(_, to)| (to[0], to[2]) == (boss[0], boss[2]))
+        );
+        // 輪が 1 つで、TPM の真下に人が居れば引かない（班の輪は CEO の真下でなく手前に在り、CEO の垂線は引く）。
         let alone: Vec<Member> = members
             .iter()
             .filter(|m| m.project.as_deref() == Some("w-garden"))
@@ -2581,8 +2622,29 @@ mod tests {
             members: Section::Ready(alone.clone()),
             ..board
         };
-        let (_, scene) = drawn(&alone, &board);
-        assert!(drops(&scene).is_empty());
+        let (map, scene) = drawn(&alone, &board);
+        assert_eq!(drops(&scene).len(), 2);
+        let mut under = alone.clone();
+        let mut swe = member(
+            "w-garden-under",
+            "software-engineer",
+            "w-garden",
+            None,
+            None,
+        );
+        swe.address = Some("w-garden-under".to_owned());
+        under.push(swe);
+        let mut map = map;
+        map.renew(&under, Vec::new(), &[]);
+        map.settle(&under, 0.0, true);
+        let hub = map.plan.hubs[0].clone();
+        map.spots.insert("w-garden-under".to_owned(), hub.base);
+        let board = Board {
+            members: Section::Ready(under.clone()),
+            ..board
+        };
+        let scene = map.scene(&under, &board, 0.0);
+        assert!(drops(&scene).iter().all(|(_, to)| *to != hub.base));
     }
 
     #[test]
@@ -3403,7 +3465,7 @@ mod tests {
     }
 
     #[test]
-    fn 島を並べる真ん中は輪の真ん中と同じで_床はいちばん低い輪の高さ() {
+    fn 島を並べる真ん中は_班の輪では真下の床_director_の輪では輪の真ん中で_床は_0() {
         let director = |project: &str, n: usize| {
             let mut lead = island(project, n);
             lead[0].role = Some("director".to_owned());
@@ -3418,10 +3480,11 @@ mod tests {
         for members in [Vec::new(), director("engineering", 2), teams, both] {
             let plan = plan(&members, &[]);
             for hub in &plan.hubs {
-                assert_eq!(hub.base, hub.at, "{}", hub.project);
+                let below = [hub.at[0], 0.0, hub.at[2]];
+                let base = if hub.director { hub.at } else { below };
+                assert_eq!(hub.base, base, "{}", hub.project);
             }
-            let lowest = plan.hubs.iter().map(|hub| hub.at[1]).reduce(f32::min);
-            assert_eq!(plan.floor(), lowest);
+            assert_eq!(plan.floor(), (!plan.hubs.is_empty()).then_some(0.0));
         }
     }
 
@@ -3442,7 +3505,7 @@ mod tests {
     }
 
     #[test]
-    fn 隣り合う段の描く縁どうしは_並べの間より離れる() {
+    fn 隣り合う_director_の段の描く縁どうしは_並べの間より離れ_段の並びは_ceo_の真下に揃う() {
         let mut members = island("w-garden", 5);
         members.extend(island("w-orchard", 2));
         members.extend(island("w-pond", 1));
@@ -3454,12 +3517,8 @@ mod tests {
             members.extend(lead);
         }
         let plan = plan(&members, &[]);
-        for director in [false, true] {
-            let mut hubs: Vec<&Hub> = plan
-                .hubs
-                .iter()
-                .filter(|h| h.director == director)
-                .collect();
+        {
+            let mut hubs: Vec<&Hub> = plan.hubs.iter().filter(|h| h.director).collect();
             hubs.sort_by(|a, b| a.at[0].total_cmp(&b.at[0]));
             assert!(hubs.len() >= 2);
             for pair in hubs.windows(2) {
@@ -3472,14 +3531,7 @@ mod tests {
                 );
             }
         }
-        // Director の段の並びは、TPM の段の並びの真ん中に揃う。
-        let (low, high) = plan
-            .hubs
-            .iter()
-            .filter(|h| !h.director)
-            .fold((f32::MAX, f32::MIN), |(l, h), hub| {
-                (l.min(hub.at[0] - hub.reach), h.max(hub.at[0] + hub.reach))
-            });
+        // Director の段の並びは、CEO の真下（班の扇の要）に揃う。
         let (dlow, dhigh) = plan
             .hubs
             .iter()
@@ -3487,7 +3539,7 @@ mod tests {
             .fold((f32::MAX, f32::MIN), |(l, h), hub| {
                 (l.min(hub.at[0] - hub.reach), h.max(hub.at[0] + hub.reach))
             });
-        assert!(((low + high) / 2.0 - (dlow + dhigh) / 2.0).abs() < 0.01);
+        assert!((plan.person[0] - (dlow + dhigh) / 2.0).abs() < 0.01);
     }
 
     #[test]
@@ -3496,8 +3548,9 @@ mod tests {
         let (map, scene) = drawn(&members, &rim_board(&members));
         let hub = &map.plan.hubs[0];
         let [x, y, z] = hub.at;
+        // 班の輪の板は、TPM の層の小さい板（半径 ring）。
         let on_rim =
-            |p: Point| (across(hub.at, p) - hub.rim).abs() < 0.01 && (p[1] - y).abs() < 0.01;
+            |p: Point| (across(hub.at, p) - hub.ring).abs() < 0.01 && (p[1] - y).abs() < 0.01;
         let lines: Vec<&Beam> = scene
             .beams
             .iter()
@@ -3514,20 +3567,30 @@ mod tests {
             .collect();
         assert_eq!(band.len(), 2 * BAND_SIDES);
         assert!(band.iter().all(|b| on_rim(b.from) && b.to[1] < b.from[1]));
-        // 板の地は、濃さと隠し方を替えずに、縁の半径で敷く。
+        // 板の地は、濃さと隠し方を替えずに、板の半径で敷く。
         let plate = scene
             .patches
             .iter()
-            .find(|p| p.at == [x, y, z] && p.radius == hub.rim)
-            .expect("縁の半径の板");
+            .find(|p| p.at == [x, y, z] && p.radius == hub.ring)
+            .expect("板の半径の板");
         assert!(same(&plate.ink, Ink::new(PLATE, 0.1, 1.0)));
-        // 陣の円は、縁の 18 外。
+        // 陣の円は、板の縁の 18 外。
         let sigil = scene
             .beams
             .iter()
-            .filter(|b| (across(hub.at, b.from) - hub.rim - 18.0).abs() < 0.01)
+            .filter(|b| (across(hub.at, b.from) - hub.ring - 18.0).abs() < 0.01)
             .count();
         assert!(sigil > 0);
+        // 島の縁は、床の淡い弧（島を並べる真ん中のまわりの、縁の半径の、開きの分だけ）。
+        let arc: Vec<&Beam> = scene
+            .beams
+            .iter()
+            .filter(|b| b.radius == RIM_WIDTH * 0.6)
+            .collect();
+        assert!(!arc.is_empty());
+        let on_floor = |p: Point| (across(hub.base, p) - hub.rim).abs() < 0.01 && p[1] == 0.0;
+        assert!(arc.iter().all(|b| on_floor(b.from) && on_floor(b.to)));
+        assert!(arc.iter().all(|b| b.from[2] >= hub.base[2] - 0.01));
     }
 
     #[test]
@@ -3542,10 +3605,10 @@ mod tests {
         map.settle(&three, 0.016, false);
         let wide = map.plan.hubs[0].rim;
         assert!(wide > small);
-        assert_eq!(map.edge(&map.plan.hubs[0]).rim, wide);
-        // 段 1 では、島を並べる真ん中は、ならした後も輪の真ん中と同じ。
+        assert!((map.edge(&map.plan.hubs[0]).rim - wide).abs() < 1e-3);
+        // 班の輪の島を並べる真ん中は、ならした後も輪の真下の床。
         let edge = map.edge(&map.plan.hubs[0]);
-        assert_eq!(edge.base, edge.at);
+        assert_eq!(edge.base, [edge.at[0], 0.0, edge.at[2]]);
         map.renew(&one, Vec::new(), &[]);
         map.settle(&one, 0.016, false);
         let between = map.edge(&map.plan.hubs[0]).rim;
