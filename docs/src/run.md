@@ -66,13 +66,13 @@ LIGHTBOARD_ARTIFACT_SHELF_URL=http://<host>:<port> \
 
 ### モデル
 
-現況の図に、3D のモデル（Blender などから書き出した glTF の binary の形 `.glb`）を置物として 1 体置くための設定。**今の版では、server が file を読んで配る所までで、画面はまだ描かない**（描く所は後の版で足す）。**lightboard はモデルの file を配らない**（repo にも image にも入れない）。使う人が `.glb` を手元に置き、`LIGHTBOARD_MODEL_FILE` でその path を名指す（container なら、file の在る folder を読むだけで mount し、中の path を書く）。
+現況の図に、3D のモデル（Blender などから書き出した glTF の binary の形 `.glb`）を置物として 1 体置くための設定。**今の版では、server が file を読んで画面へ渡す所までで、画面はまだ描かない**（描く所は後の版で足す）。**lightboard はモデルの file を配らない**（repo にも image にも入れない）。使う人が `.glb` を手元に置き、`LIGHTBOARD_MODEL_FILE` でその path を名指す（container なら、file の在る folder を読むだけで mount し、中の path を書く）。
 
 - 読むのは起きる時の 1 度だけ。file を替えたら起こし直す。
 - 8 MiB までの、普通の file だけを読む。server が見るのは頭（`glTF` の印と、版が 2 であること）だけで、中身は確かめない。字の形（`.gltf`）は読まない。
 - 読めない時は、起きた時の記録に `model=<path>: 読まない: <訳>` の 1 行を出す（server は止めない）。読めた時は `model=<path> bytes=<大きさ>`。
 - 画面へは、読んだ byte をそのまま `GET /api/model` で渡す（`Content-Type: model/gltf-binary`。ほかの `/api/` の答えと同じく控えさせないので、画面は開くたびに読み直す）。設定が無い・読めない時は、本文の無い 204（モデルを使わない環境で、画面の console に 404 を出さない）。
-- 待ち受ける所を host の外へ開けていれば、画面を開ける人はだれでもモデルの file をそのまま取れる。配ってよいモデルだけを置く。
+- 待ち受ける所を host の外へ開けていれば、画面を開ける人はだれでもモデルの file をそのまま取れる。人に渡してよいモデルだけを置く。
 - モデルが写った画面の写しは、モデルの持ち主がよいと言うまで、公開の所（説明書・PR・Issue）に載せない。説明書の写しは、モデルを置かない環境で撮る。
 
 上流の要る版は、版ごとに [CHANGELOG](https://github.com/uraitakahito/lightboard/blob/main/CHANGELOG.md) の「上流」の行に書く。

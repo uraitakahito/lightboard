@@ -27,6 +27,9 @@ time = { version = "0.3", default-features = false }
 # 3D の図（src/scene）。GPU の呼び先（WebGPU・WebGL2）は、web では eframe が、試験では下の dev-dependencies が足す。
 wgpu = { version = "30", default-features = false, features = ["std", "wgsl"] }
 bytemuck = { version = "1", features = ["derive"] }
+# 現況の図に置くモデル（.glb）を読む（src/model.rs）。入口は byte の並びだけ: 外の file を読む・絵を解く・base64 を解く機能
+# （import）は入れない。KHR_materials_emissive_strength は、Blender が 1 を超える光る強さを書き出す時の拡張。
+gltf = { version = "1.4.1", default-features = false, features = ["utils", "names", "KHR_materials_emissive_strength"] }
 
 # ブラウザに出す時だけ要る物。native の依存に、窓の crate と TLS の crate を引き込まない。
 [target.'cfg(target_arch = "wasm32")'.dependencies]

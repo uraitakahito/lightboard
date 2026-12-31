@@ -14,6 +14,7 @@ pub mod list;
 mod live;
 pub mod mark;
 mod messages;
+pub mod model;
 pub mod network;
 mod pages;
 mod parts;
