@@ -647,9 +647,10 @@ fn 光る色は_まわりへ滲む() {
 
 #[test]
 fn 凹凸の絵は_右を向くと暗く_上を向くと明るい() {
-    // 光は、画面の左上の手前から。絵の赤は右、緑は上への傾き。
+    // 光は、画面の左上の手前から。絵の赤は右、緑は上への傾き。まわりの光は、向きの差を埋めるので消す。
+    let dark = surround(|_, _| false);
     let at = |texel: [u8; 4]| {
-        let picture = skinned(painted(PAPER, 2, [texel; 2]));
+        let picture = skinned_in(painted(PAPER, 2, [texel; 2]), Some(dark.clone()));
         picture.light([30.0, 30.0, 0.0], [0.0; 2])
     };
     let flat = at([128, 128, 255, 255]);
@@ -665,7 +666,8 @@ fn 凹凸の絵は_右を向くと暗く_上を向くと明るい() {
 
 #[test]
 fn 裏から見える面では_凹凸も裏返る() {
-    // 立方体を裏返す（面の回る向きと、面の向きを逆にする）。手前の面は、裏が見える。
+    // 立方体を裏返す（面の回る向きと、面の向きを逆にする）。手前の面は、裏が見える。まわりの光は消す。
+    let dark = surround(|_, _| false);
     let at = |texel: [u8; 4]| {
         let (material, pictures) = painted(PAPER, 2, [texel; 2]);
         let mut model = cube();
@@ -681,6 +683,7 @@ fn 裏から見える面では_凹凸も裏返る() {
             .for_each(|v| v.normal = v.normal.map(|n| -n));
         model.parts[0].material = Some(material);
         model.pictures = pictures;
+        model.surrounded(Some(dark.clone()));
         let scene = Scene {
             prop: Some(Prop {
                 model: Arc::new(model),
@@ -695,6 +698,47 @@ fn 裏から見える面では_凹凸も裏返る() {
     // 表で右へ傾く所は、裏から見ると左へ傾き、光を向く。
     let (right, left) = (at([218, 128, 218, 255]), at([38, 128, 218, 255]));
     assert!(right > left + 40, "左 {left}・右 {right}");
+}
+
+#[test]
+fn 置物の色は_blender_の_agx_の値で写る() {
+    // 光を返さない黒い金属を、線形の色で光らせる。右は、Blender が画面 sRGB・見え AgX で出す値（ci/agx.py と同じ道で取った）。
+    let cases = [
+        ([0.18, 0.18, 0.18], [118, 118, 118]),
+        ([0.05, 0.05, 0.05], [58, 58, 58]),
+        ([0.12, 0.03, 0.02], [92, 42, 30]),
+        ([0.02, 0.1, 0.04], [34, 83, 50]),
+        ([0.03, 0.05, 0.15], [39, 64, 107]),
+    ];
+    let dark = surround(|_, _| false);
+    for (glow, wanted) in cases {
+        let lamp = Material {
+            base: [0.0, 0.0, 0.0, 1.0],
+            metallic: 1.0,
+            glow,
+            ..PAPER
+        };
+        let [seen, _] = halves(&skinned_in((lamp, Vec::new()), Some(dark.clone())));
+        // 地の色（ほぼ黒の青）が足されるので、暗い色ほど少し明るい。
+        for (a, b) in seen.into_iter().zip::<[u8; 3]>(wanted) {
+            assert!(
+                a.abs_diff(b) <= 14,
+                "{glow:?}: 描いた色 {seen:?}・Blender {wanted:?}"
+            );
+        }
+    }
+    // 滲む明るさ（Blender の値で 141 ほど）より上は、滲みの分だけ Blender より明るく写り、白くは飛ばない。
+    let lamp = Material {
+        base: [0.0, 0.0, 0.0, 1.0],
+        metallic: 1.0,
+        glow: [0.5; 3],
+        ..PAPER
+    };
+    let [seen, _] = halves(&skinned_in((lamp, Vec::new()), Some(dark)));
+    assert!(
+        seen.iter().all(|v| (170..=235).contains(v)),
+        "描いた色 {seen:?}・Blender 170"
+    );
 }
 
 #[test]
