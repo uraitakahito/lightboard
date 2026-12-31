@@ -299,6 +299,8 @@ fn 読めない形は_その形だけ読まない() {
     // 数が、byte の並びに収まらない位置。
     let long = bin.vec3(&TRIANGLE);
     bin.accessors[long]["count"] = json!(4);
+    // 置き方の数が大きすぎて、掛けた後の位置が無限大になる node（下の node の 9 つ目）。
+    let huge = json!({"mesh": 0, "scale": [1e39, 1.0, 1.0]});
     let meshes = json!([
         {"primitives": [{"attributes": {"POSITION": p, "NORMAL": n}}]},
         // 番号が頂点の外を指す。
@@ -318,13 +320,14 @@ fn 読めない形は_その形だけ読まない() {
         // 数が byte の並びに収まらない。
         {"primitives": [{"attributes": {"POSITION": long}}]},
     ]);
-    let nodes: Vec<Value> = (0..9).map(|mesh| json!({"mesh": mesh})).collect();
+    let mut nodes: Vec<Value> = (0..9).map(|mesh| json!({"mesh": mesh})).collect();
+    nodes.push(huge);
     let model = read(&bin.glb(meshes, json!(nodes))).unwrap();
     assert_eq!(model.triangles(), 1);
-    assert_eq!(
-        model.skipped,
-        (1..9).map(Skipped::Shape).collect::<Vec<_>>()
-    );
+    assert!(model.low.iter().chain(&model.high).all(|v| v.is_finite()));
+    let mut skipped: Vec<Skipped> = (1..9).map(Skipped::Shape).collect();
+    skipped.push(Skipped::Shape(0));
+    assert_eq!(model.skipped, skipped);
 }
 
 #[test]
@@ -456,6 +459,10 @@ fn 大きすぎる物_glb_でない物_壊れた物は_断る() {
         Err(Unread::Broken(_))
     ));
     assert!(matches!(read(b"glTF"), Err(Unread::Broken(_))));
+    // 頭の長さの欄が、頭（12 byte）より短い物（crate に渡すと、長さから 12 を引く所で溢れる）。
+    let mut zero = bytes.clone();
+    zero[8..12].copy_from_slice(&0u32.to_le_bytes());
+    assert!(matches!(read(&zero), Err(Unread::Broken(_))));
     // BIN の塊が、書いてある長さより短い物（頭の長さは合わせる）: 形が読めないので、描ける三角が無い。
     let mut bin = Bin::default();
     let p = bin.vec3(&TRIANGLE);
