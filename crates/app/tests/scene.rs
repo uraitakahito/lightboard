@@ -7,7 +7,8 @@ use std::task::{Context, Poll, Waker};
 
 use egui::{Color32, Pos2, Rect, vec2};
 use lightboard_app::model::{
-    Kind, Material, Model, Paint, Part, Picture as Painting, Pixels, Vertex, Wrap,
+    Kind, Material, Model, Paint, Part, Picture as Painting, Pixels, SURROUND, SURROUND_LEVELS,
+    Vertex, Wrap,
 };
 use lightboard_app::scene::gpu::Gpu;
 use lightboard_app::scene::{
@@ -566,8 +567,17 @@ fn painted(material: Material, slot: usize, texels: [[u8; 4]; 2]) -> (Material, 
 }
 
 /// 図の真ん中に据えた、一辺 200 の立方体を正面から描く。
-fn skinned((material, pictures): (Material, Vec<Painting>)) -> Picture {
+fn skinned(skin: (Material, Vec<Painting>)) -> Picture {
+    skinned_in(skin, None)
+}
+
+/// まわりの映り込みの絵の中で描く。
+fn skinned_in(
+    (material, pictures): (Material, Vec<Painting>),
+    surround: Option<Vec<u8>>,
+) -> Picture {
     let mut model = cube();
+    model.surrounded(surround);
     model.parts[0].material = Some(material);
     model.pictures = pictures;
     let scene = Scene {
@@ -664,4 +674,71 @@ fn 粗さと金属の絵は_緑が粗さ_青が金属() {
     let sum = |[r, g, b]: [u8; 3]| u32::from(r) + u32::from(g) + u32::from(b);
     let [plain, metal] = halves(&skinned(painted(metal, 1, texels))).map(sum);
     assert!(plain > metal + 30, "金属でない {plain}・金属 {metal}");
+}
+
+/// まわりの映り込みの絵。向きの割合（横は真ん中が奥・縦は上から）が `lit` に当たる所だけ、明るさ 1 の白。
+fn surround(lit: impl Fn(f32, f32) -> bool) -> Vec<u8> {
+    // RGB9E5 の 1（仮数 256・指数 16 の 3 色）。
+    const ONE: u32 = 256 | 256 << 9 | 256 << 18 | 16 << 27;
+    let mut body = Vec::new();
+    for level in 0..SURROUND_LEVELS {
+        let [width, height] = SURROUND.map(|n| n >> level);
+        for y in 0..height {
+            for x in 0..width {
+                let at = [(x, width), (y, height)].map(|(n, of)| (n as f32 + 0.5) / of as f32);
+                let texel = if lit(at[0], at[1]) { ONE } else { 0 };
+                body.extend(texel.to_le_bytes());
+            }
+        }
+    }
+    body
+}
+
+#[test]
+fn 磨いた金属には_向きのとおりに_まわりが映る() {
+    let mirror = Material {
+        metallic: 1.0,
+        roughness: 0.0,
+        ..PAPER
+    };
+    let sum = |[r, g, b]: [u8; 3]| u32::from(r) + u32::from(g) + u32::from(b);
+    // 目を向いた面には、目の後ろ（図の手前。絵の横の両端）が映り、奥は映らない。
+    let face = |lit: fn(f32, f32) -> bool| {
+        halves(&skinned_in(
+            (mirror.clone(), Vec::new()),
+            Some(surround(lit)),
+        ))
+        .map(sum)
+    };
+    let front = face(|x, _| (x - 0.5).abs() > 0.25);
+    let back = face(|x, _| (x - 0.5).abs() < 0.25);
+    assert!(front[0] > back[0] + 60, "手前 {front:?}・奥 {back:?}");
+    // 絵の横の継ぎ目（図の手前のちょうど真ん中）に、筋が出ない。
+    assert!(front[0].abs_diff(front[1]) <= 6, "{front:?}");
+    // 面を右へ 45 度傾けると右の、左へ傾けると左のまわりが映る（絵の横は、真ん中の右が図の右）。
+    let texels = [[37, 128, 218, 255], [218, 128, 218, 255]];
+    let bumped = painted(mirror.clone(), 2, texels);
+    let [left, right] = halves(&skinned_in(bumped, Some(surround(|x, _| x > 0.5)))).map(sum);
+    assert!(right > left + 60, "右だけ明るい: 左 {left}・右 {right}");
+    // 上へ傾けると、上（絵の縦の始め）が映る。
+    let up = painted(mirror, 2, [[128, 218, 218, 255]; 2]);
+    let [sky, ground] = [surround(|_, y| y < 0.4), surround(|_, y| y > 0.6)]
+        .map(|around| sum(halves(&skinned_in(up.clone(), Some(around)))[0]));
+    assert!(sky > ground + 60, "上 {sky}・下 {ground}");
+}
+
+#[test]
+fn 映り込みの絵が無ければ_まわりは一様に明るい() {
+    let gray = Material {
+        base: [0.5, 0.5, 0.5, 1.0],
+        metallic: 0.5,
+        roughness: 0.4,
+        ..PAPER
+    };
+    let [none, _] = halves(&skinned((gray.clone(), Vec::new())));
+    let white = surround(|_, _| true);
+    let [white, _] = halves(&skinned_in((gray, Vec::new()), Some(white)));
+    for (a, b) in none.into_iter().zip(white) {
+        assert!(a.abs_diff(b) <= 2, "無い時 {none:?}・一様な白 {white:?}");
+    }
 }

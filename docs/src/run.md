@@ -66,7 +66,7 @@ LIGHTBOARD_ARTIFACT_SHELF_URL=http://<host>:<port> \
 
 ### モデル
 
-現況の図に、3D のモデル（Blender などから書き出した glTF の binary の形 `.glb`）を置物として 1 体置くための設定。**今の版が描くのは、形と、色と質感**（まわりの映り込みと動きは後の版で足す。見え方は「[画面](screens.md)」の「現況の置物」）。**lightboard はモデルの file を配らない**（repo にも image にも入れない）。使う人が `.glb` を手元に置き、`LIGHTBOARD_MODEL_FILE` でその path を名指す（container なら、file の在る folder を読むだけで mount し、中の path を書く）。
+現況の図に、3D のモデル（Blender などから書き出した glTF の binary の形 `.glb`）を置物として 1 体置くための設定。**今の版が描くのは、形と、色と質感**（動きは後の版で足す。見え方は「[画面](screens.md)」の「現況の置物」）。**lightboard はモデルの file を配らない**（repo にも image にも入れない）。使う人が `.glb` を手元に置き、`LIGHTBOARD_MODEL_FILE` でその path を名指す（container なら、file の在る folder を読むだけで mount し、中の path を書く）。
 
 - 読むのは起きる時の 1 度だけ。file を替えたら起こし直す。
 - 8 MiB までの、普通の file だけを読む。server が見るのは頭（`glTF` の印と、版が 2 であること）だけで、中身は確かめない。字の形（`.gltf`）は読まない。

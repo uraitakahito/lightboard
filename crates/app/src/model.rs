@@ -48,6 +48,10 @@ impl Default for Limits {
 const DEPTH: usize = 32;
 /// 絵の 1 辺の限り（画素）。越える絵は、解く時にブラウザが縮める。
 pub const SIDE: u32 = 1024;
+/// 映り込みの絵のいちばん大きい段の、横と縦の画素の数と、段の数（作るのは `ci/surround.py`。粗さごとの段を、大きい順に並べた
+/// RGB9E5 の byte だけの file）。
+pub const SURROUND: [u32; 2] = [256, 128];
+pub const SURROUND_LEVELS: u32 = 6;
 /// 光る色の明るさの限り（大きすぎる値が、滲みで図の全体に広がらないため）。
 const GLOW: f32 = 64.0;
 
@@ -148,6 +152,8 @@ pub struct Model {
     /// 三角を、材質ごとに分けた並び（みな合わせると [`Model::indices`] の全部）。
     pub parts: Vec<Part>,
     pub pictures: Vec<Picture>,
+    /// まわりの映り込みの絵（`.glb` には無い。[`Model::surrounded`] で足す。無ければ、まわりは一様に明るいとする）。
+    pub surround: Option<Vec<u8>>,
     /// 頂点を囲む箱の、小さい角と大きい角。
     pub low: [f32; 3],
     pub high: [f32; 3],
@@ -158,6 +164,19 @@ pub struct Model {
 impl Model {
     pub fn triangles(&self) -> usize {
         self.indices.len() / 3
+    }
+
+    /// まわりの映り込みの絵が要る（材質の無い形だけなら、要らない）。
+    pub fn reflects(&self) -> bool {
+        self.parts.iter().any(|part| part.material.is_some())
+    }
+
+    /// まわりの映り込みの絵を受ける。大きさの合わない物は、GPU に送れないので使わない。
+    pub fn surrounded(&mut self, body: Option<Vec<u8>>) {
+        let [width, height] = SURROUND;
+        let levels = (0..SURROUND_LEVELS).map(|level| (width >> level) * (height >> level));
+        let bytes = levels.sum::<u32>() as usize * 4;
+        self.surround = body.filter(|body| body.len() == bytes);
     }
 
     /// 解いた絵を受ける。解けなかった絵は、貼らずに訳を残す。

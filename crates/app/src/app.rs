@@ -490,6 +490,10 @@ impl App {
         self.mark.answered(id, &answer);
         let wanted = self.model.answered(id, &answer);
         self.effects.extend(wanted.into_iter().map(Effect::Decode));
+        if let Some(fetch) = self.model.surround(self.next_id) {
+            self.next_id += 1;
+            self.effects.push(Effect::Fetch(fetch));
+        }
         self.tasks.tasks.answered(id, &answer);
         self.task.answered(id, &answer);
         let rung = self.board.answered(id, &answer);

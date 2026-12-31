@@ -127,6 +127,7 @@ while read -r path kind; do
 done <<'EOF'
 app.css text/css; charset=utf-8
 boot.js text/javascript; charset=utf-8
+surround.bin application/octet-stream
 lightboard.js text/javascript; charset=utf-8
 lightboard_bg.wasm application/wasm
 EOF

@@ -66,7 +66,7 @@ The "mark sign" above the GitHub plinth on the board draws the GitHub mark (the 
 
 ### The model
 
-A setting for placing one 3D model (a binary glTF, `.glb`, exported from Blender or the like) on the board as an ornament. **This version draws the shape with its colours and materials** (reflections of the surroundings and motion come in later versions. How it looks is under "The ornament on the board" in [Screens](screens.md)). **lightboard does not distribute a model file** (it is in neither the repository nor the image). Put a `.glb` on your machine and name its path in `LIGHTBOARD_MODEL_FILE` (in a container, mount the folder that holds the file read-only and give the path inside).
+A setting for placing one 3D model (a binary glTF, `.glb`, exported from Blender or the like) on the board as an ornament. **This version draws the shape with its colours and materials** (motion comes in a later version. How it looks is under "The ornament on the board" in [Screens](screens.md)). **lightboard does not distribute a model file** (it is in neither the repository nor the image). Put a `.glb` on your machine and name its path in `LIGHTBOARD_MODEL_FILE` (in a container, mount the folder that holds the file read-only and give the path inside).
 
 - It is read once at start. Restart after replacing the file.
 - Only a regular file of up to 8 MiB is read. The server looks only at the header (the `glTF` magic and version 2) and does not check the contents. The text form (`.gltf`) is not read.
