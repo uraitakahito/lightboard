@@ -1531,6 +1531,40 @@ fn 上の帯の歯車の左に_今居るメンバーの数を出し_狭い帯で
 }
 
 #[test]
+fn 上の帯のメンバーの数は_どの幅でも帯の_tab_と_link_に重ならない() {
+    // レビューの指摘: 数と歯車が行の残りの幅に入らない時は、次の行へ折る（数が左の link に重ならない）。外の link の
+    // 多い帯で、行の折れ目が動く幅をいくつも見る。
+    for lang in [Lang::Ja, Lang::En] {
+        let count = if lang == Lang::Ja {
+            "メンバー 4"
+        } else {
+            "Members 4"
+        };
+        for width in (700..=1400).step_by(25).map(|width| width as f32) {
+            let mut app = App::new(lang, "/board", "");
+            app.calm(true);
+            common::answer_fetch_with(&mut app, BOARD, json(&board()), common::LINKS_WITH_VIEWS);
+            let harness = common::sized(app, vec2(width, 900.0));
+            let rect = harness.get_by_label(count).rect();
+            assert!(rect.max.x <= width, "{lang:?} {width}: {rect:?}");
+            let bar: Vec<_> = harness
+                .query_all_by_role(Kind::Link)
+                .map(|node| node.rect())
+                // 帯の項目だけ（帯は 2 行に折れても高さ 60 の内。図の名札も link なので、下の物は除く）。
+                .filter(|other| other.max.y < 60.0)
+                .collect();
+            assert!(!bar.is_empty(), "{lang:?} {width}");
+            for other in bar {
+                assert!(
+                    !other.intersects(rect.shrink(0.5)),
+                    "{lang:?} {width}: 数 {rect:?} が帯の {other:?} に重なる"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn メンバーの数は現況の画面の時だけ出し_読めない時は出さない() {
     // 数の出どころ（/api/board）は現況の画面の時だけ読む。前に開いた現況の答えが残っていても、ほかの画面では出さない。
     let mut harness = opened(&board());

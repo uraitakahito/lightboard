@@ -693,6 +693,21 @@ impl App {
         let bar = Panel::top("bar").show(ui, |ui| {
             let row = ui.horizontal_wrapped(|ui| {
                 self.bar(ui, &mut follow);
+                let count = self
+                    .member_count()
+                    .map(|count| t_with("nav-members", [("count", (count as i64).into())]));
+                // 右の塊（メンバーの数と歯車）が行の残りの幅に入らなければ、次の行へ折る（数が左の link に重ならない
+                // ように。歯車だけなら、今までどおり残りに置く）。
+                if let Some(text) = &count {
+                    let font = egui::TextStyle::Body.resolve(ui.style());
+                    let galley =
+                        ui.painter()
+                            .layout_no_wrap(text.clone(), font, egui::Color32::PLACEHOLDER);
+                    let need = galley.size().x + GEAR_WIDTH + 2.0 * ui.spacing().item_spacing.x;
+                    if ui.available_width() < need {
+                        ui.end_row();
+                    }
+                }
                 // 右の端に歯車。
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let on = matches!(self.screen, Some(Screen::Settings(_)));
@@ -700,8 +715,7 @@ impl App {
                         .on_hover_text(t("nav-settings"))
                         .clicked();
                     // 歯車の左に、今居るメンバーの数（AI-134）。
-                    if let Some(count) = self.member_count() {
-                        let text = t_with("nav-members", [("count", (count as i64).into())]);
+                    if let Some(text) = count {
                         ui.label(text).on_hover_text(t("nav-members-about"));
                     }
                 });
@@ -991,6 +1005,9 @@ fn name(screen: &Screen) -> String {
         Screen::Settings(_) => t("nav-settings"),
     }
 }
+
+/// 上の帯の歯車の幅（`parts::gear` の枠と同じ）。
+const GEAR_WIDTH: f32 = 24.0;
 
 /// 上の帯の画面（出す順）。
 const SCREENS: [Screen; 5] = [
