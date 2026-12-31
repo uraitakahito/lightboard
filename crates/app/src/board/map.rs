@@ -102,8 +102,8 @@ pub struct Map {
     plan: Plan,
     /// メンバーの id ごとの、今の置き場（行き先へ、なめらかに寄る）。
     spots: HashMap<String, Point>,
-    /// project ごとの、今描く段の真ん中と縁の半径（[`Self::settle`]。真ん中はメンバーと一緒に寄り、縁は広がる時はすぐ、
-    /// 狭まる時だけ寄る）。
+    /// project ごとの、今描く段の真ん中・島を並べる真ん中・縁の半径（[`Self::settle`]。2 つの真ん中はメンバーと一緒に寄り、
+    /// 縁は島を並べる真ん中から測って、広がる時はすぐ、狭まる時だけ寄る）。
     edges: HashMap<String, Edge>,
     camera: Option<Camera>,
     /// 手で目を動かした（図の広がりが替わっても、動かさない）。
@@ -613,7 +613,7 @@ impl Map {
             let (at, rim) = self.plate(hub);
             rim_line(&mut scene, at, rim);
             band(&mut scene, at, rim);
-            // 答えを待って浮いた者から、輪の面へ、待つ相手の色の細い糸を下ろす（根元は輪の面。浮く途中でも床の下へ伸びない）。
+            // 答えを待って浮いた者から、待つ相手の色の細い糸を下ろす（根元は島を並べる真ん中の高さ。浮く途中でもその下へ伸びない）。
             for n in hub.islands.iter().flat_map(|island| &island.members) {
                 let member = &members[*n];
                 let rise = self.plan.rises.get(*n).copied().unwrap_or(0.0);
@@ -3543,6 +3543,9 @@ mod tests {
         let wide = map.plan.hubs[0].rim;
         assert!(wide > small);
         assert_eq!(map.edge(&map.plan.hubs[0]).rim, wide);
+        // 段 1 では、島を並べる真ん中は、ならした後も輪の真ん中と同じ。
+        let edge = map.edge(&map.plan.hubs[0]);
+        assert_eq!(edge.base, edge.at);
         map.renew(&one, Vec::new(), &[]);
         map.settle(&one, 0.016, false);
         let between = map.edge(&map.plan.hubs[0]).rim;
