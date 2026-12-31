@@ -699,6 +699,11 @@ impl App {
                     geared = gear(ui, on, &t("nav-settings"))
                         .on_hover_text(t("nav-settings"))
                         .clicked();
+                    // 歯車の左に、今居るメンバーの数（AI-134）。
+                    if let Some(count) = self.member_count() {
+                        let text = t_with("nav-members", [("count", (count as i64).into())]);
+                        ui.label(text).on_hover_text(t("nav-members-about"));
+                    }
                 });
             });
             row.response.rect.height()
@@ -898,6 +903,16 @@ impl App {
         } else {
             self.stale = true;
         }
+    }
+
+    /// 上の帯に出す、今居るメンバーの数。数の出どころ（`/api/board`）は現況の画面の時だけ読むので、ほかの画面では出さない
+    /// （前に開いた現況の答えが残っていても、古い数を見せない）。メンバーを読めていなければ出さない（「0」と見せない）。
+    fn member_count(&self) -> Option<usize> {
+        if self.screen != Some(Screen::Board) {
+            return None;
+        }
+        let board = self.board.board.data()?;
+        board.members.ready().map(Vec::len)
     }
 
     fn bar(&self, ui: &mut Ui, follow: &mut Vec<Follow>) {

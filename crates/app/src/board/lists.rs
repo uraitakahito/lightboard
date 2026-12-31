@@ -5,7 +5,7 @@ use egui::{
     Color32, CornerRadius, Label, Margin, Rect, Response, RichText, Sense, TextWrapMode, Ui,
     UiBuilder, vec2,
 };
-use lightboard_core::board::{Board, Flow, Hop, Member, Pace, Task, Turn, Wait, Work};
+use lightboard_core::board::{Board, Flow, Hop, Member, Task, Turn, Work};
 use lightboard_core::clock;
 use lightboard_core::exchanges::Holder;
 use lightboard_core::links::Links;
@@ -23,7 +23,6 @@ use super::href;
 use super::plan::role;
 use super::routes::{DRAWN, Note, Trails};
 use super::turns;
-use super::waits;
 use crate::i18n::{lasted, t, t_with, text};
 use crate::link::{Follow, act};
 use crate::network::stage::Role;
@@ -359,66 +358,6 @@ impl<'a> Lists<'a> {
     pub fn route_count(&self) -> Option<String> {
         let n = self.board.messages.ready()?.routes.len();
         (n > 0).then(|| t_with("board-routes-short", [("count", (n as i64).into())]))
-    }
-
-    /// メンバーと、その待ち・止まっている時間。CEO の手待ちと、長く止まっている者を先に、ほかは来た順。
-    pub fn members(&mut self, ui: &mut Ui) {
-        let board = self.board;
-        let count = board.members.ready().map(Vec::len);
-        head(ui, None, t("board-members"), count);
-        // 読めない訳は、図と「人を待っている物」に出ている。
-        let mut members: Vec<&Member> = board.members.ready().into_iter().flatten().collect();
-        members.sort_by_key(|member| {
-            let hand = member.wait.as_ref().is_some_and(|wait| wait.hand);
-            (!hand, member.pace != Pace::Stuck)
-        });
-        let shared = self.shared();
-        for member in &members {
-            // どの project にも居る役割（TPM など）は、名だけでは見分けられない。
-            let alike = members
-                .iter()
-                .filter(|other| called(other) == called(member));
-            let project = member.project.as_deref().filter(|_| alike.count() > 1);
-            let project = project.map(|project| project.strip_prefix(shared).unwrap_or(project));
-            self.member(ui, member, project);
-        }
-    }
-
-    fn member(&mut self, ui: &mut Ui, member: &Member, project: Option<&str>) {
-        let now = self.now;
-        let board = self.board;
-        let href = href(&PageScreen::Network, "session", &member.id);
-        self.row(ui, ("member", &member.id), 2, &href, |ui| {
-            ui.horizontal(|ui| {
-                let name = ui.label(called(member)).on_hover_text(&member.name);
-                inked(ui, &name, role(member).color());
-                if let Some(project) = project.filter(|project| !project.is_empty()) {
-                    faint(ui, project.to_owned());
-                }
-                if member.wait.as_ref().is_some_and(|wait| wait.hand) {
-                    let hand = RichText::new(t("board-hand")).small().strong();
-                    ui.label(hand.color(colors(ui).warn));
-                }
-                if let Some(permit) = member.wait.as_ref().and_then(waits::permit) {
-                    // CEO の手が要らない待ち（判じるのは DevOps）なので、控えめな色。
-                    let permit = RichText::new(permit).small().strong();
-                    ui.label(permit.color(colors(ui).mute));
-                }
-                let still = RichText::new(waits::still(member, now)).small();
-                let still = ui.label(still.color(waits::ink(ui, member)));
-                if let Some(at) = member.active {
-                    let at = clock::local(at);
-                    still.on_hover_text(t_with("board-active", [("at", at.into())]));
-                }
-            });
-            let wait = member
-                .wait
-                .as_ref()
-                .map(|wait| lead_words(board, member, wait));
-            // 折らずに切るので、重ねると全部を出す。
-            let wait = wait.unwrap_or_else(|| t("board-wait-none"));
-            under(ui, &wait).on_hover_text(wait);
-        });
     }
 
     /// 片付いた物（直近 24 時間）。
@@ -777,16 +716,3 @@ fn title(page: &Page) -> &str {
     }
 }
 
-/// 一覧の行の待ちの字。TPM・Director の行の CEO の待ちは、図の札と同じく、その組織の返事待ちの確認の数を添える（手の頼みは
-/// 行に印が既にあるので「何を」だけ）。メンバーの行と、ほかの待ちは、今までどおり（t-baw9）。
-fn lead_words(board: &Board, member: &Member, wait: &Wait) -> String {
-    let lead = matches!(role(member), Role::Tpm | Role::Director);
-    // org の無い行（前の版のセッション）は数が分からないので、今の字のまま。
-    let owed = lead.then(|| turns::pm_owed_by(board, member)).flatten();
-    let ceo = match (owed, wait.hand) {
-        (None, _) => None,
-        (Some(_), true) => waits::ceo_what(wait).map(str::to_owned),
-        (Some(owed), false) => waits::ceo(wait, owed).map(|(line, _)| line),
-    };
-    ceo.unwrap_or_else(|| waits::words(wait))
-}

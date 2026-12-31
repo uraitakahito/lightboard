@@ -165,3 +165,77 @@ pub fn other_name(turn: &Turn, shared: &str, board: &Board) -> String {
         None => t("way-other-tpm"),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use lightboard_core::board::Shelf;
+    use lightboard_core::section::Section;
+    use lightboard_core::text::Text;
+
+    use super::*;
+
+    fn member(id: &str, org: Option<&str>, lead: Option<&str>) -> Member {
+        Member {
+            id: id.to_owned(),
+            name: format!("{id}.1"),
+            role: Some("tpm".to_owned()),
+            project: org.map(str::to_owned),
+            org: org.map(str::to_owned),
+            task: None,
+            address: None,
+            lead: lead.map(str::to_owned),
+            tier: None,
+            model: None,
+            effort: None,
+            since: 0,
+            active: None,
+            wait: None,
+            still: None,
+            pace: Pace::Quiet,
+        }
+    }
+
+    fn page(project: &str) -> Page {
+        Page {
+            path: format!("/{project}/K-1/confirm-1.html"),
+            project: project.to_owned(),
+            key: "K-1".to_owned(),
+            kind: "confirm".to_owned(),
+            n: "1".to_owned(),
+            title: String::new(),
+            role: "software-engineer".to_owned(),
+            workspace: String::new(),
+            created_at: 0,
+            sender: None,
+            reply: None,
+            verdict: None,
+            targets: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn 名札の確認の数は_組織ごとに数え_同じ組織の部下は_0_で_org_の無い者は分からない() {
+        // 図の TPM・Director の名札が「確認 N 件」に使う数（t-baw9。前は一覧の板の行の試験が見ていた。AI-134）。
+        let failed = || Section::Failed(Text::Plain("読めない".to_owned()));
+        let board = Board {
+            now: 0,
+            members: Section::Ready(vec![
+                member("boss", Some("w-garden"), None),
+                member("tpm", Some("w-garden"), Some("boss")),
+                member("tpm-2", Some("w-pond"), Some("boss")),
+                member("old", None, None),
+            ]),
+            messages: failed(),
+            pages: Section::Ready(Shelf {
+                waiting: vec![page("w-garden"), page("w-pond")],
+                ..Shelf::default()
+            }),
+            ci: None,
+            work: failed(),
+        };
+        let members = board.members.ready().unwrap();
+        let owed: Vec<_> = members.iter().map(|m| pm_owed_by(&board, m)).collect();
+        // Director は自分の組織の確認、その部下の TPM は 0、ほかの組織の TPM は自分の組織の確認、前の版の行は分からない。
+        assert_eq!(owed, [Some(1), Some(0), Some(1), None]);
+    }
+}
