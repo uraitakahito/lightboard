@@ -866,7 +866,7 @@ impl App {
                 }
             });
         // どの画面にも、右下の角に版の透かし。
-        mark::show(ui.ctx());
+        mark::show(ui.ctx(), now);
         if reload {
             self.reload();
         }

@@ -1,16 +1,21 @@
-//! 窓の右下の角の、画面の版の透かし（roster の t-6hm3）。data は作り物。
+//! 窓の右下の角の、画面の版と今の日時の透かし（roster の t-6hm3・AI-135）。data は作り物。
 mod common;
 
-use common::{answer_fetch, harness};
+use std::time::Duration;
+
+use common::{NOW, answer_fetch, harness, sized};
 use egui::{Key, Rect};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use lightboard_app::{App, Failure, Lang, mark};
 use lightboard_core::messages::{Message, Messages};
 
-/// 透かしの字（版は書き込まず、画面に埋めた版から組む）。
+/// 透かしの字（版は書き込まず、画面に埋めた版から組む。日時は試験の今の日本時間）。
 fn text() -> String {
-    format!("lightboard {}", env!("CARGO_PKG_VERSION"))
+    format!(
+        "lightboard {} · 2026-11-23 12:34:56 JST",
+        env!("CARGO_PKG_VERSION")
+    )
 }
 
 fn mark_rect(harness: &Harness<'_, App>) -> Rect {
@@ -106,4 +111,22 @@ fn 一覧を終わりまで巻いても_最後の行は透かしの下に入ら�
         last.bottom() <= mark.top(),
         "最後の行 {last:?} が透かし {mark:?} の下に入る"
     );
+}
+
+#[test]
+fn 狭い窓でも_透かしは左の端を越えない() {
+    for lang in [Lang::Ja, Lang::En] {
+        let harness = sized(App::new(lang, "/", ""), egui::vec2(360.0, 640.0));
+        let rect = mark_rect(&harness);
+        assert!(rect.left() >= 0.0 && rect.right() <= 360.0, "{lang:?}: {rect:?}");
+    }
+}
+
+#[test]
+fn 次の秒の境目に_描き直しを頼む() {
+    // 試験の今は 12:34:56.789 なので、次の秒まで 211 ミリ秒。
+    assert_eq!(mark::next_second(NOW), Duration::from_millis(211));
+    assert_eq!(mark::next_second(1_000), Duration::from_secs(1));
+    assert_eq!(mark::next_second(1_999), Duration::from_millis(1));
+    assert_eq!(mark::next_second(-1), Duration::from_millis(1));
 }
