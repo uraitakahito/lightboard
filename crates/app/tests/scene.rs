@@ -724,6 +724,18 @@ fn 置物の色は_blender_の_agx_の値で写る() {
             );
         }
     }
+    // 滲む明るさ（Blender の値で 141 ほど）より上は、滲みの分だけ Blender より明るく写り、白くは飛ばない。
+    let lamp = Material {
+        base: [0.0, 0.0, 0.0, 1.0],
+        metallic: 1.0,
+        glow: [0.5; 3],
+        ..PAPER
+    };
+    let [seen, _] = halves(&skinned_in((lamp, Vec::new()), Some(dark)));
+    assert!(
+        seen.iter().all(|v| (170..=235).contains(v)),
+        "描いた色 {seen:?}・Blender 170"
+    );
 }
 
 #[test]
