@@ -46,6 +46,8 @@ pub struct Prop {
     pub size: f32,
     /// 材質の無い形の色（立体と同じ式で照らす）。
     pub ink: Ink,
+    /// 動きの 1 回りの内の割合（0〜1。0 は始めのコマ）。
+    pub phase: f32,
 }
 
 impl Prop {

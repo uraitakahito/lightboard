@@ -58,6 +58,18 @@ impl Bin {
         self.push(&data, 5126, "VEC3", values.len())
     }
 
+    /// f32 を `shape` の形で足す。
+    fn floats(&mut self, shape: &str, values: &[f32]) -> usize {
+        let each = match shape {
+            "SCALAR" => 1,
+            "VEC3" => 3,
+            "VEC4" => 4,
+            _ => 16,
+        };
+        let data: Vec<u8> = values.iter().flat_map(|v| v.to_le_bytes()).collect();
+        self.push(&data, 5126, shape, values.len() / each)
+    }
+
     fn u16s(&mut self, values: &[u16]) -> usize {
         let data: Vec<u8> = values.iter().flat_map(|v| v.to_le_bytes()).collect();
         self.push(&data, 5123, "SCALAR", values.len())
@@ -412,6 +424,8 @@ fn 三角の数の限りを越える形は_読まない() {
             values: 8_000_000,
             parts: 256,
             pictures: 16,
+            bones: 64,
+            seconds: 10,
         }
     );
     assert_eq!(read(&bytes).unwrap().triangles(), 5);
@@ -643,6 +657,14 @@ fn 絵の座標を読めない形は_絵を貼らずに描き_描かない形の
     };
     let refused = read_with(&bytes, limits);
     assert_eq!(refused, Err(Unread::Empty(vec![Skipped::Parts(0)])));
+    // 絵がみな 2 つ目の座標を使うなら、使わない 1 つ目の座標が読めなくても、その訳は残さない。
+    let extra = json!({
+        "materials": [{"pbrMetallicRoughness": {"baseColorTexture": {"index": 0, "texCoord": 1}}}],
+        "textures": [{"source": 0}],
+        "images": [{"bufferView": image}],
+    });
+    let bytes = bin.glb_with(json!([shape]), json!([{"mesh": 0}]), json!([0]), extra);
+    assert_eq!(read(&bytes).unwrap().skipped, [Skipped::Coordinates(0)]);
 }
 
 #[test]
@@ -726,4 +748,294 @@ fn 囲む箱の幅が溢れるモデルは_読まない() {
     let mesh = json!([{"primitives": [{"attributes": {"POSITION": p}}]}]);
     let read = read(&bin.glb(mesh, json!([{"mesh": 0}])));
     assert!(matches!(read, Err(Unread::Broken(_))), "{read:?}");
+}
+
+/// 時刻 `frame` の姿の、骨を掛けた後の頂点 `at` の位置。
+fn posed(model: &Model, frame: u32, at: usize) -> [f32; 3] {
+    let vertex = &model.vertices[at];
+    let [x, y, z] = vertex.position;
+    let motion = &model.motion;
+    std::array::from_fn(|axis| {
+        let bones = vertex.joints.into_iter().zip(vertex.weights);
+        bones
+            .map(|(bone, weight)| {
+                let first = (frame * motion.bones + u32::from(bone)) * 3;
+                let [a, b, c, d] = motion.rows[first as usize + axis];
+                (a * x + b * y + c * z + d) * f32::from(weight) / 65535.0
+            })
+            .sum()
+    })
+}
+
+/// 近い（重みは 65535 に丸めてあるので、少しゆるめる）。
+fn close(a: [f32; 3], b: [f32; 3]) -> bool {
+    a.iter().zip(&b).all(|(a, b)| (a - b).abs() < 1e-3)
+}
+
+/// z の軸の回りの半分の角の向き（四元数）。
+fn about_z(degrees: f32) -> [f32; 4] {
+    let half = degrees.to_radians() / 2.0;
+    [0.0, 0.0, half.sin(), half.cos()]
+}
+
+/// 動く欄 1 つ: node・欄・刻み方・時刻・値。
+type Move<'a> = (usize, &'a str, &'a str, &'a [f32], &'a [f32]);
+
+/// 三角 1 つの mesh と、`tracks` の動き 1 つ。
+fn moving(nodes: Value, tracks: &[Move<'_>]) -> Vec<u8> {
+    let mut bin = Bin::default();
+    let (p, n) = (bin.vec3(&TRIANGLE), bin.vec3(&UP));
+    let (mut channels, mut samplers) = (Vec::new(), Vec::new());
+    for (node, path, way, times, values) in tracks {
+        let shape = if *path == "rotation" { "VEC4" } else { "VEC3" };
+        let (input, output) = (bin.floats("SCALAR", times), bin.floats(shape, values));
+        bin.accessors[input]["min"] = json!([times[0]]);
+        bin.accessors[input]["max"] = json!([times[times.len() - 1]]);
+        channels.push(json!({"sampler": samplers.len(), "target": {"node": node, "path": path}}));
+        samplers.push(json!({"input": input, "output": output, "interpolation": way}));
+    }
+    bin.glb_with(
+        json!([{"primitives": [{"attributes": {"POSITION": p, "NORMAL": n}}]}]),
+        nodes,
+        json!([0]),
+        json!({"animations": [{"channels": channels, "samplers": samplers}]}),
+    )
+}
+
+#[test]
+fn 動かない物は_1_コマの表になり_骨を掛けない() {
+    let model = read(&triangle()).unwrap();
+    assert_eq!((model.motion.bones, model.motion.frames), (1, 1));
+    assert_eq!(model.motion.length, 0.0);
+    assert!(model.vertices.iter().all(|v| v.joints == [0; 4]));
+    assert!(close(posed(&model, 0, 1), [1.0, 0.0, 0.0]));
+}
+
+#[test]
+fn 部品の回る動きを_1_秒_30_コマに刻む() {
+    // 親が z の回りに 90 度回り、三角は親から x に 2 離れている。動きは 0.5 秒から始まる。
+    let turn = [about_z(0.0), about_z(90.0)].concat();
+    let bytes = moving(
+        json!([{"children": [1]}, {"mesh": 0, "translation": [2.0, 0.0, 0.0]}]),
+        &[(0, "rotation", "LINEAR", &[0.5, 1.5], &turn)],
+    );
+    let model = read(&bytes).unwrap();
+    assert_eq!(model.skipped, []);
+    let motion = &model.motion;
+    assert_eq!((motion.bones, motion.frames), (2, 30));
+    assert!((motion.length - 1.0).abs() < 1e-6);
+    assert_eq!(motion.rows.len(), 30 * 2 * 3);
+    // 始めのコマは、動きの始めの姿。半ばは 45 度。
+    assert!(close(posed(&model, 0, 1), [3.0, 0.0, 0.0]));
+    let far = 3.0 * std::f32::consts::FRAC_1_SQRT_2;
+    assert!(close(posed(&model, 15, 1), [far, far, 0.0]));
+    // 囲む箱は、始めのコマの姿。
+    assert!(near(model.low, [2.0, 0.0, 0.0]) && near(model.high, [3.0, 1.0, 0.0]));
+}
+
+#[test]
+fn 刻み方ごとに_間の値を決める() {
+    let slide = |way: &str, values: &[f32]| {
+        let track = (0, "translation", way, &[0.0, 1.0][..], values);
+        let model = read(&moving(json!([{"mesh": 0}]), &[track])).unwrap();
+        assert_eq!(model.skipped, [], "{way}");
+        [7, 15].map(|frame| posed(&model, frame, 0)[0])
+    };
+    let ends = [0.0, 0.0, 0.0, 6.0, 0.0, 0.0];
+    let [early, middle] = slide("LINEAR", &ends);
+    assert!((early - 1.4).abs() < 1e-3 && (middle - 3.0).abs() < 1e-3);
+    let [early, middle] = slide("STEP", &ends);
+    assert_eq!((early, middle), (0.0, 0.0));
+    // 傾きがみな 0 の曲線: 半ばは真ん中、始めはゆっくり。
+    let mut curve = [0.0; 18];
+    curve[12] = 6.0;
+    let [early, middle] = slide("CUBICSPLINE", &curve);
+    let t = 7.0f32 / 30.0;
+    assert!((early - 6.0 * t * t * (3.0 - 2.0 * t)).abs() < 1e-3);
+    assert!((middle - 3.0).abs() < 1e-3);
+}
+
+/// 骨 2 本の骨組みに付いた三角。頂点 0 は骨 0・頂点 1 は骨 1・頂点 2 は半分ずつ。骨 1 は x = 1 に立ち、z の回りに 90 度まで回る。
+fn rigged(joints: [[u8; 4]; 3], bones: Value) -> Vec<u8> {
+    let mut bin = Bin::default();
+    let (p, n) = (bin.vec3(&TRIANGLE), bin.vec3(&UP));
+    let j = bin.push(joints.as_flattened(), 5121, "VEC4", 3);
+    let w = bin.floats(
+        "VEC4",
+        &[1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.5, 0.5, 0.0, 0.0],
+    );
+    let still = |x: f32| {
+        let mut m = [0.0f32; 16];
+        (m[0], m[5], m[10], m[15], m[12]) = (1.0, 1.0, 1.0, 1.0, x);
+        m
+    };
+    let before = bin.floats("MAT4", &[still(0.0), still(-1.0)].concat());
+    let times = bin.floats("SCALAR", &[0.0, 1.0]);
+    (bin.accessors[times]["min"], bin.accessors[times]["max"]) = (json!([0.0]), json!([1.0]));
+    let turn = bin.floats("VEC4", &[about_z(0.0), about_z(90.0)].concat());
+    let attributes = json!({"POSITION": p, "NORMAL": n, "JOINTS_0": j, "WEIGHTS_0": w});
+    bin.glb_with(
+        json!([{"primitives": [{"attributes": attributes}]}]),
+        // 骨組みの付いた形では、形の node の置き方は使わない（glTF の決まり）。
+        json!([
+            {"mesh": 0, "skin": 0, "translation": [50.0, 0.0, 0.0]},
+            {"children": [2]},
+            {"translation": [1.0, 0.0, 0.0]},
+        ]),
+        json!([0, 1]),
+        json!({
+            "skins": [{"joints": bones, "inverseBindMatrices": before}],
+            "animations": [{
+                "channels": [{"sampler": 0, "target": {"node": 2, "path": "rotation"}}],
+                "samplers": [{"input": times, "output": turn}],
+            }],
+        }),
+    )
+}
+
+#[test]
+fn 骨組みの骨を_重みで混ぜて曲げる() {
+    let model = read(&rigged([[0; 4], [1, 0, 0, 0], [0, 1, 0, 0]], json!([1, 2]))).unwrap();
+    assert_eq!(model.skipped, []);
+    assert_eq!((model.motion.bones, model.motion.frames), (3, 30));
+    // 始めは、もとの形のまま。
+    for (at, position) in TRIANGLE.into_iter().enumerate() {
+        assert!(close(posed(&model, 0, at), position), "{at}");
+    }
+    // 半ば: 骨 1 が 45 度回る。骨 0 の頂点と、骨 1 の軸の上の頂点は動かない。半分ずつの頂点 (0,1,0) は、
+    // 動かない所と、(1,0,0) の回りに 45 度回した (1−√2,0,0) の真ん中。
+    assert!(close(posed(&model, 15, 0), [0.0, 0.0, 0.0]));
+    assert!(close(posed(&model, 15, 1), [1.0, 0.0, 0.0]));
+    let half = (1.0 - std::f32::consts::SQRT_2) / 2.0;
+    assert!(close(posed(&model, 15, 2), [half, 0.5, 0.0]));
+    assert!(near(model.low, [0.0, 0.0, 0.0]) && close(model.high, [1.0, 1.0, 0.0]));
+}
+
+#[test]
+fn 使えない骨組みは_動かさずに描いて訳を残す() {
+    let fine = [[0; 4], [1, 0, 0, 0], [0, 1, 0, 0]];
+    let check = |bytes: &[u8], limits: Limits| {
+        let model = read_with(bytes, limits).unwrap();
+        assert_eq!(model.skipped, [Skipped::Rig(0)]);
+        assert_eq!((model.triangles(), model.motion.frames), (1, 1));
+        // 形の node の置き方で据える。
+        assert!(near(model.low, [50.0, 0.0, 0.0]), "{:?}", model.low);
+    };
+    // 骨が多すぎる・無い骨を指す（こちらの骨組みは、使う形が無くても表に残る）。
+    let outside = [[0; 4], [2, 0, 0, 0], [0, 1, 0, 0]];
+    let bones = |bones| Limits {
+        bones,
+        ..Limits::default()
+    };
+    check(&rigged(fine, json!([1, 2])), bones(1));
+    let model = read(&rigged(outside, json!([1, 2]))).unwrap();
+    assert_eq!(model.skipped, [Skipped::Rig(0)]);
+    assert!(near(model.low, [50.0, 0.0, 0.0]));
+}
+
+#[test]
+fn 読めない動き_長すぎる動き_2_つめの動きは_訳を残す() {
+    let nodes = || json!([{"mesh": 0}]);
+    let ends = [0.0, 0.0, 0.0, 1.0, 0.0, 0.0];
+    let slide = |times: &'static [f32], values: &'static [f32]| {
+        let track = (0, "translation", "LINEAR", times, values);
+        read(&moving(nodes(), &[track])).unwrap()
+    };
+    let long = slide(&[0.0, 10.5], &[0.0, 0.0, 0.0, 1.0, 0.0, 0.0]);
+    assert_eq!(long.skipped, [Skipped::Long]);
+    assert_eq!((long.motion.bones, long.motion.frames), (1, 1));
+    // ちょうど限りの長さは動かす。
+    let most = slide(&[0.0, 10.0], &[0.0, 0.0, 0.0, 1.0, 0.0, 0.0]);
+    assert_eq!((most.skipped.len(), most.motion.frames), (0, 300));
+    // 時刻が戻る・値の数が合わない・数でない値。
+    for model in [
+        slide(&[1.0, 0.0], &[0.0, 0.0, 0.0, 1.0, 0.0, 0.0]),
+        slide(&[0.0, 1.0], &[0.0, 0.0, 0.0]),
+        slide(&[0.0, 1.0], &[0.0, 0.0, 0.0, f32::NAN, 0.0, 0.0]),
+    ] {
+        assert_eq!(model.skipped, [Skipped::Motion]);
+        assert_eq!(model.motion.frames, 1);
+    }
+    // 2 つめの動きは使わない。
+    let track = (0, "translation", "LINEAR", &[0.0, 1.0][..], &ends[..]);
+    let bytes = moving(nodes(), &[track]);
+    let size = u32::from_le_bytes(bytes[12..16].try_into().unwrap()) as usize;
+    let mut root: Value = serde_json::from_slice(&bytes[20..20 + size]).unwrap();
+    let first = root["animations"][0].clone();
+    root["animations"].as_array_mut().unwrap().push(first);
+    let model = read(&glb(&root, &bytes[28 + size..])).unwrap();
+    assert_eq!(model.skipped, [Skipped::Motions(2)]);
+    assert_eq!(model.motion.frames, 30);
+}
+
+#[test]
+fn 動いて鏡に写る形も_三角の回る向きを戻す() {
+    let bytes = moving(
+        json!([{"mesh": 0, "scale": [-1.0, 1.0, 1.0]}]),
+        &[(0, "translation", "LINEAR", &[0.0, 1.0], &[0.0; 6])],
+    );
+    let model = read(&bytes).unwrap();
+    assert_eq!(model.motion.bones, 2);
+    let at = [0, 1, 2].map(|i| posed(&model, 0, model.indices[i] as usize));
+    assert!(area(at) > 0.0, "表が裏を向いた: {at:?}");
+    // 休む姿は写らず、動きの始めから鏡に写る形も同じ。
+    let flip = [-1.0, 1.0, 1.0, -1.0, 1.0, 1.0];
+    let bytes = moving(
+        json!([{"mesh": 0}]),
+        &[(0, "scale", "LINEAR", &[0.0, 1.0], &flip)],
+    );
+    let model = read(&bytes).unwrap();
+    let at = [0, 1, 2].map(|i| posed(&model, 0, model.indices[i] as usize));
+    assert!(area(at) > 0.0, "表が裏を向いた: {at:?}");
+}
+
+/// 三角の広さの 2 倍（手前から見て反時計回りなら正）。
+fn area(at: [[f32; 3]; 3]) -> f32 {
+    (at[1][0] - at[0][0]) * (at[2][1] - at[0][1]) - (at[2][0] - at[0][0]) * (at[1][1] - at[0][1])
+}
+
+#[test]
+fn 溢れる動きは_動かさずに描いて訳を残す() {
+    let huge = [f32::MAX, 0.0, 0.0, f32::MAX, 0.0, 0.0];
+    let bytes = moving(
+        json!([{"children": [1]}, {"mesh": 0}]),
+        &[
+            (0, "scale", "LINEAR", &[0.0, 1.0], &huge),
+            (1, "scale", "LINEAR", &[0.0, 1.0], &huge),
+        ],
+    );
+    let model = read(&bytes).unwrap();
+    assert_eq!(model.skipped, [Skipped::Motion]);
+    assert_eq!(model.motion.frames, 1);
+    assert!(close(posed(&model, 0, 1), [1.0, 0.0, 0.0]));
+}
+
+#[test]
+fn 描かない形は_骨を使わない() {
+    // 1 つめの動く部品は、位置が数でないので描かない。骨の限りが 1 でも、2 つめの部品は動く。
+    let mut bin = Bin::default();
+    let (p, n) = (bin.vec3(&TRIANGLE), bin.vec3(&UP));
+    let wrong = bin.vec3(&[[f32::NAN; 3]; 3]);
+    let times = bin.floats("SCALAR", &[0.0, 1.0]);
+    (bin.accessors[times]["min"], bin.accessors[times]["max"]) = (json!([0.0]), json!([1.0]));
+    let slide = bin.floats("VEC3", &[0.0, 0.0, 0.0, 1.0, 0.0, 0.0]);
+    let shape = |p: usize| json!({"primitives": [{"attributes": {"POSITION": p, "NORMAL": n}}]});
+    let target =
+        |node: usize| json!({"sampler": 0, "target": {"node": node, "path": "translation"}});
+    let bytes = bin.glb_with(
+        json!([shape(wrong), shape(p)]),
+        json!([{"mesh": 0}, {"mesh": 1}]),
+        json!([0, 1]),
+        json!({"animations": [{
+            "channels": [target(0), target(1)],
+            "samplers": [{"input": times, "output": slide}],
+        }]}),
+    );
+    let limits = Limits {
+        bones: 1,
+        ..Limits::default()
+    };
+    let model = read_with(&bytes, limits).unwrap();
+    assert_eq!(model.skipped, [Skipped::Shape(0)]);
+    assert_eq!((model.motion.bones, model.motion.frames), (2, 30));
 }

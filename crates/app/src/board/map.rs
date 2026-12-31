@@ -238,7 +238,7 @@ impl Map {
         self.advance(board, &view, dt);
         self.crown = crown;
         let mut scene = self.scene(members, board, time);
-        scene.prop = super::prop::prop(&self.plan, lists.prop);
+        scene.prop = super::prop::prop(&self.plan, lists.prop, if calm { 0.0 } else { time });
         if let Some(prop) = &scene.prop {
             // 置物の影。立体の影と同じ向き（右の手前）へ少しずらす。床の上なので、板をみな描いた後に重ねる。
             let (r, [x, y, z]) = (prop.size * 0.6, prop.at);

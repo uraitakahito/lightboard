@@ -7,8 +7,8 @@ use std::task::{Context, Poll, Waker};
 
 use egui::{Color32, Pos2, Rect, vec2};
 use lightboard_app::model::{
-    Kind, Material, Model, Paint, Part, Picture as Painting, Pixels, SURROUND, SURROUND_LEVELS,
-    Vertex, Wrap,
+    FIXED, Kind, Material, Model, Motion, Paint, Part, Picture as Painting, Pixels, SURROUND,
+    SURROUND_LEVELS, Vertex, Wrap,
 };
 use lightboard_app::scene::gpu::Gpu;
 use lightboard_app::scene::{
@@ -423,6 +423,8 @@ fn cube() -> Model {
                     position,
                     normal,
                     uv: [(a * side + 1.0) / 2.0, (1.0 - b) / 2.0],
+                    joints: [0; 4],
+                    weights: FIXED,
                 }
             };
             let first = model.vertices.len() as u32;
@@ -450,6 +452,7 @@ fn prop(x: f32, z: f32, size: f32, power: f32) -> Option<Prop> {
         at: [x, -size / 2.0, z],
         size,
         ink: ink(power),
+        phase: 0.0,
     })
 }
 
@@ -586,6 +589,7 @@ fn skinned_in(
             at: [0.0, -100.0, -100.0],
             size: 200.0,
             ink: ink(1.0),
+            phase: 0.0,
         }),
         ..Scene::default()
     };
@@ -690,6 +694,7 @@ fn 裏から見える面では_凹凸も裏返る() {
                 at: [0.0, -100.0, -100.0],
                 size: 200.0,
                 ink: ink(1.0),
+                phase: 0.0,
             }),
             ..Scene::default()
         };
@@ -727,7 +732,7 @@ fn 置物の色は_blender_の_agx_の値で写る() {
             );
         }
     }
-    // 滲む明るさ（Blender の値で 141 ほど）より上は、滲みの分だけ Blender より明るく写り、白くは飛ばない。
+    // 滲む明るさ（Blender の値で 141 ほど）より上でも、Blender より暗くならず、白くは飛ばない。
     let lamp = Material {
         base: [0.0, 0.0, 0.0, 1.0],
         metallic: 1.0,
@@ -819,4 +824,64 @@ fn 映り込みの絵が無ければ_まわりは一様に明るい() {
     for (a, b) in none.into_iter().zip(white) {
         assert!(a.abs_diff(b) <= 2, "無い時 {none:?}・一様な白 {white:?}");
     }
+}
+
+#[test]
+fn 置物は_時刻の姿で写り_面の向きも骨に付いて回る() {
+    let bone = |rows: [[f32; 4]; 3], next: [[f32; 4]; 3], phase: f32| {
+        let still = [
+            [1.0, 0.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0, 0.0],
+        ];
+        let mut model = cube();
+        for vertex in &mut model.vertices {
+            vertex.joints = [1, 0, 0, 0];
+        }
+        model.motion = Motion {
+            bones: 2,
+            frames: 2,
+            length: 2.0,
+            rows: [still, rows, still, next].concat(),
+        };
+        Scene {
+            prop: Some(Prop {
+                model: Arc::new(model),
+                at: [0.0, -40.0, 0.0],
+                size: 80.0,
+                ink: ink(0.3),
+                phase,
+            }),
+            ..Scene::default()
+        }
+    };
+    let moved = |x: f32| {
+        [
+            [1.0, 0.0, 0.0, x],
+            [0.0, 1.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0, 0.0],
+        ]
+    };
+    let right = |phase| {
+        let slide = bone(moved(0.0), moved(4.0), phase);
+        draw(&slide, &CAMERA, 0.0).light([80.0, 0.0, 40.0], [0.0; 2])
+    };
+    // 始めは据えた所、4 分の 1 は 2 コマの真ん中（右へ 80）、半ばは右へ 160、終わりから始めへ混ざって戻る。
+    let (start, middle, end, back) = (right(0.0), right(0.25), right(0.5), right(0.75));
+    assert!(middle > start + 60, "右へ動かない: {start} → {middle}");
+    assert!(middle > end + 60, "2 コマが混ざらない: {middle} → {end}");
+    assert!(back > end + 60, "始めへ戻らない: {end} → {back}");
+    // 90 度回しても立方体の形は同じ。面の向きも付いて回れば、手前の面の明るさは変わらない。
+    let turned = [
+        [0.0, 0.0, 1.0, 0.0],
+        [0.0, 1.0, 0.0, 0.0],
+        [-1.0, 0.0, 0.0, 0.0],
+    ];
+    let face = |rows| draw(&bone(rows, rows, 0.0), &CAMERA, 0.0).light([0.0, 0.0, 40.0], [0.0; 2]);
+    assert!(face(turned).abs_diff(face(moved(0.0))) <= 6);
+    // 奥行きを 0 につぶしても、数でない色は出ない（まわりへ広がらない）。
+    let mut flat = moved(0.0);
+    flat[2] = [0.0; 4];
+    let far = |rows| draw(&bone(rows, rows, 0.0), &CAMERA, 0.0).light([200.0, 0.0, 0.0], [0.0; 2]);
+    assert!(far(flat).abs_diff(far(moved(0.0))) <= 6);
 }

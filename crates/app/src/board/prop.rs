@@ -184,12 +184,19 @@ pub fn ends(plan: &Plan) -> impl Iterator<Item = Point> {
     })
 }
 
-/// 図に据える置物。
-pub fn prop(plan: &Plan, stand: &Stand) -> Option<Prop> {
+/// 図に据える置物。`time` は動きの時刻（秒。止める時は 0）。
+pub fn prop(plan: &Plan, stand: &Stand, time: f64) -> Option<Prop> {
     let Stand::Ready(model) = stand else {
         return None;
     };
+    let length = f64::from(model.motion.length);
+    let phase = if length > 0.0 {
+        (time / length).fract() as f32
+    } else {
+        0.0
+    };
     Some(Prop {
+        phase,
         model: model.clone(),
         at: spot(plan)?,
         size: SIZE,
@@ -237,6 +244,19 @@ fn skipped(part: &Skipped) -> String {
                 "board-model-skip-parts",
                 [("n", n(index).into()), ("most", most.into())],
             )
+        }
+        Skipped::Rig(index) => {
+            let most = Limits::default().bones as u64;
+            t_with(
+                "board-model-skip-rig",
+                [("n", n(index).into()), ("most", most.into())],
+            )
+        }
+        Skipped::Motion => t("board-model-skip-motion"),
+        Skipped::Motions(count) => t_with("board-model-skip-motions", [("n", n(count).into())]),
+        Skipped::Long => {
+            let most = u64::from(Limits::default().seconds);
+            t_with("board-model-skip-long", [("most", most.into())])
         }
         Skipped::Depth => t("board-model-skip-depth"),
         Skipped::Again(index) => t_with("board-model-skip-again", [("n", n(index).into())]),

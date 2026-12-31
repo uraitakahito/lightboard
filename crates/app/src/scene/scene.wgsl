@@ -204,6 +204,8 @@ struct Skin {
 // まわりの映り込み（図の座標の向きごとの明るさ。段は粗さ 0・0.2・…・1。無い時は一様な白）。
 @group(1) @binding(9) var around_map: texture_2d<f32>;
 @group(1) @binding(10) var around_read: sampler;
+// 骨ごとの姿の表（横は骨ごとに 3 画素で行列の 3 行、縦は 1 回りを等しく刻んだコマ）。
+@group(1) @binding(11) var poses: texture_2d<f32>;
 
 struct Posed {
     @builtin(position) pos: vec4<f32>,
@@ -222,14 +224,36 @@ fn seen(v: vec3<f32>) -> vec3<f32> {
 
 @vertex
 fn model_vs(@location(0) position: vec3<f32>, @location(1) normal: vec3<f32>, @location(6) uv: vec2<f32>,
-            @location(2) at: vec4<f32>, @location(3) pivot: vec4<f32>, @location(4) color: vec4<f32>,
+            @location(7) joints: vec4<u32>, @location(8) weights: vec4<f32>, @location(2) at: vec4<f32>, @location(3) pivot: vec4<f32>, @location(4) color: vec4<f32>,
             @location(5) power: f32) -> Posed {
+    // 動きの割合に当たる 2 コマを混ぜた、骨の行列の 3 行。
+    let count = textureDimensions(poses).y;
+    let phase = fract(pivot.w) * f32(count);
+    let now = min(u32(phase), count - 1u);
+    let next = (now + 1u) % count;
+    var rows = array<vec4<f32>, 3>();
+    for (var k = 0u; k < 4u; k++) {
+        if (weights[k] > 0.0) {
+            for (var r = 0u; r < 3u; r++) {
+                let from_ = textureLoad(poses, vec2<u32>(joints[k] * 3u + r, now), 0);
+                let to = textureLoad(poses, vec2<u32>(joints[k] * 3u + r, next), 0);
+                rows[r] += weights[k] * mix(from_, to, fract(phase));
+            }
+        }
+    }
+    let p = vec4<f32>(position, 1.0);
+    let posed = vec3<f32>(dot(rows[0], p), dot(rows[1], p), dot(rows[2], p));
+    // 面の向きには余因子の行列を掛ける。鏡に写す骨では、正負を戻す。
+    let side = cross(rows[1].xyz, rows[2].xyz);
+    let turned = vec3<f32>(dot(side, normal), dot(cross(rows[2].xyz, rows[0].xyz), normal),
+        dot(cross(rows[0].xyz, rows[1].xyz), normal)) * select(1.0, -1.0, dot(rows[0].xyz, side) < 0.0);
     // 図の座標に据える（立体と違い、目に合わせて回さず、遠くでも大きくしない）。
-    let world = at.xyz + (position - pivot.xyz) * at.w;
+    let world = at.xyz + (posed - pivot.xyz) * at.w;
     var out: Posed;
     out.pos = u.clip * vec4<f32>(world, 1.0);
     // 光は立体と同じく目の場で当てる。
-    out.normal = seen(normal);
+    // 潰れた骨（伸び縮みが 0）では、向きが決まらないので、元の向きのまま。
+    out.normal = seen(select(normal, normalize(turned), dot(turned, turned) > 1e-20));
     out.toward = seen(u.eye.xyz - world);
     out.uv = uv;
     out.ink = linear(color.rgb) * power * color.a;

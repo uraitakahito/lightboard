@@ -140,7 +140,7 @@ struct Placed {
 struct Stand {
     /// 足もとの真ん中を置く所と、モデルの長さ 1 の図の長さ。
     at: [f32; 4],
-    /// モデルの場の、足もとの真ん中（w は使わない）。
+    /// モデルの場の、足もとの真ん中と、動きの 1 回りの内の割合。
     pivot: [f32; 4],
     ink: Ink,
 }
@@ -150,7 +150,7 @@ impl Stand {
         let ([x, y, z], [px, py, pz]) = (prop.at, prop.pivot());
         Self {
             at: [x, y, z, prop.scale()],
-            pivot: [px, py, pz, 0.0],
+            pivot: [px, py, pz, prop.phase],
             ink: prop.ink,
         }
     }
@@ -782,7 +782,7 @@ impl Pipelines {
             wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4, 2 => Unorm8x4, 3 => Float32];
         let corner = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3];
         let solid = wgpu::vertex_attr_array![2 => Float32x4, 3 => Unorm8x4, 4 => Float32];
-        let vertex = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3, 6 => Float32x2];
+        let vertex = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3, 6 => Float32x2, 7 => Uint8x4, 8 => Unorm16x4];
         let stand =
             wgpu::vertex_attr_array![2 => Float32x4, 3 => Float32x4, 4 => Unorm8x4, 5 => Float32];
         let mark = wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x2, 2 => Float32x2, 3 => Unorm8x4, 4 => Float32];

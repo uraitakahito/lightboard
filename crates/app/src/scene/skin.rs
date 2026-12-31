@@ -1,11 +1,16 @@
-//! 置物の材質を GPU に置く: 絵（縮めた段つき）と、材質 1 つの値・絵・絵の読み方と、まわりの映り込みの絵の組。
+//! 置物の材質を GPU に置く: 絵（縮めた段つき）と、材質 1 つの値・絵・絵の読み方と、まわりの映り込みの絵と、骨ごとの姿の表の組。
 use bytemuck::{Pod, Zeroable};
 use wgpu::util::DeviceExt as _;
 
-use crate::model::{Kind, Material, Model, Paint, Part, Pixels, SURROUND, SURROUND_LEVELS, Wrap};
+use crate::model::{
+    Kind, Material, Model, Motion, Paint, Part, Pixels, SURROUND, SURROUND_LEVELS, Wrap,
+};
 
 /// 絵と読み方の組の数（地の色・金属と粗さ・凹凸・光る色）。
 const PAINTS: u32 = 4;
+
+/// 姿の表の binding。
+const POSES: u32 = 1 + (PAINTS + 1) * 2;
 
 /// 材質の値（`scene.wgsl` の `Skin` と同じ並び）。
 #[repr(C)]
@@ -72,6 +77,17 @@ pub(super) fn layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
             wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
         ));
     }
+    entries.push(wgpu::BindGroupLayoutEntry {
+        visibility: wgpu::ShaderStages::VERTEX,
+        ..entry(
+            POSES,
+            wgpu::BindingType::Texture {
+                sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                view_dimension: wgpu::TextureViewDimension::D2,
+                multisampled: false,
+            },
+        )
+    });
     device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("図の材質"),
         entries: &entries,
@@ -100,6 +116,7 @@ pub(super) fn groups(
     let surround =
         surround.map_or_else(|| white.clone(), |body| self::surround(device, queue, body));
     let around = sampler(device, Some([Wrap::Repeat, Wrap::Edge]));
+    let poses = poses(device, queue, &model.motion);
     let group = |part: &Part| {
         let material = part.material.as_ref();
         let values = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -130,6 +147,10 @@ pub(super) fn groups(
                 resource: wgpu::BindingResource::Sampler(sampler),
             });
         }
+        entries.push(wgpu::BindGroupEntry {
+            binding: POSES,
+            resource: wgpu::BindingResource::TextureView(&poses),
+        });
         device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("図の材質"),
             layout,
@@ -186,6 +207,40 @@ fn texture(
         },
         wgpu::util::TextureDataOrder::LayerMajor,
         &levels.concat(),
+    );
+    texture.create_view(&wgpu::TextureViewDescriptor::default())
+}
+
+/// 骨ごとの姿の表（横は骨ごとに 3 画素で行列の 3 行、縦はコマ）。表が無ければ、動かない骨 1 つ。
+fn poses(device: &wgpu::Device, queue: &wgpu::Queue, motion: &Motion) -> wgpu::TextureView {
+    const STILL: [[f32; 4]; 3] = [
+        [1.0, 0.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0, 0.0],
+        [0.0, 0.0, 1.0, 0.0],
+    ];
+    let (width, height, rows) = if motion.rows.is_empty() {
+        (3, 1, STILL.as_slice())
+    } else {
+        (motion.bones * 3, motion.frames, motion.rows.as_slice())
+    };
+    let texture = device.create_texture_with_data(
+        queue,
+        &wgpu::TextureDescriptor {
+            label: Some("図の姿"),
+            size: wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba32Float,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        },
+        wgpu::util::TextureDataOrder::LayerMajor,
+        bytemuck::cast_slice(rows),
     );
     texture.create_view(&wgpu::TextureViewDescriptor::default())
 }
