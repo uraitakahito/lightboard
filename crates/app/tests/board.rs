@@ -1049,7 +1049,8 @@ fn 板は初め開いていて_たたむと札になり_たたみ方を覚えさ
 #[test]
 fn 下の板は_たたんで開くと_元の大きさに戻る() {
     // roster の t-w6aq（brief-7）: たたんで開いた板が、札の高さのまま低く置かれ、中身が切れていた。
-    for name in ["片付いた物（直近 24 時間）"] {
+    {
+        let name = "片付いた物（直近 24 時間）";
         let mut harness = opened(&board());
         let below = |harness: &Harness<'_, App>| {
             let mut rects: Vec<Rect> = cards(harness)
@@ -1092,7 +1093,8 @@ fn 覚えたたたみ方から開いた下の板も_初めから開いた板と�
         rects
     };
     let open = below(&opened(&board()));
-    for (value, name) in [("done", "片付いた物（直近 24 時間）")] {
+    {
+        let (value, name) = ("done", "片付いた物（直近 24 時間）");
         let mut app = App::new(Lang::Ja, "/board", "");
         app.calm(true);
         app.restore(FOLDED, value);
@@ -1921,7 +1923,8 @@ fn 広い窓の下の板は_右下の透かしの分を空け_上の板との隙
         (done.left() - (12.0 + each + 12.0)).abs() <= 3.0,
         "{done:?}"
     );
-    for name in ["片付いた物（直近 24 時間）"] {
+    {
+        let name = "片付いた物（直近 24 時間）";
         harness.get_by_label(&format!("{name}をたたむ")).click();
         harness.run();
         harness.run();
