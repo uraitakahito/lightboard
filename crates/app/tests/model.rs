@@ -168,19 +168,47 @@ fn 鏡に写す置き方では_三角の回る向きを戻し_軸で違う伸び
     let mesh = json!([{"primitives": [{"attributes": {"POSITION": p, "NORMAL": n}}]}]);
     let bytes = bin.glb(mesh, json!([{"mesh": 0, "scale": [-2.0, 1.0, 1.0]}]));
     let model = read(&bytes).unwrap();
-    assert_eq!(model.indices, [0, 2, 1]);
-    // 面は x/(−2) + y = 1 に移る。面に垂直な向きは (∓1, ±2, 0) / √5 で、元の向き（−x・−y の側）を鏡に写した側。
-    let normal = model.vertices[0].normal;
-    let edge = [
-        model.vertices[1].position[0] - model.vertices[0].position[0],
-        model.vertices[1].position[1] - model.vertices[0].position[1],
-        0.0,
-    ];
+    // 回る向きを戻す（頂点は、使う順に 0・2・1 の位置が並ぶ）。
+    assert_eq!(model.indices, [0, 1, 2]);
+    assert!(near(model.vertices[1].position, [-2.0, 0.0, 1.0]));
+    // 面は x/(−2) + y = 1 に移る。元の向き（−x・−y の側）を鏡に写すと (+x・−y) の側で、面に垂直な向きは (1, −2, 0) / √5。
+    let r = 5f32.sqrt();
+    for vertex in &model.vertices {
+        assert!(
+            near(vertex.normal, [1.0 / r, -2.0 / r, 0.0]),
+            "{:?}",
+            vertex.normal
+        );
+    }
+    // 面の向きの無い形（平らな面を計算する）でも、同じ側を向く: 元の三角の表は (−1, −1, 0) の側。
+    let mut bin = Bin::default();
+    let p = bin.vec3(&[[1.0, 0.0, 0.0], [1.0, 0.0, 1.0], [0.0, 1.0, 0.0]]);
+    let mesh = json!([{"primitives": [{"attributes": {"POSITION": p}}]}]);
+    let bytes = bin.glb(mesh, json!([{"mesh": 0, "scale": [-2.0, 1.0, 1.0]}]));
+    let flat = read(&bytes).unwrap();
     assert!(
-        (normal[0] * edge[0] + normal[1] * edge[1]).abs() < 1e-5,
-        "{normal:?}"
+        near(flat.vertices[0].normal, [1.0 / r, -2.0 / r, 0.0]),
+        "{:?}",
+        flat.vertices[0].normal
     );
-    assert!((normal.iter().map(|v| v * v).sum::<f32>() - 1.0).abs() < 1e-5);
+}
+
+#[test]
+fn 三角が使う頂点だけを足す() {
+    let mut bin = Bin::default();
+    let square = [TRIANGLE[0], TRIANGLE[1], TRIANGLE[2], [1.0, 1.0, 0.0]];
+    let (p, n, i) = (
+        bin.vec3(&square),
+        bin.vec3(&[UP[0]; 4]),
+        bin.u16s(&[3, 1, 2]),
+    );
+    let mesh =
+        json!([{"primitives": [{"attributes": {"POSITION": p, "NORMAL": n}, "indices": i}]}]);
+    let model = read(&bin.glb(mesh, json!([{"mesh": 0}]))).unwrap();
+    assert_eq!(model.vertices.len(), 3);
+    assert_eq!(model.indices, [0, 1, 2]);
+    assert!(near(model.vertices[0].position, [1.0, 1.0, 0.0]));
+    assert!(near(model.low, [0.0, 0.0, 0.0]) && near(model.high, [1.0, 1.0, 0.0]));
 }
 
 #[test]
@@ -252,6 +280,25 @@ fn 読めない形は_その形だけ読まない() {
     let two = bin.u16s(&[0, 1]);
     let short = bin.vec3(&UP[..2]);
     let nan = bin.vec3(&[[0.0, 0.0, 0.0], [f32::NAN, 0.0, 0.0], [0.0, 1.0, 0.0]]);
+    // 整数（u16）3 つずつの位置。囲む箱（min・max）は 3 つの数で書くので、crate の確かめは通る。
+    let whole: Vec<u8> = [0u16, 0, 0, 1, 0, 0, 0, 1, 0]
+        .iter()
+        .flat_map(|v| v.to_le_bytes())
+        .collect();
+    let whole = bin.push(&whole, 5123, "VEC3", 3);
+    // 小数の番号。
+    let real: Vec<u8> = [0f32, 1.0, 2.0]
+        .iter()
+        .flat_map(|v| v.to_le_bytes())
+        .collect();
+    let real = bin.push(&real, 5126, "SCALAR", 3);
+    // 値の間（byteStride）が、値 1 つ（12 byte）より狭い位置。crate の読み手に渡すと panic する。
+    let narrow = bin.vec3(&TRIANGLE);
+    let view = bin.accessors[narrow]["bufferView"].as_u64().unwrap() as usize;
+    bin.views[view]["byteStride"] = json!(4);
+    // 数が、byte の並びに収まらない位置。
+    let long = bin.vec3(&TRIANGLE);
+    bin.accessors[long]["count"] = json!(4);
     let meshes = json!([
         {"primitives": [{"attributes": {"POSITION": p, "NORMAL": n}}]},
         // 番号が頂点の外を指す。
@@ -262,13 +309,21 @@ fn 読めない形は_その形だけ読まない() {
         {"primitives": [{"attributes": {"POSITION": p, "NORMAL": short}}]},
         // 位置が数でない。
         {"primitives": [{"attributes": {"POSITION": nan}}]},
+        // 位置の値の形が違う（整数）。
+        {"primitives": [{"attributes": {"POSITION": whole}}]},
+        // 番号の値の形が違う（小数）。
+        {"primitives": [{"attributes": {"POSITION": p}, "indices": real}]},
+        // 値の間が狭い。
+        {"primitives": [{"attributes": {"POSITION": narrow}}]},
+        // 数が byte の並びに収まらない。
+        {"primitives": [{"attributes": {"POSITION": long}}]},
     ]);
-    let nodes: Vec<Value> = (0..5).map(|mesh| json!({"mesh": mesh})).collect();
+    let nodes: Vec<Value> = (0..9).map(|mesh| json!({"mesh": mesh})).collect();
     let model = read(&bin.glb(meshes, json!(nodes))).unwrap();
     assert_eq!(model.triangles(), 1);
     assert_eq!(
         model.skipped,
-        (1..5).map(Skipped::Shape).collect::<Vec<_>>()
+        (1..9).map(Skipped::Shape).collect::<Vec<_>>()
     );
 }
 
@@ -311,25 +366,67 @@ fn 三角の数の限りを越える形は_読まない() {
         Limits::default(),
         Limits {
             bytes: 8 * 1024 * 1024,
-            triangles: 50_000
+            triangles: 50_000,
+            values: 8_000_000,
         }
     );
     assert_eq!(read(&bytes).unwrap().triangles(), 5);
 }
 
 #[test]
-fn 輪になった_node_の木でも_止まる() {
+fn 読む値の数の限りを越える形は_読まず_訳を_1_度だけ残す() {
+    let mut bin = Bin::default();
+    // 三角 1 つの mesh（位置 3・面の向き 3・番号 3 = 値 9 つ）を、5 つの node が置く。限りは、2 つ分まで。
+    let (p, n, i) = (bin.vec3(&TRIANGLE), bin.vec3(&UP), bin.u16s(&[0, 1, 2]));
+    let meshes =
+        json!([{"primitives": [{"attributes": {"POSITION": p, "NORMAL": n}, "indices": i}]}]);
+    let nodes: Vec<Value> = (0..5).map(|_| json!({"mesh": 0})).collect();
+    let limits = Limits {
+        values: 20,
+        ..Limits::default()
+    };
+    let model = read_with(&bin.glb(meshes, json!(nodes)), limits).unwrap();
+    assert_eq!(model.triangles(), 2);
+    assert_eq!(model.skipped, [Skipped::Values(0)]);
+}
+
+#[test]
+fn 輪になった_node_の木でも_親がいくつも在る_node_でも_止まる() {
     let mut bin = Bin::default();
     let (p, n) = (bin.vec3(&TRIANGLE), bin.vec3(&UP));
     let mesh = json!([{"primitives": [{"attributes": {"POSITION": p, "NORMAL": n}}]}]);
+    // 輪: crate の確かめが断るか、2 度目に来た node で止まるかの、どちらか（止まらずに回り続けない）。
     let nodes = json!([{"mesh": 0, "children": [1]}, {"children": [0]}]);
-    // crate の確かめが断るか、深さの限りで止まるかの、どちらか（止まらずに回り続けない）。
+    match read(&bin.glb_with(mesh.clone(), nodes, json!([0]), json!({}))) {
+        Ok(model) => {
+            assert_eq!(model.triangles(), 1);
+            assert_eq!(model.skipped, [Skipped::Again(0)]);
+        }
+        Err(why) => assert!(matches!(why, Unread::Broken(_)), "{why:?}"),
+    }
+    // どの node も、次の node を 2 度指す木（たどり方は 2 の 40 乗とおり）。2 度目に来た node はたどらないので、すぐ終わる。
+    let last = 40;
+    let mut nodes: Vec<Value> = (0..last)
+        .map(|i| json!({"children": [i + 1, i + 1]}))
+        .collect();
+    nodes.push(json!({"mesh": 0}));
+    match read(&bin.glb_with(mesh.clone(), json!(nodes), json!([0]), json!({}))) {
+        // 深さの限り（32）より先の mesh には届かない。
+        Err(Unread::Empty(skipped)) => {
+            assert!(skipped.contains(&Skipped::Again(1)), "{skipped:?}");
+            assert!(skipped.contains(&Skipped::Depth), "{skipped:?}");
+            assert!(skipped.len() <= last + 1, "{}", skipped.len());
+        }
+        Err(Unread::Broken(_)) => {}
+        other => panic!("{other:?}"),
+    }
+    // 浅い木なら、初めにたどった道の mesh は読む。
+    let nodes = json!([{"children": [1, 1]}, {"mesh": 0}]);
     match read(&bin.glb_with(mesh, nodes, json!([0]), json!({}))) {
-        Ok(model) => assert!(
-            model.skipped.contains(&Skipped::Depth),
-            "{:?}",
-            model.skipped
-        ),
+        Ok(model) => {
+            assert_eq!(model.triangles(), 1);
+            assert_eq!(model.skipped, [Skipped::Again(1)]);
+        }
         Err(why) => assert!(matches!(why, Unread::Broken(_)), "{why:?}"),
     }
 }
