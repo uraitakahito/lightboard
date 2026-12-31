@@ -184,12 +184,19 @@ pub fn ends(plan: &Plan) -> impl Iterator<Item = Point> {
     })
 }
 
-/// 図に据える置物。
-pub fn prop(plan: &Plan, stand: &Stand) -> Option<Prop> {
+/// 図に据える置物。`time` は動きの時刻（秒。止める時は 0）。
+pub fn prop(plan: &Plan, stand: &Stand, time: f64) -> Option<Prop> {
     let Stand::Ready(model) = stand else {
         return None;
     };
+    let length = f64::from(model.motion.length);
+    let phase = if length > 0.0 {
+        (time / length).fract() as f32
+    } else {
+        0.0
+    };
     Some(Prop {
+        phase,
         model: model.clone(),
         at: spot(plan)?,
         size: SIZE,

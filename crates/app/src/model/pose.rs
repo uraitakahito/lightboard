@@ -23,6 +23,10 @@ pub struct Motion {
 }
 
 impl Motion {
+    pub(super) fn finite(&self) -> bool {
+        self.rows.iter().flatten().all(|v| v.is_finite())
+    }
+
     /// 始めのコマの、骨 `bone` の行列の上の 3 行。
     pub(super) fn first(&self, bone: u8) -> &[[f32; 4]] {
         let at = usize::from(bone) * 3;
@@ -210,6 +214,13 @@ impl Clip {
     pub(super) fn moves(&self, node: usize) -> bool {
         self.tracks.iter().any(|track| track.node == node)
     }
+
+    /// 始めのコマの、node の置き方（親の物は掛けない）。
+    pub(super) fn first(&self, node: &gltf::Node<'_>) -> Mat {
+        let tracks = self.tracks.iter();
+        let own: Vec<_> = tracks.filter(|t| t.node == node.index()).collect();
+        local(&node.transform(), &own, self.start)
+    }
 }
 
 /// たどった node 1 つ。
@@ -217,7 +228,7 @@ pub(super) struct Stood<'a> {
     pub node: gltf::Node<'a>,
     /// 親の、たどった並びの番号（親は、いつも子より先）。
     pub parent: Option<usize>,
-    /// 動かない時の置き方（親の物も掛けた後）。
+    /// 始めのコマの置き方（親の物も掛けた後）。
     pub world: Mat,
     /// 自分か親が動く。
     pub moved: bool,
@@ -227,6 +238,24 @@ pub(super) struct Stood<'a> {
 pub(super) struct Bone {
     pub at: usize,
     pub before: Mat,
+}
+
+/// 時刻 `time` の、node の置き方（`tracks` は、その node を動かす物）。
+fn local(transform: &gltf::scene::Transform, tracks: &[&Track], time: f32) -> Mat {
+    if tracks.is_empty() {
+        return transform.clone().matrix();
+    }
+    let (mut place, mut rotation, mut scale) = transform.clone().decomposed();
+    for track in tracks {
+        let [x, y, z, w] = track.at(time);
+        match track.property {
+            Property::Translation => place = [x, y, z],
+            Property::Rotation => rotation = [x, y, z, w],
+            Property::Scale => scale = [x, y, z],
+            Property::MorphTargetWeights => {}
+        }
+    }
+    matrix(place, rotation, scale)
 }
 
 /// 動きを、表に刻む。
@@ -262,21 +291,7 @@ pub(super) fn table(order: &[Stood<'_>], bones: &[Bone], clip: &Clip) -> Motion 
     for frame in 0..frames {
         let time = clip.start + clip.length * frame as f32 / frames as f32;
         for (i, transform, tracks) in &locals {
-            let local = if tracks.is_empty() {
-                transform.clone().matrix()
-            } else {
-                let (mut place, mut rotation, mut scale) = transform.clone().decomposed();
-                for track in tracks {
-                    let [x, y, z, w] = track.at(time);
-                    match track.property {
-                        Property::Translation => place = [x, y, z],
-                        Property::Rotation => rotation = [x, y, z, w],
-                        Property::Scale => scale = [x, y, z],
-                        Property::MorphTargetWeights => {}
-                    }
-                }
-                matrix(place, rotation, scale)
-            };
+            let local = local(transform, tracks, time);
             worlds[*i] = match order[*i].parent {
                 Some(parent) => mul(&worlds[parent], &local),
                 None => local,

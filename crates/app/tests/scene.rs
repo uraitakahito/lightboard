@@ -452,6 +452,7 @@ fn prop(x: f32, z: f32, size: f32, power: f32) -> Option<Prop> {
         at: [x, -size / 2.0, z],
         size,
         ink: ink(power),
+        phase: 0.0,
     })
 }
 
@@ -588,6 +589,7 @@ fn skinned_in(
             at: [0.0, -100.0, -100.0],
             size: 200.0,
             ink: ink(1.0),
+            phase: 0.0,
         }),
         ..Scene::default()
     };
@@ -689,6 +691,7 @@ fn 裏から見える面では_凹凸も裏返る() {
                 at: [0.0, -100.0, -100.0],
                 size: 200.0,
                 ink: ink(1.0),
+                phase: 0.0,
             }),
             ..Scene::default()
         };
@@ -810,7 +813,7 @@ fn 映り込みの絵が無ければ_まわりは一様に明るい() {
 
 #[test]
 fn 置物は_時刻の姿で写り_面の向きも骨に付いて回る() {
-    let bone = |rows: [[f32; 4]; 3], next: [[f32; 4]; 3]| {
+    let bone = |rows: [[f32; 4]; 3], next: [[f32; 4]; 3], phase: f32| {
         let still = [
             [1.0, 0.0, 0.0, 0.0],
             [0.0, 1.0, 0.0, 0.0],
@@ -832,6 +835,7 @@ fn 置物は_時刻の姿で写り_面の向きも骨に付いて回る() {
                 at: [0.0, -40.0, 0.0],
                 size: 80.0,
                 ink: ink(0.3),
+                phase,
             }),
             ..Scene::default()
         }
@@ -843,19 +847,26 @@ fn 置物は_時刻の姿で写り_面の向きも骨に付いて回る() {
             [0.0, 0.0, 1.0, 0.0],
         ]
     };
-    let slide = bone(moved(0.0), moved(4.0));
-    let right = |time| draw(&slide, &CAMERA, time).light([80.0, 0.0, 40.0], [0.0; 2]);
-    // 0 秒は据えた所、0.5 秒は 2 コマの真ん中（右へ 80）、1 秒は右へ 160、1 回りで元に戻る。
-    let (start, middle, end, again) = (right(0.0), right(0.5), right(1.0), right(2.0));
+    let right = |phase| {
+        let slide = bone(moved(0.0), moved(4.0), phase);
+        draw(&slide, &CAMERA, 0.0).light([80.0, 0.0, 40.0], [0.0; 2])
+    };
+    // 始めは据えた所、4 分の 1 は 2 コマの真ん中（右へ 80）、半ばは右へ 160、終わりから始めへ混ざって戻る。
+    let (start, middle, end, back) = (right(0.0), right(0.25), right(0.5), right(0.75));
     assert!(middle > start + 60, "右へ動かない: {start} → {middle}");
     assert!(middle > end + 60, "2 コマが混ざらない: {middle} → {end}");
-    assert_eq!(start, again);
+    assert!(back > end + 60, "始めへ戻らない: {end} → {back}");
     // 90 度回しても立方体の形は同じ。面の向きも付いて回れば、手前の面の明るさは変わらない。
     let turned = [
         [0.0, 0.0, 1.0, 0.0],
         [0.0, 1.0, 0.0, 0.0],
         [-1.0, 0.0, 0.0, 0.0],
     ];
-    let face = |rows| draw(&bone(rows, rows), &CAMERA, 0.0).light([0.0, 0.0, 40.0], [0.0; 2]);
+    let face = |rows| draw(&bone(rows, rows, 0.0), &CAMERA, 0.0).light([0.0, 0.0, 40.0], [0.0; 2]);
     assert!(face(turned).abs_diff(face(moved(0.0))) <= 6);
+    // 奥行きを 0 につぶしても、数でない色は出ない（まわりへ広がらない）。
+    let mut flat = moved(0.0);
+    flat[2] = [0.0; 4];
+    let far = |rows| draw(&bone(rows, rows, 0.0), &CAMERA, 0.0).light([200.0, 0.0, 0.0], [0.0; 2]);
+    assert!(far(flat).abs_diff(far(moved(0.0))) <= 6);
 }

@@ -977,7 +977,65 @@ fn 動いて鏡に写る形も_三角の回る向きを戻す() {
     let model = read(&bytes).unwrap();
     assert_eq!(model.motion.bones, 2);
     let at = [0, 1, 2].map(|i| posed(&model, 0, model.indices[i] as usize));
-    let area = (at[1][0] - at[0][0]) * (at[2][1] - at[0][1])
-        - (at[2][0] - at[0][0]) * (at[1][1] - at[0][1]);
-    assert!(area > 0.0, "表が裏を向いた: {at:?}");
+    assert!(area(at) > 0.0, "表が裏を向いた: {at:?}");
+    // 休む姿は写らず、動きの始めから鏡に写る形も同じ。
+    let flip = [-1.0, 1.0, 1.0, -1.0, 1.0, 1.0];
+    let bytes = moving(
+        json!([{"mesh": 0}]),
+        &[(0, "scale", "LINEAR", &[0.0, 1.0], &flip)],
+    );
+    let model = read(&bytes).unwrap();
+    let at = [0, 1, 2].map(|i| posed(&model, 0, model.indices[i] as usize));
+    assert!(area(at) > 0.0, "表が裏を向いた: {at:?}");
+}
+
+/// 三角の広さの 2 倍（手前から見て反時計回りなら正）。
+fn area(at: [[f32; 3]; 3]) -> f32 {
+    (at[1][0] - at[0][0]) * (at[2][1] - at[0][1]) - (at[2][0] - at[0][0]) * (at[1][1] - at[0][1])
+}
+
+#[test]
+fn 溢れる動きは_動かさずに描いて訳を残す() {
+    let huge = [f32::MAX, 0.0, 0.0, f32::MAX, 0.0, 0.0];
+    let bytes = moving(
+        json!([{"children": [1]}, {"mesh": 0}]),
+        &[
+            (0, "scale", "LINEAR", &[0.0, 1.0], &huge),
+            (1, "scale", "LINEAR", &[0.0, 1.0], &huge),
+        ],
+    );
+    let model = read(&bytes).unwrap();
+    assert_eq!(model.skipped, [Skipped::Motion]);
+    assert_eq!(model.motion.frames, 1);
+    assert!(close(posed(&model, 0, 1), [1.0, 0.0, 0.0]));
+}
+
+#[test]
+fn 描かない形は_骨を使わない() {
+    // 1 つめの動く部品は、位置が数でないので描かない。骨の限りが 1 でも、2 つめの部品は動く。
+    let mut bin = Bin::default();
+    let (p, n) = (bin.vec3(&TRIANGLE), bin.vec3(&UP));
+    let wrong = bin.vec3(&[[f32::NAN; 3]; 3]);
+    let times = bin.floats("SCALAR", &[0.0, 1.0]);
+    (bin.accessors[times]["min"], bin.accessors[times]["max"]) = (json!([0.0]), json!([1.0]));
+    let slide = bin.floats("VEC3", &[0.0, 0.0, 0.0, 1.0, 0.0, 0.0]);
+    let shape = |p: usize| json!({"primitives": [{"attributes": {"POSITION": p, "NORMAL": n}}]});
+    let target =
+        |node: usize| json!({"sampler": 0, "target": {"node": node, "path": "translation"}});
+    let bytes = bin.glb_with(
+        json!([shape(wrong), shape(p)]),
+        json!([{"mesh": 0}, {"mesh": 1}]),
+        json!([0, 1]),
+        json!({"animations": [{
+            "channels": [target(0), target(1)],
+            "samplers": [{"input": times, "output": slide}],
+        }]}),
+    );
+    let limits = Limits {
+        bones: 1,
+        ..Limits::default()
+    };
+    let model = read_with(&bytes, limits).unwrap();
+    assert_eq!(model.skipped, [Skipped::Shape(0)]);
+    assert_eq!((model.motion.bones, model.motion.frames), (2, 30));
 }

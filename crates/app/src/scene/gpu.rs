@@ -140,7 +140,7 @@ struct Placed {
 struct Stand {
     /// 足もとの真ん中を置く所と、モデルの長さ 1 の図の長さ。
     at: [f32; 4],
-    /// モデルの場の、足もとの真ん中と、動きの 1 回りの長さ（秒）。
+    /// モデルの場の、足もとの真ん中と、動きの 1 回りの内の割合。
     pivot: [f32; 4],
     ink: Ink,
 }
@@ -150,7 +150,7 @@ impl Stand {
         let ([x, y, z], [px, py, pz]) = (prop.at, prop.pivot());
         Self {
             at: [x, y, z, prop.scale()],
-            pivot: [px, py, pz, prop.model.motion.length],
+            pivot: [px, py, pz, prop.phase],
             ink: prop.ink,
         }
     }

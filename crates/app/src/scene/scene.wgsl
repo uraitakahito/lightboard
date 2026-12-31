@@ -226,9 +226,9 @@ fn seen(v: vec3<f32>) -> vec3<f32> {
 fn model_vs(@location(0) position: vec3<f32>, @location(1) normal: vec3<f32>, @location(6) uv: vec2<f32>,
             @location(7) joints: vec4<u32>, @location(8) weights: vec4<f32>, @location(2) at: vec4<f32>, @location(3) pivot: vec4<f32>, @location(4) color: vec4<f32>,
             @location(5) power: f32) -> Posed {
-    // 時刻に当たる 2 コマを混ぜた、骨の行列の 3 行。動きを止める時は、時刻が 0（始めのコマ）。
+    // 動きの割合に当たる 2 コマを混ぜた、骨の行列の 3 行。
     let count = textureDimensions(poses).y;
-    let phase = fract(u.eye.w / max(pivot.w, 1e-3)) * f32(count);
+    let phase = fract(pivot.w) * f32(count);
     let now = min(u32(phase), count - 1u);
     let next = (now + 1u) % count;
     var rows = array<vec4<f32>, 3>();
@@ -252,7 +252,8 @@ fn model_vs(@location(0) position: vec3<f32>, @location(1) normal: vec3<f32>, @l
     var out: Posed;
     out.pos = u.clip * vec4<f32>(world, 1.0);
     // 光は立体と同じく目の場で当てる。
-    out.normal = seen(normalize(turned));
+    // 潰れた骨（伸び縮みが 0）では、向きが決まらないので、元の向きのまま。
+    out.normal = seen(select(normal, normalize(turned), dot(turned, turned) > 1e-20));
     out.toward = seen(u.eye.xyz - world);
     out.uv = uv;
     out.ink = linear(color.rgb) * power * color.a;

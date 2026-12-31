@@ -362,20 +362,26 @@ pub fn read_with(bytes: &[u8], limits: Limits) -> Result<Model, Unread> {
     }
     for at in 0..reading.order.len() {
         if let Some(mesh) = reading.order[at].node.mesh() {
-            let rig = reading.rig(at, mesh.index());
             for primitive in mesh.primitives() {
-                if let Err(why) = reading.primitive(&primitive, at, rig, mesh.index()) {
+                let bones = reading.bones.len();
+                if let Err(why) = reading.primitive(&primitive, at, mesh.index()) {
+                    reading.release(bones);
                     reading.skip(why);
                 }
             }
         }
     }
-    let motion = pose::table(&reading.order, &reading.bones, &reading.clip);
+    let mut motion = pose::table(&reading.order, &reading.bones, &reading.clip);
+    if !motion.finite() {
+        // 動きの値が溢れた。動かさずに描く。
+        reading.skip(Skipped::Motion);
+        motion = pose::table(&reading.order, &reading.bones, &Clip::default());
+    }
     let mut model = reading.model;
     if model.indices.is_empty() {
         return Err(Unread::Empty(model.skipped));
     }
-    if motion.rows.iter().flatten().any(|v| !v.is_finite()) {
+    if !motion.finite() {
         return Err(Unread::Broken("a pose is not finite".to_owned()));
     }
     let (mut low, mut high) = ([f32::INFINITY; 3], [f32::NEG_INFINITY; 3]);
@@ -464,7 +470,7 @@ impl<'a> Reading<'a> {
             Some(seen) if seen.is_none() => *seen = Some(at),
             _ => return self.skip(Skipped::Again(node.index())),
         }
-        let local = node.transform().matrix();
+        let local = self.clip.first(&node);
         let (world, moved) = parent.map_or((local, false), |parent| {
             let parent = &self.order[parent];
             (mul(&parent.world, &local), parent.moved)
@@ -480,19 +486,22 @@ impl<'a> Reading<'a> {
         }
     }
 
-    /// 形の骨組みの骨を用意する。骨組みが無い・使えない（訳を残す）なら無い。
-    fn rig(&mut self, at: usize, mesh: usize) -> Option<Rig> {
+    /// 形の骨組みの骨を用意する。骨組みが無い・使えないなら無い。
+    fn rig(&mut self, at: usize) -> Option<Rig> {
         let skin = self.order[at].node.skin()?;
         let index = skin.index();
         if !self.rigs.contains_key(&index) {
             let rig = self.bones_of(&skin);
             self.rigs.insert(index, rig);
         }
-        let rig = self.rigs[&index];
-        if rig.is_none() {
-            self.skip(Skipped::Rig(mesh));
-        }
-        rig
+        self.rigs[&index]
+    }
+
+    /// `count` 本より後に足した、骨組みの骨を返す（描かない形・骨組みを使わない形の分を、限りに数えない）。
+    fn release(&mut self, count: usize) {
+        self.bones.truncate(count);
+        self.rigs
+            .retain(|_, rig| rig.is_none_or(|rig| usize::from(rig.first) <= count));
     }
 
     fn bones_of(&mut self, skin: &gltf::Skin<'_>) -> Option<Rig> {
@@ -523,7 +532,8 @@ impl<'a> Reading<'a> {
             }
             None => vec![UNIT; count],
         };
-        if before.len() != count {
+        let finite = before.iter().flatten().flatten().all(|v| v.is_finite());
+        if before.len() != count || !finite {
             return None;
         }
         let mirrored = det3(&mul(&self.order[joints[0]].world, &before[0])) < 0.0;
@@ -570,7 +580,6 @@ impl<'a> Reading<'a> {
         &mut self,
         primitive: &gltf::Primitive<'_>,
         at: usize,
-        rig: Option<Rig>,
         mesh: usize,
     ) -> Result<(), Skipped> {
         if primitive.mode() != Mode::Triangles {
@@ -627,6 +636,8 @@ impl<'a> Reading<'a> {
             };
             plain(a) && kind && a.dimensions() == Dimensions::Vec4 && a.count() == positions.count()
         };
+        let bones = self.bones.len();
+        let rig = self.rig(at);
         let held = rig.filter(|_| {
             let given = |semantic| primitive.get(&semantic);
             given(Semantic::Joints(0)).is_some_and(|a| vec4(&a, false))
@@ -666,24 +677,17 @@ impl<'a> Reading<'a> {
                 .collect();
             holds.filter(|holds| holds.len() == points.len())
         });
-        if rig.is_some() && holds.is_none() {
-            self.skip(Skipped::Rig(mesh));
+        if holds.is_none() {
+            self.release(bones);
         }
-        let placing = match rig.filter(|_| holds.is_some()) {
-            Some(rig) => Placing {
-                world: UNIT,
-                mirrored: rig.mirrored,
-                bone: 0,
-            },
-            None => self.placing(at, mesh),
-        };
-        let world = &placing.world;
-        let hold = |i: usize| match &holds {
-            Some(holds) => holds[i],
-            None => ([placing.bone, 0, 0, 0], FIXED),
+        let world = if holds.is_some() || self.order[at].moved {
+            // 骨が据える形（溢れる動きは、表を刻んだ後に外す）。
+            UNIT
+        } else {
+            self.order[at].world
         };
         // 数でない値は、node の置き方を掛けた後も見る（置き方の数が大きすぎると、掛けた後に無限大になる）。
-        let finite = |p: &[f32; 3]| p.iter().chain(&place(world, *p)).all(|v| v.is_finite());
+        let finite = |p: &[f32; 3]| p.iter().chain(&place(&world, *p)).all(|v| v.is_finite());
         if !points.iter().all(finite) {
             return Err(shape);
         }
@@ -714,6 +718,22 @@ impl<'a> Reading<'a> {
         if given.is_some() && uvs.is_none() {
             self.skip(Skipped::Spread(mesh));
         }
+        if self.order[at].node.skin().is_some() && holds.is_none() {
+            self.skip(Skipped::Rig(mesh));
+        }
+        let placing = match rig.filter(|_| holds.is_some()) {
+            Some(rig) => Placing {
+                world: UNIT,
+                mirrored: rig.mirrored,
+                bone: 0,
+            },
+            None => self.placing(at, mesh),
+        };
+        let world = &placing.world;
+        let hold = |i: usize| match &holds {
+            Some(holds) => holds[i],
+            None => ([placing.bone, 0, 0, 0], FIXED),
+        };
         let count = corners as u32;
         match self.model.parts.last_mut() {
             Some(last) if !more => last.count += count,
