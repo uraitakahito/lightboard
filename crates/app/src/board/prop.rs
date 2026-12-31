@@ -165,9 +165,9 @@ impl Loader {
 /// 板が在る。左の縁に寄せると、図の全体が引いて小さくなる）。輪が無ければ無い（床も描かない）。
 pub fn spot(plan: &Plan) -> Option<Point> {
     let hubs = &plan.hubs;
-    let floor = hubs.iter().map(|hub| hub.at[1]).reduce(f32::min)?;
-    let left = hubs.iter().map(|hub| hub.at[0] - hub.reach);
-    let front = hubs.iter().map(|hub| hub.at[2] + hub.reach);
+    let floor = plan.floor()?;
+    let left = hubs.iter().map(|hub| hub.base[0] - hub.reach);
+    let front = hubs.iter().map(|hub| hub.base[2] + hub.reach);
     let (left, front) = (left.reduce(f32::min)?, front.reduce(f32::max)?);
     let middle = plan.person[0];
     let across = f32::midpoint(left, middle).min(middle - ASIDE);

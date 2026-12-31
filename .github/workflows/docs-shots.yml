@@ -16,6 +16,12 @@ on:
         description: 回を見分ける印（ci/docs-shots.sh が付ける）
         required: false
         default: ""
+      set:
+        description: 写しの組（docs = 説明書の写し・compare-5 と compare-8 = 現況の図の比べの 2 枚を 5 班・8 班の記録で）
+        required: false
+        default: docs
+        type: choice
+        options: [docs, compare-5, compare-8]
   # 撮る手の file と、job e2e と揃えている物（ci.yml・上流の版・e2e の依存）を触る PR で動く（揃え漏れに気づくため）。
   pull_request:
     paths:
@@ -78,6 +84,7 @@ jobs:
         env:
           LIGHTBOARD_E2E_UPSTREAM: ${{ runner.temp }}/upstream
           LIGHTBOARD_E2E_SHOTS: ${{ runner.temp }}/shots
+          LIGHTBOARD_E2E_SHOTS_SET: ${{ inputs.set || 'docs' }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: docs-shots

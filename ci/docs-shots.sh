@@ -6,9 +6,22 @@
 # 終了コードは、待ちが 0 でなければ待ちの物のまま。roster の道では roster watch と同じ（10 回が落ちた・20 まだ・1 見張れない）。gh の道では、回が通らない時も見られない時も gh run watch の物（多くは 1）。
 # 使い方: ci/docs-shots.sh [<ref>]   ref の既定は main（その commit の画面を撮る）
 #         ci/docs-shots.sh --run <回の id>   起こした・PR で動いた回が終わるのを待ち、その写しを取って置く
+#         どちらも頭に --set <組> を付けると、説明書の写しでなく比べの写し（組 compare-5・compare-8。現況の図を 5 班・8 班の
+#         記録で、2 つの窓で撮る）を撮り、docs/ に置かずに target/docs-shots-<組>/ に置く（説明書の写しを上書きしない）。
+#         --run に付ける組は、その回を起こした時の組（回の写しの中身は替えられない。置き場を選ぶだけ）。
 set -euo pipefail
 repo=uraitakahito/lightboard
 cd "$(dirname "$0")/.."
+
+set_name=docs
+if [ "${1:-}" = "--set" ]; then
+  set_name=${2:?--set の後に組（docs・compare-5・compare-8）を書く}
+  shift 2
+fi
+case "$set_name" in
+  docs | compare-5 | compare-8) ;;
+  *) echo "組は docs・compare-5・compare-8 のどれか（今は ${set_name}）" >&2; exit 1 ;;
+esac
 
 # 回 $1 が終わるのを待つ。roster が在る所（roster のメンバー）は roster watch run で待つ（上限があり、取り消しの訳を分け、
 # runner の付かない取り消しは流し直す。roster の決まりは gh run watch で待たない）。無い所は gh run watch で待つ。
@@ -38,7 +51,7 @@ else
   ref=${1:-main}
   # 回の名に入れる印。自分の起こした回だけを、この印で引く（いちばん新しい回を取ると、ほかの人や PR の回を取りうる）。
   mark="shots-$(date -u +%Y%m%dT%H%M%SZ)-$$-$RANDOM"
-  gh workflow run docs-shots.yml --repo "$repo" --ref "$ref" -f mark="$mark"
+  gh workflow run docs-shots.yml --repo "$repo" --ref "$ref" -f mark="$mark" -f set="$set_name"
   # 起こしてすぐは、新しい回が一覧に無い。印の回が出るまで引く。
   run=
   for _ in $(seq 30); do
@@ -56,6 +69,14 @@ echo "撮った commit: $(gh run view "$run" --repo "$repo" --json headSha,headB
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 gh run download "$run" --repo "$repo" --name docs-shots --dir "$tmp"
+if [ "$set_name" != docs ]; then
+  dest=target/docs-shots-$set_name
+  rm -rf "$dest"
+  mkdir -p "$dest"
+  cp -R "$tmp/ja" "$tmp/en" "$dest/"
+  echo "置いた（説明書には置いていない）: $dest/ja・$dest/en"
+  exit 0
+fi
 for lang in ja en; do
   [ "$lang" = ja ] && dest=docs/src/images || dest=docs/en/images
   ls "$tmp/$lang"/*.webp >/dev/null 2>&1 || { echo "artifact に $lang/ の webp が無い" >&2; exit 1; }
