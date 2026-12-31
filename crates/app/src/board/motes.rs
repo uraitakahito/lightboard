@@ -138,7 +138,8 @@ mod tests {
         let rows: Vec<&Tally> = rows.iter().collect();
         draw(&mut scene, [0.0; 3], 150.0, &rows, true);
         let [new, old] = [&scene.sparks[0], &scene.sparks[1]];
-        assert!(old.from[1] > new.from[1] + 100.0);
+        // 23〜24 時間前と 0〜1 時間前の差は、昇る幅の 22/24 より大きい。
+        assert!(old.from[1] > new.from[1] + RISE * 22.0 / 24.0);
         let faint = Ink::new(color("review"), 0.45, 2.2);
         assert_eq!(bytemuck::bytes_of(&new.ink), bytemuck::bytes_of(&faint));
     }

@@ -3708,8 +3708,9 @@ mod tests {
             assert!(across(at, spark.from) <= ring * 0.7 + 0.01, "{spark:?}");
             let h = spark.from[1] - at[1];
             assert!((30.0..=30.0 + motes::RISE).contains(&h), "{h}");
-            // 上の層（CEO の 350）の 55 下まで。
-            assert!(spark.to[1] < map.plan.person[1] - 50.0, "{spark:?}");
+            // 上の層（CEO の 350）の 55 下まで（尾の先の 10 を足しても 45 下）。
+            assert!(spark.from[1] <= map.plan.person[1] - 55.0, "{spark:?}");
+            assert!(spark.to[1] <= map.plan.person[1] - 45.0, "{spark:?}");
         }
     }
 
