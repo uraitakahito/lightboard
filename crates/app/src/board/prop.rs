@@ -296,8 +296,8 @@ pub fn note(stand: &Stand) -> Option<(String, Vec<String>)> {
     }
 }
 
-/// 札の四角（`size` は字の大きさ。余白は呼ぶ側が足した物）: 置物の足もとの下。名札など（`avoid`）に掛かれば置物の頭の上へ
-/// 移し、それでも掛かれば初めの所に置く（知らせを黙って消さない）。輪が無い時（置物の所が無い）は、枠の下の真ん中。どれも
+/// 札の四角（`size` は字の大きさ。余白は呼ぶ側が足した物）: 置物の足もとの下。名札など（`avoid`）に掛かるか、枠の下に
+/// 入りきらず置物の足もとまで押し上がれば、置物の頭の上へ移し、それでも掛かれば初めの所に置く（知らせを黙って消さない）。輪が無い時（置物の所が無い）は、枠の下の真ん中。どれも
 /// `bounds` の内へ寄せる。
 pub fn note_rect(view: &View, plan: &Plan, size: Vec2, bounds: Rect, avoid: &[Rect]) -> Rect {
     let within = |rect: Rect| {
@@ -318,7 +318,8 @@ pub fn note_rect(view: &View, plan: &Plan, size: Vec2, bounds: Rect, avoid: &[Re
     let first = within(Align2::CENTER_TOP.anchor_size(below + vec2(0.0, GAP), size));
     let second = within(Align2::CENTER_BOTTOM.anchor_size(above - vec2(0.0, GAP), size));
     let clear = |rect: &Rect| !avoid.iter().any(|other| other.intersects(*rect));
-    if !clear(&first) && clear(&second) {
+    let lifted = first.top() < below.y;
+    if (lifted || !clear(&first)) && clear(&second) {
         second
     } else {
         first

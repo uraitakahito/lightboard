@@ -788,7 +788,7 @@ impl Map {
     }
 
     /// 床・段の板・影・垂線（止まった画面でも、段の上下と前後が読めるように）。床は、いちばん低い段の高さに、輪がみな入る広さで
-    /// 敷く。板は低い高さから、同じ高さでは床と板を先に、影を後に並べる（影は、先に描いた板の明るさを減らすので）。垂線は、CEO と
+    /// 敷く（置物が在れば、その足もとまで広げる）。板は低い高さから、同じ高さでは床と板を先に、影を後に並べる（影は、先に描いた板の明るさを減らすので）。垂線は、CEO と
     /// 床より上の段の真ん中から床へ引くが、真下に物が居れば引かない（その物への線が、もう縦に通る）。
     fn ground(&self, scene: &mut Scene, members: &[Member]) {
         let hubs = &self.plan.hubs;
@@ -802,7 +802,12 @@ impl Map {
             high = [high[0].max(x + hub.reach), high[1].max(z + hub.reach)];
         }
         let middle = [(low[0] + high[0]) / 2.0, floor, (low[1] + high[1]) / 2.0];
-        let half = (high[0] - low[0]).max(high[1] - low[1]) / 2.0 + MARGIN;
+        let mut half = (high[0] - low[0]).max(high[1] - low[1]) / 2.0 + MARGIN;
+        if self.stand
+            && let Some(foot) = super::prop::spot(&self.plan)
+        {
+            half = half.max(across(middle, foot) + MARGIN);
+        }
         // （高さ・床と板なら 0、影なら 1・板）
         let mut patches = vec![(
             floor,
@@ -2839,6 +2844,13 @@ mod tests {
                 .collect();
             let (mut map, _) = drawn(&members, &board);
             map.stand = true;
+            // 足もとは、床の格子の、半分より濃く見える所に在る（縁へ向けて薄れ、縁で消える。scene.wgsl の patch_fs）。
+            let mut floor = Scene::default();
+            map.ground(&mut floor, &members);
+            let foot = super::super::prop::spot(&map.plan).unwrap();
+            let grid = &floor.patches[0];
+            let share = across(grid.at, foot) / grid.radius;
+            assert!(share < 0.72, "{teams}: {share}");
             for size in [vec2(1600.0, 900.0), vec2(800.0, 700.0)] {
                 let view = view_of(&map, size);
                 let at = |point| view.place(point).unwrap();
@@ -2852,6 +2864,18 @@ mod tests {
                     "{teams}: {body:?}"
                 );
                 assert!(body.center().x < view.rect.center().x, "{teams}: {body:?}");
+                // 札は、足もとの下か、頭の上（体に重ねない）。
+                let note = super::super::prop::note_rect(
+                    &view,
+                    &map.plan,
+                    vec2(320.0, 40.0),
+                    view.rect,
+                    &[],
+                );
+                assert!(
+                    note.top() >= at(foot).y || note.bottom() <= body.top(),
+                    "{teams}: {note:?} {body:?}"
+                );
                 // 輪の縁もメンバーも、置物の頭の側（上の 4 割）より下には入らない。
                 let mut trunk = body;
                 trunk.min.y += body.height() * 0.4;
