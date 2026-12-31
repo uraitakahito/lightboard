@@ -42,6 +42,8 @@ pub struct Lists<'a> {
     pub links: Option<&'a Links>,
     /// 紋の看板の mark（読めた時だけ）。
     pub mark: Option<&'a lightboard_core::mark::Mark>,
+    /// 置物（server の設定で置いたモデル）の様子。
+    pub prop: &'a super::prop::Stand,
     pub lit: &'a HashMap<String, Option<f64>>,
     pub time: f64,
     /// 1 行の行と、2 行の行の高さ（まだ描いていなければ 0）。

@@ -129,6 +129,8 @@ pub struct Map {
     /// CI の設定が在る（読めた時は GitHub の台座と看板を、読めない・止まった時は台座の所に 1 行を描く）。在る時だけ、全体が
     /// 入る目に看板の頭も収める。
     sky: bool,
+    /// 置物（か、読めない訳の札）を出す。出す時だけ、全体が入る目に置物の所も収める。
+    stand: bool,
     /// 紋の看板の塗る行（mark の画面の直径ごとに作り直す）。
     sign_rows: Option<(f32, super::github::Rows)>,
 }
@@ -217,6 +219,7 @@ impl Map {
             self.held = false;
         }
         self.sky = board.ci.is_some();
+        self.stand = !matches!(lists.prop, super::prop::Stand::None);
         self.look(
             ui,
             &response,
@@ -235,6 +238,15 @@ impl Map {
         self.advance(board, &view, dt);
         self.crown = crown;
         let mut scene = self.scene(members, board, time);
+        scene.prop = super::prop::prop(&self.plan, lists.prop);
+        if let Some(prop) = &scene.prop {
+            // 置物の影。立体の影と同じ向き（右の手前）へ少しずらす。床の上なので、板をみな描いた後に重ねる。
+            let (r, [x, y, z]) = (prop.size * 0.6, prop.at);
+            let at = [x + r * SLANT, y, z + r * SLANT];
+            let ink = Ink::new(Color32::BLACK, 0.85, 1.0);
+            let shadow = Patch::new(Ground::Shadow(false), at, r, ink);
+            scene.patches.push(shadow);
+        }
         let shown = flow.map(|flow| lists.trails.shown(flow));
         if let Some(shown) = &shown {
             self.trails(
@@ -281,6 +293,10 @@ impl Map {
         let bounds = cover.map_or(rect, |cover| cover.narrow);
         if let Some(note) = self.ci_note(ui, &painter, &view, board, &plinth, bounds, sign, &named)
         {
+            named.push(note);
+        }
+        // 置物を読めない・一部を読まなかった時の 1 行。置物の所に出し、台座の札がそれを避ける。
+        if let Some(note) = self.prop_note(ui, &painter, &view, lists.prop, bounds, &named) {
             named.push(note);
         }
         let moving = if self.still {
@@ -525,7 +541,9 @@ impl Map {
             .sky
             .then_some(&self.plan)
             .and_then(super::github::sign_top);
-        let ends: Vec<Point> = ends.chain([top]).chain(beside).chain(sky).collect();
+        let stand = self.stand.then(|| super::prop::ends(&self.plan));
+        let ends = ends.chain([top]).chain(beside).chain(sky);
+        let ends: Vec<Point> = ends.chain(stand.into_iter().flatten()).collect();
         let square = Rect::from_center_size(Pos2::ZERO, vec2(aspect, 1.0) * 1000.0);
         let mut camera = Camera {
             target: [person[0], 0.0, 0.0],
@@ -677,6 +695,31 @@ impl Map {
         let response = ui.interact(rect, ui.scope_id().with("board-ci-note"), Sense::hover());
         response
             .widget_info(|| WidgetInfo::labeled(egui::accesskit::Role::Label, true, &health.text));
+        response.on_hover_text(full);
+        Some(rect)
+    }
+
+    /// 置物（[`super::prop`]）を読めない・一部を読まなかった時の 1 行の札を描き、その四角を返す。重ねると、細かい訳を出す。
+    /// CI の札（[`Self::ci_note`]）と同じ形。置物が無い時・みな読めた時は描かない。
+    fn prop_note(
+        &self,
+        ui: &Ui,
+        painter: &Painter,
+        view: &View,
+        stand: &super::prop::Stand,
+        bounds: Rect,
+        avoid: &[Rect],
+    ) -> Option<Rect> {
+        let (text, detail) = super::prop::note(stand)?;
+        let color = crate::theme::colors(ui).warn;
+        let galley = super::github::note_galley(painter, &text, color, bounds.width());
+        let size = galley.size() + 2.0 * super::github::NOTE_PAD;
+        let rect = super::prop::note_rect(view, &self.plan, size, bounds, avoid);
+        super::github::paint_note(painter, rect, galley, color);
+        let full = std::iter::once(text.clone()).chain(detail);
+        let full = full.collect::<Vec<_>>().join("\n");
+        let response = ui.interact(rect, ui.scope_id().with("board-prop-note"), Sense::hover());
+        response.widget_info(|| WidgetInfo::labeled(egui::accesskit::Role::Label, true, &text));
         response.on_hover_text(full);
         Some(rect)
     }

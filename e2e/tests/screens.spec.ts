@@ -226,6 +226,20 @@ test('現況の板のたたみ方は、ブラウザが覚えた値で戻り、�
   expect(problems).toEqual([]);
 });
 
+test('現況の図は、設定で置いたモデルを読んで、置物として描く。console の誤りも無い', async ({ page }) => {
+  const problems = collectProblems(page);
+  const answer = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/model');
+  await open(page, '/board', 'board');
+  const response = await answer;
+  expect(response.status()).toBe(200);
+  expect(response.headers()['content-type']).toBe('model/gltf-binary');
+  // 画面が中身を読めた（読めなければ unread。置物の shader が組めなければ、console に誤りが出る）。
+  await expectState(page, 'model', 'ready');
+  await painted(page);
+  await painted(page);
+  expect(problems).toEqual([]);
+});
+
 test('画面を取れない時は、訳を出す', async ({ page }) => {
   await page.route('**/static/lightboard_bg.wasm', (route) => route.abort());
   await page.goto('/');

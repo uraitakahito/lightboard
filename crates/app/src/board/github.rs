@@ -70,7 +70,7 @@ const CLEAR: f32 = 0.25;
 const PANEL_GAP: f32 = 12.0;
 /// CI の 1 行の札: 字の大きさ・地の中の余白・台座や看板から離す長さ・板の間の枠の縁から離す長さ（px）。
 const NOTE_FONT: f32 = 12.0;
-const NOTE_PAD: Vec2 = vec2(8.0, 4.0);
+pub(super) const NOTE_PAD: Vec2 = vec2(8.0, 4.0);
 const NOTE_GAP: f32 = 8.0;
 const NOTE_EDGE: f32 = 8.0;
 

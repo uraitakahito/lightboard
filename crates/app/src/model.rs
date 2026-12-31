@@ -4,7 +4,11 @@
 //! `data:` の URI を指す buffer・絵は読まない（画面は同じ口の物しか読まない。base64 を解く code も入れない）。限り
 //! （[`Limits`]）を越えた部分・読めない部分は読まずに、訳を [`Model::skipped`] に残す。
 //!
-//! 今読むのは形（位置・面の向き・三角）だけ。材質・絵・骨・動きは、描く所を足す時に読む。
+//! 今読むのは形（位置・面の向き・三角）だけ。材質・絵・骨・動きは、描く所を足す時に読む。描くのは
+//! [`crate::scene::gpu`]、据えるのは [`crate::board::prop`]。
+use std::collections::HashSet;
+
+use bytemuck::{Pod, Zeroable};
 use gltf::accessor::{DataType, Dimensions};
 use gltf::mesh::{Mode, Semantic};
 
@@ -33,8 +37,9 @@ impl Default for Limits {
 /// node の重なりの深さの限り（長い鎖の木で、呼び出しが深くなりすぎないため）。
 const DEPTH: usize = 32;
 
-/// 頂点 1 つ（位置と面の向き。モデルの場。glTF の決まりで、上が +Y・手前が +Z・単位は m）。
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// 頂点 1 つ（位置と面の向き。モデルの場。glTF の決まりで、上が +Y・手前が +Z・単位は m）。この並びのまま GPU へ送る。
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable)]
 pub struct Vertex {
     pub position: [f32; 3],
     pub normal: [f32; 3],
@@ -74,7 +79,7 @@ pub enum Unread {
 }
 
 /// 読まなかった部分と訳。
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Skipped {
     /// 外の file か `data:` の URI を指す buffer（中は buffer の番号）。それを使う形は読まない。
     Buffer(usize),
@@ -117,6 +122,11 @@ pub fn read_with(bytes: &[u8], limits: Limits) -> Result<Model, Unread> {
     if !bytes.starts_with(b"glTF") {
         return Err(Unread::NotGlb);
     }
+    // 頭の長さの欄（8〜12 byte）が頭（12 byte）より短い物は、crate に渡さない（crate は確かめずに 12 を引く）。
+    let length = bytes.get(8..12).and_then(|b| b.try_into().ok());
+    if length.map(u32::from_le_bytes).is_none_or(|n| n < 12) {
+        return Err(Unread::Broken("the header is too short".to_owned()));
+    }
     // 入口は byte の並びだけ（`gltf::import` は外の file を読みに行くので使わない）。
     let gltf = gltf::Gltf::from_slice(bytes).map_err(|e| Unread::Broken(e.to_string()))?;
     let document = &gltf.document;
@@ -127,6 +137,7 @@ pub fn read_with(bytes: &[u8], limits: Limits) -> Result<Model, Unread> {
         model: Model::default(),
         seen: vec![false; document.nodes().len()],
         values: 0,
+        skipped: HashSet::new(),
     };
     for buffer in document.buffers() {
         if !matches!(buffer.source(), gltf::buffer::Source::Bin) {
@@ -169,12 +180,14 @@ struct Reading<'a> {
     seen: Vec<bool>,
     /// 読んだ値の数（[`Limits::values`]）。
     values: usize,
+    /// 残した訳（同じ訳を 2 度残さないための控え。順は [`Model::skipped`] が持つ）。
+    skipped: HashSet<Skipped>,
 }
 
 impl Reading<'_> {
     /// 読まなかった訳を残す（同じ訳は 1 度だけ）。
     fn skip(&mut self, why: Skipped) {
-        if !self.model.skipped.contains(&why) {
+        if self.skipped.insert(why.clone()) {
             self.model.skipped.push(why);
         }
     }
@@ -263,7 +276,9 @@ impl Reading<'_> {
         if order.len() != corners || order.iter().any(|&i| i as usize >= points.len()) {
             return Err(shape);
         }
-        if points.iter().flatten().any(|v| !v.is_finite()) {
+        // 数でない値は、node の置き方を掛けた後も見る（置き方の数が大きすぎると、掛けた後に無限大になる）。
+        let finite = |p: &[f32; 3]| p.iter().chain(&place(world, *p)).all(|v| v.is_finite());
+        if !points.iter().all(finite) {
             return Err(shape);
         }
         let facing = match normals {

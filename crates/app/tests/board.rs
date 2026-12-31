@@ -2219,3 +2219,50 @@ fn ci_の_1_行は長い訳でも狭い窓でも_板の間に収まる() {
         }
     }
 }
+
+/// 現況を開き、置物のモデルの読みに `answer` を渡した画面。
+fn with_model(answer: Result<Vec<u8>, lightboard_app::Failure>) -> Harness<'static, App> {
+    let mut app = App::new(Lang::Ja, "/board", "");
+    app.calm(true);
+    let effects = app.take_effects();
+    let id = |url: &str| {
+        let found = effects.iter().find_map(|effect| match effect {
+            Effect::Fetch(fetch) if fetch.url == url => Some(fetch.id),
+            _ => None,
+        });
+        found.unwrap_or_else(|| panic!("{url} を読んでいない: {effects:?}"))
+    };
+    app.answered(id(BOARD), json(&board()));
+    app.answered(id("/api/model"), answer);
+    common::sized(app, vec2(1280.0, 1400.0))
+}
+
+#[test]
+fn 置物のモデルは_1_度だけ読み_読めない時と一部を読まなかった時は_図に札を出す() {
+    let notes = |harness: &Harness<'_, App>| {
+        ["モデルを読めません", "モデルの一部を読んでいません"]
+            .map(|label| harness.query_all_by_label_contains(label).count())
+    };
+    // glb でない物。
+    let harness = with_model(Ok(b"glTF".to_vec()));
+    assert_eq!(harness.state().status()["model"], "unread");
+    assert_eq!(notes(&harness), [1, 0]);
+    // 絵が外の file を指す物: 形は描き、読まなかった事を出す。
+    let partial = common::tiny_glb(&serde_json::json!({"images": [{"uri": "skin.png"}]}));
+    let harness = with_model(Ok(partial));
+    assert_eq!(harness.state().status()["model"], "ready");
+    assert_eq!(notes(&harness), [0, 1]);
+    // みな読めた物: 札は無い。読み直しても、モデルは頼み直さない。
+    let mut harness = with_model(Ok(common::tiny_glb(&serde_json::json!({}))));
+    assert_eq!(harness.state().status()["model"], "ready");
+    assert_eq!(notes(&harness), [0, 0]);
+    harness.state_mut().reload();
+    let again = harness.state_mut().take_effects();
+    let asked =
+        |effect: &Effect| matches!(effect, Effect::Fetch(fetch) if fetch.url == "/api/model");
+    assert!(!again.iter().any(asked), "{again:?}");
+    // 設定が無い（中身の無い答え）: 何も出さない。
+    let harness = with_model(Ok(Vec::new()));
+    assert_eq!(harness.state().status()["model"], "none");
+    assert_eq!(notes(&harness), [0, 0]);
+}

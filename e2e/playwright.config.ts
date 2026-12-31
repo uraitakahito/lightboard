@@ -7,8 +7,10 @@
 //   LIGHTBOARD_E2E_SHOTS     書くと、試験でなく、説明書の画面の写しを撮って、この folder に置く（pnpm shots。e2e/tests/docs.shots.ts）
 //   LIGHTBOARD_E2E_SHOTS_LANG 写しの言葉（ja か en。既定は ja）
 // 上流は一時の DB で起こし、記録は、試験が上流の API で置く。actions-stopwatch は、設定に無い時の姿を見るため、起こさない。
+// 試験では、現況の図の置物のモデルも置く（ここで作る小さい .glb。repo にモデルの file は置かない）。説明書の写しでは置かない
+// （モデルが写った写しを説明書に載せないため）。
 import { defineConfig } from '@playwright/test';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -35,6 +37,44 @@ function upstream(name: string) {
     reuseExistingServer: false,
   };
 }
+/** 四面体の .glb（位置と番号だけ。面の向きは画面が計算する）を作って置き、その path を返す。 */
+function model(): string {
+  const positions = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1]);
+  // どの面も、外から見て反時計回り。
+  const indices = new Uint16Array([0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3]);
+  const bin = Buffer.concat([Buffer.from(positions.buffer), Buffer.from(indices.buffer)]);
+  const json = JSON.stringify({
+    asset: { version: '2.0' },
+    scene: 0,
+    scenes: [{ nodes: [0] }],
+    nodes: [{ mesh: 0 }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 1 }] }],
+    buffers: [{ byteLength: bin.length }],
+    bufferViews: [
+      { buffer: 0, byteOffset: 0, byteLength: positions.byteLength },
+      { buffer: 0, byteOffset: positions.byteLength, byteLength: indices.byteLength },
+    ],
+    accessors: [
+      { bufferView: 0, componentType: 5126, type: 'VEC3', count: 4, min: [0, 0, 0], max: [1, 1, 1] },
+      { bufferView: 1, componentType: 5123, type: 'SCALAR', count: indices.length },
+    ],
+  });
+  // 塊は 4 byte の境に詰める（JSON は空白で）。
+  const text = Buffer.from(json.padEnd(Math.ceil(Buffer.byteLength(json) / 4) * 4, ' '));
+  const head = Buffer.alloc(20);
+  head.write('glTF', 0);
+  head.writeUInt32LE(2, 4);
+  head.writeUInt32LE(12 + 8 + text.length + 8 + bin.length, 8);
+  head.writeUInt32LE(text.length, 12);
+  head.write('JSON', 16);
+  const chunk = Buffer.alloc(8);
+  chunk.writeUInt32LE(bin.length, 0);
+  chunk.write('BIN\0', 4);
+  const path = join(mkdtempSync(join(tmpdir(), 'lightboard-e2e-model-')), 'e2e.glb');
+  writeFileSync(path, Buffer.concat([head, text, chunk, bin]));
+  return path;
+}
+
 // 先に起きた上流の port（wait が置いた環境変数）は、起こす時の shell が読む。
 const urls = [
   'LIGHTBOARD_CASTLIST_URL="http://127.0.0.1:$E2E_CASTLIST_PORT"',
@@ -47,6 +87,7 @@ const urls = [
   // 試験では、token-usage-view の link の頭を書く（時系列のセッションのパネルの link を見る）。起こさないので、開いても届かない。
   // 写しでは書かない（上の帯の並びが、説明書の写しと変わらないように）。
   ...(process.env.LIGHTBOARD_E2E_SHOTS ? [] : ['LIGHTBOARD_TOKEN_USAGE_VIEW_LINK_URL="http://127.0.0.1:8822"']),
+  ...(process.env.LIGHTBOARD_E2E_SHOTS ? [] : [`LIGHTBOARD_MODEL_FILE="${model()}"`]),
   // 写しでは、組織の段を描く（見本の記録の上に立つ project。e2e/tests/shots.setup.ts）。
   ...(process.env.LIGHTBOARD_E2E_SHOTS ? ['LIGHTBOARD_DIRECTOR_PROJECT="e2e-hq"'] : []),
 ].join(' ');

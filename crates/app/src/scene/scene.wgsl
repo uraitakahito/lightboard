@@ -1,4 +1,4 @@
-// 図の物（床に寝た板・棒・立体・札・粒）を、光の強さのまま自前の絵に描く。明るさのまとめと滲みは finish.wgsl。
+// 図の物（床に寝た板・棒・立体・置物・札・粒）を、光の強さのまま自前の絵に描く。明るさのまとめと滲みは finish.wgsl。
 
 struct U {
     clip: mat4x4<f32>,
@@ -169,13 +169,39 @@ fn solid_vs(@location(0) corner: vec3<f32>, @location(1) normal: vec3<f32>, @loc
     return out;
 }
 
-@fragment
-fn solid_fs(i: Solid) -> @location(0) vec4<f32> {
-    let n = normalize(i.normal);
+// 面の向き `n`（目の場: 画面の右・上・手前）の明るさ。光は、画面の左上の手前から当たる。
+fn shade(n: vec3<f32>) -> f32 {
     let lit = max(dot(n, normalize(vec3<f32>(-0.45, 0.75, 0.55))), 0.0);
     // 縁の照り返し。
     let rim = pow(1.0 - clamp(n.z, 0.0, 1.0), 3.0);
-    return vec4<f32>(i.ink * (0.22 + 0.95 * lit + 0.5 * rim), 1.0);
+    return 0.22 + 0.95 * lit + 0.5 * rim;
+}
+
+@fragment
+fn solid_fs(i: Solid) -> @location(0) vec4<f32> {
+    return vec4<f32>(i.ink * shade(normalize(i.normal)), 1.0);
+}
+
+// ---- 置物（読んだモデル） ----
+
+@vertex
+fn model_vs(@location(0) position: vec3<f32>, @location(1) normal: vec3<f32>, @location(2) at: vec4<f32>,
+            @location(3) pivot: vec4<f32>, @location(4) color: vec4<f32>, @location(5) power: f32) -> Solid {
+    // 図の座標に据える（立体と違い、目に合わせて回さず、遠くでも大きくしない）。
+    var out: Solid;
+    out.pos = u.clip * vec4<f32>(at.xyz + (position - pivot.xyz) * at.w, 1.0);
+    // 光は立体と同じく目の場で当てるので、面の向きを、画面の右・上・手前へ写す。
+    out.normal = vec3<f32>(dot(normal, u.right.xyz), dot(normal, u.up.xyz), dot(normal, u.back.xyz));
+    out.ink = linear(color.rgb) * power * color.a;
+    return out;
+}
+
+@fragment
+fn model_fs(i: Solid, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+    // 裏から見える面（閉じていない形）は、向きを返して照らす。長さの無い向きは、目を向いた面とする。
+    let n = i.normal * select(-1.0, 1.0, front);
+    let facing = select(vec3<f32>(0.0, 0.0, 1.0), normalize(n), dot(n, n) > 1e-12);
+    return vec4<f32>(i.ink * shade(facing), 1.0);
 }
 
 // ---- 札 ----
