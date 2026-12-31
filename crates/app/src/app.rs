@@ -704,7 +704,7 @@ impl App {
                         ui.painter()
                             .layout_no_wrap(text.clone(), font, egui::Color32::PLACEHOLDER);
                     let need = galley.size().x + GEAR_WIDTH + 2.0 * ui.spacing().item_spacing.x;
-                    if ui.available_width() < need {
+                    if ui.available_size_before_wrap().x < need {
                         ui.end_row();
                     }
                 }
