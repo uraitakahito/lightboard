@@ -55,7 +55,11 @@ pub struct Island {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Hub {
     pub project: String,
+    /// 輪の真ん中（TPM か Director の置き場。段の板の真ん中）。
     pub at: Point,
+    /// 島を並べる真ん中。島の人の置き場と、[`Self::radius`]・[`Self::rim`]・[`Self::reach`] は、ここから測る。今は
+    /// [`Self::at`] と同じ。
+    pub base: Point,
     /// 輪の半径（島を並べる半径。島の初めの人が、この上に乗る）。
     pub radius: f32,
     /// 描く縁の半径（板・輪の線・陣の円・Director の円盤と灯）。島のいちばん外の物の端（作業中の印まで）の外を回る（[`rim`]。
@@ -126,6 +130,7 @@ pub fn plan(members: &[Member], turns: &[&Turn]) -> Plan {
             Hub {
                 project: project.to_owned(),
                 at: [0.0; 3],
+                base: [0.0; 3],
                 radius,
                 rim,
                 reach: rim.max(reach_floor(radius)),
@@ -139,6 +144,7 @@ pub fn plan(members: &[Member], turns: &[&Turn]) -> Plan {
     let mut left = 0.0;
     for hub in hubs.iter_mut().filter(|hub| !hub.director) {
         hub.at = [left + hub.reach, 0.0, 0.0];
+        hub.base = hub.at;
         left += 2.0 * hub.reach + BETWEEN;
     }
     let middle = (left - BETWEEN).max(0.0) / 2.0;
@@ -153,6 +159,7 @@ pub fn plan(members: &[Member], turns: &[&Turn]) -> Plan {
     let mut across = middle - wide / 2.0;
     for hub in hubs.iter_mut().filter(|hub| hub.director) {
         hub.at = [across + hub.reach, ABOVE, 0.0];
+        hub.base = hub.at;
         across += 2.0 * hub.reach + BETWEEN;
     }
     let mut spots = vec![[0.0; 3]; members.len()];
@@ -174,12 +181,20 @@ pub fn plan(members: &[Member], turns: &[&Turn]) -> Plan {
     }
 }
 
-/// 輪 1 つのメンバーを置く: 真ん中に TPM、まわりに島。
+impl Plan {
+    /// 床の高さ: いちばん低い、島を並べる真ん中の高さ。輪が無ければ無い。
+    pub fn floor(&self) -> Option<f32> {
+        self.hubs.iter().map(|hub| hub.base[1]).reduce(f32::min)
+    }
+}
+
+/// 輪 1 つのメンバーを置く: 真ん中に TPM、島を並べる真ん中のまわりに島。
 fn place(hub: &Hub, members: &[Member], turns: &[&Turn], spots: &mut [Point], rises: &mut [f32]) {
     let [x, y, z] = hub.at;
     for (n, lead) in hub.leads.iter().rev().enumerate() {
         spots[*lead] = [x, y, z + STEP * n as f32];
     }
+    let [x, y, z] = hub.base;
     for (n, island) in hub.islands.iter().enumerate() {
         // 1 つ目は手前の左から。真上（奥）には、CEO への線が通る。Director の輪は、左の半分だけに置く（真ん中の奥に
         // 置くと、Director と前後に重なる。右は名札の出る側）。

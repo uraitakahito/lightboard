@@ -77,17 +77,64 @@ const MEMBERS = [
   { id: 'audit', key: 'audit', role: 'auditor', model: 'claude-opus-5-5', effort: 'high', kind: 'work', text: T.audit, came: 90, requests: 5, cost: 300_000 },
 ] as const;
 
+// 現況の扇（班の輪を Director の手前に扇形に並べる）が読めるよう、ほかの班も置く（作り物）。写しの組
+// LIGHTBOARD_E2E_SHOTS_SET が compare-8 なら e2e-garden を入れて 8 班、ほか（docs・compare-5）は 5 班。島（課題）の数は、
+// 班ごとに 1〜5 で散らす。班の TPM と、課題ごとの SWE を 1 人ずつ。初めの課題の SWE は TPM の答えを待つ。
+const SET = process.env.LIGHTBOARD_E2E_SHOTS_SET ?? 'docs';
+if (!['docs', 'compare-5', 'compare-8'].includes(SET)) throw new Error(`LIGHTBOARD_E2E_SHOTS_SET は docs・compare-5・compare-8 のどれか（今は ${SET}）`);
+const TEAMS = [
+  { project: 'e2e-orchard', key: 'OR', tasks: 1 },
+  { project: 'e2e-pond', key: 'PO', tasks: 5 },
+  { project: 'e2e-meadow', key: 'ME', tasks: 2 },
+  { project: 'e2e-terrace', key: 'TE', tasks: 1 },
+  { project: 'e2e-hedge', key: 'HE', tasks: 2 },
+  { project: 'e2e-well', key: 'WE', tasks: 1 },
+  { project: 'e2e-shed', key: 'SH', tasks: 3 },
+].slice(0, SET === 'compare-8' ? 7 : 4);
+
+type Seat = {
+  id: string;
+  key: string;
+  role: string;
+  project?: string;
+  org?: string;
+  model: string;
+  effort: string;
+  kind: string;
+  text: string;
+  came: number;
+  requests: number;
+  cost: number;
+};
+const OTHERS: Seat[] = TEAMS.flatMap(({ project, key, tasks }, t) => [
+  { id: `${project}-tpm`, key: '', role: 'tpm', project, org: PROJECT, model: 'claude-opus-5-5', effort: 'high', kind: 'work', text: T.director, came: 400 - t * 20, requests: 3, cost: 200_000 },
+  ...Array.from({ length: tasks }, (_, n): Seat => ({
+    id: `${key.toLowerCase()}-${n + 1}-swe`,
+    key: `${key}-${n + 1}`,
+    role: 'software-engineer',
+    project,
+    model: 'claude-sonnet-5-6',
+    effort: 'medium',
+    kind: n === 0 ? 'tpm' : 'work',
+    text: n === 0 ? T.next : T.plant,
+    came: 240 - t * 15 - n * 20,
+    requests: 6,
+    cost: 300_000,
+  })),
+]);
+const SEATS: readonly Seat[] = [...MEMBERS, ...OTHERS];
+
 const HOUR = 3_600_000;
 
 setup('写しの見本の記録を置く', async ({ request }) => {
   const thisHour = Math.floor(Date.now() / HOUR) * HOUR;
-  for (const [i, m] of MEMBERS.entries()) {
+  for (const [i, m] of SEATS.entries()) {
     const by = `claude.session:s-${m.id}`;
     await send(request, 'post', `${CASTLIST}/api/sessions`, {
       issuer: 'tpm',
       kind: 'ai',
       namePrefix: m.id,
-      labels: { project: PROJECT, 'tpm.project': 'project' in m ? m.project : PROJECT, 'tpm.role': m.role, ...(m.key ? { 'tpm.key': m.key } : {}), ...('org' in m ? { 'tpm.org': m.org } : {}) },
+      labels: { project: PROJECT, 'tpm.project': m.project ?? PROJECT, 'tpm.role': m.role, ...(m.key ? { 'tpm.key': m.key } : {}), ...(m.org ? { 'tpm.org': m.org } : {}) },
       bindings: [{ type: 'claude.session', value: `s-${m.id}` }],
       settings: { model: m.model, effort: m.effort },
       sentAt: ago(m.came),

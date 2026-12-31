@@ -35,8 +35,9 @@ ci/docs-shots.sh   # workflow docs-shots を main で起こし、終わったら
 ```
 
 - 撮るのは試験の e2e と同じ物（出した版の上流を一時の DB で起こし、同じ commit の lightboard を Chromium で開く）。記録は `e2e/tests/shots.setup.ts`、撮る画面は `e2e/tests/docs.shots.ts`。
-- 回の終わりは、`roster` が在れば `roster watch run <回の id>` で待つ（上限 60 分）。`roster` が無い所では `gh run watch` で待つ。通らなければ写しを置かずに止まる。終了コードは、`roster` の道では `roster watch` と同じ（10 回が落ちた・20 まだ・1 見張れない）、`gh` の道では回が通らない時も見られない時も `gh run watch` の物（多くは 1）。20 なら `ci/docs-shots.sh --run <回の id>` を起こし直せば、続けて待って置く。数十分かかるので、roster のメンバーは Bash の裏で起こし、終わりに起こされてから差分を見る。
+- 回の終わりは、`roster` が在れば `roster watch run <回の id>` で待つ（上限 60 分）。`roster` が無い所では `gh run watch` で待つ。通らなければ写しを置かずに止まる。終了コードは、`roster` の道では `roster watch` と同じ（10 回が落ちた・20 まだ・1 見張れない）、`gh` の道では回が通らない時も見られない時も `gh run watch` の物（多くは 1）。20 なら `ci/docs-shots.sh --run <回の id>` を起こし直せば、続けて待って置く（比べの回は、起こした時と同じ `--set <組>` を頭に付ける。組と回の中身が合わなければ、写しを置かずに止まる）。数十分かかるので、roster のメンバーは Bash の裏で起こし、終わりに起こされてから差分を見る。
 - 撮る手の file を替えた PR でも workflow が動き、写しが artifact `docs-shots` に残る。`ci/docs-shots.sh --run <回の id>` で、その回が終わるのを待ってから写しを置ける。
+- 現況の図の置き方を替える PR では、前と後を同じ作り物の記録で比べる写しを撮る: `ci/docs-shots.sh --set compare-5 <branch>`（5 班）と `--set compare-8`（8 班）。撮るのは現況の 2 枚（1600×900 の窓と幅 900 の窓）で、`target/docs-shots-<組>/` に置き、説明書の写しは替えない。
 - 置いたら、commit の前に 1 枚ずつ開いて見る: 手元の path・本物の名・人の名・会話の字が写っていないか、絵が崩れていないか。
 
 ## 依存の弱点の知らせが出た日
