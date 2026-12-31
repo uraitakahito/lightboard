@@ -3717,7 +3717,7 @@ mod tests {
     fn 看板は_director_が居ない_1_班でも_ceo_の奥に浮かび_置物は物の範囲の手前() {
         for members in [fan_teams(&[1]), fan_teams(&[3, 1, 5, 2, 1])] {
             let plan = plan(&members, &[]);
-            let [left, _, back, front] = plan.extent().unwrap();
+            let [_, _, back, front] = plan.extent().unwrap();
             let sign = super::super::github::spot(&plan).unwrap();
             assert!(sign[2] < plan.person[2], "{sign:?}");
             assert!(sign[2] < back, "{sign:?} {back}");
