@@ -4,7 +4,9 @@
 //! `data:` の URI を指す buffer・絵は読まない（画面は同じ口の物しか読まない。base64 を解く code も入れない）。限り
 //! （[`Limits`]）を越えた部分・読めない部分は読まずに、訳を [`Model::skipped`] に残す。
 //!
-//! 今読むのは形（位置・面の向き・三角）だけ。材質・絵・骨・動きは、描く所を足す時に読む。
+//! 今読むのは形（位置・面の向き・三角）だけ。材質・絵・骨・動きは、描く所を足す時に読む。描くのは
+//! [`crate::scene::gpu`]、据えるのは [`crate::board::prop`]。
+use bytemuck::{Pod, Zeroable};
 use gltf::accessor::{DataType, Dimensions};
 use gltf::mesh::{Mode, Semantic};
 
@@ -33,8 +35,9 @@ impl Default for Limits {
 /// node の重なりの深さの限り（長い鎖の木で、呼び出しが深くなりすぎないため）。
 const DEPTH: usize = 32;
 
-/// 頂点 1 つ（位置と面の向き。モデルの場。glTF の決まりで、上が +Y・手前が +Z・単位は m）。
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// 頂点 1 つ（位置と面の向き。モデルの場。glTF の決まりで、上が +Y・手前が +Z・単位は m）。この並びのまま GPU へ送る。
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable)]
 pub struct Vertex {
     pub position: [f32; 3],
     pub normal: [f32; 3],

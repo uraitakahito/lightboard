@@ -1,6 +1,7 @@
 //! 3D の図の部品: 目（[`Camera`]）と、図に置く物（[`Scene`]）と、それを描く GPU の側（[`gpu::Gpu`]）。
 //!
-//! 何を置くかは画面が決める。ここは、床に寝た板・棒・形・札・流れる粒の 5 つを、暗い地に光らせて描くだけ。
+//! 何を置くかは画面が決める。ここは、床に寝た板・棒・形・札・流れる粒の 5 つと、置物（読んだモデル）1 体を、暗い地に
+//! 光らせて描くだけ。
 mod camera;
 pub mod gpu;
 mod mesh;
@@ -10,8 +11,12 @@ pub mod paint;
 pub use camera::{Camera, View};
 pub use mesh::Form;
 
+use std::sync::Arc;
+
 use bytemuck::{Pod, Zeroable};
 use egui::Color32;
+
+use crate::model::Model;
 
 pub type Point = [f32; 3];
 
@@ -24,6 +29,40 @@ pub struct Scene {
     pub solids: Vec<(Form, Solid)>,
     pub marks: Vec<Mark>,
     pub sparks: Vec<Spark>,
+    /// 置物（読んだモデル）。無ければ描かない。
+    pub prop: Option<Prop>,
+}
+
+/// 置物: 読んだモデル 1 体を、図の座標に据える。立体（[`Solid`]）と違い、目に合わせて回さず（目を回すと、置物も回って
+/// 見える）、遠くでも大きくしない。光は立体と同じ式で、同じ側（画面の左上の手前）から当たる。
+#[derive(Clone, Debug)]
+pub struct Prop {
+    /// 形。GPU へ送るのは、前に描いた物と別の物の時だけ（[`Arc::ptr_eq`]）。
+    pub model: Arc<Model>,
+    /// 足もとの真ん中（モデルを囲む箱の底の真ん中）を置く所。
+    pub at: Point,
+    /// 大きさ（モデルを囲む箱のいちばん長い辺を、この長さにする）。
+    pub size: f32,
+    pub ink: Ink,
+}
+
+impl Prop {
+    /// モデルの場の、足もとの真ん中。
+    pub fn pivot(&self) -> Point {
+        let (low, high) = (self.model.low, self.model.high);
+        [(low[0] + high[0]) / 2.0, low[1], (low[2] + high[2]) / 2.0]
+    }
+
+    /// モデルの長さ 1 の、図の長さ。
+    pub fn scale(&self) -> f32 {
+        let (low, high) = (self.model.low, self.model.high);
+        let longest = (0..3).map(|i| high[i] - low[i]).fold(0.0, f32::max);
+        if longest > 0.0 {
+            self.size / longest
+        } else {
+            0.0
+        }
+    }
 }
 
 /// 図の上に浮かべた板。板の所の図を、ぼかして地の色と混ぜ、明るさに限りを付ける（板の上の字を、後ろに何が来ても読めるように）。

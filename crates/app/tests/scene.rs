@@ -2,13 +2,14 @@
 // 試験の道具なので、file を同期で書く。
 #![allow(clippy::disallowed_methods)]
 use std::pin::pin;
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 use std::task::{Context, Poll, Waker};
 
 use egui::{Color32, Pos2, Rect, vec2};
+use lightboard_app::model::{Model, Vertex};
 use lightboard_app::scene::gpu::Gpu;
 use lightboard_app::scene::{
-    Beam, Camera, Form, Frost, Ground, Ink, Mark, Patch, Scene, Sign, Solid, Spark, View,
+    Beam, Camera, Form, Frost, Ground, Ink, Mark, Patch, Prop, Scene, Sign, Solid, Spark, View,
 };
 
 const SIZE: [u32; 2] = [768, 512];
@@ -193,6 +194,7 @@ fn 物が_目の写しと同じ所に出て_明るい物は滲む() {
             radius: 8.0,
             ink: ink(2.0),
         }],
+        prop: None,
     };
     let picture = draw(&scene, &CAMERA, 0.0);
     let ground = picture.at(Pos2::new(3.0, 3.0));
@@ -392,5 +394,126 @@ fn 立体は_自分の下の板と影で暗くならない() {
             after + 6 >= before,
             "{by:?}: 立体が暗くなった {before} → {after}"
         );
+    }
+}
+
+/// 一辺 2 の立方体のモデル（真ん中が原点。面ごとに平らな向き）。
+fn cube() -> Arc<Model> {
+    let mut model = Model {
+        low: [-1.0; 3],
+        high: [1.0; 3],
+        ..Model::default()
+    };
+    for axis in 0..3 {
+        for side in [-1.0, 1.0] {
+            // 面の中の 2 つの軸（外から見て反時計回りになる順）。
+            let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
+            let corner = |a: f32, b: f32| {
+                let mut position = [0.0; 3];
+                position[axis] = side;
+                position[u] = a * side;
+                position[v] = b;
+                let mut normal = [0.0; 3];
+                normal[axis] = side;
+                Vertex { position, normal }
+            };
+            let first = model.vertices.len() as u32;
+            model.vertices.extend([
+                corner(-1.0, -1.0),
+                corner(1.0, -1.0),
+                corner(1.0, 1.0),
+                corner(-1.0, 1.0),
+            ]);
+            model.indices.extend([0, 1, 2, 0, 2, 3].map(|i| first + i));
+        }
+    }
+    Arc::new(model)
+}
+
+/// 真ん中が `[x, 0, z]` に来る、一辺 `size` の立方体の置物。
+fn prop(x: f32, z: f32, size: f32, power: f32) -> Option<Prop> {
+    Some(Prop {
+        model: cube(),
+        at: [x, -size / 2.0, z],
+        size,
+        ink: ink(power),
+    })
+}
+
+#[test]
+fn 置物は_据えた所に写り_後ろの棒を隠し_無ければ絵は変わらない() {
+    let scene = |prop| Scene {
+        beams: vec![beam([-100.0, -150.0, 0.0], [-100.0, 150.0, 0.0], 3.0)],
+        solids: vec![(
+            Form::Sphere,
+            Solid {
+                at: [150.0, 0.0, 0.0],
+                radius: 20.0,
+                ink: ink(0.3),
+            },
+        )],
+        prop,
+        ..Scene::default()
+    };
+    let bare = draw(&scene(None), &CAMERA, 0.0);
+    let front = draw(&scene(prop(-100.0, 60.0, 40.0, 0.02)), &CAMERA, 0.0);
+    let back = draw(&scene(prop(-100.0, -60.0, 40.0, 0.02)), &CAMERA, 0.0);
+    let at = |picture: &Picture| picture.light([-100.0, 0.0, 0.0], [0.0; 2]);
+    // 暗い置物が手前に在れば、明るい棒を隠す。後ろに在れば、隠さない。
+    assert!(
+        at(&back) > at(&front) + 200,
+        "手前に置物: {}・後ろに置物: {}",
+        at(&front),
+        at(&back)
+    );
+    assert!(
+        at(&back).abs_diff(at(&bare)) <= 6,
+        "後ろの置物で、棒の明るさが変わった: {}・{}",
+        at(&back),
+        at(&bare)
+    );
+    // 置物の無い所（離れた立体）は、置物が在っても同じ。
+    let away = |picture: &Picture| picture.light([150.0, 0.0, 0.0], [0.0; 2]);
+    assert!(away(&front).abs_diff(away(&bare)) <= 6);
+    // 明るい置物は、据えた所に写る。
+    let ground = bare.light([0.0, 100.0, 0.0], [0.0; 2]);
+    let lit = Scene {
+        prop: prop(0.0, 0.0, 60.0, 0.6),
+        ..Scene::default()
+    };
+    let lit = draw(&lit, &CAMERA, 0.0).light([0.0; 3], [0.0; 2]);
+    assert!(lit > ground + 60, "置物が写らない: {lit}・地 {ground}");
+}
+
+#[test]
+fn 置物は_立体と同じ側から照らされ_目を回すと向きが変わる() {
+    let scene = Scene {
+        solids: vec![(
+            Form::Sphere,
+            Solid {
+                at: [150.0, 0.0, 0.0],
+                radius: 30.0,
+                ink: ink(0.3),
+            },
+        )],
+        prop: prop(0.0, 0.0, 80.0, 0.3),
+        ..Scene::default()
+    };
+    // 正面から: 置物の手前の面と、球の真ん中（どちらも目を向いた面）は、同じ明るさ。
+    let picture = draw(&scene, &CAMERA, 0.0);
+    let face = picture.at(picture.view.place([0.0, 0.0, 40.0]).unwrap());
+    let ball = picture.at(picture.view.place([150.0, 0.0, 0.0]).unwrap());
+    for (a, b) in face.into_iter().zip(ball) {
+        assert!(a.abs_diff(b) <= 8, "面 {face:?}・球 {ball:?}");
+    }
+    // 右へ回って見ると、手前だった面（画面の左）と右の面（画面の右）が見える。光は画面の左上の手前からなので、左の面が明るい。
+    let turned = Camera { yaw: 0.6, ..CAMERA };
+    let picture = draw(&scene, &turned, 0.0);
+    let [left, right] = [[0.0, 0.0, 40.0], [40.0, 0.0, 0.0]].map(|at| picture.light(at, [0.0; 2]));
+    assert!(left > right + 30, "左の面 {left}・右の面 {right}");
+    // 球は、目を回しても同じ明るさ（目に合わせて回る）。
+    let ball_turned = picture.at(picture.view.place([150.0, 0.0, 0.0]).unwrap());
+    for (a, b) in ball_turned.into_iter().zip(ball) {
+        assert!(a.abs_diff(b) <= 8, "回した球 {ball_turned:?}・球 {ball:?}");
     }
 }

@@ -129,6 +129,8 @@ pub struct App {
     links: Remote<Links>,
     /// GitHub の mark の輪郭（紋の看板。server の設定が無ければ `null`。1 度だけ読み、読み直さない）。
     mark: Remote<Option<Mark>>,
+    /// 現況の図の置物（server の設定で置いたモデル。mark と同じく、1 度だけ読み、読み直さない）。
+    model: board::prop::Loader,
     messages: messages::Screen,
     board: board::Screen,
     network: network::Screen,
@@ -173,6 +175,7 @@ impl App {
             home: Remote::default(),
             links: Remote::default(),
             mark: Remote::default(),
+            model: board::prop::Loader::default(),
             messages: messages::Screen::default(),
             board: board::Screen::default(),
             network: network::Screen::default(),
@@ -482,6 +485,7 @@ impl App {
         self.home.answered(id, &answer);
         self.links.answered(id, &answer);
         self.mark.answered(id, &answer);
+        self.model.answered(id, &answer);
         self.tasks.tasks.answered(id, &answer);
         self.task.answered(id, &answer);
         let rung = self.board.answered(id, &answer);
@@ -558,6 +562,12 @@ impl App {
         if self.screen == Some(Screen::Board) && self.mark.state().is_empty() {
             self.fetch("/api/github-mark", |app| &mut app.mark);
         }
+        // 置物のモデルも、起きた時に 1 度だけ。
+        if self.screen == Some(Screen::Board) && self.model.due() {
+            let fetch = self.model.fetch(self.next_id);
+            self.next_id += 1;
+            self.effects.push(Effect::Fetch(fetch));
+        }
         match self.screen {
             Some(Screen::Home | Screen::Settings(Topic::About)) => {
                 self.fetch("/api/home", |app| &mut app.home);
@@ -632,6 +642,7 @@ impl App {
             ("messages", self.messages.feed.first.state().to_owned()),
             ("board", self.board.board.state().to_owned()),
             ("flown", self.board.flown().to_string()),
+            ("model", self.model.state().to_owned()),
             ("folded", self.board.folded()),
             ("network", self.network.graph.state().to_owned()),
             (
@@ -789,6 +800,7 @@ impl App {
                         crown: self.settings.crown,
                         links: self.links.data(),
                         mark: self.mark.data().and_then(Option::as_ref),
+                        prop: self.model.stand(),
                     };
                     reload = self.board.show(ui, &around, &mut follow);
                     if let Some(url) = self.board.take_want() {

@@ -81,3 +81,39 @@ pub fn answer_fetch_with(app: &mut App, url: &str, answer: Result<Vec<u8>, Failu
         .unwrap_or_else(|| panic!("{url} を読んでいない: {effects:?}"));
     app.answered(id, answer);
 }
+
+/// 三角 1 つのモデル（`.glb`。code で作る）。`extra` は、JSON の根に足す物。
+pub fn tiny_glb(extra: &serde_json::Value) -> Vec<u8> {
+    let bin: Vec<u8> = [[0.0f32, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]
+        .iter()
+        .flatten()
+        .flat_map(|v| v.to_le_bytes())
+        .collect();
+    let mut root = serde_json::json!({
+        "asset": {"version": "2.0"},
+        "scene": 0,
+        "scenes": [{"nodes": [0]}],
+        "nodes": [{"mesh": 0}],
+        "meshes": [{"primitives": [{"attributes": {"POSITION": 0}}]}],
+        "buffers": [{"byteLength": bin.len()}],
+        "bufferViews": [{"buffer": 0, "byteOffset": 0, "byteLength": bin.len()}],
+        "accessors": [{"bufferView": 0, "componentType": 5126, "type": "VEC3", "count": 3,
+            "min": [0.0, 0.0, 0.0], "max": [1.0, 1.0, 0.0]}],
+    });
+    for (key, value) in extra.as_object().unwrap() {
+        root[key] = value.clone();
+    }
+    let mut text = root.to_string().into_bytes();
+    text.resize(text.len().next_multiple_of(4), b' ');
+    let total = 12 + 8 + text.len() + 8 + bin.len();
+    let mut bytes = b"glTF".to_vec();
+    bytes.extend(2u32.to_le_bytes());
+    bytes.extend((total as u32).to_le_bytes());
+    bytes.extend((text.len() as u32).to_le_bytes());
+    bytes.extend(b"JSON");
+    bytes.extend(text);
+    bytes.extend((bin.len() as u32).to_le_bytes());
+    bytes.extend(b"BIN\0");
+    bytes.extend(bin);
+    bytes
+}

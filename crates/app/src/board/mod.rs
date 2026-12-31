@@ -10,6 +10,7 @@ mod lists;
 mod map;
 mod motes;
 pub mod plan;
+pub mod prop;
 mod routes;
 mod turns;
 mod waits;
@@ -197,6 +198,7 @@ impl Screen {
                 now: around.now.max(board.now),
                 links: around.links,
                 mark: around.mark,
+                prop: around.prop,
                 lit,
                 time,
                 highs,
@@ -256,6 +258,8 @@ pub struct Around<'a> {
     pub links: Option<&'a Links>,
     /// 紋の看板の mark（読めた時だけ）。
     pub mark: Option<&'a lightboard_core::mark::Mark>,
+    /// 置物（server の設定で置いたモデル）の様子。
+    pub prop: &'a prop::Stand,
 }
 
 /// 画面 `screen` の、引数を 1 つ付けた URL。

@@ -6,11 +6,13 @@
 //! 図の上に板（[`Frost`]）が在れば、絵の全体を 1/2・1/4・1/8 に縮めてから戻したぼかしの絵も作り、仕上げで板の所だけ、それを
 //! 地の色と混ぜて、明るさに限りを付ける。
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use bytemuck::{Pod, Zeroable};
 use wgpu::util::DeviceExt as _;
 
-use super::{Beam, Form, Frost, Mark, Patch, Scene, Solid, Spark, View};
+use super::{Beam, Form, Frost, Ink, Mark, Patch, Prop, Scene, Solid, Spark, View};
+use crate::model::{Model, Vertex};
 
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 /// [`FORMAT`] に描けない GPU で使う形（明るさは 1 で切れ、滲みは弱くなる）。
@@ -126,6 +128,63 @@ struct Placed {
     solids: Vec<(Form, Rows)>,
     marks: Option<Rows>,
     sparks: Option<Rows>,
+    /// 置物の据え方（1 行）。
+    prop: Option<Rows>,
+}
+
+/// 置物の据え方（GPU へ送る 1 行）。
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Pod, Zeroable)]
+struct Stand {
+    /// 足もとの真ん中を置く所と、モデルの長さ 1 の図の長さ。
+    at: [f32; 4],
+    /// モデルの場の、足もとの真ん中（w は使わない）。
+    pivot: [f32; 4],
+    ink: Ink,
+}
+
+impl Stand {
+    fn new(prop: &Prop) -> Self {
+        let ([x, y, z], [px, py, pz]) = (prop.at, prop.pivot());
+        Self {
+            at: [x, y, z, prop.scale()],
+            pivot: [px, py, pz, 0.0],
+            ink: prop.ink,
+        }
+    }
+}
+
+/// GPU に在る置物の形。
+struct Shape {
+    /// 送った物（同じ物なら、送り直さない）。
+    of: Arc<Model>,
+    vertices: wgpu::Buffer,
+    indices: wgpu::Buffer,
+    count: u32,
+}
+
+impl Shape {
+    fn new(device: &wgpu::Device, model: &Arc<Model>) -> Self {
+        let buffer = |contents, usage| {
+            device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("図の置物"),
+                contents,
+                usage,
+            })
+        };
+        Self {
+            of: model.clone(),
+            vertices: buffer(
+                bytemuck::cast_slice(&model.vertices),
+                wgpu::BufferUsages::VERTEX,
+            ),
+            indices: buffer(
+                bytemuck::cast_slice(&model.indices),
+                wgpu::BufferUsages::INDEX,
+            ),
+            count: u32::try_from(model.indices.len()).unwrap_or(0),
+        }
+    }
 }
 
 /// 枠の大きさに合わせた絵。
@@ -151,6 +210,7 @@ struct Pipelines {
     patch: wgpu::RenderPipeline,
     beam: wgpu::RenderPipeline,
     solid: wgpu::RenderPipeline,
+    model: wgpu::RenderPipeline,
     mark: wgpu::RenderPipeline,
     spark: wgpu::RenderPipeline,
     bright: wgpu::RenderPipeline,
@@ -171,6 +231,8 @@ pub struct Gpu {
     cover: wgpu::Buffer,
     sampler: wgpu::Sampler,
     meshes: BTreeMap<Form, Rows>,
+    /// 置物の形（置物が無くなったら手放す）。
+    shape: Option<Shape>,
     placed: Placed,
     pictures: Option<Pictures>,
 }
@@ -308,6 +370,7 @@ impl Gpu {
                 .into_iter()
                 .filter_map(|form| Some((form, Rows::new(device, &form.triangles())?)))
                 .collect(),
+            shape: None,
             placed: Placed::default(),
             pictures: None,
         }
@@ -320,12 +383,26 @@ impl Gpu {
             let rows: Vec<Solid> = rows.map(|(_, solid)| *solid).collect();
             Some((form, Rows::new(device, &rows)?))
         };
+        // 置物の形は大きいので、別の物に替わった時だけ送る（図の物は毎回作り直されるが、形は同じ物を指す）。
+        let model = scene.prop.as_ref().map(|prop| &prop.model);
+        let model = model.filter(|model| !model.indices.is_empty());
+        let held = self.shape.as_ref().map(|shape| &shape.of);
+        let same = match (model, held) {
+            (Some(model), Some(held)) => Arc::ptr_eq(model, held),
+            (None, None) => true,
+            _ => false,
+        };
+        if !same {
+            self.shape = model.map(|model| Shape::new(device, model));
+        }
+        let stand = scene.prop.as_ref().map(Stand::new);
         self.placed = Placed {
             patches: Rows::new(device, &scene.patches),
             beams: Rows::new(device, &scene.beams),
             solids: Form::ALL.into_iter().filter_map(of).collect(),
             marks: Rows::new(device, &scene.marks),
             sparks: Rows::new(device, &scene.sparks),
+            prop: Rows::new(device, stand.as_slice()),
         };
     }
 
@@ -392,6 +469,14 @@ impl Gpu {
                 pass.set_vertex_buffer(1, rows.buffer.slice(..));
                 pass.draw(0..mesh.count, 0..rows.count);
             }
+        }
+        // 置物は立体と同じ層（深さを書く。棒・札・粒は、置物の後ろに隠れる）。
+        if let (Some(shape), Some(rows)) = (&self.shape, &self.placed.prop) {
+            pass.set_pipeline(&self.pipelines.model);
+            pass.set_vertex_buffer(0, shape.vertices.slice(..));
+            pass.set_vertex_buffer(1, rows.buffer.slice(..));
+            pass.set_index_buffer(shape.indices.slice(..), wgpu::IndexFormat::Uint32);
+            pass.draw_indexed(0..shape.count, 0, 0..rows.count);
         }
         for (pipeline, rows) in [
             (&self.pipelines.beam, &self.placed.beams),
@@ -675,6 +760,8 @@ impl Pipelines {
             wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4, 2 => Unorm8x4, 3 => Float32];
         let corner = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3];
         let solid = wgpu::vertex_attr_array![2 => Float32x4, 3 => Unorm8x4, 4 => Float32];
+        let stand =
+            wgpu::vertex_attr_array![2 => Float32x4, 3 => Float32x4, 4 => Unorm8x4, 5 => Float32];
         let mark = wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x2, 2 => Float32x2, 3 => Unorm8x4, 4 => Float32];
         let spark = wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4, 2 => Float32x4, 3 => Unorm8x4, 4 => Float32];
         let patch =
@@ -695,6 +782,19 @@ impl Pipelines {
                 &[
                     Some(layout(24, wgpu::VertexStepMode::Vertex, &corner)),
                     Some(layout(size_of::<Solid>(), each, &solid)),
+                ],
+                true,
+            ),
+            // 置物の頂点は、立体の形（位置と面の向き）と同じ並び。
+            model: thing(
+                "model",
+                &[
+                    Some(layout(
+                        size_of::<Vertex>(),
+                        wgpu::VertexStepMode::Vertex,
+                        &corner,
+                    )),
+                    Some(layout(size_of::<Stand>(), each, &stand)),
                 ],
                 true,
             ),
