@@ -110,14 +110,24 @@ pub enum Wrap {
 pub struct Picture {
     /// glTF の絵の番号。
     pub image: usize,
-    /// 色の絵（sRGB）か。色でない絵（粗さ・凹凸）は、値をそのまま使う。
-    pub color: bool,
+    pub kind: Kind,
     /// `image/png` か `image/jpeg`（byte の頭で見分けた物）。
     pub media: &'static str,
     /// 解く前の byte（解いた後は空）。
     pub bytes: Arc<Vec<u8>>,
     /// 解いた画素（まだなら無い）。
     pub pixels: Option<Pixels>,
+}
+
+/// 絵の使い方。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// 値をそのまま使う（粗さ・凹凸）。
+    Value,
+    /// 色（sRGB）。濃さは見ない（glTF の決まり。切り抜かない材質では、透けた所も色のとおりに描く）。
+    Color,
+    /// 色と、切り抜きに使う濃さ。
+    Cutout,
 }
 
 /// 解いた絵。
@@ -568,10 +578,13 @@ impl Reading<'_> {
                 self.skip(Skipped::Coordinates(image));
                 continue;
             }
-            // 地の色と光る色は sRGB の色、ほかは値。
-            let color = slot == 0 || slot == 3;
+            let kind = match slot {
+                0 if cutoff.is_some() => Kind::Cutout,
+                0 | 3 => Kind::Color,
+                _ => Kind::Value,
+            };
             paints[slot] = self
-                .picture(image, color)
+                .picture(image, kind)
                 .map(|picture| Paint { picture, wrap });
         }
         Some(Material {
@@ -586,8 +599,8 @@ impl Reading<'_> {
     }
 
     /// 絵の byte を取り出し、[`Model::pictures`] の番号を返す（同じ絵を同じ使い方でまた使う時は、前の番号）。
-    fn picture(&mut self, image: usize, color: bool) -> Option<usize> {
-        let same = |p: &Picture| p.image == image && p.color == color;
+    fn picture(&mut self, image: usize, kind: Kind) -> Option<usize> {
+        let same = |p: &Picture| p.image == image && p.kind == kind;
         if let Some(index) = self.model.pictures.iter().position(same) {
             return Some(index);
         }
@@ -610,7 +623,7 @@ impl Reading<'_> {
         }
         self.model.pictures.push(Picture {
             image,
-            color,
+            kind,
             media,
             bytes: Arc::new(bytes.to_vec()),
             pixels: None,

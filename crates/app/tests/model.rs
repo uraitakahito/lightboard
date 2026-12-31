@@ -1,6 +1,6 @@
 //! モデル（`.glb`）を読む所（`lightboard_app::model`）。code で作った小さい `.glb` だけで調べる（本物のモデルは使わない）。
 use lightboard_app::model::{
-    Limits, Material, Model, Paint, Pixels, Skipped, Unread, Wrap, read, read_with,
+    Kind, Limits, Material, Model, Paint, Pixels, Skipped, Unread, Wrap, read, read_with,
 };
 use serde_json::{Value, json};
 
@@ -555,8 +555,8 @@ fn 材質と_絵の座標と_絵の_byte_を読む() {
     let wrap = [Wrap::Edge, Wrap::Mirror];
     let paint = |picture| Some(Paint { picture, wrap });
     assert_eq!(read.paints, [paint(0), paint(1), None, None]);
-    let pictures: Vec<_> = model.pictures.iter().map(|p| (p.image, p.color)).collect();
-    assert_eq!(pictures, [(0, true), (0, false)]);
+    let pictures: Vec<_> = model.pictures.iter().map(|p| (p.image, p.kind)).collect();
+    assert_eq!(pictures, [(0, Kind::Cutout), (0, Kind::Value)]);
     for picture in &model.pictures {
         assert_eq!(picture.media, "image/png");
         assert_eq!(picture.bytes.as_slice(), PNG);

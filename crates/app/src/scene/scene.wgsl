@@ -275,11 +275,11 @@ fn model_fs(i: Posed, @builtin(front_facing) front: bool) -> @location(0) vec4<f
     if (skin.more.z != 0.0) {
         n = bumped(n, vec3<f32>(bump.xy * skin.more.z, bump.z), across, down, du, dv);
     }
-    // 色の絵は、濃さを掛けた色で置いてある（scene/skin.rs）。
+    // 切り抜く色の絵は、濃さを掛けた色で置いてある。ほかの色の絵の濃さは 1（scene/skin.rs）。
     let base = skin.base.rgb * painted.rgb / max(painted.a, 1e-3);
     let metal = skin.more.x * rough_metal.b;
     let rough = max(skin.more.y * rough_metal.g, 0.08);
-    let light = skin.glow.rgb * glow.rgb / max(glow.a, 1e-3);
+    let light = skin.glow.rgb * glow.rgb;
     return vec4<f32>(lit(n, normalize(i.toward), base, metal, rough) + light, 1.0);
 }
 

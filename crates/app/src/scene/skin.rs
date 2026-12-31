@@ -2,7 +2,7 @@
 use bytemuck::{Pod, Zeroable};
 use wgpu::util::DeviceExt as _;
 
-use crate::model::{Material, Model, Paint, Part, Pixels, Wrap};
+use crate::model::{Kind, Material, Model, Paint, Part, Pixels, Wrap};
 
 /// 絵と読み方の組の数（地の色・金属と粗さ・凹凸・光る色）。
 const PAINTS: u32 = 4;
@@ -87,14 +87,14 @@ pub(super) fn groups(
     let pictures: Vec<Option<wgpu::TextureView>> = model
         .pictures
         .iter()
-        .map(|p| Some(texture(device, queue, p.pixels.as_ref()?, p.color)))
+        .map(|p| Some(texture(device, queue, p.pixels.as_ref()?, p.kind)))
         .collect();
     // 絵の無い所に貼る白（掛けても値が変わらない）。
     let white = Pixels {
         size: [1, 1],
         rgba: vec![255; 4],
     };
-    let white = texture(device, queue, &white, false);
+    let white = texture(device, queue, &white, Kind::Value);
     let group = |part: &Part| {
         let material = part.material.as_ref();
         let values = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -152,9 +152,9 @@ fn texture(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
     pixels: &Pixels,
-    color: bool,
+    kind: Kind,
 ) -> wgpu::TextureView {
-    let levels = levels(pixels, color);
+    let levels = levels(pixels, kind);
     let [width, height] = pixels.size;
     let texture = device.create_texture_with_data(
         queue,
@@ -168,10 +168,9 @@ fn texture(
             mip_level_count: levels.len() as u32,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
-            format: if color {
-                wgpu::TextureFormat::Rgba8UnormSrgb
-            } else {
-                wgpu::TextureFormat::Rgba8Unorm
+            format: match kind {
+                Kind::Value => wgpu::TextureFormat::Rgba8Unorm,
+                Kind::Color | Kind::Cutout => wgpu::TextureFormat::Rgba8UnormSrgb,
             },
             usage: wgpu::TextureUsages::TEXTURE_BINDING,
             view_formats: &[],
@@ -184,9 +183,10 @@ fn texture(
 
 /// 元の大きさから 1 × 1 まで、半分ずつ縮めた段（`TextureDescriptor` の段の大きさと同じく、端数は捨てる）。
 ///
-/// 色の絵は、線形の明るさで平均し、濃さを掛けた色で持つ（透けた所の色が、切り抜きの縁に混ざらない。shader が濃さで割る）。
-/// 色でない絵は、値をそのまま平均する。
-fn levels(pixels: &Pixels, color: bool) -> Vec<Vec<u8>> {
+/// 色は、線形の明るさで平均する。切り抜く色は、濃さを掛けて持つ（透けた所の色が、縁に混ざらない。shader が濃さで割る）。
+/// 切り抜かない色は、濃さを 1 にして持つ。色でない絵は、値をそのまま平均する。
+fn levels(pixels: &Pixels, kind: Kind) -> Vec<Vec<u8>> {
+    let color = kind != Kind::Value;
     let light: Vec<f32> = (0..=255u8).map(|v| linear(f32::from(v) / 255.0)).collect();
     // 線形の明るさから sRGB の値への表。暗い所でも、隣との差が 1 より小さい細かさ。
     const STEPS: usize = 8192;
@@ -194,7 +194,10 @@ fn levels(pixels: &Pixels, color: bool) -> Vec<Vec<u8>> {
         .map(|n| (gamma(n as f32 / STEPS as f32) * 255.0).round() as u8)
         .collect();
     let read = |texel: &[u8; 4]| -> [f32; 4] {
-        let a = f32::from(texel[3]) / 255.0;
+        let a = match kind {
+            Kind::Color => 1.0,
+            Kind::Value | Kind::Cutout => f32::from(texel[3]) / 255.0,
+        };
         let value = |i: usize| {
             if color {
                 light[usize::from(texel[i])] * a
@@ -274,7 +277,7 @@ mod tests {
             })
             .collect();
         let pixels = Pixels { size: [4, 2], rgba };
-        let color = levels(&pixels, true);
+        let color = levels(&pixels, Kind::Color);
         assert_eq!(
             color.iter().map(Vec::len).collect::<Vec<_>>(),
             [4 * 2 * 4, 2 * 4, 4]
@@ -283,7 +286,7 @@ mod tests {
         assert_eq!(color[0], pixels.rgba);
         // 半分の明るさ（線形の 0.5）は、sRGB では 188。
         assert_eq!(color[2], [188, 188, 188, 255]);
-        assert_eq!(levels(&pixels, false)[2], [128, 128, 128, 255]);
+        assert_eq!(levels(&pixels, Kind::Value)[2], [128, 128, 128, 255]);
     }
 
     #[test]
@@ -293,10 +296,14 @@ mod tests {
             size: [2, 1],
             rgba: vec![255, 0, 0, 255, 0, 255, 0, 0],
         };
-        let small = &levels(&pixels, true)[1];
+        let small = &levels(&pixels, Kind::Cutout)[1];
         assert_eq!(small[1], 0, "緑が混ざった: {small:?}");
         // 濃さを掛けた赤（線形の 0.5）と、半分の濃さ。
         assert_eq!((small[0], small[3]), (188, 128));
+        // 切り抜かない材質では、濃さを見ない（透けた所も、色のとおり）。
+        let plain = &levels(&pixels, Kind::Color);
+        assert_eq!(plain[0], [255, 0, 0, 255, 0, 255, 0, 255]);
+        assert_eq!(plain[1], [188, 188, 0, 255]);
     }
 
     #[test]
@@ -306,7 +313,8 @@ mod tests {
             size: [256, 1],
             rgba,
         };
-        assert_eq!(levels(&pixels, true)[0], pixels.rgba);
-        assert_eq!(levels(&pixels, false)[0], pixels.rgba);
+        for kind in [Kind::Value, Kind::Color, Kind::Cutout] {
+            assert_eq!(levels(&pixels, kind)[0], pixels.rgba);
+        }
     }
 }

@@ -7,7 +7,7 @@ use std::task::{Context, Poll, Waker};
 
 use egui::{Color32, Pos2, Rect, vec2};
 use lightboard_app::model::{
-    Material, Model, Paint, Part, Picture as Painting, Pixels, Vertex, Wrap,
+    Kind, Material, Model, Paint, Part, Picture as Painting, Pixels, Vertex, Wrap,
 };
 use lightboard_app::scene::gpu::Gpu;
 use lightboard_app::scene::{
@@ -550,7 +550,11 @@ fn painted(material: Material, slot: usize, texels: [[u8; 4]; 2]) -> (Material, 
     });
     let picture = Painting {
         image: 0,
-        color: slot == 0 || slot == 3,
+        kind: match slot {
+            0 if material.cutoff.is_some() => Kind::Cutout,
+            0 | 3 => Kind::Color,
+            _ => Kind::Value,
+        },
         media: "image/png",
         bytes: Arc::default(),
         pixels: Some(Pixels {
@@ -612,7 +616,7 @@ fn 薄い所は切り抜かれ_後ろの地が見える() {
     assert!(left > right + 150, "左 {left}・右 {right}");
     // 境が無ければ、濃さは見ない。
     let [left, right] = halves(&skinned(painted(PAPER, 0, texels))).map(sum);
-    assert!(right > left / 2, "左 {left}・右 {right}");
+    assert!(left.abs_diff(right) <= 20, "左 {left}・右 {right}");
 }
 
 #[test]
