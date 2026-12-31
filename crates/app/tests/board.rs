@@ -1014,12 +1014,15 @@ fn 板は初め開いていて_たたむと札になり_たたみ方を覚えさ
     saved(&mut harness);
     // 板は 3 枚（メンバーの板は外した。AI-134）。
     assert_eq!(cards(&harness).len(), 3);
-    for name in ["人を待っている物", "今の流れ", "片付いた物（直近 24 時間）"] {
+    for name in ["人を待っている物", "今の流れ", "片付いた物（直近 24 時間）"]
+    {
         assert!(has(&harness, &format!("{name}をたたむ")), "{name}");
     }
     assert!(!has(&harness, "メンバーをたたむ"));
     let open = cards(&harness);
-    harness.get_by_label("片付いた物（直近 24 時間）をたたむ").click();
+    harness
+        .get_by_label("片付いた物（直近 24 時間）をたたむ")
+        .click();
     harness.run();
     harness.run();
     assert_eq!(saved(&mut harness), [(FOLDED, "done".to_owned())]);
@@ -1035,7 +1038,9 @@ fn 板は初め開いていて_たたむと札になり_たたみ方を覚えさ
     harness.run();
     assert_eq!(saved(&mut harness), [(FOLDED, "flow,done".to_owned())]);
     // 札を押すと開き、覚えさせる値からも外れる。
-    harness.get_by_label("片付いた物（直近 24 時間）を開く").click();
+    harness
+        .get_by_label("片付いた物（直近 24 時間）を開く")
+        .click();
     harness.run();
     assert_eq!(saved(&mut harness), [(FOLDED, "flow".to_owned())]);
     assert!(has(&harness, "片付いた物（直近 24 時間）をたたむ"));
@@ -1273,7 +1278,8 @@ fn 板をみなたたむと_図が大きくなる() {
         far.fold(0.0, f32::max)
     };
     let open = spread(&harness);
-    for name in ["人を待っている物", "今の流れ", "片付いた物（直近 24 時間）"] {
+    for name in ["人を待っている物", "今の流れ", "片付いた物（直近 24 時間）"]
+    {
         harness.get_by_label(&format!("{name}をたたむ")).click();
         harness.run();
     }
@@ -1489,7 +1495,9 @@ fn ほかの_tab_でたたみ方を消した後に_この_tab_でたたんでも
     harness.state_mut().forget(FOLDED);
     harness.run();
     assert!(has(&harness, "今の流れをたたむ"));
-    harness.get_by_label("片付いた物（直近 24 時間）をたたむ").click();
+    harness
+        .get_by_label("片付いた物（直近 24 時間）をたたむ")
+        .click();
     harness.run();
     assert_eq!(saved(&mut harness), [(FOLDED, "done".to_owned())]);
 }
@@ -1497,7 +1505,10 @@ fn ほかの_tab_でたたみ方を消した後に_この_tab_でたたんでも
 #[test]
 fn 上の帯の歯車の左に_今居るメンバーの数を出し_狭い帯でも歯車を押し出さない() {
     // AI-134: メンバーの板の代わりに、数だけを上の帯に出す（CEO が選んだ confirm-1 の案 A）。
-    for (lang, gear, count) in [(Lang::Ja, "設定", "メンバー 4"), (Lang::En, "Settings", "Members 4")] {
+    for (lang, gear, count) in [
+        (Lang::Ja, "設定", "メンバー 4"),
+        (Lang::En, "Settings", "Members 4"),
+    ] {
         for width in [1280.0, 375.0] {
             let harness = opened_in(&board(), lang, vec2(width, 900.0));
             let [count, gear] = [count, gear].map(|label| harness.get_by_label(label).rect());
@@ -1509,7 +1520,10 @@ fn 上の帯の歯車の左に_今居るメンバーの数を出し_狭い帯で
             }
             // 歯車のすぐ左の、同じ行。
             assert!(count.right() <= gear.left(), "{count:?} {gear:?}");
-            assert!((count.center().y - gear.center().y).abs() < 4.0, "{count:?} {gear:?}");
+            assert!(
+                (count.center().y - gear.center().y).abs() < 4.0,
+                "{count:?} {gear:?}"
+            );
         }
     }
 }
@@ -1903,7 +1917,10 @@ fn 広い窓の下の板は_右下の透かしの分を空け_上の板との隙
     let each = (size.x - 36.0) / 2.0;
     assert!((size.x - done.right() - 12.0).abs() <= 3.0, "{done:?}");
     assert!((done.width() - each).abs() <= 3.0, "{done:?}");
-    assert!((done.left() - (12.0 + each + 12.0)).abs() <= 3.0, "{done:?}");
+    assert!(
+        (done.left() - (12.0 + each + 12.0)).abs() <= 3.0,
+        "{done:?}"
+    );
     for name in ["片付いた物（直近 24 時間）"] {
         harness.get_by_label(&format!("{name}をたたむ")).click();
         harness.run();

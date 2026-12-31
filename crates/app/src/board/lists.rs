@@ -25,7 +25,6 @@ use super::routes::{DRAWN, Note, Trails};
 use super::turns;
 use crate::i18n::{lasted, t, t_with, text};
 use crate::link::{Follow, act};
-use crate::network::stage::Role;
 use crate::pages::{verdict_color, verdict_name};
 use crate::parts::{heading, note};
 use crate::task;
@@ -715,4 +714,3 @@ fn title(page: &Page) -> &str {
         &page.title
     }
 }
-

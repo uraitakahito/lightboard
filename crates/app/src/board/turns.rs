@@ -213,10 +213,13 @@ mod tests {
         }
     }
 
+    fn failed<T>() -> Section<T> {
+        Section::Failed(Text::Plain("読めない".to_owned()))
+    }
+
     #[test]
     fn 名札の確認の数は_組織ごとに数え_同じ組織の部下は_0_で_org_の無い者は分からない() {
         // 図の TPM・Director の名札が「確認 N 件」に使う数（t-baw9。前は一覧の板の行の試験が見ていた。AI-134）。
-        let failed = || Section::Failed(Text::Plain("読めない".to_owned()));
         let board = Board {
             now: 0,
             members: Section::Ready(vec![
