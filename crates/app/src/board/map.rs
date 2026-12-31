@@ -2817,6 +2817,63 @@ mod tests {
     }
 
     #[test]
+    fn 置物は_輪の手前の左に立ち_輪にもメンバーにも重ならない() {
+        let (_, board) = scene_board(Vec::new());
+        for teams in [1, 3, 8] {
+            let members: Vec<Member> = (0..teams)
+                .flat_map(|n| {
+                    let project = format!("p{n}");
+                    let tpm = member(&format!("{project}-tpm"), "tpm", &project, None, None);
+                    let tasks = (0..6).map(move |k| {
+                        let (id, task) = (format!("p{n}-{k}"), format!("P-{k}"));
+                        member(
+                            &id,
+                            "software-engineer",
+                            &format!("p{n}"),
+                            Some(&task),
+                            None,
+                        )
+                    });
+                    std::iter::once(tpm).chain(tasks)
+                })
+                .collect();
+            let (mut map, _) = drawn(&members, &board);
+            map.stand = true;
+            for size in [vec2(1600.0, 900.0), vec2(800.0, 700.0)] {
+                let view = view_of(&map, size);
+                let at = |point| view.place(point).unwrap();
+                let body = Rect::from_points(
+                    &super::super::prop::ends(&map.plan)
+                        .map(at)
+                        .collect::<Vec<_>>(),
+                );
+                assert!(
+                    view.rect.expand(1.0).contains_rect(body),
+                    "{teams}: {body:?}"
+                );
+                assert!(body.center().x < view.rect.center().x, "{teams}: {body:?}");
+                for hub in &map.plan.hubs {
+                    // 輪の手前の端は、置物の足より上で、置物の胴（上の 4 分の 1 より下）には掛からない。
+                    let [x, y, z] = hub.at;
+                    let front = at([x, y, z + hub.rim]).y;
+                    assert!(
+                        front < body.top() + body.height() / 4.0,
+                        "{teams}: {front} {body:?}"
+                    );
+                }
+                for member in &members {
+                    let spot = at(map.spot(&member.id).unwrap());
+                    assert!(
+                        !body.contains(spot),
+                        "{teams} {}: {spot:?} {body:?}",
+                        member.id
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn 線の当たりは粒のまわりと線の近くで_両端は_24px_か線の長さの_2_割の短い方を外す() {
         // 長い線（400px）: 両端の 24px を外す。
         let long: Vec<Pos2> = (0..=32)
