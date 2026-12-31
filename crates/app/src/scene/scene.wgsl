@@ -4,7 +4,7 @@ struct U {
     clip: mat4x4<f32>,
     // 目の位置。w は時刻（秒）。
     eye: vec4<f32>,
-    // 画面の右・上・手前の向き。右の w は、画面の点あたりの画素の数。
+    // 画面の右・上・手前の向き。右の w は、画面の点あたりの画素の数。上の w は、1 を越える明るさを描ける絵なら 1。
     right: vec4<f32>,
     up: vec4<f32>,
     back: vec4<f32>,
@@ -285,7 +285,35 @@ fn model_fs(i: Posed, @builtin(front_facing) front: bool) -> @location(0) vec4<f
     let metal = skin.more.x * rough_metal.b;
     let rough = max(skin.more.y * rough_metal.g, 0.08);
     let light = skin.glow.rgb * glow.rgb;
-    return vec4<f32>(lit(n, normalize(i.toward), base, metal, rough) + light, 1.0);
+    let seen = lit(n, normalize(i.toward), base, metal, rough) + light;
+    // 1 を越える明るさを描けない絵では、まとめの逆が切れて色が変わるので、そのまま出す。
+    return vec4<f32>(select(seen, shown(agx(seen)), u.up.w > 0.5), 1.0);
+}
+
+// Blender の既定の色の仕上げ（AgX）。線形の明るさから、画面の明るさ（線形）へ。係数は ci/agx.py が、Blender の値に合わせて
+// 決めた物（差は 255 段の 1〜2。濃い原色では 30 ほどになる）。
+fn agx(c: vec3<f32>) -> vec3<f32> {
+    let into = mat3x3<f32>(
+        0.790926, 0.089851, 0.039846,
+        0.24651, 0.894321, 0.135014,
+        0.055867, 0.120786, 0.924354,
+    );
+    let out = mat3x3<f32>(
+        2.952568, -0.215952, -0.103615,
+        -0.599276, 2.496633, -0.343542,
+        -0.127583, -0.061168, 2.671066,
+    );
+    let low = -12.47393;
+    let light = log2(max(into * c, vec3<f32>(1.7578e-4)));
+    let t = clamp((light - low) / (4.026069 - low), vec3<f32>(0.0), vec3<f32>(1.0));
+    let k = (((((16.265996 * t - 39.777088) * t + 26.649736) * t + 3.366054) * t - 8.754407) * t + 3.046344) * t - 0.330857;
+    return linear(clamp(out * k, vec3<f32>(0.0), vec3<f32>(1.0)));
+}
+
+// 画面の明るさ `c` に見える、絵に描く明るさ（finish.wgsl の 1 − exp(−1.25 x) の逆）。上の限りの手前で切る。明るい所は、ほかの
+// 光る物と同じく滲む。
+fn shown(c: vec3<f32>) -> vec3<f32> {
+    return -log(1.0 - min(c, vec3<f32>(0.98))) / 1.25;
 }
 
 // まわりの光の強さ。

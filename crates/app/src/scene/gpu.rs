@@ -17,7 +17,7 @@ use super::{Beam, Form, Frost, Ink, Mark, Patch, Prop, Scene, Solid, Spark, View
 use crate::model::{Model, Vertex};
 
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
-/// [`FORMAT`] に描けない GPU で使う形（明るさは 1 で切れ、滲みは弱くなる）。
+/// [`FORMAT`] に描けない GPU で使う形（明るさは 1 で切れ、滲みは弱くなる。置物の色の仕上げもしない）。
 const PLAIN: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth24Plus;
 /// 滲みの段の数。
@@ -83,7 +83,7 @@ struct Uniform {
 }
 
 impl Uniform {
-    fn new(view: &View, size: [u32; 2], time: f32) -> Self {
+    fn new(view: &View, size: [u32; 2], time: f32, bright: bool) -> Self {
         let wide = |[x, y, z]: [f32; 3], w| [x, y, z, w];
         let [width, height] = size.map(|n| n as f32);
         // 画面の点あたりの画素の数。
@@ -92,7 +92,7 @@ impl Uniform {
             clip: view.matrix(),
             eye: wide(view.eye, time),
             right: wide(view.right, scale),
-            up: wide(view.up, 0.0),
+            up: wide(view.up, if bright { 1.0 } else { 0.0 }),
             back: wide(view.back, 0.0),
             size: [
                 width,
@@ -443,7 +443,7 @@ impl Gpu {
         let Some(pictures) = &self.pictures else {
             return;
         };
-        let uniform = Uniform::new(view, size, time);
+        let uniform = Uniform::new(view, size, time, self.format == FORMAT);
         queue.write_buffer(&self.uniform, 0, bytemuck::bytes_of(&uniform));
         let cover = Cover::new(frost, view, size);
         queue.write_buffer(&self.cover, 0, bytemuck::bytes_of(&cover));

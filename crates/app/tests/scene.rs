@@ -698,6 +698,35 @@ fn 裏から見える面では_凹凸も裏返る() {
 }
 
 #[test]
+fn 置物の色は_blender_の_agx_の値で写る() {
+    // 光を返さない黒い金属を、線形の色で光らせる。右は、Blender が画面 sRGB・見え AgX で出す値（ci/agx.py と同じ道で取った）。
+    let cases = [
+        ([0.18, 0.18, 0.18], [118, 118, 118]),
+        ([0.05, 0.05, 0.05], [58, 58, 58]),
+        ([0.12, 0.03, 0.02], [92, 42, 30]),
+        ([0.02, 0.1, 0.04], [34, 83, 50]),
+        ([0.03, 0.05, 0.15], [39, 64, 107]),
+    ];
+    let dark = surround(|_, _| false);
+    for (glow, wanted) in cases {
+        let lamp = Material {
+            base: [0.0, 0.0, 0.0, 1.0],
+            metallic: 1.0,
+            glow,
+            ..PAPER
+        };
+        let [seen, _] = halves(&skinned_in((lamp, Vec::new()), Some(dark.clone())));
+        // 地の色（ほぼ黒の青）が足されるので、暗い色ほど少し明るい。
+        for (a, b) in seen.into_iter().zip::<[u8; 3]>(wanted) {
+            assert!(
+                a.abs_diff(b) <= 14,
+                "{glow:?}: 描いた色 {seen:?}・Blender {wanted:?}"
+            );
+        }
+    }
+}
+
+#[test]
 fn 粗さと金属の絵は_緑が粗さ_青が金属() {
     // 金属では、地の色に向きの光の当たる所（つやでない方）が無くなり、正面の面は暗くなる。
     let metal = Material {
