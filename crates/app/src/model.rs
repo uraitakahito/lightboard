@@ -808,15 +808,17 @@ impl<'a> Reading<'a> {
         let strength = from.emissive_strength().unwrap_or(1.0).clamp(0.0, GLOW);
         let normal = from.normal_texture();
         let bump = normal.map_or(0.0, |n| n.scale().clamp(-8.0, 8.0));
-        // 絵の座標の無い形には、絵を貼らない（どの頂点も同じ点を指してしまう）。
-        let used = if spread { textures(from) } else { [None; 4] };
         let mut paints = [None; 4];
-        for (slot, used) in used.into_iter().enumerate() {
+        for (slot, used) in textures(from).into_iter().enumerate() {
             let Some((coordinates, image, wrap)) = used else {
                 continue;
             };
             if coordinates != 0 {
                 self.skip(Skipped::Coordinates(image));
+                continue;
+            }
+            // 絵の座標の無い形には、絵を貼らない（どの頂点も同じ点を指してしまう）。
+            if !spread {
                 continue;
             }
             let kind = match slot {

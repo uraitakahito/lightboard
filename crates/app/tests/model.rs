@@ -855,7 +855,7 @@ fn 刻み方ごとに_間の値を決める() {
     assert!((middle - 3.0).abs() < 1e-3);
 }
 
-/// 骨 2 本の骨組みに付いた三角。頂点 0 は骨 0・頂点 1 は骨 1・頂点 2 は半分ずつ。骨 1 は x = 1 に立ち、z の回りに 90 度回る。
+/// 骨 2 本の骨組みに付いた三角。頂点 0 は骨 0・頂点 1 は骨 1・頂点 2 は半分ずつ。骨 1 は x = 1 に立ち、z の回りに 90 度まで回る。
 fn rigged(joints: [[u8; 4]; 3], bones: Value) -> Vec<u8> {
     let mut bin = Bin::default();
     let (p, n) = (bin.vec3(&TRIANGLE), bin.vec3(&UP));
@@ -872,7 +872,7 @@ fn rigged(joints: [[u8; 4]; 3], bones: Value) -> Vec<u8> {
     let before = bin.floats("MAT4", &[still(0.0), still(-1.0)].concat());
     let times = bin.floats("SCALAR", &[0.0, 1.0]);
     (bin.accessors[times]["min"], bin.accessors[times]["max"]) = (json!([0.0]), json!([1.0]));
-    let turn = bin.floats("VEC4", &[about_z(0.0), about_z(180.0)].concat());
+    let turn = bin.floats("VEC4", &[about_z(0.0), about_z(90.0)].concat());
     let attributes = json!({"POSITION": p, "NORMAL": n, "JOINTS_0": j, "WEIGHTS_0": w});
     bin.glb_with(
         json!([{"primitives": [{"attributes": attributes}]}]),
@@ -902,11 +902,12 @@ fn 骨組みの骨を_重みで混ぜて曲げる() {
     for (at, position) in TRIANGLE.into_iter().enumerate() {
         assert!(close(posed(&model, 0, at), position), "{at}");
     }
-    // 半ば: 骨 1 が 90 度回る。骨 0 の頂点と、骨 1 の軸の上の頂点は動かない。半分ずつの頂点 (0,1,0) は、
-    // 動かない所と、(1,0,0) の回りに 90 度回した (0,-1,0) の真ん中。
+    // 半ば: 骨 1 が 45 度回る。骨 0 の頂点と、骨 1 の軸の上の頂点は動かない。半分ずつの頂点 (0,1,0) は、
+    // 動かない所と、(1,0,0) の回りに 45 度回した (1−√2,0,0) の真ん中。
     assert!(close(posed(&model, 15, 0), [0.0, 0.0, 0.0]));
     assert!(close(posed(&model, 15, 1), [1.0, 0.0, 0.0]));
-    assert!(close(posed(&model, 15, 2), [0.0, 0.0, 0.0]));
+    let half = (1.0 - std::f32::consts::SQRT_2) / 2.0;
+    assert!(close(posed(&model, 15, 2), [half, 0.5, 0.0]));
     assert!(near(model.low, [0.0, 0.0, 0.0]) && close(model.high, [1.0, 1.0, 0.0]));
 }
 
