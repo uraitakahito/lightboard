@@ -118,7 +118,10 @@ fn 狭い窓でも_透かしは左の端を越えない() {
     for lang in [Lang::Ja, Lang::En] {
         let harness = sized(App::new(lang, "/", ""), egui::vec2(360.0, 640.0));
         let rect = mark_rect(&harness);
-        assert!(rect.left() >= 0.0 && rect.right() <= 360.0, "{lang:?}: {rect:?}");
+        assert!(
+            rect.left() >= 0.0 && rect.right() <= 360.0,
+            "{lang:?}: {rect:?}"
+        );
     }
 }
 
