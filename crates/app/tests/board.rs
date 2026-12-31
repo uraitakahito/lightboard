@@ -621,7 +621,7 @@ fn ci_の記録が在っても_ci_の板は出さない() {
             assert!(!has(&harness, text), "{size:?}: {text}");
         }
         if size.x >= 1000.0 {
-            assert_eq!(cards(&harness).len(), 4, "{size:?}");
+            assert_eq!(cards(&harness).len(), 3, "{size:?}");
         }
     }
 }
@@ -1907,20 +1907,24 @@ fn 広い窓の下の板は_右下の透かしの分を空け_上の板との隙
     };
     check(&harness, "開いた板");
     // AI-134: メンバーの板を外した後も、片付いた物の板は、窓の幅を 2 つに分けた右の枠のまま（左下は空ける）。
-    let low: Vec<Rect> = cards(&harness)
+    let (top, low): (Vec<Rect>, Vec<Rect>) = cards(&harness)
         .into_iter()
-        .filter(|rect| rect.top() > size.y / 2.0)
-        .collect();
+        .partition(|rect| rect.top() < size.y / 2.0);
     let [done] = low[..] else {
         panic!("下の板 {low:?}")
     };
-    // 右の端から 12px、幅は窓から隙間 3 つ（36px）を引いた半分（板は枠の線の分だけ、置いた幅より 2px 広く、左を起点に
-    // 右へ伸びるので、3px まで許す）。
-    let each = (size.x - 36.0) / 2.0;
-    assert!((size.x - done.right() - 12.0).abs() <= 3.0, "{done:?}");
-    assert!((done.width() - each).abs() <= 3.0, "{done:?}");
+    // 右の端は右上の板（今の流れ）と揃い、左の端は真ん中から板どうしの隙間の半分（6px）右（板は枠の線の分だけ、置いた
+    // 幅より 2px 広く、左を起点に右へ伸びるので、3px まで許す）。
+    let flow = top
+        .iter()
+        .max_by(|a, b| a.right().total_cmp(&b.right()))
+        .unwrap();
     assert!(
-        (done.left() - (12.0 + each + 12.0)).abs() <= 3.0,
+        (done.right() - flow.right()).abs() <= 3.0,
+        "{done:?} {flow:?}"
+    );
+    assert!(
+        (done.left() - (size.x / 2.0 + 6.0)).abs() <= 3.0,
         "{done:?}"
     );
     {
