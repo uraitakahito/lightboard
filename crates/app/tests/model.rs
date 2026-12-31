@@ -262,16 +262,30 @@ fn 読めない形は_その形だけ読まない() {
         {"primitives": [{"attributes": {"POSITION": p, "NORMAL": short}}]},
         // 位置が数でない。
         {"primitives": [{"attributes": {"POSITION": nan}}]},
-        // 位置に、番号の accessor（値の形が違う）。
-        {"primitives": [{"attributes": {"POSITION": outside}}]},
     ]);
-    let nodes: Vec<Value> = (0..6).map(|mesh| json!({"mesh": mesh})).collect();
+    let nodes: Vec<Value> = (0..5).map(|mesh| json!({"mesh": mesh})).collect();
     let model = read(&bin.glb(meshes, json!(nodes))).unwrap();
     assert_eq!(model.triangles(), 1);
     assert_eq!(
         model.skipped,
-        (1..6).map(Skipped::Shape).collect::<Vec<_>>()
+        (1..5).map(Skipped::Shape).collect::<Vec<_>>()
     );
+}
+
+#[test]
+fn 位置の値の形が違う物は_読まない() {
+    // 位置に、番号の accessor（整数 1 つずつ）を当てた物。crate の確かめが断るか、その形を読まないかの、どちらか
+    // （整数の byte を、位置として読まない）。
+    let mut bin = Bin::default();
+    let wrong = bin.u16s(&[0, 1, 2]);
+    bin.accessors[wrong]["min"] = json!([0]);
+    bin.accessors[wrong]["max"] = json!([2]);
+    let meshes = json!([{"primitives": [{"attributes": {"POSITION": wrong}}]}]);
+    match read(&bin.glb(meshes, json!([{"mesh": 0}]))) {
+        Err(Unread::Empty(skipped)) => assert_eq!(skipped, [Skipped::Shape(0)]),
+        Err(Unread::Broken(_)) => {}
+        other => panic!("{other:?}"),
+    }
 }
 
 #[test]
