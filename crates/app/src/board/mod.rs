@@ -212,7 +212,6 @@ impl Screen {
                     let size = vec2(ui.available_width(), 380.0);
                     map.show(ui, size, &mut lists, around.calm, around.crown, None);
                     lists.waiting(ui);
-                    lists.members(ui);
                     lists.flow(ui);
                     lists.done(ui);
                 });
