@@ -950,7 +950,7 @@ fn 音を鳴らせる現況は_隠れたタブでも_時々読み直す() {
     assert_eq!(reads(&mut app), 0);
 }
 
-/// 図の上に浮かべた板と札の枠（egui の `Area`。上の帯と、ほかの重ねた物は真ん中の層に無い。右下の版の透かしは除く）。
+/// 図の上に浮かべた板と札の枠（egui の `Area`。上の帯と、ほかの重ねた物は真ん中の層に無い。右下の版と日時の透かしは除く）。
 fn cards(harness: &Harness<'_, App>) -> Vec<Rect> {
     harness.ctx.memory(|memory| {
         let layers = memory.layer_ids();
@@ -1895,7 +1895,7 @@ fn director_が居ない間も_director_の番が在れば_左の板に出す() 
     assert!(!has(&harness, "Director に頼む"));
 }
 
-/// 右下の版の透かしの枠。
+/// 右下の版と日時の透かしの枠。
 fn mark_rect(harness: &Harness<'_, App>) -> Rect {
     harness
         .ctx
