@@ -44,6 +44,8 @@ pub const DOUBLE: usize = 7;
 /// 島を手前の半円に並べる、いちばん多い島の数。これより多ければ、島 1 つに [`WEDGE`] ずつ開く（360° まで）。
 const HALF: usize = 6;
 const WEDGE: f32 = PI / 6.0;
+/// 島の縁の弧を区切る数（[`Plan::outline`]）。
+const ARC_POINTS: usize = 12;
 /// CEO と、その横に居る者の間。
 const BESIDE: f32 = 150.0;
 /// 答えを待つ者が浮く 1 段の高さ。3 段（CEO の答え待ち）でも、Director の段（[`ABOVE`]）より下に収まる。
@@ -119,6 +121,12 @@ pub fn role(member: &Member) -> Role {
 
 /// `turns` は今の答える番（浮く段を、名札と同じ頼みで決めるため）。
 pub fn plan(members: &[Member], turns: &[&Turn]) -> Plan {
+    arranged(members, turns, None)
+}
+
+/// [`plan`] の、扇の弧の数 `arcs`（1 か 2）を決めて置く形。`None` なら班の数で決める（[`DOUBLE`] から 2）。1 重と 2 重の
+/// 写り方を比べる試験が使う。
+pub fn arranged(members: &[Member], turns: &[&Turn], arcs: Option<usize>) -> Plan {
     let tier = |n: usize| members[n].tier;
     let beside: Vec<usize> = (0..members.len())
         .filter(|n| tier(*n) == Some(Tier::BesideCeo))
@@ -186,7 +194,7 @@ pub fn plan(members: &[Member], turns: &[&Turn]) -> Plan {
         .filter(|hub| !hub.director)
         .map(|hub| hub.reach)
         .collect();
-    let arcs = if reaches.len() >= DOUBLE { 2 } else { 1 };
+    let arcs = arcs.unwrap_or(if reaches.len() >= DOUBLE { 2 } else { 1 });
     let half = if directors > 0 { wide / 2.0 } else { 0.0 };
     let placed = fan(&reaches, half, arcs);
     for (hub, (angle, far)) in hubs.iter_mut().filter(|hub| !hub.director).zip(placed) {
@@ -221,6 +229,44 @@ impl Plan {
     /// 床の高さ: 輪が在れば 0（Director の輪だけの時も、床は 0 に敷く）。輪が無ければ無い。
     pub fn floor(&self) -> Option<f32> {
         (!self.hubs.is_empty()).then_some(0.0)
+    }
+
+    /// 輪ごとの物の縁の点（縁を `pad` だけ外へ広げる）: 班の輪は、床の島の並べの半径（[`Hub::reach`]。島が 3 人までなら、
+    /// 人が来ても去っても替わらないので、目・置物・床が揺れない）の開きの分の弧と、TPM の層の板（[`Hub::ring`]）の左右と
+    /// 手前・奥。Director の輪は、並べの半径の左右と手前・奥。目の寄せ（map の `fitted`・`uncover`）と
+    /// [`Self::extent`] が使う。
+    pub fn outline(&self, pad: f32) -> Vec<Point> {
+        let mut points = Vec::new();
+        for hub in &self.hubs {
+            let square = |[x, y, z]: Point, r: f32| {
+                [[x - r, y, z], [x + r, y, z], [x, y, z - r], [x, y, z + r]]
+            };
+            if hub.director {
+                points.extend(square(hub.at, hub.reach + pad));
+                continue;
+            }
+            points.extend(square(hub.at, hub.ring + pad));
+            let [x, y, z] = hub.base;
+            let r = hub.reach + pad;
+            points.extend((0..=ARC_POINTS).map(|n| {
+                let angle = hub.open * (n as f32 / ARC_POINTS as f32 - 0.5);
+                [x + r * angle.sin(), y, z + r * angle.cos()]
+            }));
+            // 弧の端が手前にしか無い（開きが半円まで）時も、島を並べる真ん中までは物の内。
+            points.push(hub.base);
+        }
+        points
+    }
+
+    /// 床の上の物の、横（x）と奥行き（z）の範囲 `[左, 右, 奥, 手前]`（[`Self::outline`] の点の箱）。輪が無ければ無い。置物
+    /// （手前の左）・GitHub の看板（奥）・床の広さが使う。
+    pub fn extent(&self) -> Option<[f32; 4]> {
+        let points = self.outline(0.0);
+        let first = points.first()?;
+        let start = [first[0], first[0], first[2], first[2]];
+        Some(points.iter().fold(start, |[l, r, b, f], p| {
+            [l.min(p[0]), r.max(p[0]), b.min(p[2]), f.max(p[2])]
+        }))
     }
 }
 

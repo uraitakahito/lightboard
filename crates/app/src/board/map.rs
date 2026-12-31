@@ -43,8 +43,8 @@ const NEXT: f64 = 0.35;
 const MOST: usize = 12;
 /// 置き場と目が、行き先へ寄る速さ（1 秒あたり）。
 const EASE: f32 = 4.0;
-/// 目の、見下ろす角。
-const PITCH: f32 = 0.42;
+/// 目の、見下ろす角（43°。4 層の扇を手前の上から見下ろす。前の 24° では層が重なって写る。AI-137）。
+const PITCH: f32 = 0.75;
 /// 粒の尾の数。
 const TAIL: usize = 9;
 /// 答える番の線の粒が、画面の上で 1 秒に進む長さの上限（点）。
@@ -519,11 +519,8 @@ impl Map {
         rects: &[Rect],
         tries: usize,
     ) -> (Camera, bool) {
-        // 輪の線の端（左右と手前・奥）も、板から離す（メンバーの点だけを見ると、輪の線が板の下を通る）。
-        let rings = self.plan.hubs.iter().flat_map(|hub| {
-            let ([x, y, z], r) = (hub.base, hub.rim);
-            [[x - r, y, z], [x + r, y, z], [x, y, z - r], [x, y, z + r]]
-        });
+        // 輪の物の縁（床の島の縁の弧と TPM の層の板の縁）も、板から離す（メンバーの点だけを見ると、縁の線が板の下を通る）。
+        let rings = self.plan.outline(0.0);
         // 答えを待って浮いた者は、浮く前の置き場で見る（浮いた分で目を引かない）。
         let spots = self.members.iter().enumerate().filter_map(|(n, member)| {
             let [x, y, z] = *self.spots.get(&member.id)?;
@@ -550,10 +547,8 @@ impl Map {
     /// みなが、枠の真ん中に入る目。
     fn fitted(&self, aspect: f32) -> Camera {
         let person = self.plan.person;
-        let ends = self.plan.hubs.iter().flat_map(|hub| {
-            let ([x, y, z], r) = (hub.base, hub.reach + FIT);
-            [[x - r, y, z], [x + r, y, z], [x, y, z - r], [x, y, z + r]]
-        });
+        // 輪の物の縁（班の輪は、床の島の縁の開きの分の弧と TPM の層の板。目に入れない奥の空きを入れない）。
+        let ends = self.plan.outline(FIT).into_iter();
         let top = [person[0], person[1] + 40.0, person[2]];
         // CEO の横に居る者と、その名札の分。
         let beside = self.plan.beside.iter().map(|n| self.plan.spots[*n]);
@@ -811,7 +806,9 @@ impl Map {
                 .iter()
                 .filter(|row| row.project == hub.project)
                 .collect();
-            motes::draw(scene, self.plate(hub).0, hub.radius, &rows, done.cut);
+            // 班の輪の粒は TPM の層の板（ring）の上に撒く（島の並べの半径では、板の外の空に散る）。Director の輪は今までどおり。
+            let spread = if hub.director { hub.radius } else { hub.ring };
+            motes::draw(scene, self.plate(hub).0, spread, &rows, done.cut);
         }
     }
 
@@ -823,12 +820,10 @@ impl Map {
         let Some(floor) = self.plan.floor() else {
             return;
         };
-        let (mut low, mut high) = ([f32::MAX; 2], [f32::MIN; 2]);
-        for hub in hubs {
-            let [x, _, z] = hub.base;
-            low = [low[0].min(x - hub.reach), low[1].min(z - hub.reach)];
-            high = [high[0].max(x + hub.reach), high[1].max(z + hub.reach)];
-        }
+        let Some([left, right, back, front]) = self.plan.extent() else {
+            return;
+        };
+        let (low, high) = ([left, back], [right, front]);
         let middle = [(low[0] + high[0]) / 2.0, floor, (low[1] + high[1]) / 2.0];
         let mut half = (high[0] - low[0]).max(high[1] - low[1]) / 2.0 + MARGIN;
         if self.stand
@@ -3659,5 +3654,125 @@ mod tests {
             }
         }
         assert!(moved, "右の段の真ん中が寄る途中を見ていない");
+    }
+
+    /// 班ごとに TPM 1 人と、`islands[k]` の数の島（SWE 1 人ずつ）。
+    fn fan_teams(islands: &[usize]) -> Vec<Member> {
+        let mut members = Vec::new();
+        for (k, count) in islands.iter().enumerate() {
+            let project = format!("f{k:02}");
+            members.push(member(
+                &format!("{project}-tpm"),
+                "tpm",
+                &project,
+                None,
+                None,
+            ));
+            for j in 0..*count {
+                let (id, task) = (format!("{project}-{j}"), format!("F{k}-{j}"));
+                members.push(member(
+                    &id,
+                    "software-engineer",
+                    &project,
+                    Some(&task),
+                    None,
+                ));
+            }
+        }
+        members
+    }
+
+    #[test]
+    fn 班の粒は_tpm_の板の上_30_から_120_までに昇り_板の半径の_0_7_倍の内に撒く() {
+        let members = fan_teams(&[2, 3]);
+        let mut board = rim_board(&members);
+        let tally = |project: &str| lightboard_core::board::Tally {
+            project: project.to_owned(),
+            kind: "merged".to_owned(),
+            hours: vec![2; 24],
+        };
+        board.work = Section::Ready(lightboard_core::board::Done {
+            tally: vec![tally("f00"), tally("f01")],
+            ..Default::default()
+        });
+        let (map, scene) = drawn(&members, &board);
+        assert!(!scene.sparks.is_empty());
+        for spark in &scene.sparks {
+            let hub = map
+                .plan
+                .hubs
+                .iter()
+                .min_by(|a, b| across(a.at, spark.from).total_cmp(&across(b.at, spark.from)))
+                .unwrap();
+            let (at, ring) = map.plate(hub);
+            assert!(across(at, spark.from) <= ring * 0.7 + 0.01, "{spark:?}");
+            let h = spark.from[1] - at[1];
+            assert!((30.0..=30.0 + motes::RISE).contains(&h), "{h}");
+            // 上の層（CEO の 350）の 55 下まで（尾の先の 10 を足しても 45 下）。
+            assert!(spark.from[1] <= map.plan.person[1] - 55.0, "{spark:?}");
+            assert!(spark.to[1] <= map.plan.person[1] - 45.0, "{spark:?}");
+        }
+    }
+
+    #[test]
+    fn 看板は_director_が居ない_1_班でも_ceo_の奥に浮かび_置物は物の範囲の手前() {
+        for members in [fan_teams(&[1]), fan_teams(&[3, 1, 5, 2, 1])] {
+            let plan = plan(&members, &[]);
+            let [_, _, back, front] = plan.extent().unwrap();
+            let sign = super::super::github::spot(&plan).unwrap();
+            assert!(sign[2] < plan.person[2], "{sign:?}");
+            assert!(sign[2] < back, "{sign:?} {back}");
+            let foot = super::super::prop::spot(&plan).unwrap();
+            assert!(foot[2] > front, "{foot:?} {front}");
+            assert!(foot[0] < plan.person[0], "{foot:?}");
+        }
+    }
+
+    #[test]
+    fn 八班を_2_重にすると_1_重より島の写る最小の大きさが大きい() {
+        // 見積もり（AI-137 plan-3）の 8 班の島の数。
+        let members = fan_teams(&[1, 5, 2, 1, 1, 2, 1, 3]);
+        let least = |arcs: usize, size: Vec2| {
+            let mut map = Map::default();
+            map.renew(&members, Vec::new(), &[]);
+            map.plan = super::super::plan::arranged(&members, &[], Some(arcs));
+            map.spots.clear();
+            map.settle(&members, 0.0, true);
+            let view = view_of(&map, size);
+            let islands = map.plan.hubs.iter().flat_map(|hub| &hub.islands);
+            islands
+                .flat_map(|island| &island.members)
+                .map(|n| view.unit(view.depth(map.plan.spots[*n])) * 13.0)
+                .fold(f32::MAX, f32::min)
+        };
+        // 左右の板を開いた 1600×900 の窓の図の枠と、狭い窓の帯。
+        for size in [vec2(880.0, 820.0), vec2(900.0, 480.0)] {
+            let (one, two) = (least(1, size), least(2, size));
+            assert!(two > one, "{size:?}: 1 重 {one} 2 重 {two}");
+        }
+    }
+
+    #[test]
+    fn 島が_3_人までなら_人が来ても去っても_物の範囲と置物と目は動かない() {
+        let at = |n: usize| {
+            let mut members = fan_teams(&[2, 1]);
+            for k in 1..n {
+                let (id, project) = (format!("f00-0-{k}"), "f00");
+                let mut swe = member(&id, "software-engineer", project, Some("F0-0"), None);
+                swe.address = Some(id);
+                members.push(swe);
+            }
+            let mut map = Map::default();
+            map.renew(&members, Vec::new(), &[]);
+            map.settle(&members, 0.0, true);
+            let camera = map.fitted(16.0 / 9.0);
+            (
+                map.plan.extent(),
+                super::super::prop::spot(&map.plan),
+                camera.distance,
+            )
+        };
+        assert_eq!(at(1), at(2));
+        assert_eq!(at(1), at(3));
     }
 }

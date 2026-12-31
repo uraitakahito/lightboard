@@ -161,14 +161,11 @@ impl Loader {
     }
 }
 
-/// 置物の足もとを置く所: 輪の並びの手前の、いちばん下の床の上。横は、並びの左の縁と真ん中の間（画面の右下には、片付いた物の
-/// 板が在る。左の縁に寄せると、図の全体が引いて小さくなる）。輪が無ければ無い（床も描かない）。
+/// 置物の足もとを置く所: 床の上の物の範囲（[`Plan::extent`]）の手前の、床の上。横は、範囲の左の端と真ん中の間（画面の
+/// 右下には、片付いた物の板が在る。左の端に寄せると、図の全体が引いて小さくなる）。輪が無ければ無い（床も描かない）。
 pub fn spot(plan: &Plan) -> Option<Point> {
-    let hubs = &plan.hubs;
     let floor = plan.floor()?;
-    let left = hubs.iter().map(|hub| hub.base[0] - hub.reach);
-    let front = hubs.iter().map(|hub| hub.base[2] + hub.reach);
-    let (left, front) = (left.reduce(f32::min)?, front.reduce(f32::max)?);
+    let [left, _, _, front] = plan.extent()?;
     let middle = plan.person[0];
     let across = f32::midpoint(left, middle).min(middle - ASIDE);
     Some([across, floor, front + AWAY])

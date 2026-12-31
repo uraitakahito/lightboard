@@ -9,8 +9,9 @@ use crate::scene::{Ink, Point, Scene, Spark};
 
 /// 1 つの輪に描く粒の数の上限。越えたら、粒 1 つを 2 件（ほか）にする。
 pub const MOST: usize = 120;
-/// 粒の昇る高さ（24 時間分）。Director の段（[`super::plan`] の高さ 175）に届かないように。
-const RISE: f32 = 120.0;
+/// 粒の昇る高さ（24 時間分）。粒は輪の上 30 から 120 まで昇り、上の層（層の間は [`super::plan`] の 175）の 55 下に収まる
+/// （尾の先の 10 を足しても 45 下）。
+pub const RISE: f32 = 90.0;
 
 /// 輪 1 つの粒の割り: 何件で粒 1 つか。粒は種類と時間の升ごとに切り上げて数えるので、升ごとの粒の和が [`MOST`] 以下になる
 /// いちばん小さい割りにする（升は高々 72 なので、回しても軽い）。
@@ -138,7 +139,8 @@ mod tests {
         let rows: Vec<&Tally> = rows.iter().collect();
         draw(&mut scene, [0.0; 3], 150.0, &rows, true);
         let [new, old] = [&scene.sparks[0], &scene.sparks[1]];
-        assert!(old.from[1] > new.from[1] + 100.0);
+        // 23〜24 時間前と 0〜1 時間前の差は、昇る幅の 22/24 より大きい。
+        assert!(old.from[1] > new.from[1] + RISE * 22.0 / 24.0);
         let faint = Ink::new(color("review"), 0.45, 2.2);
         assert_eq!(bytemuck::bytes_of(&new.ink), bytemuck::bytes_of(&faint));
     }
