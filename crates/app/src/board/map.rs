@@ -2817,9 +2817,9 @@ mod tests {
     }
 
     #[test]
-    fn 置物は_輪の手前の左に立ち_輪にもメンバーにも重ならない() {
+    fn 置物は_輪の手前の左に立ち_輪にもメンバーにも胴が重ならない() {
         let (_, board) = scene_board(Vec::new());
-        for teams in [1, 3, 8] {
+        for teams in [1, 2, 3, 8] {
             let members: Vec<Member> = (0..teams)
                 .flat_map(|n| {
                     let project = format!("p{n}");
@@ -2852,14 +2852,16 @@ mod tests {
                     "{teams}: {body:?}"
                 );
                 assert!(body.center().x < view.rect.center().x, "{teams}: {body:?}");
+                // 輪の縁は、置物の頭の側（上の 4 割）より下には入らない。
+                let mut trunk = body;
+                trunk.min.y += body.height() * 0.4;
                 for hub in &map.plan.hubs {
-                    // 輪の手前の端は、置物の足より上で、置物の胴（上の 4 分の 1 より下）には掛からない。
                     let [x, y, z] = hub.at;
-                    let front = at([x, y, z + hub.rim]).y;
-                    assert!(
-                        front < body.top() + body.height() / 4.0,
-                        "{teams}: {front} {body:?}"
-                    );
+                    for step in 0..64 {
+                        let (sin, cos) = (step as f32 / 64.0 * std::f32::consts::TAU).sin_cos();
+                        let edge = at([x + hub.rim * cos, y, z + hub.rim * sin]);
+                        assert!(!trunk.contains(edge), "{teams}: {edge:?} {body:?}");
+                    }
                 }
                 for member in &members {
                     let spot = at(map.spot(&member.id).unwrap());

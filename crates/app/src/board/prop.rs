@@ -15,6 +15,8 @@ use crate::scene::{Ink, Point, Prop, View};
 pub const SIZE: f32 = 220.0;
 /// 輪の並びの手前の縁から、置物の真ん中までの間。目は浅く見下ろすので、これより近いと、頭が手前の輪に重なる。
 const AWAY: f32 = 320.0;
+/// 輪の並びの真ん中から、置物の真ん中までの、いちばん短い横の間。輪が 1 つか 2 つの時に、輪の左の外へ離す。
+const ASIDE: f32 = 360.0;
 /// まわりの映り込みの絵。
 const SURROUND: &str = "/static/surround.bin";
 /// 材質の無い形の色（床の板と同じ青みの、明るい灰）。
@@ -166,7 +168,9 @@ pub fn spot(plan: &Plan) -> Option<Point> {
     let left = hubs.iter().map(|hub| hub.at[0] - hub.reach);
     let front = hubs.iter().map(|hub| hub.at[2] + hub.reach);
     let (left, front) = (left.reduce(f32::min)?, front.reduce(f32::max)?);
-    Some([(left + plan.person[0]) / 2.0, floor, front + AWAY])
+    let middle = plan.person[0];
+    let across = f32::midpoint(left, middle).min(middle - ASIDE);
+    Some([across, floor, front + AWAY])
 }
 
 /// 置物（と札）の端。全体が入る目に、この点も収める。
