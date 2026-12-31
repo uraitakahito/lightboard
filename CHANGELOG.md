@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- 設定 `LIGHTBOARD_MODEL_FILE`（任意）と `GET /api/model` を足した: 現況の図に置くモデル（glTF の `.glb`）を、使う人の手元の file から起きる時に 1 度だけ読み（8 MiB までの普通の file。見るのは頭の `glTF` の印と版 2 だけ）、読んだ byte のまま配る（`model/gltf-binary`。設定が無い・読めない時は本文の無い 204）。読めた・読まない訳は、起きた時の記録に 1 行出す。**画面はまだ描かない**（描く所は後で足す）。lightboard はモデルの file を配らない（repo にも image にも入れない）。
+
 - 説明書の「GitHub の mark」の節（日英）と code の注を直した: 配らないのは看板の mark の file で、現況の一覧の行き先の小さい印は NOTICE のとおり画面に入れて配っている（文書だけ。動きは変わらない）。
 
 ## 1.31.3

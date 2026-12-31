@@ -10,6 +10,7 @@ mod guard;
 mod lang;
 pub mod mark;
 mod messages;
+pub mod model;
 mod moved;
 mod network;
 mod pages;
@@ -81,6 +82,8 @@ pub struct Config {
     pub closing: Closing,
     /// 現況の「紋の看板」の mark の輪郭（[`mark::start`] で起きる時に読む。無ければ `GET /api/github-mark` は `null`）。
     pub github_mark: Option<Arc<lightboard_core::mark::Mark>>,
+    /// 現況の図に置くモデル（[`model::start`] で起きる時に読む。無ければ `GET /api/model` は本文の無い 204）。
+    pub model: Option<Arc<model::Model>>,
 }
 
 impl Config {
@@ -92,6 +95,7 @@ impl Config {
             events_wait: upstream::TIMEOUT,
             closing: Closing::new(),
             github_mark: None,
+            model: None,
         }
     }
 }
@@ -132,6 +136,10 @@ pub fn app_with(settings: &Settings, config: &Config) -> Router {
         .route(
             "/api/github-mark",
             get(mark::mark).with_state(config.github_mark.clone()),
+        )
+        .route(
+            "/api/model",
+            get(model::model).with_state(config.model.clone()),
         )
         // 画面の言語を決めて、上流への頼みに付けられるようにする（道のすぐ外）。
         .layer(middleware::from_fn(lang::scope));

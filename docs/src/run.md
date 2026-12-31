@@ -48,6 +48,7 @@ LIGHTBOARD_ARTIFACT_SHELF_URL=http://<host>:<port> \
 | `LIGHTBOARD_MACHINE_METRICS_VIEW_LINK_URL` | 上の帯から machine-metrics-view（計算機の負荷の数の画面）を開く URL の頭。無ければ link を出さない | 無い（任意） |
 | `LIGHTBOARD_EXCHANGES_SINCE` | メッセージを送る側が、返事の先を付け始めた時刻（RFC 3339）。これより前の頼みは、返事が無くても返事待ちにしない | 無い（どの頼みも数える） |
 | `LIGHTBOARD_GITHUB_MARK_FILE` | 現況の「紋の看板」に描く GitHub の mark（SVG）の file の path（下の「GitHub の mark」）。起きる時に 1 度だけ読む | 無い（看板を描かない） |
+| `LIGHTBOARD_MODEL_FILE` | 現況の図に置くモデル（glTF の `.glb`）の file の path（下の「モデル」）。起きる時に 1 度だけ読む | 無い（置物を描かない） |
 | `LIGHTBOARD_DIRECTOR_PROJECT` | 前の版の行（役 `tpm` のまま上に立つ行）のための、上に立つ project（その TPM の席が Director）。roster の役 `director` の者は、この設定が無くても Director と読む（「画面」の現況の組織）。folder の最後の段（例 `hq`。`/` で切った段で、`-` では切らない）か、folder の path の全部。英数字と `.`・`_`・`-`・`/` だけ。2 つ以上の project に合う時は Director を置かない | 無い（組織の段を描かない） |
 
 - URL は、どれも `http://<host>:<port>` の形だけを受ける。
@@ -62,6 +63,17 @@ LIGHTBOARD_ARTIFACT_SHELF_URL=http://<host>:<port> \
 - 64 KiB までの、普通の file だけを読む。path の命令は M・L・H・V・C・S・A・Z（大文字・小文字。弧の旗を `01` と詰めて書いた物も）、変形は `scale(n)` だけ、塗りの規則は属性の `fill-rule` の `evenodd`・`nonzero`（書かなければ nonzero）だけを読み、画面も同じ規則で塗る（ほかは形が変わるので読まない。`style` で書いた規則・path ごとに違う規則も読まない）。path でない tag（`g` など）の変形と、見えない形を持ちうる tag（`defs`・`clipPath`・`mask`・`symbol`・`pattern`・`use`）の在る file も読まない。
 - 読めない時は、起きた時の記録に `github-mark=<path>: 読まない: <訳>` の 1 行を出し、看板を描かない（server は止めない）。読めた時は `github-mark=<path> outlines=<数> points=<数>`。
 - 画面へは、輪郭の点と塗りの規則だけを `GET /api/github-mark` で渡す（設定が無い・読めない時は `null`。mark を使わない環境で、画面の console に 404 を出さない）。
+
+### モデル
+
+現況の図に、3D のモデル（Blender などから書き出した glTF の binary の形 `.glb`）を置物として 1 体置くための設定。**今の版では、server が file を読んで配る所までで、画面はまだ描かない**（描く所は後の版で足す）。**lightboard はモデルの file を配らない**（repo にも image にも入れない）。使う人が `.glb` を手元に置き、`LIGHTBOARD_MODEL_FILE` でその path を名指す（container なら、file の在る folder を読むだけで mount し、中の path を書く）。
+
+- 読むのは起きる時の 1 度だけ。file を替えたら起こし直す。
+- 8 MiB までの、普通の file だけを読む。server が見るのは頭（`glTF` の印と、版が 2 であること）だけで、中身は確かめない。字の形（`.gltf`）は読まない。
+- 読めない時は、起きた時の記録に `model=<path>: 読まない: <訳>` の 1 行を出す（server は止めない）。読めた時は `model=<path> bytes=<大きさ>`。
+- 画面へは、読んだ byte をそのまま `GET /api/model` で渡す（`Content-Type: model/gltf-binary`。ほかの `/api/` の答えと同じく控えさせないので、画面は開くたびに読み直す）。設定が無い・読めない時は、本文の無い 204（モデルを使わない環境で、画面の console に 404 を出さない）。
+- 待ち受ける所を host の外へ開けていれば、画面を開ける人はだれでもモデルの file をそのまま取れる。配ってよいモデルだけを置く。
+- モデルが写った画面の写しは、モデルの持ち主がよいと言うまで、公開の所（説明書・PR・Issue）に載せない。説明書の写しは、モデルを置かない環境で撮る。
 
 上流の要る版は、版ごとに [CHANGELOG](https://github.com/uraitakahito/lightboard/blob/main/CHANGELOG.md) の「上流」の行に書く。
 
