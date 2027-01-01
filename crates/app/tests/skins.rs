@@ -35,7 +35,7 @@ impl Done {
     }
 }
 
-fn done(app: &mut App) -> Done {
+fn take(app: &mut App) -> Done {
     let mut done = Done::default();
     for effect in app.take_effects() {
         match effect {
@@ -54,7 +54,7 @@ fn open(path: &str, skin: Option<&str>, answer: Result<&str, Failure>) -> (App, 
     if let Some(skin) = skin {
         app.restore(SKIN, skin);
     }
-    let first = done(&mut app);
+    let first = take(&mut app);
     let id = first.id("/api/skins").expect("スキンの一覧を頼む");
     app.answered(id, answer.map(|body| body.as_bytes().to_vec()));
     (app, first)
@@ -94,7 +94,7 @@ fn スキンを選ぶと_覚え_色と形が替わり_合わない欄は標準�
     let mut harness = look(None);
     harness.get_by_label("おだやか").click();
     harness.run();
-    let done = done(harness.state_mut());
+    let done = take(harness.state_mut());
     assert_eq!(done.saved, [(SKIN, "calm".to_owned())]);
     assert_eq!(harness.state().status()["skin"], "calm");
     let now = skin::current();
@@ -109,7 +109,7 @@ fn スキンを選ぶと_覚え_色と形が替わり_合わない欄は標準�
     // 標準に戻すと、覚えた名を消し、色と形が戻る。
     harness.get_by_label("標準").click();
     harness.run();
-    let done = done(harness.state_mut());
+    let done = take(harness.state_mut());
     assert_eq!((done.forgot, done.saved), (vec![SKIN], vec![]));
     assert_eq!(harness.state().status()["skin"], "");
     assert_eq!(skin::current(), Skin::STANDARD);
@@ -128,7 +128,7 @@ fn 図の割り当てを持つスキンを選ぶと_設定の割り当てもそ�
         .with(Slot::Height, Item::Still)
         .with(Slot::Color, Item::Model);
     assert_eq!(harness.state().settings().rules, want);
-    let done = done(harness.state_mut());
+    let done = take(harness.state_mut());
     assert_eq!(done.saved[0], (SKIN, "stuck".to_owned()));
     let settings = done.saved.iter().find(|(name, _)| *name == SETTINGS);
     assert!(settings.unwrap().1.contains(r#""height":"still""#));
@@ -158,7 +158,7 @@ fn 覚えたスキンは_開いた時に効き_割り当ては替えず_一覧�
     harness.get_by_label("初めの値から替えてある");
     harness.get_by_label("戻す").click();
     harness.run();
-    assert!(done(harness.state_mut()).forgot.contains(&SKIN));
+    assert!(take(harness.state_mut()).forgot.contains(&SKIN));
     assert_eq!(harness.state().status()["skin"], "");
 }
 
@@ -167,19 +167,19 @@ fn 看板のモデルは_スキンが決めた先から読む() {
     // スキンを覚えていなければ、すぐ server の設定のモデルを読む。
     let (mut app, first) = open("/board", None, Ok(LIST));
     assert!(first.id("/api/sign-model").is_some());
-    assert!(done(&mut app).fetched.is_empty());
+    assert!(take(&mut app).fetched.is_empty());
 
     // 自分のモデルを持つスキン: 一覧が届くまで待ち、届いたらスキンのモデルを読む（server の設定のモデルは読まない）。
     let (mut app, first) = open("/board", Some("cat"), Ok(LIST));
     assert_eq!(first.id("/api/sign-model"), None);
-    let after = done(&mut app);
+    let after = take(&mut app);
     assert!(after.id("/api/skins/cat/sign").is_some(), "{after:?}");
     assert_eq!(after.id("/api/sign-model"), None);
 
     // 看板のモデルを出さないスキン: 何も読まない。
     let (mut app, first) = open("/board", Some("calm"), Ok(LIST));
     assert_eq!(first.id("/api/sign-model"), None);
-    assert!(done(&mut app).fetched.is_empty());
+    assert!(take(&mut app).fetched.is_empty());
     assert_eq!(app.status()["model"], "none");
 
     // 看板を書かないスキン・一覧に無いスキン・一覧を読めない時: server の設定のモデル。
@@ -190,7 +190,7 @@ fn 看板のモデルは_スキンが決めた先から読む() {
     ] {
         let (mut app, first) = open("/board", Some(skin), answer);
         assert_eq!(first.id("/api/sign-model"), None, "{skin}");
-        assert!(done(&mut app).id("/api/sign-model").is_some(), "{skin}");
+        assert!(take(&mut app).id("/api/sign-model").is_some(), "{skin}");
     }
 }
 
@@ -199,8 +199,8 @@ fn ほかの_tab_で選んだスキンは_この_tab_にも届き_モデルを�
     let (mut app, _) = open("/board", None, Ok(LIST));
     app.restore(SKIN, "cat");
     assert_eq!(app.status()["skin"], "cat");
-    assert!(done(&mut app).id("/api/skins/cat/sign").is_some());
+    assert!(take(&mut app).id("/api/skins/cat/sign").is_some());
     app.forget(SKIN);
     assert_eq!(app.status()["skin"], "");
-    assert!(done(&mut app).id("/api/sign-model").is_some());
+    assert!(take(&mut app).id("/api/sign-model").is_some());
 }
