@@ -18,8 +18,9 @@ use super::crown;
 use super::href;
 use super::lists::Lists;
 use super::motes;
-use super::plan::{CLEAR, Hub, Island, MARK, Plan, lift, plan, role, size};
+use super::plan::{CLEAR, Hub, Island, MARK, Plan, role, ruled};
 use super::routes::{Run, Shown};
+use super::rules::{Facts, Rules};
 use super::turns;
 use super::waits;
 use crate::i18n::{lasted, t, t_with, text};
@@ -120,6 +121,10 @@ pub struct Map {
     still: bool,
     /// Director の段の形（設定）。
     crown: Crown,
+    /// 置き場ごとのルール（設定）。替わったら、その場で置き直す（[`Self::rule`]）。
+    rules: Rules,
+    /// メンバーの id ごとの、今の立体の色（[`Rules::color`]。飛ぶメッセージと道も、この色。描くたびに引き直す）。
+    tints: HashMap<String, Color32>,
     /// 描いた道の跡の、画面の上の点（押して選ぶため。道の id ごと）。
     trail_hits: Vec<(String, Vec<Pos2>)>,
     /// 目を収める枠の、描く枠の内での余り（左上と右下）。板をたたむ・開くと替わるので、目と同じ速さで寄せる。描く枠に対する
@@ -168,9 +173,16 @@ struct Tag {
 impl Map {
     /// 新しい答えに合わせる。`news` は、新しいメッセージ（古い順）。
     /// `turns` は今の答える番（浮く段を、名札と同じ頼みで決める）。
-    pub fn renew(&mut self, members: &[Member], mut news: Vec<Hop>, turns: &[&Turn]) {
+    #[cfg(test)]
+    pub fn renew(&mut self, members: &[Member], news: Vec<Hop>, turns: &[&Turn]) {
+        self.renew_at(members, news, &Facts::of(turns));
+    }
+
+    /// [`Self::renew`] の、値を引く時の事実 `facts`（番・時刻・メッセージの流れ）を渡す形。ルール（[`Self::rule`]）が、止まって
+    /// いる時間や届いていない数で置く時に使う。
+    pub fn renew_at(&mut self, members: &[Member], mut news: Vec<Hop>, facts: &Facts<'_>) {
         self.members = members.into();
-        self.plan = plan(members, turns);
+        self.plan = ruled(members, facts, &self.rules);
         self.spots
             .retain(|id, _| members.iter().any(|member| member.id == *id));
         news.drain(..news.len().saturating_sub(MOST));
@@ -186,6 +198,33 @@ impl Map {
     /// 線の札の「左の一覧で見る」で押した、一覧の行の id（1 度だけ返す）。
     pub fn take_reveal(&mut self) -> Option<String> {
         self.reveal.take()
+    }
+
+    /// ルールを替える。替わった時は、次の読み直しを待たずに、今のメンバーをその場で置き直す。
+    pub fn rule(&mut self, rules: Rules, board: &Board) {
+        if rules == self.rules {
+            return;
+        }
+        self.rules = rules;
+        let members = Arc::clone(&self.members);
+        let turns: Vec<_> = turns::all(board).collect();
+        self.plan = ruled(&members, &facts(board, &turns), &rules);
+    }
+
+    /// メンバーの立体の色を引き直す。
+    fn dress(&mut self, members: &[Member], board: &Board) {
+        let turns: Vec<_> = turns::all(board).collect();
+        let facts = facts(board, &turns);
+        self.tints = members
+            .iter()
+            .map(|member| (member.id.clone(), self.rules.color(member, &facts)))
+            .collect();
+    }
+
+    /// メンバーの立体の色（引き直す前は、番と時刻を見ない色）。
+    fn tint(&self, member: &Member) -> Color32 {
+        let tint = self.tints.get(&member.id).copied();
+        tint.unwrap_or_else(|| self.rules.color(member, &Facts::of(&[])))
     }
 
     /// 描く。`cover` は、図の上に浮かべた板（在れば、ホイールで寄る）。
@@ -222,6 +261,7 @@ impl Map {
             }
         };
         self.start(time, calm);
+        self.dress(members, board);
         self.settle(members, dt, calm);
         if response.double_clicked() {
             // 全体が入る所へ、目を戻す。
@@ -434,7 +474,7 @@ impl Map {
             let ends = ends.filter_map(|n| {
                 let member = members.get(*n)?;
                 let spot = self.spots.get(&member.id)?;
-                Some(across(base, *spot) + size(role(member)) * MARK + CLEAR)
+                Some(across(base, *spot) + self.rules.radius(member) * MARK + CLEAR)
             });
             let to = ends.fold(hub.rim, f32::max);
             edge.rim = if to >= edge.rim {
@@ -600,7 +640,8 @@ impl Map {
 
     fn scene(&self, members: &[Member], board: &Board, time: f64) -> Scene {
         let mut scene = Scene::default();
-        let flow = board.messages.ready();
+        let turns: Vec<_> = turns::all(board).collect();
+        let facts = facts(board, &turns);
         self.ground(&mut scene, members);
         self.crowns(&mut scene, members, board, time);
         self.motes(&mut scene, board);
@@ -615,19 +656,19 @@ impl Map {
             }
             // 答えを待って浮いた者から、島の面（班の輪は床、Director の輪は輪の面）へ、待つ相手の色の細い糸を下ろす（浮く途中でも
             // 面の下へ伸びない）。
+            // 高さを待つ相手のほかの項目で決める時は、糸に色を付けない（待ちは名札の字で読む）。
             for n in hub.islands.iter().flat_map(|island| &island.members) {
                 let member = &members[*n];
                 let rise = self.plan.rises.get(*n).copied().unwrap_or(0.0);
-                let asking = turns::asking(turns::all(board), member);
-                let (Some((_, by)), Some(at)) = (lift(member, asking), self.spot(&member.id))
-                else {
+                let (level, color) = self.rules.lift(member, &facts);
+                let (true, Some(at)) = (level > 0, self.spot(&member.id)) else {
                     continue;
                 };
                 if rise > 0.0 && at[1] > hub.base[1] {
                     let foot = [at[0], hub.base[1], at[2]];
                     scene
                         .beams
-                        .push(beam(foot, at, 0.9, Ink::new(by.color(), 0.85, 1.0)));
+                        .push(beam(foot, at, 0.9, Ink::new(color, 0.85, 1.0)));
                 }
             }
             // 上の居ない TPM（Director と、組織の段の無い時の TPM）は、CEO へ線を引く。Director の下の TPM の線は、メンバーの
@@ -649,7 +690,7 @@ impl Map {
             scene.beams.push(beam(self.plan.person, at, 0.7, ink));
         }
         for (n, member) in members.iter().enumerate() {
-            self.member(&mut scene, n, member, members, flow);
+            self.member(&mut scene, n, member, members, &facts);
         }
         self.balls(&mut scene, board, time);
         self.person(&mut scene, board, time);
@@ -866,7 +907,7 @@ impl Map {
         }
         for member in members {
             if let Some(at) = self.spot(&member.id) {
-                patches.push(shadow(at, size(role(member)) * 2.6, 0.85, true));
+                patches.push(shadow(at, self.rules.radius(member) * 2.6, 0.85, true));
             }
         }
         patches.push(shadow(self.plan.person, 17.0 * 2.6, 0.85, true));
@@ -907,12 +948,12 @@ impl Map {
         n: usize,
         member: &Member,
         members: &[Member],
-        flow: Option<&Flow>,
+        facts: &Facts<'_>,
     ) {
         let Some(at) = self.spot(&member.id) else {
             return;
         };
-        let role = role(member);
+        let radius = self.rules.radius(member);
         let busy = member.pace == Pace::Busy;
         let lead = member.lead.as_deref();
         if let Some(lead) = lead.and_then(|id| self.spot(id)) {
@@ -924,27 +965,25 @@ impl Map {
             let ink = Ink::new(LINES, if near { 0.9 } else { 0.55 }, 1.0);
             scene.beams.push(beam(lead, at, 0.8, ink));
         }
-        let power = if busy { 1.35 } else { 0.75 };
+        let power = self.rules.glow(member, facts);
         let solid = Solid {
             at,
-            radius: size(role),
-            ink: Ink::new(role.color(), 1.0, power),
+            radius,
+            ink: Ink::new(self.rules.color(member, facts), 1.0, power),
         };
-        scene.solids.push((role.form(), solid));
+        scene.solids.push((self.rules.form(member), solid));
         if busy {
             let live = Sign::Live(n as f32 * 0.37);
             let ink = Ink::new(LIVE, 0.9, 1.2);
-            scene
-                .marks
-                .push(Mark::new(live, at, size(role) * MARK, ink));
+            scene.marks.push(Mark::new(live, at, radius * MARK, ink));
         }
         // まだ届いていない物は、受け手の上に点で。
-        let late = flow.map_or(0, |flow| late(flow, &member.id));
+        let late = facts.flow.map_or(0, |flow| late(flow, &member.id));
         if late > 0 {
             let dots = Sign::Dots(u8::try_from(late.min(5)).unwrap_or(5));
             let ink = Ink::new(MAIL, 1.0, 1.4);
             let mark = Mark::new(dots, at, 13.0, ink);
-            scene.marks.push(mark.shifted(0.0, size(role) + 14.0));
+            scene.marks.push(mark.shifted(0.0, radius + 14.0));
         }
     }
 
@@ -1040,6 +1079,14 @@ impl Map {
         Some([at(&step.from)?, at(&step.to)?])
     }
 
+    /// 送り手の立体の色。
+    fn sender(&self, hop: &Hop, members: &[Member]) -> Color32 {
+        let from = members
+            .iter()
+            .find(|member| Some(&member.id) == hop.from_id.as_ref());
+        from.map_or(INK, |member| self.tint(member))
+    }
+
     /// 道の色: 今の持ち手の色（閉じた道は、図の字の色）。
     fn route_color(&self, route: &Route, members: &[Member]) -> Color32 {
         let Some(holder) = &route.holder else {
@@ -1049,7 +1096,7 @@ impl Map {
             return Role::Human.color();
         }
         let member = members.iter().find(|m| Some(&m.id) == holder.id.as_ref());
-        member.map_or(MUTE, |member| role(member).color())
+        member.map_or(MUTE, |member| self.tint(member))
     }
 
     /// 通った道の跡（矢と粒の線の下）。選んだ道は持ち手の色の太い跡、ほかは灰の細い跡。どちらも新しい段ほど明るく、
@@ -1400,7 +1447,7 @@ impl Map {
         let Some([from, to]) = self.ends(&flight.hop) else {
             return;
         };
-        let color = sender(&flight.hop, members);
+        let color = self.sender(&flight.hop, members);
         let share = (time - flight.start) / FLY;
         if share < 0.0 {
             return;
@@ -1453,7 +1500,7 @@ impl Map {
             };
             let at = curve(from, arch(from, to, 0.42), to, ease(share as f32));
             let Some(at) = view.place(at) else { continue };
-            let color = sender(&flight.hop, members);
+            let color = self.sender(&flight.hop, members);
             let font = FontId::proportional(12.0);
             let text = painter.layout_no_wrap(comet(&flight.hop.heading), font, INK);
             let rect = Align2::LEFT_CENTER.anchor_size(at + vec2(16.0, -14.0), text.size());
@@ -1750,7 +1797,7 @@ impl Map {
         let near = members.iter().enumerate().filter_map(|(n, member)| {
             let spot = self.spot(&member.id)?;
             let depth = view.depth(spot);
-            let reach = view.unit(depth) * size(role(member)) * grow(depth) + 7.0;
+            let reach = view.unit(depth) * self.rules.radius(member) * grow(depth) + 7.0;
             let far = view.place(spot)?.distance(at);
             (far <= reach).then_some((far, n))
         });
@@ -2176,12 +2223,13 @@ fn held_by(holder: Holder) -> Color32 {
     }
 }
 
-/// 送り手の役割の色。
-fn sender(hop: &Hop, members: &[Member]) -> Color32 {
-    let from = members
-        .iter()
-        .find(|member| Some(&member.id) == hop.from_id.as_ref());
-    from.map_or(INK, |member| role(member).color())
+/// 値を引く時の事実（今の答えから）。
+fn facts<'a>(board: &'a Board, turns: &'a [&'a Turn]) -> Facts<'a> {
+    Facts {
+        turns,
+        now: board.now,
+        flow: board.messages.ready(),
+    }
 }
 
 fn status<'a>(flow: &'a Flow, island: &Island) -> Option<&'a Status> {
@@ -2262,6 +2310,7 @@ mod tests {
     use lightboard_core::org::Tier;
     use lightboard_core::tasks::Status;
 
+    use super::super::plan::{plan, size};
     use super::*;
 
     #[test]

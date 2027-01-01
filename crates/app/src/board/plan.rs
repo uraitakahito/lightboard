@@ -14,6 +14,7 @@ use std::f32::consts::{PI, TAU};
 use lightboard_core::board::{Member, Pace, Turn, WaitKind, permit_wait};
 use lightboard_core::org::Tier;
 
+use super::rules::{Facts, Item, Rules, Slot, step};
 use crate::network::stage::Role;
 use crate::scene::Point;
 
@@ -124,9 +125,18 @@ pub fn plan(members: &[Member], turns: &[&Turn]) -> Plan {
     arranged(members, turns, None)
 }
 
+/// [`plan`] の、ルール `rules` で置く形（[`super::rules`]）。`facts` は、値を引く時の事実（番・時刻・メッセージの流れ）。
+pub fn ruled(members: &[Member], facts: &Facts<'_>, rules: &Rules) -> Plan {
+    fanned(members, facts, rules, None)
+}
+
 /// [`plan`] の、扇の弧の数 `arcs`（1 か 2）を決めて置く形。`None` なら班の数で決める（[`DOUBLE`] から 2）。1 重と 2 重の
 /// 写り方を比べる試験が使う。
 pub fn arranged(members: &[Member], turns: &[&Turn], arcs: Option<usize>) -> Plan {
+    fanned(members, &Facts::of(turns), &Rules::STANDARD, arcs)
+}
+
+fn fanned(members: &[Member], facts: &Facts<'_>, rules: &Rules, arcs: Option<usize>) -> Plan {
     let tier = |n: usize| members[n].tier;
     let beside: Vec<usize> = (0..members.len())
         .filter(|n| tier(*n) == Some(Tier::BesideCeo))
@@ -152,7 +162,7 @@ pub fn arranged(members: &[Member], turns: &[&Turn], arcs: Option<usize>) -> Pla
             } else {
                 spread(islands.len())
             };
-            let rim = rim(members, radius, &islands);
+            let rim = rim(members, radius, &islands, rules);
             Hub {
                 project: project.to_owned(),
                 at: [0.0; 3],
@@ -172,6 +182,14 @@ pub fn arranged(members: &[Member], turns: &[&Turn], arcs: Option<usize>) -> Pla
             }
         })
         .collect();
+    if rules.get(Slot::Across) == Item::TeamSize {
+        // 人数の多い班から左へ（同じ人数は名の順のまま）。
+        let count = |hub: &Hub| {
+            let islands = hub.islands.iter().map(|island| island.members.len());
+            hub.leads.len() + islands.sum::<usize>()
+        };
+        hubs.sort_by_key(|hub| std::cmp::Reverse(count(hub)));
+    }
     // CEO と Director の段の真ん中、扇の要の x。
     let middle = 0.0;
     let directors = hubs.iter().filter(|hub| hub.director).count();
@@ -188,7 +206,7 @@ pub fn arranged(members: &[Member], turns: &[&Turn], arcs: Option<usize>) -> Pla
         hub.base = hub.at;
         across += 2.0 * hub.reach + BETWEEN;
     }
-    // 班の輪を、要 [middle, 0, 0] から手前へ開いた扇に並べる（名の順。BTreeMap の並び）。
+    // 班の輪を、要 [middle, 0, 0] から手前へ開いた扇に並べる（既定は名の順。BTreeMap の並び）。
     let reaches: Vec<f32> = hubs
         .iter()
         .filter(|hub| !hub.director)
@@ -205,7 +223,7 @@ pub fn arranged(members: &[Member], turns: &[&Turn], arcs: Option<usize>) -> Pla
     let mut spots = vec![[0.0; 3]; members.len()];
     let mut rises = vec![0.0; members.len()];
     for hub in &hubs {
-        place(hub, members, turns, &mut spots, &mut rises);
+        place(hub, members, facts, rules, &mut spots, &mut rises);
     }
     let height = if directors > 0 {
         3.0 * ABOVE
@@ -271,26 +289,24 @@ impl Plan {
 }
 
 /// 輪 1 つのメンバーを置く: 真ん中に TPM、島を並べる真ん中のまわりに島。
-fn place(hub: &Hub, members: &[Member], turns: &[&Turn], spots: &mut [Point], rises: &mut [f32]) {
+fn place(
+    hub: &Hub,
+    members: &[Member],
+    facts: &Facts<'_>,
+    rules: &Rules,
+    spots: &mut [Point],
+    rises: &mut [f32],
+) {
     let [x, y, z] = hub.at;
     for (n, lead) in hub.leads.iter().rev().enumerate() {
         spots[*lead] = [x, y, z + STEP * n as f32];
     }
     let [x, y, z] = hub.base;
-    let level = |n: usize| {
-        let member = &members[n];
-        let asking = super::turns::asking(turns.iter().copied(), member);
-        lift(member, asking).map_or(0, |(level, _)| level)
-    };
+    let level = |n: usize| rules.lift(&members[n], facts).0;
     let angles = if hub.director {
         Vec::new()
     } else {
-        let groups: Vec<u8> = hub
-            .islands
-            .iter()
-            .map(|island| group(island.members.iter().map(|n| level(*n)).max()))
-            .collect();
-        slots(&groups, hub.open)
+        seats(&center(hub, members, facts, rules), hub.open)
     };
     for (n, island) in hub.islands.iter().enumerate() {
         let (out, side) = match angles.get(n) {
@@ -388,15 +404,20 @@ fn group(level: Option<u8>) -> u8 {
 /// 組 `groups` の高い順・同じ組は来た順に並べ、置き場を、真正面に近い順・同じ近さなら左が先に並べて、前から組む。中点
 /// なので、全円でも真後ろは半目盛り空き、Director への線が通る。
 pub fn slots(groups: &[u8], open: f32) -> Vec<f32> {
-    let s = groups.len();
-    let mut islands: Vec<usize> = (0..s).collect();
+    let mut islands: Vec<usize> = (0..groups.len()).collect();
     islands.sort_by_key(|n| (std::cmp::Reverse(groups[*n]), *n));
+    seats(&islands, open)
+}
+
+/// 島を真ん中に近い順に並べた `order`（島の番号）を、置き場の角にする（[`slots`] の後ろ半分）。
+fn seats(order: &[usize], open: f32) -> Vec<f32> {
+    let s = order.len();
     // 真正面からの離れは |2j + 1 - s|（半目盛りの数）。同じなら j の小さい（左の）方が先。
     let mut places: Vec<usize> = (0..s).collect();
     places.sort_by_key(|j| ((2 * j + 1).abs_diff(s), *j));
     let mut angles = vec![0.0; s];
-    for (island, place) in islands.into_iter().zip(places) {
-        angles[island] = open * ((place as f32 + 0.5) / s as f32 - 0.5);
+    for (island, place) in order.iter().zip(places) {
+        angles[*island] = open * ((place as f32 + 0.5) / s as f32 - 0.5);
     }
     angles
 }
@@ -410,6 +431,28 @@ fn offset(k: usize) -> (f32, f32) {
     }
 }
 
+/// 班の島を、真ん中に近い順に並べた番号。既定（待つ相手）は、島の番の組（[`group`]）の高い順。待つ相手の段は、高さを
+/// ほかの項目に替えても、待つ相手で決める。課題は名の順、島の人数は多い島から。同じなら来た順。
+fn center(hub: &Hub, members: &[Member], facts: &Facts<'_>, rules: &Rules) -> Vec<usize> {
+    let mut order: Vec<usize> = (0..hub.islands.len()).collect();
+    match rules.get(Slot::Center) {
+        Item::Task => order.sort_by_key(|n| (hub.islands[*n].name.clone(), *n)),
+        Item::IslandSize => {
+            order.sort_by_key(|n| (std::cmp::Reverse(hub.islands[*n].members.len()), *n));
+        }
+        _ => {
+            let waiting = |n: &usize| step(Item::Waiting, &members[*n], facts);
+            let groups: Vec<u8> = hub
+                .islands
+                .iter()
+                .map(|island| group(island.members.iter().filter_map(waiting).max()))
+                .collect();
+            order.sort_by_key(|n| (std::cmp::Reverse(groups[*n]), *n));
+        }
+    }
+    order
+}
+
 /// 輪の真ん中から、島の k 人目への横の離れ（輪の半径 `radius`）。
 fn reach_of(radius: f32, k: usize) -> f32 {
     let (far, across) = offset(k);
@@ -418,13 +461,19 @@ fn reach_of(radius: f32, k: usize) -> f32 {
 
 /// 描く縁の半径: 島のメンバーの「真ん中からの横の離れ + 物の端（立体の半径 × [`MARK`]）」のいちばん大きい値に、[`CLEAR`] を
 /// 足す。島が無ければ輪の半径。浮いても横の離れは替わらないので、縁は顔ぶれ（来た・去った）だけで替わる。
-fn rim(members: &[Member], radius: f32, islands: &[Island]) -> f32 {
+/// 大きさを役割のほかの項目で決める時は、どの者も島のいちばん大きい立体（[`ISLAND_MOST`]）で数える（値が替わっても、縁と
+/// 扇の並びを動かさない）。
+fn rim(members: &[Member], radius: f32, islands: &[Island], rules: &Rules) -> f32 {
+    let end = |n: usize| match rules.get(Slot::Size) {
+        Item::Role => size(role(&members[n])),
+        _ => ISLAND_MOST,
+    };
     let ends = islands.iter().flat_map(|island| {
         island
             .members
             .iter()
             .enumerate()
-            .map(|(k, n)| reach_of(radius, k) + size(role(&members[*n])) * MARK + CLEAR)
+            .map(|(k, n)| reach_of(radius, k) + end(*n) * MARK + CLEAR)
     });
     ends.fold(radius, f32::max)
 }
@@ -787,5 +836,103 @@ mod tests {
         // CEO の番の島は真正面。
         let hub = &plan.hubs[0];
         assert!((plan.spots[1][0] - hub.base[0]).abs() < 1e-3);
+    }
+    #[test]
+    fn 班の人数で左右を決めると_多い班から左へ並び_同じ人数は名の順() {
+        let members = teams(&[1, 3, 2, 3]);
+        let rules = Rules::STANDARD.with(Slot::Across, Item::TeamSize);
+        let sized = ruled(&members, &Facts::of(&[]), &rules);
+        let names: Vec<&str> = sized.hubs.iter().map(|hub| &*hub.project).collect();
+        assert_eq!(names, ["t01", "t03", "t02", "t00"]);
+        let xs: Vec<f32> = sized.hubs.iter().map(|hub| hub.at[0]).collect();
+        assert!(xs.windows(2).all(|pair| pair[0] < pair[1]), "{xs:?}");
+        // 既定は名の順のまま。
+        let standard = ruled(&members, &Facts::of(&[]), &Rules::STANDARD);
+        assert_eq!(standard, plan(&members, &[]));
+        let names: Vec<&str> = standard.hubs.iter().map(|hub| &*hub.project).collect();
+        assert_eq!(names, ["t00", "t01", "t02", "t03"]);
+    }
+
+    #[test]
+    fn 真ん中寄りを課題か島の人数で決めると_その順に真ん中から埋まる() {
+        let mut members = teams(&[3]);
+        // 島 t00-0・t00-1・t00-2。t00-2 にレビュアーを足して 2 人の島にする。
+        members.push(member(
+            "t00-2-staff",
+            "staff-engineer",
+            "t00",
+            Some("t00-2"),
+        ));
+        // 既定では真ん中に来る CEO 待ちを、端の島に置く。
+        members[1] = waiting(members[1].clone(), WaitKind::Pm);
+        let angle = |plan: &Plan, n: usize| {
+            let hub = &plan.hubs[0];
+            (plan.spots[n][0] - hub.base[0]).atan2(plan.spots[n][2] - hub.base[2])
+        };
+        let near = |plan: &Plan| {
+            let mut order = [1, 2, 3];
+            order.sort_by(|a, b| angle(plan, *a).abs().total_cmp(&angle(plan, *b).abs()));
+            order[0]
+        };
+        let facts = Facts::of(&[]);
+        assert_eq!(near(&ruled(&members, &facts, &Rules::STANDARD)), 1);
+        let by_size = Rules::STANDARD.with(Slot::Center, Item::IslandSize);
+        assert_eq!(
+            near(&ruled(&members, &facts, &by_size)),
+            3,
+            "2 人の島が真ん中"
+        );
+        let by_task = Rules::STANDARD.with(Slot::Center, Item::Task);
+        let plan = ruled(&members, &facts, &by_task);
+        // 名の順（t00-0・t00-1・t00-2）に、真ん中・左・右。
+        assert!(angle(&plan, 1).abs() < 1e-4);
+        assert!(angle(&plan, 2) < 0.0 && angle(&plan, 3) > 0.0);
+    }
+
+    #[test]
+    fn 高さを止まっている時間で決めても_真ん中寄りは待つ相手のままで_3_段でも_tpm_の層より下() {
+        let mut members = teams(&[3]);
+        members[1] = waiting(members[1].clone(), WaitKind::Pm);
+        members[3].still = Some(lightboard_core::board::Still {
+            since: 0,
+            told: false,
+        });
+        let rules = Rules::STANDARD.with(Slot::Height, Item::Still);
+        let facts = Facts {
+            turns: &[],
+            now: 61 * 60_000,
+            flow: None,
+        };
+        let plan = ruled(&members, &facts, &rules);
+        assert_eq!(plan.rises[1], 0.0, "待つ相手では浮かない");
+        assert_eq!(plan.rises[3], 3.0 * RISE);
+        assert!(plan.spots[3][1] < ABOVE - 50.0);
+        let standard = ruled(&members, &facts, &Rules::STANDARD);
+        // 横の置き場（真ん中寄り）は、既定と同じ。
+        for n in 1..=3 {
+            assert_eq!(plan.spots[n][0], standard.spots[n][0]);
+            assert_eq!(plan.spots[n][2], standard.spots[n][2]);
+        }
+    }
+
+    #[test]
+    fn 大きさを役割のほかで決めると_縁はいちばん大きい立体で数え_effort_が替わっても動かない() {
+        let mut members = teams(&[1]);
+        for k in 0..4 {
+            let id = format!("t00-0-r{k}");
+            members.push(member(&id, "staff-engineer", "t00", Some("t00-0")));
+        }
+        let rules = Rules::STANDARD.with(Slot::Size, Item::Effort);
+        let facts = Facts::of(&[]);
+        let before = ruled(&members, &facts, &rules);
+        for member in &mut members {
+            member.effort = Some("max".to_owned());
+        }
+        let after = ruled(&members, &facts, &rules);
+        assert_eq!(before.hubs[0].rim, after.hubs[0].rim);
+        assert_eq!(before.hubs[0].reach, after.hubs[0].reach);
+        // 既定（レビュアーは 11）の縁より、狭くはならない。
+        let standard = ruled(&members, &facts, &Rules::STANDARD);
+        assert!(before.hubs[0].rim >= standard.hubs[0].rim);
     }
 }
