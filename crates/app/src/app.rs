@@ -1066,7 +1066,7 @@ impl App {
         if let Some(links) = self.links.data() {
             ui.separator();
             for (name, href) in outside(links) {
-                // token-usage-view は、移した使用量の画面の名で、local-issues-view は課題の結びの名で、
+                // token-usage-view は、移した使用量の画面の名で、local-issues-view は Issue links の名で、
                 // resource-scheduler-view は CPU の割り当ての名で出す。
                 let label = match name {
                     TOKEN_USAGE_VIEW => t("nav-token-usage-view"),

@@ -23,8 +23,8 @@ nav-board = 現況
 nav-network = 時系列
 # 使用量の画面を移した先（token-usage-view）。新しいタブで開く。
 nav-token-usage-view = 使用量 ↗
-# 課題の結びを見る画面（local-issues-view）。新しいタブで開く。
-nav-local-issues-view = 課題の結び ↗
+# 課題の結びを見る画面（local-issues-view）。新しいタブで開く。字は最初に出る見方の名と同じ英語の字（日本語の画面でも）。
+nav-local-issues-view = Issue links ↗
 # CPU の割り当ての画面（resource-scheduler-view）。新しいタブで開く。
 nav-resource-scheduler-view = CPU の割り当て ↗
 nav-messages = メッセージ
