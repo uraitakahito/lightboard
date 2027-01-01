@@ -2,6 +2,10 @@
 
 版ごとに、画面と、上流（castlist・artifact-shelf・message-records・actions-stopwatch。1.16.1 までは four-keys も）の要る版と、動かし方（設定・image）が変わったかを書く。release の workflow は、tag の版の節（`## <版>`）が無いと何も出さない（`ci/check-release-version.sh`）。出す前の変更は `## Unreleased` の節に書き、出す時にその節を版の節にする。
 
+## Unreleased
+
+- 図の見た目の下ごしらえ（AI-140 の段 1。見た目は替わらない）: 現況と時系列の図の、役割の色と形を 1 つの表（`crates/app/src/look.rs`）に寄せた（次の段で、設定とスキンから替えられるようにするため）。
+
 ## 1.35.0
 
 現況の図を「扇」の 4 層にした版（AI-137、#178〜#180。CEO が選んだ confirm-2 の案 1）。床に島の SWE・レビュアー、その上に班の TPM の輪、Director、CEO の 4 層にし、班の TPM の輪を Director の手前の扇に並べた。上流の要る版と、動かし方（設定・image）は 1.34.0 と同じ。説明書の現況の写し（日英）は撮り直した。
