@@ -25,6 +25,8 @@ nav-token-usage-view = Usage ↗
 nav-local-issues-view = Issue links ↗
 # The screen of the CPU permits (resource-scheduler-view). Opens in a new tab.
 nav-resource-scheduler-view = CPU permits ↗
+# The glossary screen (glossary-view). Opens in a new tab.
+nav-glossary-view = Glossary ↗
 nav-messages = Messages
 nav-tasks = Tasks
 nav-pages = Pages

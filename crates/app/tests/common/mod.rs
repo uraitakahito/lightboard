@@ -5,7 +5,7 @@
 use egui_kittest::Harness;
 use lightboard_app::{App, Effect, Failure, Lang};
 
-/// 外の画面の URL の頭（`/api/links` の答え）。任意の stopwatch-view・four-keys-view・token-usage-view・local-issues-view・machine-metrics-view・resource-scheduler-view は無い時。
+/// 外の画面の URL の頭（`/api/links` の答え）。任意の stopwatch-view・four-keys-view・token-usage-view・local-issues-view・machine-metrics-view・resource-scheduler-view・glossary-view は無い時。
 pub const LINKS: &str = r#"{
     "artifactShelf": "http://127.0.0.1:8801",
     "heptascope": "http://127.0.0.1:8804",
@@ -50,7 +50,7 @@ pub const LINKS_WITH_STOPWATCH: &str = r#"{
     "stopwatchView": "http://127.0.0.1:9020"
 }"#;
 
-/// 外の画面の URL の頭に stopwatch-view・four-keys-view・token-usage-view・local-issues-view・machine-metrics-view・resource-scheduler-view も在る時（上の帯の link がいちばん多い時）。
+/// 外の画面の URL の頭に stopwatch-view・four-keys-view・token-usage-view・local-issues-view・machine-metrics-view・resource-scheduler-view・glossary-view も在る時（上の帯の link がいちばん多い時）。
 pub const LINKS_WITH_VIEWS: &str = r#"{
     "artifactShelf": "http://127.0.0.1:8801",
     "heptascope": "http://127.0.0.1:8804",
@@ -60,7 +60,8 @@ pub const LINKS_WITH_VIEWS: &str = r#"{
     "tokenUsageView": "http://127.0.0.1:9022",
     "localIssuesView": "http://127.0.0.1:9023",
     "machineMetricsView": "http://127.0.0.1:9024",
-    "resourceSchedulerView": "http://127.0.0.1:9025"
+    "resourceSchedulerView": "http://127.0.0.1:9025",
+    "glossaryView": "http://127.0.0.1:9026"
 }"#;
 
 /// [`answer_fetch`] の、外の画面の URL の頭（`/api/links` の答え）を選べる物。

@@ -27,6 +27,8 @@ nav-token-usage-view = 使用量 ↗
 nav-local-issues-view = Issue links ↗
 # CPU の割り当ての画面（resource-scheduler-view）。新しいタブで開く。
 nav-resource-scheduler-view = CPU の割り当て ↗
+# 用語集の画面（glossary-view）。新しいタブで開く。
+nav-glossary-view = 用語集 ↗
 nav-messages = メッセージ
 nav-tasks = 課題
 nav-pages = ページ

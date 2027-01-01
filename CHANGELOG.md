@@ -2,6 +2,10 @@
 
 版ごとに、画面と、上流（castlist・artifact-shelf・message-records・actions-stopwatch。1.16.1 までは four-keys も）の要る版と、動かし方（設定・image）が変わったかを書く。release の workflow は、tag の版の節（`## <版>`）が無いと何も出さない（`ci/check-release-version.sh`）。出す前の変更は `## Unreleased` の節に書き、出す時にその節を版の節にする。
 
+## Unreleased
+
+- 上の帯に glossary-view（用語集の画面）への link「用語集 ↗」（英語の画面は「Glossary ↗」）を resource-scheduler-view の後に足した。行き先は新しい任意の設定 `LIGHTBOARD_GLOSSARY_VIEW_LINK_URL`（`http://<host>:<port>`）で、設定が在る時だけ出る（無ければ link を出さない）。上流の要る版は 1.39.0 と同じ。動かし方は、任意の設定が 1 つ増えた（書かなければ今までと同じ）。
+
 ## 1.39.0
 
 現況の図の見た目の小さい直しと板の並べ替え（local-87、#193・#194・#195・#198）と、上の帯の local-issues-view への link の字の替え（local-90、#197）の版。上流の要る版と、動かし方（設定・image）は 1.38.0 と同じ。
