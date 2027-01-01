@@ -1,8 +1,8 @@
-//! `GET /api/model`: 現況の図に置くモデル（glTF の binary の形 `.glb`）を、読んだ byte のまま返す。
+//! `GET /api/sign-model`: 現況の図の看板のモデル（GitHub の台座の真上に描く印。glTF の binary の形 `.glb`）を、読んだ byte のまま返す。
 //!
-//! モデルの file は lightboard が配らない。使う人が手元に置き、`LIGHTBOARD_MODEL_FILE` で名指す。server は起きる時に 1 度だけ
+//! モデルの file は lightboard が配らない。使う人が手元に置き、`LIGHTBOARD_SIGN_MODEL_FILE` で名指す。server は起きる時に 1 度だけ
 //! 読み（[`load`]）、頭（`glTF` の印と版）だけを見る。中身（形・絵・動き）は画面が読む。設定が無い・読めない時は、本文の無い
-//! 204 を返す（画面は置物を描かない）。
+//! 204 を返す（画面は看板のモデルを描かない）。
 use std::fmt;
 use std::path::Path;
 use std::sync::Arc;
@@ -108,12 +108,12 @@ pub async fn start(path: Option<&Path>) -> Option<Arc<Model>> {
     let path = path?;
     match load(path).await {
         Ok(model) => {
-            tracing::info!("model={} bytes={}", path.display(), model.len());
+            tracing::info!("sign-model={} bytes={}", path.display(), model.len());
             Some(Arc::new(model))
         }
         Err(why) => {
             tracing::warn!(
-                "model={}: 読まない: {why}（置物を描かない）",
+                "sign-model={}: 読まない: {why}（看板のモデルを描かない）",
                 path.display()
             );
             None

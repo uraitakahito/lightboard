@@ -1,9 +1,13 @@
-//! 現況の図の置物: server の設定で置いたモデル（`GET /api/model`）を 1 度だけ読み、輪の並びの手前の床に 1 体据える。
+//! 現況の図の看板のモデル: server の設定で置いたモデル（`GET /api/sign-model`）を 1 度だけ読み、GitHub の台座の真上の空
+//! （前の版の「紋の看板」の所）に 1 体浮かべる。台座（CI の記録）の有無に依らず描く。
 //!
-//! 読めない・一部を読まなかった時は、訳を 1 行の札にして、置物の所に出す（server は中身を見ないので、画面が出す）。
+//! 看板のモデルは押し出した平たい印を見込むので、縦の軸のまわりで、いつも目の方へ正面（モデルの +z）を向ける。宙に浮くので
+//! 床に影を落とさない。遠い目でも、画面で [`LEAST`] を割らない大きさで描く（前の紋の看板と同じ下限。t-c53r）。
+//!
+//! 読めない・一部を読まなかった時は、訳を 1 行の札にして、看板のモデルの所に出す（server は中身を見ないので、画面が出す）。
 use std::sync::Arc;
 
-use egui::{Align2, Color32, Rect, Vec2, vec2};
+use egui::{Align2, Color32, Pos2, Rect, Vec2, vec2};
 
 use super::plan::Plan;
 use crate::i18n::{t, t_with};
@@ -11,21 +15,19 @@ use crate::model::{self, Limits, Model, Pixels, Skipped, Unread};
 use crate::remote::{Failure, Fetch};
 use crate::scene::{Ink, Point, Prop, View};
 
-/// 置物の大きさ（モデルを囲む箱のいちばん長い辺の、図の長さ。メンバーの立体の 8 倍ほど）。
-pub const SIZE: f32 = 220.0;
-/// 輪の並びの手前の縁から、置物の真ん中までの間。目は浅く見下ろすので、近いと、頭が手前の輪と、そのすぐ下に
-/// 出るメンバーの名札に重なる（320 では名札が頭に掛かった）。
-const AWAY: f32 = 520.0;
-/// 輪の並びの真ん中から、置物の真ん中までの、いちばん短い横の間。輪が 1 つか 2 つの時に、輪の左の外へ離す。
-const ASIDE: f32 = 360.0;
+/// 看板のモデルの大きさ（モデルを囲む箱のいちばん長い辺の、図の長さ）。前の紋の看板（直径 26 の mark に、まわり 25% の地）と
+/// 同じほど。
+pub const SIZE: f32 = 40.0;
+/// 画面の大きさの下限（点）。遠くて割る時は、図の長さを延ばしてこの大きさで描く。
+pub const LEAST: f32 = 24.0;
 /// まわりの映り込みの絵。
 const SURROUND: &str = "/static/surround.bin";
 /// 材質の無い形の色（床の板と同じ青みの、明るい灰）。
 const CLAY: Color32 = Color32::from_rgb(168, 184, 204);
-/// 札と置物の間（点）。
+/// 札と看板のモデルの間（点）。
 const GAP: f32 = 10.0;
 
-/// 置物の様子。
+/// 看板のモデルの様子。
 #[derive(Clone, Debug, Default, PartialEq)]
 pub enum Stand {
     /// 無い（server の設定が無い・server が読まなかった・まだ読んでいない）。
@@ -36,12 +38,12 @@ pub enum Stand {
     Unread(Unread),
 }
 
-/// 置物の読み。起きてから 1 度だけ読み、読み直さない（mark と同じ。モデルは server が起きた時に決まる）。
+/// 看板のモデルの読み。起きてから 1 度だけ読み、読み直さない（モデルは server が起きた時に決まる）。
 #[derive(Debug, Default)]
 pub struct Loader {
     asked: bool,
     waiting: Option<u64>,
-    /// 読んだモデルと、まだそろっていない物（解く絵と、まわりの映り込みの絵）の数。みなそろったら、置物にする。
+    /// 読んだモデルと、まだそろっていない物（解く絵と、まわりの映り込みの絵）の数。全てそろったら、描ける物にする。
     gathering: Option<(Model, usize)>,
     /// まわりの映り込みの絵を、まだ頼んでいない。
     surround_due: bool,
@@ -69,7 +71,7 @@ impl Loader {
         self.waiting = Some(id);
         Fetch {
             id,
-            url: "/api/model".to_owned(),
+            url: "/api/sign-model".to_owned(),
         }
     }
 
@@ -98,7 +100,7 @@ impl Loader {
         let mut wanted = Vec::new();
         self.waiting = None;
         self.stand = match answer {
-            // 中身の無い答えは、置物が無い印。server に届かない・前の版の server の時も、置物を描かないだけ（届かない事は、
+            // 中身の無い答えは、看板のモデルが無い印。server に届かない・前の版の server の時も、描かないだけ（届かない事は、
             // 現況の読みが知らせる）。
             Ok(body) if body.is_empty() => Stand::None,
             Err(_) => Stand::None,
@@ -161,32 +163,43 @@ impl Loader {
     }
 }
 
-/// 置物の足もとを置く所: 床の上の物の範囲（[`Plan::extent`]）の手前の、床の上。横は、範囲の左の端と真ん中の間（画面の
-/// 右下には、片付いた物の板が在る。左の端に寄せると、図の全体が引いて小さくなる）。輪が無ければ無い（床も描かない）。
+/// 看板のモデルの真ん中（図の点）: GitHub の台座の所（[`super::github::spot`]）の真上の空。輪が無ければ無い。
 pub fn spot(plan: &Plan) -> Option<Point> {
-    let floor = plan.floor()?;
-    let [left, _, _, front] = plan.extent()?;
-    let middle = plan.person[0];
-    let across = f32::midpoint(left, middle).min(middle - ASIDE);
-    Some([across, floor, front + AWAY])
+    super::github::sign_center(plan)
 }
 
-/// 置物（と札）の端。全体が入る目に、この点も収める。
+/// 看板のモデルの端（長辺 [`SIZE`] の箱）。全体が入る目に、この点も収める。
 pub fn ends(plan: &Plan) -> impl Iterator<Item = Point> {
     let half = SIZE / 2.0;
     spot(plan).into_iter().flat_map(move |[x, y, z]| {
         [
             [x - half, y, z],
             [x + half, y, z],
-            [x, y + SIZE, z],
+            [x, y - half, z],
+            [x, y + half, z],
             [x, y, z - half],
             [x, y, z + half],
         ]
     })
 }
 
-/// 図に据える置物。`time` は動きの時刻（秒。止める時は 0）。
-pub fn prop(plan: &Plan, stand: &Stand, time: f64) -> Option<Prop> {
+/// 看板のモデルの真ん中と、描く長辺の図の長さ（画面で [`LEAST`] を割らないように延ばした物）。輪が無い・目の後ろなら無い。
+fn sized(view: &View, plan: &Plan) -> Option<(Point, f32)> {
+    let at = spot(plan)?;
+    view.place(at)?;
+    let unit = view.unit(view.depth(at));
+    Some((at, SIZE.max(LEAST / unit)))
+}
+
+/// 看板のモデルの画面の四角（長辺の大きさの正方形。札や名札が避ける）。
+pub fn screen(view: &View, plan: &Plan) -> Option<Rect> {
+    let (at, size) = sized(view, plan)?;
+    let side = size * view.unit(view.depth(at));
+    Some(Rect::from_center_size(view.place(at)?, Vec2::splat(side)))
+}
+
+/// 図に浮かべる看板のモデル。`time` は動きの時刻（秒。止める時は 0）。
+pub fn prop(plan: &Plan, view: &View, stand: &Stand, time: f64) -> Option<Prop> {
     let Stand::Ready(model) = stand else {
         return None;
     };
@@ -196,13 +209,19 @@ pub fn prop(plan: &Plan, stand: &Stand, time: f64) -> Option<Prop> {
     } else {
         0.0
     };
-    Some(Prop {
+    let ([x, y, z], size) = sized(view, plan)?;
+    let mut prop = Prop {
         phase,
         model: model.clone(),
-        at: spot(plan)?,
-        size: SIZE,
+        at: [x, y, z],
+        size,
         ink: Ink::new(CLAY, 1.0, 1.0),
-    })
+        turn: view.facing(),
+    };
+    // `at` は足もとの真ん中なので、箱の高さの半分だけ下げ、真ん中を台座の真上に合わせる。
+    let (low, high) = (model.low, model.high);
+    prop.at[1] -= (high[1] - low[1]) * prop.scale() / 2.0;
+    Some(prop)
 }
 
 /// 読まなかった部分 1 つの訳。
@@ -294,9 +313,9 @@ pub fn note(stand: &Stand) -> Option<(String, Vec<String>)> {
     }
 }
 
-/// 札の四角（`size` は字の大きさ。余白は呼ぶ側が足した物）: 置物の足もとの下。名札など（`avoid`）に掛かるか、枠の下に
-/// 入りきらず置物の足もとまで押し上がれば、置物の頭の上へ移し、それでも掛かれば初めの所に置く（知らせを黙って消さない）。輪が無い時（置物の所が無い）は、枠の下の真ん中。どれも
-/// `bounds` の内へ寄せる。
+/// 札の四角（`size` は字の大きさ。余白は呼ぶ側が足した物）: 看板のモデルの下。名札など（`avoid`）に掛かるか、枠の下に
+/// 入りきらず看板のモデルまで押し上がれば、看板のモデルの上へ移し、それでも掛かれば初めの所に置く（知らせを黙って消さない）。
+/// 輪が無い時（看板のモデルの所が無い）は、枠の下の真ん中。どれも `bounds` の内へ寄せる。
 pub fn note_rect(view: &View, plan: &Plan, size: Vec2, bounds: Rect, avoid: &[Rect]) -> Rect {
     let within = |rect: Rect| {
         let room = bounds.shrink(8.0);
@@ -306,13 +325,11 @@ pub fn note_rect(view: &View, plan: &Plan, size: Vec2, bounds: Rect, avoid: &[Re
         );
         rect.translate(shift)
     };
-    let foot = spot(plan);
-    let below = foot.and_then(|at| view.place(at));
-    let above = foot.and_then(|[x, y, z]| view.place([x, y + SIZE, z]));
-    let (Some(below), Some(above)) = (below, above) else {
+    let Some(shown) = screen(view, plan) else {
         let at = bounds.center_bottom() - vec2(0.0, 2.0 * GAP);
         return within(Align2::CENTER_BOTTOM.anchor_size(at, size));
     };
+    let (below, above): (Pos2, Pos2) = (shown.center_bottom(), shown.center_top());
     let first = within(Align2::CENTER_TOP.anchor_size(below + vec2(0.0, GAP), size));
     let second = within(Align2::CENTER_BOTTOM.anchor_size(above - vec2(0.0, GAP), size));
     let clear = |rect: &Rect| !avoid.iter().any(|other| other.intersects(*rect));

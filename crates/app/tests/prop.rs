@@ -1,4 +1,4 @@
-//! 現況の図の置物（`lightboard_app::board::prop`）: モデルの読みと、札の字。モデルは code で作った `.glb`。画面に出る札は
+//! 現況の図の看板のモデル（`lightboard_app::board::prop`）: モデルの読みと、札の字。モデルは code で作った `.glb`。画面に出る札は
 //! `tests/board.rs`。
 mod common;
 
@@ -16,7 +16,7 @@ fn loaded(answer: Result<Vec<u8>, Failure>) -> Loader {
     assert!(loader.due());
     assert_eq!(loader.state(), "");
     let fetch = loader.fetch(7);
-    assert_eq!(fetch.url, "/api/model");
+    assert_eq!(fetch.url, "/api/sign-model");
     assert_eq!(loader.state(), "loading");
     // ほかの頼みの答えは受けない。
     assert_eq!(loader.answered(6, &Ok(b"x".to_vec())), []);
@@ -27,7 +27,7 @@ fn loaded(answer: Result<Vec<u8>, Failure>) -> Loader {
 }
 
 #[test]
-fn 読めたモデルは_置物になり_中身の無い答えと届かない時は_置物が無い() {
+fn 読めたモデルは_看板のモデルになり_中身の無い答えと届かない時は_看板のモデルが無い() {
     let ready = loaded(Ok(glb(&json!({}))));
     assert_eq!(ready.state(), "ready");
     let Stand::Ready(model) = ready.stand() else {
@@ -52,7 +52,7 @@ fn 読めたモデルは_置物になり_中身の無い答えと届かない時
 }
 
 #[test]
-fn 材質の在るモデルは_絵がみなそろってから置物になる() {
+fn 材質の在るモデルは_絵がみなそろってから看板のモデルになる() {
     const PNG: &[u8] = b"\x89PNG\r\n\x1a\n";
     let mut loader = Loader::default();
     loader.fetch(1);
@@ -71,7 +71,7 @@ fn 材質の在るモデルは_絵がみなそろってから置物になる() {
     };
     loader.decoded(1, Some(pixels));
     assert_eq!((loader.state(), loader.stand()), ("loading", &Stand::None));
-    // 解けない絵が在っても、置物は出す（訳を札に出す）。
+    // 解けない絵が在っても、看板のモデルは出す（訳を札に出す）。
     loader.decoded(0, None);
     assert_eq!(loader.state(), "loading");
     assert_eq!(loader.answered(2, &Ok(SURROUND.to_vec())), []);
@@ -88,7 +88,7 @@ fn 材質の在るモデルは_絵がみなそろってから置物になる() {
 }
 
 #[test]
-fn 映り込みの絵が_読めなくても_大きさが違っても_置物は出す() {
+fn 映り込みの絵が_読めなくても_大きさが違っても_看板のモデルは出す() {
     for answer in [Err(Failure::Unreachable), Ok(b"short".to_vec())] {
         let mut loader = Loader::default();
         loader.fetch(1);

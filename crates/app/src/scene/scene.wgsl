@@ -225,7 +225,7 @@ fn seen(v: vec3<f32>) -> vec3<f32> {
 @vertex
 fn model_vs(@location(0) position: vec3<f32>, @location(1) normal: vec3<f32>, @location(6) uv: vec2<f32>,
             @location(7) joints: vec4<u32>, @location(8) weights: vec4<f32>, @location(2) at: vec4<f32>, @location(3) pivot: vec4<f32>, @location(4) color: vec4<f32>,
-            @location(5) power: f32) -> Posed {
+            @location(5) power: f32, @location(9) turn: vec2<f32>) -> Posed {
     // 動きの割合に当たる 2 コマを混ぜた、骨の行列の 3 行。
     let count = textureDimensions(poses).y;
     let phase = fract(pivot.w) * f32(count);
@@ -247,13 +247,16 @@ fn model_vs(@location(0) position: vec3<f32>, @location(1) normal: vec3<f32>, @l
     let side = cross(rows[1].xyz, rows[2].xyz);
     let turned = vec3<f32>(dot(side, normal), dot(cross(rows[2].xyz, rows[0].xyz), normal),
         dot(cross(rows[0].xyz, rows[1].xyz), normal)) * select(1.0, -1.0, dot(rows[0].xyz, side) < 0.0);
-    // 図の座標に据える（立体と違い、目に合わせて回さず、遠くでも大きくしない）。
-    let world = at.xyz + (posed - pivot.xyz) * at.w;
+    // 縦の軸のまわりに回して（turn は cos と sin。モデルの +z を (sin, cos) の向きへ）、図の座標に据える（立体と違い、遠くでも
+    // 大きくしない）。
+    let local = posed - pivot.xyz;
+    let world = at.xyz + vec3<f32>(turn.x * local.x + turn.y * local.z, local.y, -turn.y * local.x + turn.x * local.z) * at.w;
     var out: Posed;
     out.pos = u.clip * vec4<f32>(world, 1.0);
     // 光は立体と同じく目の場で当てる。
     // 潰れた骨（伸び縮みが 0）では、向きが決まらないので、元の向きのまま。
-    out.normal = seen(select(normal, normalize(turned), dot(turned, turned) > 1e-20));
+    let bent = select(normal, normalize(turned), dot(turned, turned) > 1e-20);
+    out.normal = seen(vec3<f32>(turn.x * bent.x + turn.y * bent.z, bent.y, -turn.y * bent.x + turn.x * bent.z));
     out.toward = seen(u.eye.xyz - world);
     out.uv = uv;
     out.ink = linear(color.rgb) * power * color.a;

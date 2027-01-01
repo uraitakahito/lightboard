@@ -7,7 +7,7 @@
 //   LIGHTBOARD_E2E_SHOTS     書くと、試験でなく、説明書の画面の写しを撮って、この folder に置く（pnpm shots。e2e/tests/docs.shots.ts）
 //   LIGHTBOARD_E2E_SHOTS_LANG 写しの言葉（ja か en。既定は ja）
 // 上流は一時の DB で起こし、記録は、試験が上流の API で置く。actions-stopwatch は、設定に無い時の姿を見るため、起こさない。
-// 試験では、現況の図の置物のモデルも置く（ここで作る小さい .glb。repo にモデルの file は置かない）。説明書の写しでは置かない
+// 試験では、現況の図の看板のモデルも置く（ここで作る小さい .glb。台座（actions-stopwatch）が無くても描く。repo にモデルの file は置かない）。説明書の写しでは置かない
 // （モデルが写った写しを説明書に載せないため）。
 import { defineConfig } from '@playwright/test';
 import { mkdtempSync, writeFileSync } from 'node:fs';
@@ -112,7 +112,7 @@ const urls = [
   // 試験では、token-usage-view の link の頭を書く（時系列のセッションのパネルの link を見る）。起こさないので、開いても届かない。
   // 写しでは書かない（上の帯の並びが、説明書の写しと変わらないように）。
   ...(process.env.LIGHTBOARD_E2E_SHOTS ? [] : ['LIGHTBOARD_TOKEN_USAGE_VIEW_LINK_URL="http://127.0.0.1:8822"']),
-  ...(process.env.LIGHTBOARD_E2E_SHOTS ? [] : [`LIGHTBOARD_MODEL_FILE="${model()}"`]),
+  ...(process.env.LIGHTBOARD_E2E_SHOTS ? [] : [`LIGHTBOARD_SIGN_MODEL_FILE="${model()}"`]),
   // 写しでは、組織の段を描く（見本の記録の上に立つ project。e2e/tests/shots.setup.ts）。
   ...(process.env.LIGHTBOARD_E2E_SHOTS ? ['LIGHTBOARD_DIRECTOR_PROJECT="e2e-hq"'] : []),
 ].join(' ');

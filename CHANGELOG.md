@@ -2,6 +2,15 @@
 
 版ごとに、画面と、上流（castlist・artifact-shelf・message-records・actions-stopwatch。1.16.1 までは four-keys も）の要る版と、動かし方（設定・image）が変わったかを書く。release の workflow は、tag の版の節（`## <版>`）が無いと何も出さない（`ci/check-release-version.sh`）。出す前の変更は `## Unreleased` の節に書き、出す時にその節を版の節にする。
 
+## Unreleased
+
+現況の図の GitHub の台座の上の「紋の看板」（GitHub の mark）と、床の置物を外し、看板の所に使う人が置く 3D のモデルを浮かべる版（local-73）。上流の要る版は 1.35.0 と同じ。動かし方: 設定 `LIGHTBOARD_GITHUB_MARK_FILE` と `LIGHTBOARD_MODEL_FILE` を外し（書いてあっても読まない）、設定 `LIGHTBOARD_SIGN_MODEL_FILE` を足した。説明書の写しは mount の無い環境で撮るので、替わらない。
+
+- 現況の図の看板のモデルを足した: 設定 `LIGHTBOARD_SIGN_MODEL_FILE` の `.glb`（8 MiB まで。読み方と限りは前の `LIGHTBOARD_MODEL_FILE` と同じ）を、起きる時に 1 度だけ読み、`GET /api/sign-model` で byte のまま返す（設定が無い・読めない時は本文の無い 204）。画面は、GitHub の台座の真上の空（前の紋の看板の所）に、長辺 40 で 1 体浮かべる。台座（CI の記録）が無い時も描く。縦の軸のまわりで、いつも正面（モデルの +z）を目へ向け、遠くて画面で 24px を割る時は 24px に揃える。宙に浮くので床に影を落とさず、押しても何も開かない。読めない時は、看板のモデルの所に 1 行の札で訳を出す。
+- 紋の看板を外した: 設定 `LIGHTBOARD_GITHUB_MARK_FILE`・`GET /api/github-mark`・看板の描きと押すと GitHub を開く所・SVG の輪郭を読む `lightboard_core::mark`。一覧の GitHub へ飛ぶ行の横の小さい印は替えない（NOTICE）。
+- 床の置物を外した: 設定 `LIGHTBOARD_MODEL_FILE`・`GET /api/model`・床の据え場所と影。モデルを読む所と描く所は、看板のモデルが使う。
+- e2e の試験のモデルを、看板のモデルの設定と口に替えた（actions-stopwatch の無い e2e でも描きを見る）。
+
 ## 1.35.0
 
 現況の図を「扇」の 4 層にした版（AI-137、#178〜#180。CEO が選んだ confirm-2 の案 1）。床に島の SWE・レビュアー、その上に班の TPM の輪、Director、CEO の 4 層にし、班の TPM の輪を Director の手前の扇に並べた。上流の要る版と、動かし方（設定・image）は 1.34.0 と同じ。説明書の現況の写し（日英）は撮り直した。

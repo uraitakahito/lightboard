@@ -18,16 +18,12 @@ to GitHub, only to say that those rows open GitHub.
   guidelines (https://brand.github.com/foundations/logo).
 - GitHub does not endorse, sponsor or have any affiliation with lightboard.
 - The lightboard license (LICENSE) does not apply to the GitHub mark.
-- The larger mark on the board's "mark sign" is not distributed with
-  lightboard. The server reads it at start from a file the operator puts in
-  place (LIGHTBOARD_GITHUB_MARK_FILE, see docs/en/run.md); without that file,
-  no sign is drawn.
 
-The surroundings reflected in the ornament
-------------------------------------------
+The surroundings reflected in the sign model
+--------------------------------------------
 
-The ornament on the board (a model the operator puts in place) reflects a photo
-studio. The image is made from an HDRI released under CC0.
+The sign model on the board (a model the operator puts in place) reflects a
+photo studio. The image is made from an HDRI released under CC0.
 
 - Source: "Studio Small 01" by Greg Zaal, Poly Haven
   (https://polyhaven.com/a/studio_small_01), the 1K Radiance HDR file
@@ -47,13 +43,11 @@ GitHub の印
 - GITHUB®・GITHUB® の logo の意匠・INVERTOCAT の logo の意匠は、GitHub, Inc. の商標。印の使い方は GitHub の logo の決まりに従う。
 - GitHub は lightboard を勧めておらず、関わりも無い。
 - lightboard の license（LICENSE）は、GitHub の印には及ばない。
-- 現況の「紋の看板」の大きな mark は、lightboard が配らない。使う人が置いた file を、server が起きる時に読む
-  （LIGHTBOARD_GITHUB_MARK_FILE。docs/src/run.md）。file が無ければ看板を描かない。
 
-置物の映り込みの絵
-------------------
+看板のモデルの映り込みの絵
+--------------------------
 
-現況の置物（使う人が置くモデル）には、撮影場の景色が映り込む。その絵は、CC0 で配られている HDRI から作った。
+現況の看板のモデル（使う人が置くモデル）には、撮影場の景色が映り込む。その絵は、CC0 で配られている HDRI から作った。
 
 - 元: Poly Haven の「Studio Small 01」（Greg Zaal。https://polyhaven.com/a/studio_small_01）の 1K の Radiance HDR
   （digest は上の英語の節）。

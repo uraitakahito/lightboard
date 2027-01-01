@@ -143,6 +143,8 @@ struct Stand {
     /// モデルの場の、足もとの真ん中と、動きの 1 回りの内の割合。
     pivot: [f32; 4],
     ink: Ink,
+    /// 縦の軸のまわりの回しの cos と sin。
+    turn: [f32; 2],
 }
 
 impl Stand {
@@ -152,6 +154,7 @@ impl Stand {
             at: [x, y, z, prop.scale()],
             pivot: [px, py, pz, prop.phase],
             ink: prop.ink,
+            turn: [prop.turn.cos(), prop.turn.sin()],
         }
     }
 }
@@ -783,8 +786,7 @@ impl Pipelines {
         let corner = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3];
         let solid = wgpu::vertex_attr_array![2 => Float32x4, 3 => Unorm8x4, 4 => Float32];
         let vertex = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3, 6 => Float32x2, 7 => Uint8x4, 8 => Unorm16x4];
-        let stand =
-            wgpu::vertex_attr_array![2 => Float32x4, 3 => Float32x4, 4 => Unorm8x4, 5 => Float32];
+        let stand = wgpu::vertex_attr_array![2 => Float32x4, 3 => Float32x4, 4 => Unorm8x4, 5 => Float32, 9 => Float32x2];
         let mark = wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x2, 2 => Float32x2, 3 => Unorm8x4, 4 => Float32];
         let spark = wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4, 2 => Float32x4, 3 => Unorm8x4, 4 => Float32];
         let patch =

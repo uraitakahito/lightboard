@@ -1,4 +1,4 @@
-//! `GET /api/model`: 起きる時に 1 度読んだモデル（作った byte だけで調べる。本物のモデルは使わない）。
+//! `GET /api/sign-model`: 起きる時に 1 度読んだ看板のモデル（作った byte だけで調べる。本物のモデルは使わない）。
 // 試験の道具は同期で書く（clippy.toml の断りを、この file だけ外す）。
 #![allow(clippy::disallowed_methods)]
 mod common;
@@ -38,12 +38,12 @@ fn put(name: &str, body: &[u8]) -> PathBuf {
 /// 設定に path を書き、起きる時と同じ順（読んでから Router を作る）で組む。
 async fn app(path: Option<&str>) -> axum::Router {
     let env: Vec<(&str, &str)> = path
-        .map(|p| ("LIGHTBOARD_MODEL_FILE", p))
+        .map(|p| ("LIGHTBOARD_SIGN_MODEL_FILE", p))
         .into_iter()
         .collect();
     let settings = settings_with(&env);
     let mut config = lightboard::Config::new(&settings);
-    config.model = lightboard::model::start(settings.model_file.as_deref()).await;
+    config.sign_model = lightboard::model::start(settings.sign_model_file.as_deref()).await;
     lightboard::app_with(&settings, &config)
 }
 
@@ -53,7 +53,7 @@ async fn fetch(
     extra: &[(header::HeaderName, &str)],
 ) -> (StatusCode, HeaderMap, Bytes) {
     let mut request = axum::http::Request::builder()
-        .uri("/api/model")
+        .uri("/api/sign-model")
         .header(header::HOST, HOST);
     for (name, value) in extra {
         request = request.header(name, *value);
@@ -167,5 +167,23 @@ async fn 読めない訳を分ける() {
 
 #[test]
 fn 設定の名は_任意の一覧に在る() {
-    assert!(lightboard::config::OPTIONAL.contains(&"LIGHTBOARD_MODEL_FILE"));
+    assert!(lightboard::config::OPTIONAL.contains(&"LIGHTBOARD_SIGN_MODEL_FILE"));
+}
+
+#[tokio::test]
+async fn 前の名の設定と口は_読まない() {
+    // 前の版の床の置物（LIGHTBOARD_MODEL_FILE・/api/model）と紋の看板（LIGHTBOARD_GITHUB_MARK_FILE・/api/github-mark）は外した。
+    // 版上げで前の container の設定が写っても、看板のモデルにはならない（知らない設定は読まない）。
+    let path = put("old-name", &glb(2, b""));
+    let path = path.to_str().unwrap();
+    let settings = settings_with(&[
+        ("LIGHTBOARD_MODEL_FILE", path),
+        ("LIGHTBOARD_GITHUB_MARK_FILE", path),
+    ]);
+    assert_eq!(settings.sign_model_file, None);
+    let app = app(None).await;
+    for old in ["/api/model", "/api/github-mark"] {
+        let (status, _, _) = send(&app, get(old)).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{old}");
+    }
 }

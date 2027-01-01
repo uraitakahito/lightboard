@@ -1,4 +1,4 @@
-//! 現況の図に置くモデル（glTF の binary の形 `.glb`。server の `GET /api/model`）を読んで、描ける形にする。
+//! 現況の図の看板のモデル（glTF の binary の形 `.glb`。server の `GET /api/sign-model`）を読んで、描ける形にする。
 //!
 //! ブラウザに依らない純な Rust（native の試験で調べる）。読むのは `.glb` の中の byte（BIN の塊）だけで、外の file と
 //! `data:` の URI を指す buffer・絵は読まない（画面は同じ口の物しか読まない。base64 を解く code も入れない）。限り

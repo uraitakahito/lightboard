@@ -16,8 +16,7 @@
 //! | `LIGHTBOARD_LOCAL_ISSUES_VIEW_LINK_URL` | 上の帯から local-issues-view（課題の結びを見る画面）を開く URL の頭（無ければ link を出さない） | 無い（任意） |
 //! | `LIGHTBOARD_MACHINE_METRICS_VIEW_LINK_URL` | 上の帯から machine-metrics-view（計算機の負荷の数の画面）を開く URL の頭（無ければ link を出さない） | 無い（任意） |
 //! | `LIGHTBOARD_EXCHANGES_SINCE` | メッセージを送る側が、返事の先を付け始めた時刻（RFC 3339） | 無い |
-//! | `LIGHTBOARD_GITHUB_MARK_FILE` | 現況の「紋の看板」に描く GitHub の mark（SVG）の path。看板の mark は lightboard が配らないので、使う人が置く（無ければ看板を描かない） | 無い（任意） |
-//! | `LIGHTBOARD_MODEL_FILE` | 現況の図に置くモデル（glTF の `.glb`）の path。lightboard はモデルを配らないので、使う人が置く（無ければ置物を描かない。中身は画面が読む） | 無い（任意） |
+//! | `LIGHTBOARD_SIGN_MODEL_FILE` | 現況の図の「看板のモデル」（GitHub の台座の真上に描く印。glTF の `.glb`）の path。lightboard はモデルを配らないので、使う人が置く（無ければ描かない。中身は画面が読む） | 無い（任意） |
 //! | `LIGHTBOARD_DIRECTOR_PROJECT` | 組織の段で上に立つ project（その TPM の席が Director。folder の最後の段か path の全部。無ければ組織の段を描かない） | 無い（任意） |
 //!
 //! 聞く先と link の頭は別に持つ。lightboard は container の中から聞き（`http://castlist.box:8080` など）、link は人が host の
@@ -37,7 +36,7 @@ pub const NEEDED: [&str; 3] = [
     "LIGHTBOARD_MESSAGE_RECORDS_URL",
     "LIGHTBOARD_ARTIFACT_SHELF_URL",
 ];
-pub const OPTIONAL: [&str; 14] = [
+pub const OPTIONAL: [&str; 13] = [
     "LIGHTBOARD_LISTEN",
     "LIGHTBOARD_ACTIONS_STOPWATCH_URL",
     "LIGHTBOARD_ARTIFACT_SHELF_LINK_URL",
@@ -50,8 +49,7 @@ pub const OPTIONAL: [&str; 14] = [
     "LIGHTBOARD_MACHINE_METRICS_VIEW_LINK_URL",
     "LIGHTBOARD_DIRECTOR_PROJECT",
     "LIGHTBOARD_EXCHANGES_SINCE",
-    "LIGHTBOARD_GITHUB_MARK_FILE",
-    "LIGHTBOARD_MODEL_FILE",
+    "LIGHTBOARD_SIGN_MODEL_FILE",
 ];
 
 /// 待ち受ける所の既定（container の中）。
@@ -77,10 +75,8 @@ pub struct Settings {
     pub exchanges_since: Option<i64>,
     /// 組織の段（上に立つ project）。
     pub org: Org,
-    /// 現況の「紋の看板」に描く mark の file（起きる時に 1 度読む。`crate::mark`）。
-    pub github_mark_file: Option<PathBuf>,
-    /// 現況の図に置くモデルの file（起きる時に 1 度読む。`crate::model`）。
-    pub model_file: Option<PathBuf>,
+    /// 現況の図の看板のモデルの file（起きる時に 1 度読む。`crate::model`）。
+    pub sign_model_file: Option<PathBuf>,
 }
 
 impl Settings {
@@ -150,8 +146,7 @@ impl Settings {
                     })
                     .transpose()?,
             },
-            github_mark_file: get("LIGHTBOARD_GITHUB_MARK_FILE").map(PathBuf::from),
-            model_file: get("LIGHTBOARD_MODEL_FILE").map(PathBuf::from),
+            sign_model_file: get("LIGHTBOARD_SIGN_MODEL_FILE").map(PathBuf::from),
         })
     }
 }

@@ -8,7 +8,6 @@ mod events;
 mod files;
 mod guard;
 mod lang;
-pub mod mark;
 mod messages;
 pub mod model;
 mod moved;
@@ -80,10 +79,8 @@ pub struct Config {
     pub events_wait: Duration,
     /// 止める合図。流し続ける答え（新着の知らせ）は、これで閉じる（閉じないと、ブラウザが切るまで server が終われない）。
     pub closing: Closing,
-    /// 現況の「紋の看板」の mark の輪郭（[`mark::start`] で起きる時に読む。無ければ `GET /api/github-mark` は `null`）。
-    pub github_mark: Option<Arc<lightboard_core::mark::Mark>>,
-    /// 現況の図に置くモデル（[`model::start`] で起きる時に読む。無ければ `GET /api/model` は本文の無い 204）。
-    pub model: Option<Arc<model::Model>>,
+    /// 現況の図の看板のモデル（[`model::start`] で起きる時に読む。無ければ `GET /api/sign-model` は本文の無い 204）。
+    pub sign_model: Option<Arc<model::Model>>,
 }
 
 impl Config {
@@ -94,8 +91,7 @@ impl Config {
             csp: HeaderValue::from_str(&csp).expect("設定の URL は header に書ける字だけ"),
             events_wait: upstream::TIMEOUT,
             closing: Closing::new(),
-            github_mark: None,
-            model: None,
+            sign_model: None,
         }
     }
 }
@@ -134,12 +130,8 @@ pub fn app_with(settings: &Settings, config: &Config) -> Router {
         .route("/api/events", get(events::events).with_state(feeds))
         .route("/api/links", get(links).with_state(settings.links.clone()))
         .route(
-            "/api/github-mark",
-            get(mark::mark).with_state(config.github_mark.clone()),
-        )
-        .route(
-            "/api/model",
-            get(model::model).with_state(config.model.clone()),
+            "/api/sign-model",
+            get(model::model).with_state(config.sign_model.clone()),
         )
         // 画面の言語を決めて、上流への頼みに付けられるようにする（道のすぐ外）。
         .layer(middleware::from_fn(lang::scope));

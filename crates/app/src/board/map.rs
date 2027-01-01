@@ -135,13 +135,11 @@ pub struct Map {
     card_lead: Option<(Pos2, Pos2)>,
     /// 線の札の「左の一覧で見る」で押した、一覧の行の id（現況の画面が取り、行へ送って光らせる）。
     reveal: Option<String>,
-    /// CI の設定が在る（読めた時は GitHub の台座と看板を、読めない・止まった時は台座の所に 1 行を描く）。在る時だけ、全体が
-    /// 入る目に看板の頭も収める。
+    /// CI の設定が在る（読めた時は GitHub の台座を、読めない・止まった時は台座の所に 1 行を描く）。在る時だけ、全体が
+    /// 入る目に台座の所の空の頭も収める。
     sky: bool,
-    /// 置物（か、読めない訳の札）を出す。出す時だけ、全体が入る目に置物の所も収める。
+    /// 看板のモデル（か、読めない訳の札）を出す。出す時だけ、全体が入る目に看板のモデルの所も収める。
     stand: bool,
-    /// 紋の看板の塗る行（mark の画面の直径ごとに作り直す）。
-    sign_rows: Option<(f32, super::github::Rows)>,
 }
 
 /// 図の上に浮かべた板。
@@ -247,15 +245,14 @@ impl Map {
         self.advance(board, &view, dt);
         self.crown = crown;
         let mut scene = self.scene(members, board, time);
-        scene.prop = super::prop::prop(&self.plan, lists.prop, if calm { 0.0 } else { time });
-        if let Some(prop) = &scene.prop {
-            // 置物の影。立体の影と同じ向き（右の手前）へ少しずらす。床の上なので、板をみな描いた後に重ねる。
-            let (r, [x, y, z]) = (prop.size * 0.6, prop.at);
-            let at = [x + r * SLANT, y, z + r * SLANT];
-            let ink = Ink::new(Color32::BLACK, 0.85, 1.0);
-            let shadow = Patch::new(Ground::Shadow(false), at, r, ink);
-            scene.patches.push(shadow);
-        }
+        // 看板のモデルは宙に浮くので、床に影を落とさない。
+        scene.prop =
+            super::prop::prop(&self.plan, &view, lists.prop, if calm { 0.0 } else { time });
+        // 看板のモデルの画面の四角（札と名札の置き場が避ける）。
+        let sign = scene
+            .prop
+            .as_ref()
+            .and_then(|_| super::prop::screen(&view, &self.plan));
         let shown = flow.map(|flow| lists.trails.shown(flow));
         if let Some(shown) = &shown {
             self.trails(
@@ -279,11 +276,7 @@ impl Map {
         drop(Arc::new(scene));
         words(&painter, lens, board, members.is_empty());
         self.arrows(&painter, &view, board, rects);
-        // 紋の看板は名札より先に描く（名札が上に重なる）。
         let plinth = self.plinth(members, board);
-        let sign = lists
-            .mark
-            .and_then(|mark| self.sign(&painter, &view, &plinth, mark, rects));
         let tags = self.tags(members, flow, board, now);
         // 名札は、板と、立体と、Director の段の灯を避ける。段の名は、名札と板を避ける。
         let lamps = self.lamps(&view, members, board);
@@ -291,20 +284,20 @@ impl Map {
         let tier_names = self.tiers(&painter, &view, &placed);
         // GitHub の台座の札は、名札と段の名と板を避ける（出なかった塊の札は、カーソルを合わせた時に出す）。
         let pointer = response.hover_pos().filter(|_| !response.dragged());
-        // 看板の四角も避ける（札を mark の上に載せない。review-16 の指摘 1）。
+        // 看板のモデルの四角も避ける（札をモデルの上に載せない。review-16 の指摘 1）。
         let mut named: Vec<Rect> = placed
             .iter()
             .chain(&tier_names)
             .chain(&sign)
             .copied()
             .collect();
-        // CI を読めない・止まった時の 1 行。名札・段の名・看板を避けて置き、台座の札がそれを避ける（t-kjxc）。
+        // CI を読めない・止まった時の 1 行。名札・段の名・看板のモデルを避けて置き、台座の札がそれを避ける（t-kjxc）。
         let bounds = cover.map_or(rect, |cover| cover.narrow);
         if let Some(note) = self.ci_note(ui, &painter, &view, board, &plinth, bounds, sign, &named)
         {
             named.push(note);
         }
-        // 置物を読めない・一部を読まなかった時の 1 行。置物の所に出し、台座の札がそれを避ける。
+        // 看板のモデルを読めない・一部を読まなかった時の 1 行。看板のモデルの所に出し、台座の札がそれを避ける。
         if let Some(note) = self.prop_note(ui, &painter, &view, lists.prop, bounds, &named) {
             named.push(note);
         }
@@ -323,20 +316,10 @@ impl Map {
         // 線の札の上では、図の物を拾わない（札のボタンが受ける）。
         let on_card = under.is_some_and(|at| on_card(at, self.card_rect, self.card_lead));
         let under = under.filter(|_| !on_card);
-        // 看板の上では、図の物を拾わない（押すと GitHub を開く。名札の上は名札が受ける）。
-        let sign = sign.zip(plinth.owner_href());
-        let on_sign = sign
-            .as_ref()
-            .zip(under)
-            .is_some_and(|((plate, _), at)| plate.contains(at) && !on_tag);
-        let under = under.filter(|_| !on_sign);
         let hit = under.and_then(|at| self.hit(&view, members, at));
         let hit = hit.filter(|_| !on_tag).map(|n| &members[n]);
         if response.secondary_clicked() {
-            self.menu = match &sign {
-                Some((_, href)) if on_sign => Some(href.clone()),
-                _ => hit.map(|member| session_href(&member.id)),
-            };
+            self.menu = hit.map(|member| session_href(&member.id));
         }
         // 押した所にメンバーが居なければ、道の跡を選ぶ。
         let trail = under.filter(|_| hit.is_none() && !on_tag);
@@ -351,7 +334,7 @@ impl Map {
             ui.set_cursor_icon(CursorIcon::PointingHand);
         }
         if response.clicked() && !on_card {
-            let other = hit.is_some() || trail.is_some() || on_tag || on_sign;
+            let other = hit.is_some() || trail.is_some() || on_tag;
             self.bead_pin = pinned(self.bead_pin.take(), line.as_deref(), other);
         }
         if ui.input(|input| input.key_pressed(egui::Key::Escape)) {
@@ -373,12 +356,6 @@ impl Map {
             ui.set_cursor_icon(CursorIcon::PointingHand);
             tooltip(ui, response.id, &about(member, flow, now));
             link::press(&response, &session_href(&member.id), follow);
-        }
-        if let Some((_, href)) = sign.filter(|_| on_sign) {
-            ui.set_cursor_icon(CursorIcon::PointingHand);
-            tooltip(ui, response.id, &[t("github-open")]);
-            // 外の URL なので、ふつうのクリックも新しい tab で開く（`Follow::Go`）。
-            link::press(&response, &href, follow);
         }
         if let Some(href) = &self.menu {
             link::menu(&response, href, follow);
@@ -553,12 +530,12 @@ impl Map {
         // CEO の横に居る者と、その名札の分。
         let beside = self.plan.beside.iter().map(|n| self.plan.spots[*n]);
         let beside = beside.map(|[x, y, z]| [x + 70.0, y, z]);
-        // 奥の空に浮かべた GitHub の看板の頭（t-c53r の案 D）。読めない時の 1 行もその下に出す（t-kjxc）。CI の設定が無く
-        // 何も描かない時は、目を引かない。
+        // 奥の空の GitHub の台座の所の頭（t-c53r の案 D）。読めない時の 1 行もその下に出す（t-kjxc）。CI の設定が無く
+        // 何も描かない時は、目を引かない（看板のモデルが在れば、その端を stand で収める）。
         let sky = self
             .sky
             .then_some(&self.plan)
-            .and_then(super::github::sign_top);
+            .and_then(super::github::sky_top);
         let stand = self.stand.then(|| super::prop::ends(&self.plan));
         let ends = ends.chain([top]).chain(beside).chain(sky);
         let ends: Vec<Point> = ends.chain(stand.into_iter().flatten()).collect();
@@ -665,28 +642,6 @@ impl Map {
         scene
     }
 
-    /// 紋の看板を描き、地の四角を返す（描けない時は無い）。
-    fn sign(
-        &mut self,
-        painter: &Painter,
-        view: &View,
-        plinth: &super::github::Plinth,
-        mark: &lightboard_core::mark::Mark,
-        rects: &[Rect],
-    ) -> Option<Rect> {
-        let plate = plinth.sign_plate(view, rects)?;
-        // 塗る行は画素で作る（直径が 1 画素より替わった時だけ作り直す）。
-        let ppp = painter.pixels_per_point();
-        let d = (super::github::mark_size(plate) * ppp).round();
-        let rows = match self.sign_rows.take() {
-            Some((size, rows)) if size == d => rows,
-            _ => super::github::rows(mark, d),
-        };
-        super::github::paint_sign(painter, plate, &rows, ppp);
-        self.sign_rows = Some((d, rows));
-        Some(plate)
-    }
-
     /// CI の記録を読めない・止まった時の 1 行の札（[`super::github::note_rect`]）を描き、その四角を返す。重ねると、切らない字と
     /// repo ごとの取れた所を出す。記録が良い時・CI の設定が無い時は描かない。
     #[allow(clippy::too_many_arguments)]
@@ -722,8 +677,8 @@ impl Map {
         Some(rect)
     }
 
-    /// 置物（[`super::prop`]）を読めない・一部を読まなかった時の 1 行の札を描き、その四角を返す。重ねると、細かい訳を出す。
-    /// CI の札（[`Self::ci_note`]）と同じ形。置物が無い時・みな読めた時は描かない。
+    /// 看板のモデル（[`super::prop`]）を読めない・一部を読まなかった時の 1 行の札を描き、その四角を返す。重ねると、細かい訳を
+    /// 出す。CI の札（[`Self::ci_note`]）と同じ形。看板のモデルが無い時・全て読めた時は描かない。
     fn prop_note(
         &self,
         ui: &Ui,
@@ -813,7 +768,7 @@ impl Map {
     }
 
     /// 床・段の板・影・垂線（止まった画面でも、段の上下と前後が読めるように）。床は、いちばん低い段の高さに、輪がみな入る広さで
-    /// 敷く（置物が在れば、その足もとまで広げる）。板は低い高さから、同じ高さでは床と板を先に、影を後に並べる（影は、先に描いた板の明るさを減らすので）。垂線は、CEO と
+    /// 敷く。板は低い高さから、同じ高さでは床と板を先に、影を後に並べる（影は、先に描いた板の明るさを減らすので）。垂線は、CEO と
     /// 床より上の段の真ん中から床へ引くが、真下に物が居れば引かない（その物への線が、もう縦に通る）。
     fn ground(&self, scene: &mut Scene, members: &[Member]) {
         let hubs = &self.plan.hubs;
@@ -825,13 +780,7 @@ impl Map {
         };
         let (low, high) = ([left, back], [right, front]);
         let middle = [(low[0] + high[0]) / 2.0, floor, (low[1] + high[1]) / 2.0];
-        let mut half = (high[0] - low[0]).max(high[1] - low[1]) / 2.0 + MARGIN;
-        if self.stand
-            && let Some(foot) = super::prop::spot(&self.plan)
-        {
-            // 格子は縁の 45% の外から薄れる（scene.wgsl の patch_fs）。足もとが、まだ濃い所に入る広さ。
-            half = half.max(across(middle, foot) * 1.5);
-        }
+        let half = (high[0] - low[0]).max(high[1] - low[1]) / 2.0 + MARGIN;
         // （高さ・床と板なら 0、影なら 1・板）
         let mut patches = vec![(
             floor,
@@ -2902,7 +2851,7 @@ mod tests {
     }
 
     #[test]
-    fn 置物は_輪の手前の左に立ち_輪にもメンバーにも胴が重ならない() {
+    fn 看板のモデルは_全体の目に入り_札は看板のモデルに重ならない() {
         let (_, board) = scene_board(Vec::new());
         for teams in [1, 2, 3, 8] {
             let members: Vec<Member> = (0..teams)
@@ -2923,28 +2872,22 @@ mod tests {
                 })
                 .collect();
             let (mut map, _) = drawn(&members, &board);
+            // CI の設定が無くても（台座が無くても）、看板のモデルの所を目に収める。
+            map.sky = false;
             map.stand = true;
-            // 足もとは、床の格子の、半分より濃く見える所に在る（縁へ向けて薄れ、縁で消える。scene.wgsl の patch_fs）。
-            let mut floor = Scene::default();
-            map.ground(&mut floor, &members);
-            let foot = super::super::prop::spot(&map.plan).unwrap();
-            let grid = &floor.patches[0];
-            let share = across(grid.at, foot) / grid.radius;
-            assert!(share < 0.72, "{teams}: {share}");
             for size in [vec2(1600.0, 900.0), vec2(800.0, 700.0)] {
                 let view = view_of(&map, size);
-                let at = |point| view.place(point).unwrap();
-                let body = Rect::from_points(
-                    &super::super::prop::ends(&map.plan)
-                        .map(at)
-                        .collect::<Vec<_>>(),
-                );
+                let shown = super::super::prop::screen(&view, &map.plan).unwrap();
                 assert!(
-                    view.rect.expand(1.0).contains_rect(body),
-                    "{teams}: {body:?}"
+                    view.rect.expand(1.0).contains_rect(shown),
+                    "{teams}: {shown:?}"
                 );
-                assert!(body.center().x < view.rect.center().x, "{teams}: {body:?}");
-                // 札は、足もとの下か、頭の上（体に重ねない）。
+                // 画面で下限（24 点）を割らない。
+                assert!(
+                    shown.width() >= super::super::prop::LEAST - 0.01,
+                    "{teams}: {shown:?}"
+                );
+                // 札は、看板のモデルの下か上（モデルに重ねない）。
                 let note = super::super::prop::note_rect(
                     &view,
                     &map.plan,
@@ -2952,30 +2895,29 @@ mod tests {
                     view.rect,
                     &[],
                 );
-                assert!(
-                    note.top() >= at(foot).y || note.bottom() <= body.top(),
-                    "{teams}: {note:?} {body:?}"
-                );
-                // 輪の縁もメンバーも、置物の頭の側（上の 4 割）より下には入らない。
-                let mut trunk = body;
-                trunk.min.y += body.height() * 0.4;
-                for hub in &map.plan.hubs {
-                    let [x, y, z] = hub.at;
-                    for step in 0..64 {
-                        let (sin, cos) = (step as f32 / 64.0 * std::f32::consts::TAU).sin_cos();
-                        let edge = at([x + hub.rim * cos, y, z + hub.rim * sin]);
-                        assert!(!trunk.contains(edge), "{teams}: {edge:?} {body:?}");
-                    }
-                }
-                for member in &members {
-                    let spot = at(map.spot(&member.id).unwrap());
-                    assert!(
-                        !trunk.contains(spot),
-                        "{teams} {}: {spot:?} {body:?}",
-                        member.id
-                    );
-                }
+                assert!(!note.intersects(shown), "{teams}: {note:?} {shown:?}");
             }
+        }
+    }
+
+    #[test]
+    fn 看板のモデルは_遠い目でも画面で_24_点を割らない() {
+        let members = fan_teams(&[1]);
+        let mut map = Map::default();
+        map.renew(&members, Vec::new(), &[]);
+        map.settle(&members, 0.0, true);
+        let at = super::super::prop::spot(&map.plan).unwrap();
+        let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(800.0, 600.0));
+        for distance in [300.0, 3000.0, 30000.0] {
+            let camera = crate::scene::Camera {
+                target: at,
+                yaw: 0.4,
+                pitch: 0.35,
+                distance,
+            };
+            let view = camera.view(rect);
+            let shown = super::super::prop::screen(&view, &map.plan).unwrap();
+            assert!(shown.width() >= 24.0 - 0.01, "{distance}: {shown:?}");
         }
     }
 
@@ -3715,16 +3657,17 @@ mod tests {
     }
 
     #[test]
-    fn 看板は_director_が居ない_1_班でも_ceo_の奥に浮かび_置物は物の範囲の手前() {
+    fn 台座と看板のモデルは_director_が居ない_1_班でも_ceo_の奥に浮かぶ() {
         for members in [fan_teams(&[1]), fan_teams(&[3, 1, 5, 2, 1])] {
             let plan = plan(&members, &[]);
-            let [_, _, back, front] = plan.extent().unwrap();
-            let sign = super::super::github::spot(&plan).unwrap();
-            assert!(sign[2] < plan.person[2], "{sign:?}");
-            assert!(sign[2] < back, "{sign:?} {back}");
-            let foot = super::super::prop::spot(&plan).unwrap();
-            assert!(foot[2] > front, "{foot:?} {front}");
-            assert!(foot[0] < plan.person[0], "{foot:?}");
+            let [_, _, back, _] = plan.extent().unwrap();
+            let base = super::super::github::spot(&plan).unwrap();
+            assert!(base[2] < plan.person[2], "{base:?}");
+            assert!(base[2] < back, "{base:?} {back}");
+            // 看板のモデルは台座の所の真上。
+            let sign = super::super::prop::spot(&plan).unwrap();
+            assert_eq!([sign[0], sign[2]], [base[0], base[2]]);
+            assert!(sign[1] > base[1], "{sign:?} {base:?}");
         }
     }
 
@@ -3753,7 +3696,7 @@ mod tests {
     }
 
     #[test]
-    fn 島が_3_人までなら_人が来ても去っても_物の範囲と置物と目は動かない() {
+    fn 島が_3_人までなら_人が来ても去っても_物の範囲と看板のモデルと目は動かない() {
         let at = |n: usize| {
             let mut members = fan_teams(&[2, 1]);
             for k in 1..n {
