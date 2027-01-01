@@ -213,12 +213,12 @@ impl Map {
         self.reveal.take()
     }
 
-    /// ルールを替える。替わった時は、次の読み直しを待たずに、今のメンバーをその場で置き直す。
     /// GitHub の台座の長さ（設定）を受ける。
     pub fn span(&mut self, span: crate::settings::Plinth) {
         self.span = span;
     }
 
+    /// ルールを替える。替わった時は、次の読み直しを待たずに、今のメンバーをその場で置き直す。
     pub fn rule(&mut self, rules: Rules, board: &Board) {
         if rules == self.rules {
             return;

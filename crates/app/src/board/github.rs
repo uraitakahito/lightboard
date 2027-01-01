@@ -612,8 +612,8 @@ pub fn note_galley(
 }
 
 /// CI を読めない・止まった時の 1 行の札の四角（roster の t-kjxc。CEO が選んだ (a)）。台座の在るはずの所（[`spot`]）を基に置く:
-/// 台座を描く時（`plinth` に塊が在る）は塊の札の 3 段の下へ（塊の札を消さない。review-6 の指摘 1）、描かない時は spot に
-/// 札の真ん中。名札・段の名・看板のモデル（`avoid`）に
+/// 台座を描く時は、塊が在れば塊の札の 3 段の下へ（塊の札を消さない。review-6 の指摘 1）、塊が無ければ台の下の手前の縁の下へ
+/// （台に重ねない。local-101）、描かない時は spot に札の真ん中。名札・段の名・看板のモデル（`avoid`）に
 /// 掛かれば、台座の上（看板のモデル `sign` が在ればその上）へ移し、それでも掛かれば初めの所に置く（知らせを黙って消さない）。どの所も
 /// `bounds`（板の間の枠）の内へ寄せる（板の下の札の数は多くないので、板に掛かって消すことはしない）。
 /// 輪が無い時と、目の後ろの時は無い。
@@ -628,8 +628,11 @@ pub fn note_rect(
 ) -> Option<Rect> {
     let [x, y, z] = spot(plan)?;
     let size = size + 2.0 * NOTE_PAD;
-    let first = if plinth.blocks.is_empty() {
+    let first = if plinth.center.is_none() {
         Rect::from_center_size(view.place([x, y, z])?, size)
+    } else if plinth.blocks.is_empty() {
+        // 台を描くが塊が無い（並べる長さの内に動いた repo が無い）: 台の下（0 の時の 1 行と同じ所。2 つは同時に出ない）。
+        under(view, plan, size)?
     } else {
         // 塊の札は、塊の下の手前の角（[`Plinth::labels`] と同じ点）から LABEL_DROP + 段 × LABEL_STEP 下に真ん中を置く。いちばん
         // 下の角の 3 段目の下の端より下に置く（目を回すと、塊ごとに角の高さが替わる）。
@@ -674,13 +677,18 @@ pub fn empty_text(hours: i64) -> String {
 /// 並べる repo が無い時の 1 行の四角: 台の下の手前の縁の下に、字の真ん中を揃える。`bounds`（板の間の枠）の内へ寄せる。輪が
 /// 無い時と、目の後ろの時は無い。
 pub fn empty_rect(view: &View, plan: &Plan, size: Vec2, bounds: Rect) -> Option<Rect> {
-    let [x, y, z] = spot(plan)?;
-    let edge = view.place([x, y - TOP, z + PLINTH])?;
-    let rect = Align2::CENTER_TOP.anchor_size(edge + vec2(0.0, NOTE_GAP), size);
+    let rect = under(view, plan, size)?;
     let room = bounds.shrink(NOTE_EDGE);
     let dx = (room.left() - rect.left()).max(0.0) + (room.right() - rect.right()).min(0.0);
     let dy = (room.top() - rect.top()).max(0.0) + (room.bottom() - rect.bottom()).min(0.0);
     Some(rect.translate(vec2(dx, dy)))
+}
+
+/// 台の下の手前の縁の下に、真ん中を揃えた `size` の四角（塊の無い台の下の 1 行の所）。
+fn under(view: &View, plan: &Plan, size: Vec2) -> Option<Rect> {
+    let [x, y, z] = spot(plan)?;
+    let edge = view.place([x, y - TOP, z + PLINTH])?;
+    Some(Align2::CENTER_TOP.anchor_size(edge + vec2(0.0, NOTE_GAP), size))
 }
 
 /// 並べる repo が無い時の 1 行を描く: 地を敷かず、灰の薄い字で（知らせでなく、今の様子なので）。
@@ -1558,6 +1566,37 @@ mod tests {
         let both = [tag, moved.expand(3.0)];
         let kept = note_rect(&view, &plan, &plinth, size, bounds, sign, &both).unwrap();
         assert_eq!(kept, note);
+    }
+
+    #[test]
+    fn 台座を描いて塊が無い時の_ci_の_1_行は_台に重ねず台の下に出る() {
+        let members = members();
+        // 収集が止まり、並べる長さの内に run が無い（30 時間後に見る）。
+        let mut board = board(&members);
+        if let Some(Section::Ready(ci)) = board.ci.as_mut() {
+            ci.state = Collecting::Stopped;
+            for attempt in ci.attempts.iter_mut().filter(|a| a.live) {
+                attempt.live = false;
+                attempt.end = Some(attempt.start + MINUTE);
+            }
+        }
+        board.now += 30 * 60 * MINUTE;
+        let plinth = built(&members, &board);
+        assert!(plinth.center.is_some() && plinth.blocks.is_empty());
+        let plan = plan(&members, &[]);
+        let view = seen(&plinth, 0.0);
+        let bounds = Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(800.0, 600.0));
+        let size = vec2(180.0, 16.0);
+        let note = note_rect(&view, &plan, &plinth, size, bounds, None, &[]).unwrap();
+        // 台（3 段の縁の手前の角）より下に、台の真ん中に揃えて出る。
+        let ([x, y, z], _) = plinth.center.unwrap();
+        let base = view.place([x, y - TOP, z + PLINTH]).unwrap();
+        let top = view.place([x, y, z - PLINTH]).unwrap();
+        assert!(
+            note.top() > base.y && note.top() > top.y,
+            "{note:?} {base:?}"
+        );
+        assert!((note.center().x - base.x).abs() < 0.5, "{note:?} {base:?}");
     }
 
     #[test]
