@@ -1,10 +1,12 @@
 //! 設定の画面: 左に分類、右に 1 つ（音・言語・見た目・現況・覚えている物・この画面について）。値は [`super::Settings`] と
 //! 覚えている物の行（[`saved::Line`]）を読み、替えた値と押した物を返すだけで、覚えるのも消すのも画面の外（[`crate::App`]）。
-use egui::{Panel, RichText, ScrollArea, Ui};
+use egui::{ComboBox, Panel, RichText, ScrollArea, Ui, WidgetInfo};
 use lightboard_core::screen::{Screen as PageScreen, Topic};
 
 use super::saved::{self, Group, KEPT};
 use super::{Brightness, Crown, Motion, Repeat, Settings, Volume};
+use crate::board::legend::{item_name, slot_name};
+use crate::board::rules::{Rules, Slot};
 use crate::i18n::{Lang, t, t_with};
 use crate::link::{Follow, link, tab};
 use crate::parts::{Switch, heading, note, switch};
@@ -269,6 +271,42 @@ fn board_topic(ui: &mut Ui, changes: &mut Changes, saved: &[saved::Line]) {
     });
     note(ui, t("settings-board-crown-note"));
     note(ui, t("settings-board-motion"));
+    ui.add_space(12.0);
+    rules_rows(ui, &mut settings.rules);
+}
+
+/// 図の割り当て: 置き場ごとに、置ける項目から 1 つ選ぶ。
+fn rules_rows(ui: &mut Ui, rules: &mut Rules) {
+    ui.label(RichText::new(t("settings-board-rules")).strong());
+    note(ui, t("settings-board-rules-note"));
+    for slot in Slot::ALL {
+        let name = slot_name(slot);
+        row(ui, &name, |ui| {
+            let now = rules.get(slot);
+            let combo = ComboBox::from_id_salt(("rules", slot.id()))
+                .selected_text(item_name(now))
+                .show_ui(ui, |ui| {
+                    for item in slot.items() {
+                        if ui
+                            .selectable_label(*item == now, item_name(*item))
+                            .clicked()
+                        {
+                            *rules = rules.with(slot, *item);
+                        }
+                    }
+                });
+            // 読み上げは「置き場の名」と「今の項目」（選ぶ箱の字だけだと、どの置き場かが分からない）。
+            combo.response.widget_info(|| {
+                let mut info = WidgetInfo::labeled(egui::accesskit::Role::ComboBox, true, &name);
+                info.current_text_value = Some(item_name(now));
+                info
+            });
+        });
+    }
+    let reset = egui::Button::new(t("settings-board-rules-reset"));
+    if ui.add_enabled(*rules != Rules::STANDARD, reset).clicked() {
+        *rules = Rules::STANDARD;
+    }
 }
 
 fn saved_topic(ui: &mut Ui, changes: &mut Changes, now: &Now<'_>) {

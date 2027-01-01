@@ -16,6 +16,7 @@ use lightboard_core::tasks::{Answerer, Status};
 
 use super::crown;
 use super::href;
+use super::legend;
 use super::lists::Lists;
 use super::motes;
 use super::plan::{CLEAR, Hub, Island, MARK, Plan, role, ruled};
@@ -80,6 +81,9 @@ const INK: Color32 = Color32::from_rgb(196, 212, 232);
 const MUTE: Color32 = Color32::from_rgb(125, 145, 170);
 const MAIL: Color32 = Color32::from_rgb(240, 192, 96);
 
+/// 今居るメンバーと、その値を引く時の事実（立体の色を、飛ぶメッセージと道が引く時に渡す）。
+type Crowd<'a> = (&'a [Member], &'a Facts<'a>);
+
 /// 飛んでいる（着いたばかりの）メッセージ。
 struct Flight {
     hop: Hop,
@@ -124,7 +128,6 @@ pub struct Map {
     /// 置き場ごとのルール（設定）。替わったら、その場で置き直す（[`Self::rule`]）。
     rules: Rules,
     /// メンバーの id ごとの、今の立体の色（[`Rules::color`]。飛ぶメッセージと道も、この色。描くたびに引き直す）。
-    tints: HashMap<String, Color32>,
     /// 描いた道の跡の、画面の上の点（押して選ぶため。道の id ごと）。
     trail_hits: Vec<(String, Vec<Pos2>)>,
     /// 目を収める枠の、描く枠の内での余り（左上と右下）。板をたたむ・開くと替わるので、目と同じ速さで寄せる。描く枠に対する
@@ -209,22 +212,6 @@ impl Map {
         self.plan = ruled(&members, &facts(board, &turns), &rules);
     }
 
-    /// メンバーの立体の色を引き直す。
-    fn dress(&mut self, members: &[Member], board: &Board) {
-        let turns: Vec<_> = turns::all(board).collect();
-        let facts = facts(board, &turns);
-        self.tints = members
-            .iter()
-            .map(|member| (member.id.clone(), self.rules.color(member, &facts)))
-            .collect();
-    }
-
-    /// メンバーの立体の色（引き直す前は、番と時刻を見ない色）。
-    fn tint(&self, member: &Member) -> Color32 {
-        let tint = self.tints.get(&member.id).copied();
-        tint.unwrap_or_else(|| self.rules.color(member, &Facts::of(&[])))
-    }
-
     /// 描く。`cover` は、図の上に浮かべた板（在れば、ホイールで寄る）。
     pub fn show(
         &mut self,
@@ -259,7 +246,6 @@ impl Map {
             }
         };
         self.start(time, calm);
-        self.dress(members, board);
         self.settle(members, dt, calm);
         if response.double_clicked() {
             // 全体が入る所へ、目を戻す。
@@ -293,12 +279,14 @@ impl Map {
             .prop
             .as_ref()
             .and_then(|_| super::prop::screen(&view, &self.plan));
+        let turns: Vec<_> = turns::all(board).collect();
+        let facts = facts(board, &turns);
         let shown = flow.map(|flow| lists.trails.shown(flow));
         if let Some(shown) = &shown {
             self.trails(
                 &mut scene,
                 &view,
-                members,
+                (members, &facts),
                 shown,
                 lists.trails.running(time),
                 now,
@@ -315,6 +303,16 @@ impl Map {
         #[cfg(not(target_arch = "wasm32"))]
         drop(Arc::new(scene));
         words(&painter, lens, board, members.is_empty());
+        // 凡例（ルールが既定と違う時だけ）。矢・名札・札は、板と同じに凡例も避ける。
+        let legend = legend::lines(&self.rules, members);
+        let with_legend: Vec<Rect>;
+        let rects = match legend::paint(&painter, lens, &legend) {
+            Some(frame) => {
+                with_legend = rects.iter().copied().chain([frame]).collect();
+                &with_legend[..]
+            }
+            None => rects,
+        };
         self.arrows(&painter, &view, board, rects);
         let plinth = self.plinth(members, board);
         let tags = self.tags(members, flow, board, now);
@@ -351,7 +349,7 @@ impl Map {
         if let Some(route) = shown.as_ref().and_then(|shown| shown.picked) {
             self.steps(&painter, &view, route, rects);
         }
-        self.headings(&painter, &view, members, rects, time);
+        self.headings(&painter, &view, (members, &facts), rects, time);
         let under = response.hover_pos().filter(|_| !response.dragged());
         // 線の札の上では、図の物を拾わない（札のボタンが受ける）。
         let on_card = under.is_some_and(|at| on_card(at, self.card_rect, self.card_lead));
@@ -672,7 +670,7 @@ impl Map {
         self.balls(&mut scene, board, time);
         self.person(&mut scene, board, time);
         for flight in &self.flights {
-            self.comet(&mut scene, flight, members, time);
+            self.comet(&mut scene, flight, (members, &facts), time);
         }
         let moving = if self.still {
             0.0
@@ -1029,15 +1027,15 @@ impl Map {
     }
 
     /// 送り手の立体の色。
-    fn sender(&self, hop: &Hop, members: &[Member]) -> Color32 {
+    fn sender(&self, hop: &Hop, (members, facts): Crowd<'_>) -> Color32 {
         let from = members
             .iter()
             .find(|member| Some(&member.id) == hop.from_id.as_ref());
-        from.map_or(INK, |member| self.tint(member))
+        from.map_or(INK, |member| self.rules.color(member, facts))
     }
 
     /// 道の色: 今の持ち手の色（閉じた道は、図の字の色）。
-    fn route_color(&self, route: &Route, members: &[Member]) -> Color32 {
+    fn route_color(&self, route: &Route, (members, facts): Crowd<'_>) -> Color32 {
         let Some(holder) = &route.holder else {
             return INK;
         };
@@ -1045,7 +1043,7 @@ impl Map {
             return Role::Human.color();
         }
         let member = members.iter().find(|m| Some(&m.id) == holder.id.as_ref());
-        member.map_or(MUTE, |member| self.tint(member))
+        member.map_or(MUTE, |member| self.rules.color(member, facts))
     }
 
     /// 通った道の跡（矢と粒の線の下）。選んだ道は持ち手の色の太い跡、ほかは灰の細い跡。どちらも新しい段ほど明るく、
@@ -1055,7 +1053,7 @@ impl Map {
         &mut self,
         scene: &mut Scene,
         view: &View,
-        members: &[Member],
+        crowd: Crowd<'_>,
         shown: &Shown<'_>,
         run: Option<(&Run, f32)>,
         now: i64,
@@ -1063,7 +1061,7 @@ impl Map {
         self.trail_hits.clear();
         let others = shown.others.iter().map(|route| (*route, false));
         for (route, picked) in others.chain(shown.picked.map(|route| (route, true))) {
-            let color = self.route_color(route, members);
+            let color = self.route_color(route, crowd);
             let mut points = Vec::new();
             for step in &route.steps {
                 let Some([from, to]) = self.step_ends(step) else {
@@ -1392,11 +1390,11 @@ impl Map {
     }
 
     /// 飛んでいるメッセージ: 光る頭と、短くなる尾。着くと、輪が広がる。
-    fn comet(&self, scene: &mut Scene, flight: &Flight, members: &[Member], time: f64) {
+    fn comet(&self, scene: &mut Scene, flight: &Flight, crowd: Crowd<'_>, time: f64) {
         let Some([from, to]) = self.ends(&flight.hop) else {
             return;
         };
-        let color = self.sender(&flight.hop, members);
+        let color = self.sender(&flight.hop, crowd);
         let share = (time - flight.start) / FLY;
         if share < 0.0 {
             return;
@@ -1430,7 +1428,7 @@ impl Map {
         &self,
         painter: &Painter,
         view: &View,
-        members: &[Member],
+        crowd: Crowd<'_>,
         rects: &[Rect],
         time: f64,
     ) {
@@ -1449,7 +1447,7 @@ impl Map {
             };
             let at = curve(from, arch(from, to, 0.42), to, ease(share as f32));
             let Some(at) = view.place(at) else { continue };
-            let color = self.sender(&flight.hop, members);
+            let color = self.sender(&flight.hop, crowd);
             let font = FontId::proportional(12.0);
             let text = painter.layout_no_wrap(comet(&flight.hop.heading), font, INK);
             let rect = Align2::LEFT_CENTER.anchor_size(at + vec2(16.0, -14.0), text.size());
@@ -2260,7 +2258,54 @@ mod tests {
     use lightboard_core::tasks::Status;
 
     use super::super::plan::{plan, size};
+    use super::super::rules::{Item, Slot, tint};
     use super::*;
+
+    #[test]
+    fn 色を_model_で決めると_飛ぶメッセージと道の色も_立体の色になり_既定では役割の色() {
+        let (mut members, board) = scene_board(Vec::new());
+        members[1].model = Some("claude-x".to_owned());
+        let hop = Hop {
+            project: "w-garden".to_owned(),
+            id: "m1".to_owned(),
+            task: None,
+            heading: "done".to_owned(),
+            from: "APP-1".to_owned(),
+            to: "tpm".to_owned(),
+            from_id: Some("swe".to_owned()),
+            to_id: None,
+            head: String::new(),
+            sent_at: NOW,
+            waiting: false,
+        };
+        let route = Route {
+            id: "m1".to_owned(),
+            project: "w-garden".to_owned(),
+            key: None,
+            steps: Vec::new(),
+            holder: Some(End {
+                name: "APP-1".to_owned(),
+                project: "w-garden".to_owned(),
+                pm: false,
+                id: Some("swe".to_owned()),
+            }),
+            last: NOW,
+            old: false,
+        };
+        let turns = [];
+        let facts = facts(&board, &turns);
+        let mut map = Map::default();
+        map.renew(&members, Vec::new(), &[]);
+        let role = Role::SoftwareEngineer.color();
+        assert_eq!(map.sender(&hop, (&members, &facts)), role);
+        assert_eq!(map.route_color(&route, (&members, &facts)), role);
+        map.rule(Rules::STANDARD.with(Slot::Color, Item::Model), &board);
+        assert_eq!(map.sender(&hop, (&members, &facts)), tint("claude-x"));
+        assert_eq!(
+            map.route_color(&route, (&members, &facts)),
+            tint("claude-x")
+        );
+    }
 
     #[test]
     fn 飛ぶ光の札は_先に置いた札と重なれば出さず_離れていれば出す() {
@@ -3195,7 +3240,14 @@ mod tests {
             note: None,
         };
         let mut scene = Scene::default();
-        map.trails(&mut scene, &view, &members, &shown, None, NOW);
+        map.trails(
+            &mut scene,
+            &view,
+            (&members, &Facts::of(&[])),
+            &shown,
+            None,
+            NOW,
+        );
         let wide = scene.beams.iter().filter(|beam| beam.radius == 1.8);
         let thin = scene.beams.iter().filter(|beam| beam.radius == 0.7);
         // 段 2 つ × 弧の 14 切れ。
@@ -3247,7 +3299,14 @@ mod tests {
             let line = [from, arch(from, to, 0.18), to];
             assert_eq!(screen_length(&view, line) > TRAIL_RUN, long, "{size:?}");
             let mut scene = Scene::default();
-            map.trails(&mut scene, &view, &members, &shown, Some((&run, 0.5)), NOW);
+            map.trails(
+                &mut scene,
+                &view,
+                (&members, &Facts::of(&[])),
+                &shown,
+                Some((&run, 0.5)),
+                NOW,
+            );
             let last = scene.beams[13].to;
             if long {
                 assert_eq!(heads(&scene), 0);

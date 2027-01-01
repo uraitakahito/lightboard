@@ -1,0 +1,288 @@
+//! 現況の図の凡例: ルール（[`Rules`]）が既定と違う置き場を、図の隅に 1 行ずつ出す。既定の時は何も出さない。
+//!
+//! 置き場と項目の名（設定の画面も使う）も、ここで字にする。
+use egui::{Align2, Color32, CornerRadius, FontId, Painter, Rect, pos2, vec2};
+use lightboard_core::board::Member;
+
+use super::rules::{Item, RAMP, Rules, Slot, tint};
+use crate::i18n::{t, t_with};
+use crate::network::describe;
+
+/// 凡例に並べる、値の字から色が決まる項目の値の数（越えた分は「ほか N」）。
+const MOST: usize = 6;
+/// 凡例の字の色と、下に敷く地。
+const INK: Color32 = Color32::from_rgb(196, 212, 232);
+const MUTE: Color32 = Color32::from_rgb(125, 145, 170);
+const UNDER: Color32 = Color32::from_rgba_premultiplied(2, 3, 8, 200);
+
+/// 置き場の名。
+pub fn slot_name(slot: Slot) -> String {
+    match slot {
+        Slot::Height => t("rules-slot-height"),
+        Slot::Across => t("rules-slot-across"),
+        Slot::Center => t("rules-slot-center"),
+        Slot::Size => t("rules-slot-size"),
+        Slot::Color => t("rules-slot-color"),
+        Slot::Form => t("rules-slot-form"),
+        Slot::Glow => t("rules-slot-glow"),
+    }
+}
+
+/// 項目の名。
+pub fn item_name(item: Item) -> String {
+    match item {
+        Item::Role => t("rules-item-role"),
+        Item::Project => t("rules-item-project"),
+        Item::Task => t("rules-item-task"),
+        Item::Model => t("rules-item-model"),
+        Item::Effort => t("rules-item-effort"),
+        Item::Pace => t("rules-item-pace"),
+        Item::Waiting => t("rules-item-waiting"),
+        Item::Still => t("rules-item-still"),
+        Item::Age => t("rules-item-age"),
+        Item::Undelivered => t("rules-item-undelivered"),
+        Item::TeamSize => t("rules-item-team-size"),
+        Item::IslandSize => t("rules-item-island-size"),
+    }
+}
+
+/// 並びの在る項目の、段ごとの名（低い段から）。並びの無い項目には無い。
+pub fn steps(item: Item) -> Vec<String> {
+    match item {
+        Item::Waiting => vec![
+            t("rules-step-waiting-0"),
+            t("rules-step-waiting-1"),
+            t("rules-step-waiting-2"),
+            t("rules-step-waiting-3"),
+        ],
+        Item::Still => vec![
+            t("rules-step-still-0"),
+            t("rules-step-still-1"),
+            t("rules-step-still-2"),
+            t("rules-step-still-3"),
+        ],
+        Item::Age => vec![
+            t("rules-step-age-0"),
+            t("rules-step-age-1"),
+            t("rules-step-age-2"),
+            t("rules-step-age-3"),
+        ],
+        Item::Undelivered => vec![
+            t("rules-step-undelivered-0"),
+            t("rules-step-undelivered-1"),
+            t("rules-step-undelivered-2"),
+            t("rules-step-undelivered-3"),
+        ],
+        Item::Pace => vec![
+            t("rules-step-pace-0"),
+            t("rules-step-pace-1"),
+            t("rules-step-pace-2"),
+        ],
+        Item::Effort => vec![
+            t("rules-step-effort-0"),
+            t("rules-step-effort-1"),
+            t("rules-step-effort-2"),
+            t("rules-step-effort-3"),
+        ],
+        Item::Role
+        | Item::Project
+        | Item::Task
+        | Item::Model
+        | Item::TeamSize
+        | Item::IslandSize => Vec::new(),
+    }
+}
+
+/// 凡例の 1 行: 「置き場: 項目」と、その後ろに並べる値（色の見本が在れば、字の前に四角で出す）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Line {
+    pub text: String,
+    pub values: Vec<(Option<Color32>, String)>,
+}
+
+/// 今居るメンバーの、項目 `item` の値（字の順。同じ値は 1 つ）。
+fn present(item: Item, members: &[Member]) -> Vec<&str> {
+    fn value(item: Item, member: &Member) -> Option<&str> {
+        match item {
+            Item::Model => member.model.as_deref(),
+            Item::Project => member.project.as_deref(),
+            Item::Task => member.task.as_deref(),
+            _ => None,
+        }
+    }
+    let mut values: Vec<&str> = members
+        .iter()
+        .filter_map(|member| value(item, member))
+        .collect();
+    values.sort_unstable();
+    values.dedup();
+    values
+}
+
+/// 凡例の行。既定のルールなら空。
+pub fn lines(rules: &Rules, members: &[Member]) -> Vec<Line> {
+    let mut lines: Vec<Line> = rules
+        .changed()
+        .map(|slot| {
+            let item = rules.get(slot);
+            let text = t_with(
+                "rules-legend-line",
+                [
+                    ("slot", slot_name(slot).into()),
+                    ("item", item_name(item).into()),
+                ],
+            );
+            let paint = slot == Slot::Color;
+            let mut values: Vec<(Option<Color32>, String)> = steps(item)
+                .into_iter()
+                .enumerate()
+                .map(|(n, name)| (paint.then(|| RAMP[n.min(RAMP.len() - 1)]), name))
+                .collect();
+            if paint && values.is_empty() {
+                let present = present(item, members);
+                let short = |value: &str| match item {
+                    Item::Model => describe::model(value).to_owned(),
+                    _ => value.to_owned(),
+                };
+                let shown = present.iter().take(MOST);
+                values.extend(shown.map(|value| (Some(tint(value)), short(value))));
+                if present.len() > MOST {
+                    let count = present.len() - MOST;
+                    let more = t_with("rules-legend-more", [("count", count.into())]);
+                    values.push((None, more));
+                }
+            }
+            Line { text, values }
+        })
+        .collect();
+    if rules.get(Slot::Color) != Slot::Color.standard() {
+        lines.push(Line {
+            text: t("rules-legend-rest"),
+            values: Vec::new(),
+        });
+    }
+    lines
+}
+
+/// 凡例を、枠 `rect` の左下の隅に描く。描いた四角を返す（何も描かなければ無い）。
+pub fn paint(painter: &Painter, rect: Rect, lines: &[Line]) -> Option<Rect> {
+    if lines.is_empty() {
+        return None;
+    }
+    let font = FontId::proportional(12.0);
+    let (row, gap, chip, pad) = (17.0, 10.0, 9.0, 8.0);
+    let laid: Vec<_> = lines
+        .iter()
+        .map(|line| {
+            let head = painter.layout_no_wrap(line.text.clone(), font.clone(), INK);
+            let values: Vec<_> = line
+                .values
+                .iter()
+                .map(|(color, name)| {
+                    let text = painter.layout_no_wrap(name.clone(), font.clone(), MUTE);
+                    (*color, text)
+                })
+                .collect();
+            (head, values)
+        })
+        .collect();
+    let width = |(head, values): &(std::sync::Arc<egui::Galley>, Vec<_>)| {
+        let values: f32 = values
+            .iter()
+            .map(
+                |(color, text): &(Option<Color32>, std::sync::Arc<egui::Galley>)| {
+                    gap + text.size().x + if color.is_some() { chip + 4.0 } else { 0.0 }
+                },
+            )
+            .sum();
+        head.size().x + values
+    };
+    let wide = laid.iter().map(width).fold(0.0, f32::max);
+    let size = vec2(wide + 2.0 * pad, row * laid.len() as f32 + 2.0 * pad);
+    let frame = Align2::LEFT_BOTTOM.anchor_size(rect.left_bottom() + vec2(12.0, -12.0), size);
+    painter.rect_filled(frame, CornerRadius::same(6), UNDER);
+    for (n, (head, values)) in laid.into_iter().enumerate() {
+        let top = frame.top() + pad + row * n as f32;
+        let mut x = frame.left() + pad;
+        let wide = head.size().x;
+        painter.galley(pos2(x, top), head, INK);
+        x += wide;
+        for (color, text) in values {
+            x += gap;
+            if let Some(color) = color {
+                let square = Rect::from_min_size(pos2(x, top + 3.0), vec2(chip, chip));
+                painter.rect_filled(square, CornerRadius::same(2), color);
+                x += chip + 4.0;
+            }
+            let wide = text.size().x;
+            painter.galley(pos2(x, top), text, MUTE);
+            x += wide;
+        }
+    }
+    Some(frame)
+}
+
+#[cfg(test)]
+mod tests {
+    use lightboard_core::board::Pace;
+
+    use super::*;
+
+    fn member(id: &str, model: Option<&str>) -> Member {
+        Member {
+            id: id.to_owned(),
+            name: format!("{id}.1"),
+            role: Some("software-engineer".to_owned()),
+            project: Some("ai".to_owned()),
+            task: Some(id.to_owned()),
+            address: Some(id.to_owned()),
+            org: None,
+            lead: None,
+            tier: None,
+            model: model.map(str::to_owned),
+            effort: None,
+            since: 0,
+            active: None,
+            wait: None,
+            still: None,
+            pace: Pace::Quiet,
+        }
+    }
+
+    #[test]
+    fn 既定のルールでは凡例を出さない() {
+        assert_eq!(
+            lines(&Rules::STANDARD, &[member("a", Some("claude-x"))]),
+            []
+        );
+    }
+
+    #[test]
+    fn 替えた置き場だけを並べ_色を替えた時は_値の色と_線と字の断りを出す() {
+        let members: Vec<Member> = (0..8)
+            .map(|n| member(&format!("m{n}"), Some(&format!("claude-m{n}"))))
+            .chain([member("same", Some("claude-m0")), member("none", None)])
+            .collect();
+        let rules = Rules::STANDARD
+            .with(Slot::Height, Item::Still)
+            .with(Slot::Color, Item::Model);
+        let lines = lines(&rules, &members);
+        assert_eq!(lines.len(), 3);
+        assert_eq!(lines[0].text, "高さ（浮き）: 止まっている時間");
+        assert_eq!(lines[0].values.len(), 4);
+        assert!(lines[0].values.iter().all(|(color, _)| color.is_none()));
+        assert_eq!(lines[1].text, "色: model");
+        // 8 つの model のうち 6 つと、「ほか 2」。名は短い形で、色は値の字から決まる色。
+        assert_eq!(lines[1].values.len(), 7);
+        assert_eq!(
+            lines[1].values[0],
+            (Some(tint("claude-m0")), "m0".to_owned())
+        );
+        assert_eq!(lines[1].values[6], (None, "ほか 2".to_owned()));
+        assert_eq!(lines[2].text, "線・名札・一覧の字は役割の色");
+        // 並びの在る項目を色に置くと、段の色を低い段から。
+        let stepped = super::lines(&Rules::STANDARD.with(Slot::Color, Item::Pace), &members);
+        let colors: Vec<_> = stepped[0].values.iter().map(|(color, _)| *color).collect();
+        assert_eq!(colors, [Some(RAMP[0]), Some(RAMP[1]), Some(RAMP[2])]);
+    }
+}

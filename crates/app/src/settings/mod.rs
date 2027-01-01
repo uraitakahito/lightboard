@@ -12,6 +12,7 @@ use egui::ThemePreference;
 use serde_json::{Map, Value, json};
 
 use crate::Lang;
+use crate::board::rules::{Rules, Slot};
 use crate::sound::SOUND;
 
 /// 新しい値を覚える名（localStorage）。
@@ -172,6 +173,8 @@ pub struct Settings {
     pub brightness: Brightness,
     pub motion: Motion,
     pub crown: Crown,
+    /// 現況の図の、置き場ごとのルール（何の項目で変えるか）。
+    pub rules: Rules,
 }
 
 impl Default for Settings {
@@ -186,6 +189,7 @@ impl Default for Settings {
             brightness: Brightness::System,
             motion: Motion::System,
             crown: Crown::default(),
+            rules: Rules::STANDARD,
         }
     }
 }
@@ -224,6 +228,14 @@ impl Settings {
         if let Some(n) = pick("crown", &Crown::ALL.map(Crown::id)) {
             self.crown = Crown::ALL[n];
         }
+        // 置き場ごとに読む。知らない置き場・置けない項目は、その置き場だけ既定。
+        if let Some(Value::Object(rules)) = stored.get("rules") {
+            for (slot, item) in rules {
+                if let Some(item) = item.as_str() {
+                    self.rules = self.rules.named(slot, item);
+                }
+            }
+        }
         if let Some(repeat) = stored
             .get("repeat")
             .and_then(Value::as_u64)
@@ -250,6 +262,11 @@ impl Settings {
         stored.insert("brightness".to_owned(), json!(self.brightness.id()));
         stored.insert("motion".to_owned(), json!(self.motion.id()));
         stored.insert("crown".to_owned(), json!(self.crown.id()));
+        let rules = Slot::ALL.map(|slot| (slot.id().to_owned(), json!(self.rules.get(slot).id())));
+        stored.insert(
+            "rules".to_owned(),
+            Value::Object(rules.into_iter().collect()),
+        );
         let sound = if self.sound { "on" } else { "off" };
         [
             (SOUND, sound.to_owned()),

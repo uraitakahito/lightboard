@@ -821,7 +821,7 @@ impl App {
                         cut: self.cut,
                         calm: self.calm,
                         crown: self.settings.crown,
-                        rules: board::rules::Rules::STANDARD,
+                        rules: self.settings.rules,
                         links: self.links.data(),
                         prop: self.model.stand(),
                     };
