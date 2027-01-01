@@ -902,6 +902,7 @@ mod tests {
             turns: &[],
             now: 61 * 60_000,
             flow: None,
+            tints: super::super::rules::Tints::empty(),
         };
         let plan = ruled(&members, &facts, &rules);
         assert_eq!(plan.rises[1], 0.0, "待つ相手では浮かない");

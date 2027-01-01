@@ -3,8 +3,11 @@
 //! - 置き場 [`Slot`] ごとに、項目 [`Item`] を 1 つ選ぶ（[`Rules`]）。選べる項目は置き場ごとに決まっていて（[`Slot::items`]）、
 //!   ほかの項目は受けない（その置き場だけ既定のまま）。既定 [`Rules::STANDARD`] は、ルールを持つ前の決まりそのもの。
 //! - 値をどう段・順・色に直すかは、ここが決める（選ぶ人は「何で変えるか」だけを決める）。直し方は、今居る人の組に依らない:
-//!   並びの在る項目は決まった段（[`step`]）、数は固い区切り、並びの無い項目（model・project・課題）は値の字から決まる色
-//!   （[`PALETTE`]）。だから、ある人の色・形・段・大きさは、ほかの人が来ても去っても替わらない。
+//!   並びの在る項目は決まった段（[`step`]）、数は固い区切り。だから、ある人の形・段・大きさは、ほかの人が来ても去っても
+//!   替わらない。並びの無い項目（model・project・課題）の色だけは、今居る値の組から決める（[`Tints`]。違う値には 8 つまで
+//!   必ず違う色を付ける。色は値の字から決まる [`PALETTE`] の 1 つで、字の順で前の値がもう取った色になる時だけ、次の空いた
+//!   色へずれる。ずれた色が後の値の色に当たれば、その値も続けてずれるので、人が来た・去った時に、字の順で後の値の色が替わる
+//!   ことがある。local-87 の HUMAN の答え）。
 //! - 図の形（組織の層・輪は project・島は課題・線と粒）は替えない。
 use egui::Color32;
 use lightboard_core::board::{Flow, Hop, Member, Pace, Turn};
@@ -202,6 +205,8 @@ pub struct Facts<'a> {
     pub now: i64,
     /// メッセージの流れ（届いていない数を数える。読めていなければ 0）。
     pub flow: Option<&'a Flow>,
+    /// 並びの無い項目の、今居る値の色（[`Tints::of`]）。
+    pub tints: &'a Tints,
 }
 
 impl Facts<'_> {
@@ -211,6 +216,7 @@ impl Facts<'_> {
             turns,
             now: 0,
             flow: None,
+            tints: Tints::empty(),
         }
     }
 }
@@ -222,14 +228,14 @@ pub const AGE_STEPS: [i64; 3] = [60, 180, 360];
 pub const UNDELIVERED_STEPS: [i64; 3] = [1, 3, 5];
 const MINUTE: i64 = 60_000;
 
-/// 並びの無い項目（model・project・課題）の色の組。値の字から 1 つ決まる（別の値が同じ色になりうる）。どれも図の地に対して
-/// 4.5:1 を満たす。
+/// 並びの無い項目（model・project・課題）の色の組。値の字から 1 つ決まり（[`tint`]）、今居るほかの値と同じになる時はずれる
+/// （[`Tints`]）。どれも図の地に対して 4.5:1 を満たし、どの 2 つも色の差が離れる（空の青と青を並べない。試験が CIE76 の差 30 以上を見る）。
 pub const PALETTE: [Color32; 8] = [
     Color32::from_rgb(230, 159, 0),
     Color32::from_rgb(86, 180, 233),
     Color32::from_rgb(0, 178, 130),
     Color32::from_rgb(240, 228, 66),
-    Color32::from_rgb(90, 150, 235),
+    Color32::from_rgb(175, 140, 250),
     Color32::from_rgb(235, 110, 60),
     Color32::from_rgb(220, 140, 190),
     Color32::from_rgb(200, 205, 215),
@@ -312,12 +318,74 @@ fn class(item: Item, member: &Member) -> Option<&str> {
     }
 }
 
-/// 値の字から決まる色（FNV-1a。字が同じなら、いつも同じ色）。
-pub fn tint(value: &str) -> Color32 {
+/// 値の字から決まる、色の組の番号（FNV-1a。字が同じなら、いつも同じ番号）。
+fn slot(value: &str) -> usize {
     let hash = value.bytes().fold(0x811c_9dc5_u32, |hash, byte| {
         (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193)
     });
-    PALETTE[hash as usize % PALETTE.len()]
+    hash as usize % PALETTE.len()
+}
+
+/// 値の字から決まる色（ほかの値を見ない。今居る値の組の中の色は [`Tints::get`]）。
+pub fn tint(value: &str) -> Color32 {
+    PALETTE[slot(value)]
+}
+
+/// 今居るメンバーの、項目 `item` の値（字の順。同じ値は 1 つ）。並びの無い項目（model・project・課題）のほかは空。
+pub fn present(item: Item, members: &[Member]) -> Vec<&str> {
+    let mut values: Vec<&str> = members
+        .iter()
+        .filter_map(|member| class(item, member))
+        .collect();
+    values.sort_unstable();
+    values.dedup();
+    values
+}
+
+/// 並びの無い項目の、今居る値ごとの色。値を字の順に見て、[`tint`] の色を取る。その色を前の値が取っていれば（前の値がずれて
+/// 取った色も）、組の次の空いた色へずれる（8 つまでの値は必ず違う色。組を使い切った後の値は [`tint`] の色のまま）。だから、
+/// 人が来た・去った時に色が替わりうるのは、字の順でその値より後の値だけ。
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Tints(Vec<(String, Color32)>);
+
+/// 値の無い組（[`Tints::empty`]）。
+static EMPTY: Tints = Tints(Vec::new());
+
+impl Tints {
+    /// 値の無い組（どの値も [`tint`] の色）。
+    pub fn empty() -> &'static Tints {
+        &EMPTY
+    }
+
+    /// 今居るメンバー `members` の、項目 `item` の値の組から決める。
+    pub fn of(item: Item, members: &[Member]) -> Tints {
+        let mut taken = [false; PALETTE.len()];
+        let mut used = 0;
+        let mut tints = Vec::new();
+        for value in present(item, members) {
+            let first = slot(value);
+            let slot = if used < PALETTE.len() {
+                let free = (0..PALETTE.len()).map(|step| (first + step) % PALETTE.len());
+                free.into_iter().find(|slot| !taken[*slot]).unwrap_or(first)
+            } else {
+                first
+            };
+            if !taken[slot] {
+                taken[slot] = true;
+                used += 1;
+            }
+            tints.push((value.to_owned(), PALETTE[slot]));
+        }
+        Tints(tints)
+    }
+
+    /// 値 `value` の色（組に無い値は [`tint`] の色）。
+    pub fn get(&self, value: &str) -> Color32 {
+        self.0
+            .iter()
+            .find(|(own, _)| own == value)
+            .map_or_else(|| tint(value), |(_, color)| *color)
+    }
 }
 
 impl Rules {
@@ -353,7 +421,7 @@ impl Rules {
         }
         match step(item, member, facts) {
             Some(level) => RAMP[usize::from(level.min(3))],
-            None => class(item, member).map_or(NONE, tint),
+            None => class(item, member).map_or(NONE, |value| facts.tints.get(value)),
         }
     }
 
@@ -411,6 +479,7 @@ mod tests {
             turns: &[],
             now,
             flow: None,
+            tints: Tints::empty(),
         }
     }
 
@@ -541,7 +610,7 @@ mod tests {
     }
 
     #[test]
-    fn 値の字から決まる色は_ほかの人が居ても居なくても同じで_値が無ければ灰() {
+    fn 組の無い事実では_値の字から決まる色で_役割に依らず_値が無ければ灰() {
         let rules = Rules::STANDARD.with(Slot::Color, Item::Model);
         let mut opus = member("a", "software-engineer");
         opus.model = Some("claude-opus".to_owned());
@@ -559,6 +628,103 @@ mod tests {
         used.sort_unstable();
         used.dedup();
         assert!(used.len() > 4, "{}", used.len());
+    }
+
+    #[test]
+    fn 今居る値は_8_つまで必ず違う色で_ぶつからない値は字から決まる色のまま() {
+        let with = |models: &[&str]| -> Vec<Member> {
+            models
+                .iter()
+                .enumerate()
+                .map(|(n, model)| {
+                    let mut own = member(&format!("m{n}"), "software-engineer");
+                    own.model = Some((*model).to_owned());
+                    own
+                })
+                .collect()
+        };
+        // 共有の画面に居た 3 つ: fable-5-2 と opus-5-5 は字から決まる色が同じ。字の順で後の opus-5-5 がずれる。
+        let (fable, opus, opus6) = ("claude-fable-5-2", "claude-opus-5-5", "claude-opus-5-6");
+        assert_eq!(tint(fable), tint(opus));
+        let tints = Tints::of(Item::Model, &with(&[opus, fable, opus6, fable]));
+        assert_eq!(tints.get(fable), tint(fable));
+        assert_ne!(tints.get(opus), tints.get(fable));
+        assert_eq!(
+            tints.get(opus6),
+            tint(opus6),
+            "ずれた色にも当たらない値は替わらない"
+        );
+        // ぶつかる相手が去れば、字から決まる色に戻る。
+        assert_eq!(
+            Tints::of(Item::Model, &with(&[opus, opus6])).get(opus),
+            tint(opus)
+        );
+        // 8 つまでは必ず違う色で、9 つ目からは字から決まる色。
+        let names: Vec<String> = (0..9).map(|n| format!("model-{n}")).collect();
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
+        let tints = Tints::of(Item::Model, &with(&names[..8]));
+        let mut colors: Vec<[u8; 4]> = names[..8]
+            .iter()
+            .map(|name| tints.get(name).to_array())
+            .collect();
+        colors.sort_unstable();
+        colors.dedup();
+        assert_eq!(colors.len(), 8);
+        let tints = Tints::of(Item::Model, &with(&names));
+        assert_eq!(tints.get(names[8]), tint(names[8]));
+        // 組に無い値と、並びの無い項目でない項目は、字から決まる色と空の組。
+        assert_eq!(tints.get("other"), tint("other"));
+        assert_eq!(&Tints::of(Item::Role, &with(&[opus])), Tints::empty());
+        // 立体の色は、事実の組の色。
+        let members = with(&[opus, fable]);
+        let tints = Tints::of(Item::Model, &members);
+        let facts = Facts {
+            tints: &tints,
+            ..at(0)
+        };
+        let rules = Rules::STANDARD.with(Slot::Color, Item::Model);
+        assert_eq!(rules.color(&members[0], &facts), tints.get(opus));
+        assert_ne!(
+            rules.color(&members[0], &facts),
+            rules.color(&members[1], &facts)
+        );
+    }
+
+    #[test]
+    fn 色の組の_どの_2_つも_cie76_の差が_30_以上() {
+        let lab = |color: Color32| {
+            let part = |value: u8| {
+                let value = f32::from(value) / 255.0;
+                if value <= 0.040_45 {
+                    value / 12.92
+                } else {
+                    ((value + 0.055) / 1.055).powf(2.4)
+                }
+            };
+            let (r, g, b) = (part(color.r()), part(color.g()), part(color.b()));
+            let x = (0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.950_47;
+            let y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+            let z = (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.088_83;
+            let f = |t: f32| {
+                if t > 0.008_856 {
+                    t.cbrt()
+                } else {
+                    7.787 * t + 16.0 / 116.0
+                }
+            };
+            [
+                116.0 * f(y) - 16.0,
+                500.0 * (f(x) - f(y)),
+                200.0 * (f(y) - f(z)),
+            ]
+        };
+        for (n, a) in PALETTE.iter().enumerate() {
+            for b in &PALETTE[n + 1..] {
+                let ([l1, a1, b1], [l2, a2, b2]) = (lab(*a), lab(*b));
+                let apart = ((l1 - l2).powi(2) + (a1 - a2).powi(2) + (b1 - b2).powi(2)).sqrt();
+                assert!(apart >= 30.0, "{a:?} {b:?} {apart}");
+            }
+        }
     }
 
     #[test]

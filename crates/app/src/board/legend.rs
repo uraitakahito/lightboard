@@ -1,10 +1,12 @@
 //! 現況の図の凡例: ルール（[`Rules`]）が既定と違う置き場を、図の隅に 1 行ずつ出す。既定の時は何も出さない。
 //!
 //! 置き場と項目の名（設定の画面も使う）も、ここで字にする。
-use egui::{Align2, Color32, CornerRadius, FontId, Painter, Rect, pos2, vec2};
+use std::sync::Arc;
+
+use egui::{Align2, Color32, CornerRadius, FontId, Galley, Painter, Rect, pos2, vec2};
 use lightboard_core::board::Member;
 
-use super::rules::{Item, RAMP, Rules, Slot, tint};
+use super::rules::{Item, RAMP, Rules, Slot, Tints, present};
 use crate::i18n::{t, t_with};
 use crate::network::describe;
 
@@ -117,25 +119,6 @@ pub struct Line {
     pub values: Vec<(Option<Color32>, String)>,
 }
 
-/// 今居るメンバーの、項目 `item` の値（字の順。同じ値は 1 つ）。
-fn present(item: Item, members: &[Member]) -> Vec<&str> {
-    fn value(item: Item, member: &Member) -> Option<&str> {
-        match item {
-            Item::Model => member.model.as_deref(),
-            Item::Project => member.project.as_deref(),
-            Item::Task => member.task.as_deref(),
-            _ => None,
-        }
-    }
-    let mut values: Vec<&str> = members
-        .iter()
-        .filter_map(|member| value(item, member))
-        .collect();
-    values.sort_unstable();
-    values.dedup();
-    values
-}
-
 /// 凡例の行。既定のルールなら空。
 pub fn lines(rules: &Rules, members: &[Member]) -> Vec<Line> {
     let mut lines: Vec<Line> = rules
@@ -157,12 +140,13 @@ pub fn lines(rules: &Rules, members: &[Member]) -> Vec<Line> {
                 .collect();
             if paint && values.is_empty() {
                 let present = present(item, members);
+                let tints = Tints::of(item, members);
                 let short = |value: &str| match item {
                     Item::Model => describe::model(value).to_owned(),
                     _ => value.to_owned(),
                 };
                 let shown = present.iter().take(MOST);
-                values.extend(shown.map(|value| (Some(tint(value)), short(value))));
+                values.extend(shown.map(|value| (Some(tints.get(value)), short(value))));
                 if present.len() > MOST {
                     let count = present.len() - MOST;
                     let more = t_with("rules-legend-more", [("count", count.into())]);
@@ -181,14 +165,27 @@ pub fn lines(rules: &Rules, members: &[Member]) -> Vec<Line> {
     lines
 }
 
-/// 凡例を、枠 `rect` の左下の隅に描く。描いた四角を返す（何も描かなければ無い）。
-pub fn paint(painter: &Painter, rect: Rect, lines: &[Line]) -> Option<Rect> {
+/// 凡例の 1 行の字: 頭と、その後ろの値（色の見本と字）。
+type Row = (Arc<Galley>, Vec<(Option<Color32>, Arc<Galley>)>);
+
+/// 置いた凡例: 枠の四角と、行ごとの字（[`lay`] が作り、[`paint`] が描く）。
+pub struct Laid {
+    pub frame: Rect,
+    rows: Vec<Row>,
+}
+
+const ROW: f32 = 17.0;
+const GAP: f32 = 10.0;
+const CHIP: f32 = 9.0;
+const PAD: f32 = 8.0;
+
+/// 凡例を、枠 `rect` の左下の隅に置く（描かない。目を収める時に、描く前に凡例の所を知るため）。行が無ければ無い。
+pub fn lay(painter: &Painter, rect: Rect, lines: &[Line]) -> Option<Laid> {
     if lines.is_empty() {
         return None;
     }
     let font = FontId::proportional(12.0);
-    let (row, gap, chip, pad) = (17.0, 10.0, 9.0, 8.0);
-    let laid: Vec<_> = lines
+    let rows: Vec<_> = lines
         .iter()
         .map(|line| {
             let head = painter.layout_no_wrap(line.text.clone(), font.clone(), INK);
@@ -203,40 +200,44 @@ pub fn paint(painter: &Painter, rect: Rect, lines: &[Line]) -> Option<Rect> {
             (head, values)
         })
         .collect();
-    let width = |(head, values): &(std::sync::Arc<egui::Galley>, Vec<_>)| {
+    let width = |(head, values): &Row| {
         let values: f32 = values
             .iter()
-            .map(
-                |(color, text): &(Option<Color32>, std::sync::Arc<egui::Galley>)| {
-                    gap + text.size().x + if color.is_some() { chip + 4.0 } else { 0.0 }
-                },
-            )
+            .map(|(color, text)| {
+                GAP + text.size().x + if color.is_some() { CHIP + 4.0 } else { 0.0 }
+            })
             .sum();
         head.size().x + values
     };
-    let wide = laid.iter().map(width).fold(0.0, f32::max);
-    let size = vec2(wide + 2.0 * pad, row * laid.len() as f32 + 2.0 * pad);
+    let wide = rows.iter().map(width).fold(0.0, f32::max);
+    let size = vec2(wide + 2.0 * PAD, ROW * rows.len() as f32 + 2.0 * PAD);
     let frame = Align2::LEFT_BOTTOM.anchor_size(rect.left_bottom() + vec2(12.0, -12.0), size);
+    Some(Laid { frame, rows })
+}
+
+/// 置いた凡例を描く。描いた四角を返す。
+pub fn paint(painter: &Painter, laid: Laid) -> Rect {
+    let Laid { frame, rows } = laid;
     painter.rect_filled(frame, CornerRadius::same(6), UNDER);
-    for (n, (head, values)) in laid.into_iter().enumerate() {
-        let top = frame.top() + pad + row * n as f32;
-        let mut x = frame.left() + pad;
+    for (n, (head, values)) in rows.into_iter().enumerate() {
+        let top = frame.top() + PAD + ROW * n as f32;
+        let mut x = frame.left() + PAD;
         let wide = head.size().x;
         painter.galley(pos2(x, top), head, INK);
         x += wide;
         for (color, text) in values {
-            x += gap;
+            x += GAP;
             if let Some(color) = color {
-                let square = Rect::from_min_size(pos2(x, top + 3.0), vec2(chip, chip));
+                let square = Rect::from_min_size(pos2(x, top + 3.0), vec2(CHIP, CHIP));
                 painter.rect_filled(square, CornerRadius::same(2), color);
-                x += chip + 4.0;
+                x += CHIP + 4.0;
             }
             let wide = text.size().x;
             painter.galley(pos2(x, top), text, MUTE);
             x += wide;
         }
     }
-    Some(frame)
+    frame
 }
 
 #[cfg(test)]
@@ -289,12 +290,20 @@ mod tests {
         assert_eq!(lines[0].values.len(), 4);
         assert!(lines[0].values.iter().all(|(color, _)| color.is_none()));
         assert_eq!(lines[1].text, "色: model");
-        // 8 つの model のうち 6 つと、「ほか 2」。名は短い形で、色は値の字から決まる色。
+        // 8 つの model のうち 6 つと、「ほか 2」。名は短い形で、色は図と同じ今居る値の組の色（どれも違う色）。
         assert_eq!(lines[1].values.len(), 7);
+        let tints = Tints::of(Item::Model, &members);
         assert_eq!(
             lines[1].values[0],
-            (Some(tint("claude-m0")), "m0".to_owned())
+            (Some(tints.get("claude-m0")), "m0".to_owned())
         );
+        let mut colors: Vec<[u8; 4]> = lines[1].values[..6]
+            .iter()
+            .filter_map(|(color, _)| color.map(|color| color.to_array()))
+            .collect();
+        colors.sort_unstable();
+        colors.dedup();
+        assert_eq!(colors.len(), 6);
         assert_eq!(lines[1].values[6], (None, "ほか 2".to_owned()));
         assert_eq!(lines[2].text, "線・名札・一覧の字は役割の色");
         // 見た目の違いの数だけ並べる: 明るさは 1 つ（明るくなる所）、大きさは 3 つ。

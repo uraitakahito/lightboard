@@ -21,7 +21,7 @@ use super::lists::Lists;
 use super::motes;
 use super::plan::{CLEAR, Hub, Island, MARK, Plan, role, ruled};
 use super::routes::{Run, Shown};
-use super::rules::{Facts, Rules};
+use super::rules::{Facts, Rules, Slot, Tints};
 use super::turns;
 use super::waits;
 use crate::i18n::{lasted, t, t_with, text};
@@ -74,6 +74,8 @@ pub(crate) const BAND_SIDES: usize = 192;
 const BAND_WIDTH: f32 = 4.0;
 /// 全体が入る目の、段の並べの半径（[`super::plan::Hub::reach`]）の外の余り（陣の円の 18 と名札の分）。
 const FIT: f32 = 40.0;
+/// 全体が入る目で、看板のモデルの上の端と、収める枠の上の端の間に空ける幅（点。上の帯に掛けない）。
+const SIGN_ROOM: f32 = 12.0;
 /// 影のずれ（影の半径あたり）。
 const SLANT: f32 = 0.25;
 const LINES: Color32 = Color32::from_rgb(48, 82, 118);
@@ -127,6 +129,8 @@ pub struct Map {
     crown: Crown,
     /// 置き場ごとのルール（設定）。替わったら、その場で置き直す（[`Self::rule`]）。
     rules: Rules,
+    /// 今居るメンバーの、色の項目の値ごとの色（メンバーかルールが替わる時に決め直す）。
+    tints: Tints,
     /// 描いた道の跡の、画面の上の点（押して選ぶため。道の id ごと）。
     trail_hits: Vec<(String, Vec<Pos2>)>,
     /// 目を収める枠の、描く枠の内での余り（左上と右下）。板をたたむ・開くと替わるので、目と同じ速さで寄せる。描く枠に対する
@@ -182,6 +186,7 @@ impl Map {
     /// いる時間や届いていない数で置く時に使う。
     pub fn renew_at(&mut self, members: &[Member], mut news: Vec<Hop>, facts: &Facts<'_>) {
         self.members = members.into();
+        self.tints = Tints::of(self.rules.get(Slot::Color), members);
         self.plan = ruled(members, facts, &self.rules);
         self.spots
             .retain(|id, _| members.iter().any(|member| member.id == *id));
@@ -207,8 +212,9 @@ impl Map {
         }
         self.rules = rules;
         let members = Arc::clone(&self.members);
+        self.tints = Tints::of(rules.get(Slot::Color), &members);
         let turns: Vec<_> = turns::all(board).collect();
-        self.plan = ruled(&members, &facts(board, &turns), &rules);
+        self.plan = ruled(&members, &facts(board, &turns, &self.tints), &rules);
     }
 
     /// 描く。`cover` は、図の上に浮かべた板（在れば、ホイールで寄る）。
@@ -252,18 +258,32 @@ impl Map {
         }
         self.sky = board.ci.is_some();
         self.stand = !matches!(lists.prop, super::prop::Stand::None);
+        let painter = ui.painter_at(rect);
+        // 凡例（ルールが既定と違う時だけ）。左の板を除いた枠の左下に置く（板の下に隠れず、板をたたんでも滑らない）。
+        // 目は、板と同じに凡例の下からもメンバーを出し、矢・名札・札・注も凡例を避け、凡例の上では図の物を拾わない（ホイールで
+        // 寄るのは、板の上でなければ、凡例の上でもよい）。
+        let bounds = cover.map_or(rect, |cover| cover.narrow);
+        let legend = legend::lay(&painter, bounds, &legend::lines(&self.rules, members));
+        let cards = rects;
+        let with_legend: Vec<Rect>;
+        let rects = match &legend {
+            Some(laid) => {
+                with_legend = rects.iter().copied().chain([laid.frame]).collect();
+                &with_legend[..]
+            }
+            None => rects,
+        };
         self.look(
             ui,
             &response,
             [rect, lens],
-            rects,
+            [cards, rects],
             dt,
             calm,
             cover.is_some(),
         );
         let Some(camera) = self.camera else { return };
         let view = camera.view_in(rect, lens);
-        let painter = ui.painter_at(rect);
         painter.rect_filled(rect, 0.0, GROUND);
         lists.trails.start(time, calm);
         self.still = hushed(calm, lists.trails);
@@ -279,7 +299,9 @@ impl Map {
             .as_ref()
             .and_then(|_| super::prop::screen(&view, &self.plan));
         let turns: Vec<_> = turns::all(board).collect();
-        let facts = facts(board, &turns);
+        // 道を描く間に self を書き換えるので、色の組は写して持つ（数は今居る値の数だけ）。
+        let tints = self.tints.clone();
+        let facts = facts(board, &turns, &tints);
         let shown = flow.map(|flow| lists.trails.shown(flow));
         if let Some(shown) = &shown {
             self.trails(
@@ -302,19 +324,7 @@ impl Map {
         #[cfg(not(target_arch = "wasm32"))]
         drop(Arc::new(scene));
         words(&painter, lens, board, members.is_empty());
-        // 凡例（ルールが既定と違う時だけ）。左の板を除いた枠の左下に置く（板の下に隠れず、板をたたんでも滑らない）。
-        // 矢・名札・札・注は、板と同じに凡例も避け、凡例の上では図の物を拾わない。
-        let bounds = cover.map_or(rect, |cover| cover.narrow);
-        let legend = legend::lines(&self.rules, members);
-        let legend = legend::paint(&painter, bounds, &legend);
-        let with_legend: Vec<Rect>;
-        let rects = match legend {
-            Some(frame) => {
-                with_legend = rects.iter().copied().chain([frame]).collect();
-                &with_legend[..]
-            }
-            None => rects,
-        };
+        let legend = legend.map(|laid| legend::paint(&painter, laid));
         self.arrows(&painter, &view, board, rects);
         let plinth = self.plinth(members, board);
         let tags = self.tags(members, flow, board, now);
@@ -489,20 +499,20 @@ impl Map {
     }
 
     /// 目を動かす（引くと回り、ホイールで寄る）。触っていなければ、全体が入る所へ寄せる。`rect` は描く枠、`lens` は収める枠、
-    /// `rects` は図の上の板。
+    /// `rects` は図の上の板（その上ではホイールで寄らない）、`avoid` は全体が入る目がメンバーを出す四角（板と凡例）。
     #[allow(clippy::too_many_arguments)]
     fn look(
         &mut self,
         ui: &Ui,
         response: &egui::Response,
         [rect, lens]: [Rect; 2],
-        rects: &[Rect],
+        [rects, avoid]: [&[Rect]; 2],
         dt: f32,
         calm: bool,
         wheel: bool,
     ) {
         let whole = self.fitted(lens.width() / lens.height().max(1.0));
-        let (whole, _) = self.uncover(whole, [rect, lens], rects, 6);
+        let (whole, _) = self.uncover(whole, [rect, lens], avoid, 6);
         let camera = self.camera.get_or_insert(whole);
         if response.dragged() {
             let shift = ui.input(|input| input.modifiers.shift);
@@ -530,7 +540,8 @@ impl Map {
         }
     }
 
-    /// 全体が入る目 `camera` で、メンバーが板の下に入るなら、出るまで少しずつ引く（`tries` 回まで）。板の下から出せたかも返す。
+    /// 全体が入る目 `camera` で、メンバーが板（凡例も）の下に入るか、看板のモデルが収める枠の上の端から [`SIGN_ROOM`] の内に
+    /// 掛かるなら、出るまで少しずつ引く（`tries` 回まで）。出せたかも返す。
     fn uncover(
         &self,
         mut camera: Camera,
@@ -550,8 +561,13 @@ impl Map {
         let under = |camera: &Camera| {
             let view = camera.view_in(rect, lens);
             let mut spots = points.iter().filter_map(|at| view.place(*at));
+            // 看板のモデルは、画面で延ばした大きさ（24 点の下限）でも、収める枠の上の端から離す（上の帯に掛けない）。
+            let sign = self.stand.then(|| super::prop::screen(&view, &self.plan));
+            let high = sign
+                .flatten()
+                .is_some_and(|sign| sign.top() < lens.top() + SIGN_ROOM);
             // 点のまわりの輪と名札の分も、板から離す。
-            spots.any(|at| rects.iter().any(|card| card.expand(36.0).contains(at)))
+            high || spots.any(|at| rects.iter().any(|card| card.expand(36.0).contains(at)))
         };
         for _ in 0..tries {
             if !under(&camera) {
@@ -620,7 +636,7 @@ impl Map {
     fn scene(&self, members: &[Member], board: &Board, time: f64) -> Scene {
         let mut scene = Scene::default();
         let turns: Vec<_> = turns::all(board).collect();
-        let facts = facts(board, &turns);
+        let facts = facts(board, &turns, &self.tints);
         self.ground(&mut scene, members);
         self.crowns(&mut scene, members, board, time);
         self.motes(&mut scene, board);
@@ -735,7 +751,8 @@ impl Map {
         let color = crate::theme::colors(ui).warn;
         let galley = super::github::note_galley(painter, &text, color, bounds.width());
         let size = galley.size() + 2.0 * super::github::NOTE_PAD;
-        let rect = super::prop::note_rect(view, &self.plan, size, bounds, avoid);
+        let empty = matches!(stand, super::prop::Stand::Unread(_));
+        let rect = super::prop::note_rect(view, &self.plan, size, bounds, avoid, empty);
         super::github::paint_note(painter, rect, galley, color);
         let full = std::iter::once(text.clone()).chain(detail);
         let full = full.collect::<Vec<_>>().join("\n");
@@ -2175,11 +2192,12 @@ fn held_by(holder: Holder) -> Color32 {
 }
 
 /// 値を引く時の事実（今の答えから）。
-fn facts<'a>(board: &'a Board, turns: &'a [&'a Turn]) -> Facts<'a> {
+fn facts<'a>(board: &'a Board, turns: &'a [&'a Turn], tints: &'a Tints) -> Facts<'a> {
     Facts {
         turns,
         now: board.now,
         flow: board.messages.ready(),
+        tints,
     }
 }
 
@@ -2297,7 +2315,7 @@ mod tests {
             old: false,
         };
         let turns = [];
-        let facts = facts(&board, &turns);
+        let facts = facts(&board, &turns, Tints::empty());
         let mut map = Map::default();
         map.renew(&members, Vec::new(), &[]);
         let role = Role::SoftwareEngineer.color();
@@ -2974,10 +2992,20 @@ mod tests {
             map.sky = false;
             map.stand = true;
             for size in [vec2(1600.0, 900.0), vec2(800.0, 700.0)] {
-                let view = view_of(&map, size);
+                // 最初の目は、全体が入る目を、板の下と看板のモデルの上の余白から引いた物（Map::look と同じ）。
+                let rect = Rect::from_min_size(pos2(0.0, 0.0), size);
+                let fitted = map.fitted(rect.aspect_ratio());
+                let (camera, clear) = map.uncover(fitted, [rect, rect], &[], 6);
+                assert!(clear, "{teams}");
+                let view = camera.view_in(rect, rect);
                 let shown = super::super::prop::screen(&view, &map.plan).unwrap();
                 assert!(
                     view.rect.expand(1.0).contains_rect(shown),
+                    "{teams}: {shown:?}"
+                );
+                // 看板のモデル（延ばした大きさ）の上の端は、枠の上の端から離す（上の帯に掛けない）。
+                assert!(
+                    shown.top() >= rect.top() + SIGN_ROOM - 0.5,
                     "{teams}: {shown:?}"
                 );
                 // 画面で下限（24 点）を割らない。
@@ -2987,12 +3015,14 @@ mod tests {
                 );
                 // 札は、看板のモデルに重ねない。
                 let size = vec2(320.0, 40.0);
-                let note = super::super::prop::note_rect(&view, &map.plan, size, view.rect, &[]);
+                let note =
+                    super::super::prop::note_rect(&view, &map.plan, size, view.rect, &[], false);
                 assert!(!note.intersects(shown), "{teams}: {note:?} {shown:?}");
                 // 上に余地の在る枠なら上に出し、看板のモデルの下の端より下（台座の柱の頭・星・塊）へ出さない
                 // （review-2 の指摘 2。全体が入る目では看板のモデルが枠の上の端に来るので、その時だけ下へ移る）。
                 let roomy = view.rect.with_min_y(view.rect.top() - 200.0);
-                let lifted = super::super::prop::note_rect(&view, &map.plan, size, roomy, &[]);
+                let lifted =
+                    super::super::prop::note_rect(&view, &map.plan, size, roomy, &[], false);
                 assert!(
                     lifted.bottom() <= shown.top(),
                     "{teams}: {lifted:?} {shown:?}"
@@ -3002,7 +3032,8 @@ mod tests {
                     pos2(shown.left(), shown.top() - 60.0),
                     pos2(shown.right(), shown.top() - 1.0),
                 );
-                let blocked = super::super::prop::note_rect(&view, &map.plan, size, roomy, &[tag]);
+                let blocked =
+                    super::super::prop::note_rect(&view, &map.plan, size, roomy, &[tag], false);
                 assert!(
                     !blocked.intersects(tag) && !blocked.intersects(shown),
                     "{teams}: {blocked:?} {shown:?}"
@@ -3011,6 +3042,21 @@ mod tests {
                     blocked.bottom() <= shown.bottom() + 0.5,
                     "{teams}: {blocked:?} {shown:?}"
                 );
+                // 読めず描かない時は、全体が入る最初の目でも、描かない看板のモデルの所に置き、下の端より下へ出さない
+                // （描かないモデルの所は空いているため）。名札が塞げば、今までの順に戻る。
+                let one_line = vec2(320.0, 20.0);
+                let empty =
+                    super::super::prop::note_rect(&view, &map.plan, one_line, view.rect, &[], true);
+                assert!(
+                    empty.x_range().contains(shown.center().x)
+                        && empty.intersects(shown)
+                        && empty.bottom() <= shown.bottom() + 0.5,
+                    "{teams}: {empty:?} {shown:?}"
+                );
+                let over = shown.expand(4.0);
+                let moved =
+                    super::super::prop::note_rect(&view, &map.plan, one_line, roomy, &[over], true);
+                assert!(!moved.intersects(over), "{teams}: {moved:?} {shown:?}");
             }
         }
     }
@@ -3033,6 +3079,13 @@ mod tests {
             let view = camera.view(rect);
             let shown = super::super::prop::screen(&view, &map.plan).unwrap();
             assert!(shown.width() >= 24.0 - 0.01, "{distance}: {shown:?}");
+            // 延ばしても、下の端（台座の release の柱の頭と星の上）は動かさず、上へ延ばす（遠い目で柱の頭と星を隠さない）。
+            let ([_, y, _], size) = super::super::prop::sized(&view, &map.plan).unwrap();
+            let bottom = at[1] - super::super::prop::SIZE / 2.0;
+            assert!(
+                (y - size / 2.0 - bottom).abs() < 1e-3,
+                "{distance}: {y} {size}"
+            );
         }
     }
 
