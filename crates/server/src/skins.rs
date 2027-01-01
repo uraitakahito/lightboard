@@ -6,7 +6,7 @@
 //!
 //! 守り: folder の名は英小文字・数字・`-` だけ（[`name_ok`]）で、`standard` は標準の名に取っておく。スキンは [`MOST`] 個まで、
 //! `skin.json` は [`JSON_LIMIT`] まで、モデルは 1 つ [`model::MODEL_LIMIT`]・合わせて [`TOTAL_LIMIT`] まで。symlink は folder も
-//! file も読まない。`sign` は、その folder の直下の `.glb` の名だけ（`/`・`..` を断る）。読めないスキンは、訳を添えて一覧に
+//! file も読まない。直下の普通の file（README など）は、記録に出さずに飛ばす。`sign` は、その folder の直下の `.glb` の名だけ（`/`・`..` を断る）。読めないスキンは、訳を添えて一覧に
 //! 並べる（ほかのスキンは使える）。server が見るのは形と大きさと置き場所までで、名（役割・形・置き場・項目）と色は画面が見る。
 use std::collections::HashMap;
 use std::path::Path;
@@ -127,12 +127,17 @@ pub async fn load(dir: &Path) -> std::io::Result<Skins> {
     let mut total = 0;
     for name in names {
         let path = dir.join(&name);
-        let folder = tokio::fs::symlink_metadata(&path).await;
-        let folder = folder.is_ok_and(|meta| meta.is_dir());
+        let meta = tokio::fs::symlink_metadata(&path).await;
+        // 普通の file（folder の README など）はスキンでないと分かるので、記録に出さずに飛ばす（起きるたびに警告を出さない）。
+        if meta.as_ref().is_ok_and(std::fs::Metadata::is_file) {
+            tracing::debug!("skins: {}: 読まない（普通の file）", path.display());
+            continue;
+        }
+        let folder = meta.is_ok_and(|meta| meta.is_dir());
         let id = name.to_str().filter(|name| folder && name_ok(name));
         let Some(id) = id else {
             tracing::warn!(
-                "skins: {}: 読まない（folder でないか、名が英小文字・数字・- の 32 字までの形でない）",
+                "skins: {}: 読まない（symlink か、名が英小文字・数字・- の 32 字までの形でない）",
                 path.display()
             );
             continue;

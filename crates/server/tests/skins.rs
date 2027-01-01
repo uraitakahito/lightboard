@@ -196,6 +196,43 @@ async fn 名の形に合わない物と_folder_でない物は_一覧に出さ�
     assert_eq!(read(listing.listing()), [("ok", None)]);
 }
 
+/// 記録の字を集める書き手（試験の間だけ、既定の記録の先にする）。
+#[derive(Clone, Default)]
+struct Log(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+
+impl std::io::Write for Log {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn 普通の_file_は_記録に出さずに飛ばし_名の形に合わない_folder_は_記録に_1_行() {
+    let dir = folder("quiet");
+    skin(&dir, "ok", "{}");
+    skin(&dir, "Upper", "{}");
+    std::fs::write(dir.join("README.md"), "# skins").unwrap();
+    let log = Log::default();
+    let writer = log.clone();
+    let subscriber = tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::INFO)
+        .with_ansi(false)
+        .with_writer(move || writer.clone())
+        .finish();
+    let listing = {
+        let _guard = tracing::subscriber::set_default(subscriber);
+        load(&dir).await.unwrap()
+    };
+    assert_eq!(read(listing.listing()), [("ok", None)]);
+    let text = String::from_utf8(log.0.lock().unwrap().clone()).unwrap();
+    assert!(!text.contains("README.md"), "{text}");
+    assert_eq!(text.matches("Upper").count(), 1, "{text}");
+}
+
 #[cfg(unix)]
 #[tokio::test]
 async fn symlink_は_folder_も_file_も読まない() {
