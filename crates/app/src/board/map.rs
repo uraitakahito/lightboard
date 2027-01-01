@@ -127,7 +127,6 @@ pub struct Map {
     crown: Crown,
     /// 置き場ごとのルール（設定）。替わったら、その場で置き直す（[`Self::rule`]）。
     rules: Rules,
-    /// メンバーの id ごとの、今の立体の色（[`Rules::color`]。飛ぶメッセージと道も、この色。描くたびに引き直す）。
     /// 描いた道の跡の、画面の上の点（押して選ぶため。道の id ごと）。
     trail_hits: Vec<(String, Vec<Pos2>)>,
     /// 目を収める枠の、描く枠の内での余り（左上と右下）。板をたたむ・開くと替わるので、目と同じ速さで寄せる。描く枠に対する
@@ -303,10 +302,13 @@ impl Map {
         #[cfg(not(target_arch = "wasm32"))]
         drop(Arc::new(scene));
         words(&painter, lens, board, members.is_empty());
-        // 凡例（ルールが既定と違う時だけ）。矢・名札・札は、板と同じに凡例も避ける。
+        // 凡例（ルールが既定と違う時だけ）。左の板を除いた枠の左下に置く（板の下に隠れず、板をたたんでも滑らない）。
+        // 矢・名札・札・注は、板と同じに凡例も避け、凡例の上では図の物を拾わない。
+        let bounds = cover.map_or(rect, |cover| cover.narrow);
         let legend = legend::lines(&self.rules, members);
+        let legend = legend::paint(&painter, bounds, &legend);
         let with_legend: Vec<Rect>;
-        let rects = match legend::paint(&painter, lens, &legend) {
+        let rects = match legend {
             Some(frame) => {
                 with_legend = rects.iter().copied().chain([frame]).collect();
                 &with_legend[..]
@@ -327,10 +329,10 @@ impl Map {
             .iter()
             .chain(&tier_names)
             .chain(&sign)
+            .chain(&legend)
             .copied()
             .collect();
         // CI を読めない・止まった時の 1 行。名札・段の名・看板のモデルを避けて置き、台座の札がそれを避ける（t-kjxc）。
-        let bounds = cover.map_or(rect, |cover| cover.narrow);
         if let Some(note) = self.ci_note(ui, &painter, &view, board, &plinth, bounds, sign, &named)
         {
             named.push(note);
@@ -354,6 +356,8 @@ impl Map {
         // 線の札の上では、図の物を拾わない（札のボタンが受ける）。
         let on_card = under.is_some_and(|at| on_card(at, self.card_rect, self.card_lead));
         let under = under.filter(|_| !on_card);
+        // 凡例の上でも拾わない（字を読もうとして押した人を、下の物の頁へ飛ばさない）。
+        let under = under.filter(|at| legend.is_none_or(|frame| !frame.contains(*at)));
         let hit = under.and_then(|at| self.hit(&view, members, at));
         let hit = hit.filter(|_| !on_tag).map(|n| &members[n]);
         if response.secondary_clicked() {

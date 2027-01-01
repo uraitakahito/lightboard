@@ -93,6 +93,23 @@ pub fn steps(item: Item) -> Vec<String> {
     }
 }
 
+/// 凡例に並べる値の名: 置き場 `slot` が見た目を分ける数だけ（並べた名の数と、見た目の違いの数を合わせる）。
+fn names(slot: Slot, item: Item) -> Vec<String> {
+    match (slot, item) {
+        // 明るさは 2 つ（段 1 からが明るい）。
+        (Slot::Glow, Item::Waiting) => vec![t("rules-legend-bright-waiting")],
+        (Slot::Glow, Item::Still) => vec![t("rules-legend-bright-still")],
+        (Slot::Glow, Item::Undelivered) => vec![t("rules-legend-bright-undelivered")],
+        // 大きさは 3 つ（high と、その上は同じ）。
+        (Slot::Size, Item::Effort) => vec![
+            t("rules-step-effort-0"),
+            t("rules-step-effort-1"),
+            t("rules-legend-size-effort-top"),
+        ],
+        _ => steps(item),
+    }
+}
+
 /// 凡例の 1 行: 「置き場: 項目」と、その後ろに並べる値（色の見本が在れば、字の前に四角で出す）。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Line {
@@ -133,7 +150,7 @@ pub fn lines(rules: &Rules, members: &[Member]) -> Vec<Line> {
                 ],
             );
             let paint = slot == Slot::Color;
-            let mut values: Vec<(Option<Color32>, String)> = steps(item)
+            let mut values: Vec<(Option<Color32>, String)> = names(slot, item)
                 .into_iter()
                 .enumerate()
                 .map(|(n, name)| (paint.then(|| RAMP[n.min(RAMP.len() - 1)]), name))
@@ -280,6 +297,16 @@ mod tests {
         );
         assert_eq!(lines[1].values[6], (None, "ほか 2".to_owned()));
         assert_eq!(lines[2].text, "線・名札・一覧の字は役割の色");
+        // 見た目の違いの数だけ並べる: 明るさは 1 つ（明るくなる所）、大きさは 3 つ。
+        let few = Rules::STANDARD
+            .with(Slot::Glow, Item::Still)
+            .with(Slot::Size, Item::Effort);
+        let few = super::lines(&few, &members);
+        let texts = |line: &Line| -> Vec<String> {
+            line.values.iter().map(|(_, name)| name.clone()).collect()
+        };
+        assert_eq!(texts(&few[0]), ["low まで", "medium", "high から"]);
+        assert_eq!(texts(&few[1]), ["10 分から明るい"]);
         // 並びの在る項目を色に置くと、段の色を低い段から。
         let stepped = super::lines(&Rules::STANDARD.with(Slot::Color, Item::Pace), &members);
         let colors: Vec<_> = stepped[0].values.iter().map(|(color, _)| *color).collect();
