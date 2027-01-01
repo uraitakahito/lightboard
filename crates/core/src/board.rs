@@ -33,6 +33,12 @@ const DONE: usize = 60;
 /// 1 時間（ミリ秒）。
 const HOUR_MS: i64 = 60 * 60 * 1000;
 
+/// 現況の GitHub の台座に渡す長さ（時間）の候補（`GET /api/board?hours=` と、設定の画面の「並べる repo」「灰にする」）。
+/// 上限は、仕事の記録を読む長さ（1 日）。
+pub const HOURS: [i64; 5] = [1, 3, 6, 12, 24];
+/// [`HOURS`] の既定。
+pub const DEFAULT_HOURS: i64 = 3;
+
 /// TPM の宛先の名と、役割の名。
 const TPM: &str = "tpm";
 /// Director（組織の上の TPM 側の行）の役割の名。
@@ -337,6 +343,10 @@ pub struct Done {
     /// project ごと・種類ごとの、1 時間ごとの数（`recent` は 60 件までなので、1 日分の粒はこれで描く）。切る前の全部の行から
     /// 数える。`incident` と、project の分からない行は入れない。
     pub tally: Vec<Tally>,
+    /// 台座の長さ（[`Source::merges_since`] から今まで）の `merged` の行（新しい順）。`recent` と違い切らない（台座の絞りと
+    /// merge の返りに使う。`recent` の 60 件は、1 時間ほどで種類の混ざった行に埋まる）。前の版の server の答えには無い。
+    #[serde(default)]
+    pub merges: Vec<Work>,
 }
 
 /// 片付いた物の、project と種類ごとの数。
@@ -381,6 +391,8 @@ pub struct Source {
     pub pages: Section<Shelf>,
     pub ci: Option<Section<Ci>>,
     pub work: Section<(Vec<Work>, bool)>,
+    /// この時刻より後の `merged` の行を、切らずに [`Done::merges`] に入れる。
+    pub merges_since: i64,
     /// 組織の段の設定。
     pub org: Org,
 }
@@ -416,7 +428,9 @@ pub fn build(source: Source) -> Board {
         members,
         pages: source.pages,
         ci: source.ci,
-        work: source.work.map(|(work, cut)| done(work, cut, source.now)),
+        work: source
+            .work
+            .map(|(work, cut)| done(work, cut, source.now, source.merges_since)),
     }
 }
 
@@ -769,13 +783,18 @@ fn other_tpm(people: &People, project: &str, to: &str, to_project: Option<&str>)
     to_project.and_then(|p| people.find(p, TPM))
 }
 
-fn done(mut work: Vec<Work>, cut: bool, now: i64) -> Done {
+fn done(mut work: Vec<Work>, cut: bool, now: i64, merges_since: i64) -> Done {
     let count = |kind: &str| work.iter().filter(|row| row.kind == kind).count();
     let (merged, done) = (count("merged"), count("done"));
     let (reviews, incidents) = (count("review"), count("incident"));
     work.retain(|row| row.kind != "incident");
     let tally = tally(&work, now);
     work.sort_by(|a, b| (b.at, &b.id).cmp(&(a.at, &a.id)));
+    let merges = work
+        .iter()
+        .filter(|row| row.kind == "merged" && row.at > merges_since)
+        .cloned()
+        .collect();
     work.truncate(DONE);
     Done {
         merged,
@@ -785,6 +804,7 @@ fn done(mut work: Vec<Work>, cut: bool, now: i64) -> Done {
         cut,
         recent: work,
         tally,
+        merges,
     }
 }
 

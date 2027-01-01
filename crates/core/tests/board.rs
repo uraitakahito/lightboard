@@ -105,6 +105,7 @@ fn source(rows: Vec<Row>, recent: Vec<Message>, undelivered: Vec<Message>) -> So
         pages: Section::Ready(Shelf::default()),
         ci: None,
         work: Section::Ready((Vec::new(), false)),
+        merges_since: 0,
         org: Org::default(),
     }
 }
@@ -421,6 +422,7 @@ fn セッションを読めなくても_流れは出す() {
         pages: Section::Failed(why.clone()),
         ci: None,
         work: Section::Failed(why),
+        merges_since: 0,
         org: Org::default(),
     });
     assert!(board.members.failed().is_some());
@@ -450,6 +452,7 @@ fn 片付いた物は_種類ごとに数え_思わぬ出来事は並べない() 
         pages: Section::Failed(Text::new("upstream-slow")),
         ci: None,
         work: Section::Ready((all, false)),
+        merges_since: 0,
         org: Org::default(),
     });
     let done = board.work.ready().unwrap();
@@ -488,6 +491,7 @@ fn 片付いた物は_project_と種類ごとに_1_時間ごとに数え_60_件�
         pages: Section::Failed(Text::new("upstream-slow")),
         ci: None,
         work: Section::Ready((all, false)),
+        merges_since: 0,
         org: Org::default(),
     });
     let done = board.work.ready().unwrap();
@@ -1190,4 +1194,34 @@ fn ci_の_run_と照らす名は_課題の_key_を先に_外へ書く名は先�
             pair("EXAMPLE-1", "local-2"),
         ]
     );
+}
+
+#[test]
+fn 台座の_merge_は_長さの内の_merged_だけを_60_件で切らずに新しい順に渡す() {
+    const HOUR: i64 = 60 * 60 * 1000;
+    let now = 100 * HOUR;
+    let work = |n: usize, kind: &str, ago: i64| Work {
+        id: format!("w{n}"),
+        kind: kind.to_owned(),
+        at: now - ago,
+        ..Work::default()
+    };
+    // 新しい方の 70 件は review（recent の 60 件を埋める）。merge はその後ろの 2 時間前と、長さの外の 7 時間前。
+    let mut all: Vec<Work> = (0..70).map(|n| work(n, "review", 10)).collect();
+    all.push(work(70, "merged", 2 * HOUR));
+    all.push(work(71, "merged", HOUR));
+    all.push(work(72, "merged", 7 * HOUR));
+    all.push(work(73, "done", HOUR));
+    let board = build(Source {
+        work: Section::Ready((all, false)),
+        now,
+        merges_since: now - 6 * HOUR,
+        ..source(Vec::new(), Vec::new(), Vec::new())
+    });
+    let done = board.work.ready().unwrap();
+    assert_eq!(done.recent.len(), 60);
+    assert!(done.recent.iter().all(|w| w.kind == "review"));
+    let ids: Vec<&str> = done.merges.iter().map(|w| w.id.as_str()).collect();
+    assert_eq!(ids, ["w71", "w70"]);
+    assert_eq!(done.merged, 3);
 }

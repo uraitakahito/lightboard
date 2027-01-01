@@ -280,11 +280,104 @@ async fn 仕事の記録の続きが_足して遅くても_ほかの節は返す
 }
 
 #[tokio::test]
-async fn 引数は受けない() {
+async fn 知らない引数と_候補に無い_hours_は_400() {
     let app = app(NOWHERE, NOWHERE, NOWHERE_TOO);
     let (status, headers, body) = send(&app, get("/api/board?project=p")).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     problem(&headers, &body, "ValidationException");
+    for path in [
+        "/api/board?hours=0",
+        "/api/board?hours=2",
+        "/api/board?hours=25",
+        "/api/board?hours=x",
+    ] {
+        let (status, headers, body) = send(&app, get(path)).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{path}");
+        let known = ["1", "3", "6", "12", "24"];
+        let why = Text::new("params-hours").with("name", "hours");
+        assert_eq!(
+            problem(&headers, &body, "ValidationException").why,
+            why.with("known", known.as_slice()),
+            "{path}"
+        );
+    }
+}
+
+/// 終わった試み 1 つ（`start` 分前に始まり、その 10 分後に終わった）。
+fn attempt(
+    run: i64,
+    workflow: &str,
+    event: &str,
+    branch: &str,
+    conclusion: &str,
+    start: i64,
+) -> Value {
+    json!({
+        "repo": "octo/hello", "runId": run, "attempt": 1, "runNumber": run,
+        "workflow": format!(".github/workflows/{workflow}.yml"), "event": event, "branch": branch,
+        "status": "completed", "conclusion": conclusion,
+        "url": format!("https://github.com/octo/hello/actions/runs/{run}"),
+        "startedAt": ago(start), "endedAt": ago(start - 10), "hitTimeLimit": false, "jobsKnown": true,
+        "seenAt": ago(start - 10), "waiting": [], "running": [{"start": ago(start), "end": ago(start - 10)}],
+    })
+}
+
+/// `attempts` の試みを返す actions-stopwatch。
+fn stopwatch(attempts: Vec<Value>) -> Router {
+    let collector = json!({"state": "running", "since": ago(48 * 60), "repos": []});
+    let repos = json!({"repos": [{"name": "octo/hello", "recordedSince": ago(48 * 60)}]});
+    let timelines = json!({ "timelines": attempts });
+    Router::new()
+        .route(
+            "/api/collector",
+            on_get(move || async move { common::json(StatusCode::OK, &collector.to_string()) }),
+        )
+        .route(
+            "/api/repos",
+            on_get(move || async move { common::json(StatusCode::OK, &repos.to_string()) }),
+        )
+        .route(
+            "/api/run-timelines",
+            on_get(move || async move { common::json(StatusCode::OK, &timelines.to_string()) }),
+        )
+}
+
+#[tokio::test]
+async fn hours_の長さだけ_ci_を聞き_merged_を切らずに渡し_試みの区間は空にする() {
+    let castlist = Fake::start(castlist(work_route(None))).await;
+    let stopwatch = Fake::start(stopwatch(vec![attempt(
+        7, "ci", "push", "main", "success", 30,
+    )]))
+    .await;
+    let app = lightboard::app(&settings_with(&[
+        ("LIGHTBOARD_CASTLIST_URL", &castlist.url()),
+        ("LIGHTBOARD_MESSAGE_RECORDS_URL", NOWHERE),
+        ("LIGHTBOARD_ARTIFACT_SHELF_URL", NOWHERE_TOO),
+        ("LIGHTBOARD_ACTIONS_STOPWATCH_URL", &stopwatch.url()),
+    ]));
+    let hours_of = |query: &[(String, String)]| {
+        let time = |name: &str| OffsetDateTime::parse(one(query, name).unwrap(), &Rfc3339).unwrap();
+        (time("to") - time("from")).whole_minutes()
+    };
+    // 無ければ 3 時間。仕事の記録の merged は、20 時間前の w-1 を入れず、9 分前の w-2 だけ。
+    let board: Board = read(&app, "/api/board").await;
+    let asked = asked(&stopwatch, "/api/run-timelines");
+    assert_eq!(hours_of(&asked[0]), 3 * 60);
+    let done = board.work.ready().unwrap();
+    let ids: Vec<&str> = done.merges.iter().map(|w| w.id.as_str()).collect();
+    assert_eq!(ids, ["w-2"]);
+    let ci = board.ci.as_ref().unwrap().ready().unwrap();
+    assert_eq!(ci.attempts.len(), 1);
+    assert!(ci.attempts[0].running.is_empty() && ci.attempts[0].waiting.is_empty());
+
+    // 24 時間なら、20 時間前の w-1 も入る（片付いた物の数と recent は、長さに依らない）。
+    let board: Board = read(&app, "/api/board?hours=24").await;
+    let asked = common::castlist::asked(&stopwatch, "/api/run-timelines");
+    assert_eq!(hours_of(asked.last().unwrap()), 24 * 60);
+    let done = board.work.ready().unwrap();
+    let ids: Vec<&str> = done.merges.iter().map(|w| w.id.as_str()).collect();
+    assert_eq!(ids, ["w-2", "w-1"]);
+    assert_eq!((done.merged, done.recent.len()), (2, 3));
 }
 
 #[tokio::test]
@@ -310,4 +403,65 @@ async fn 組織の段の設定は_現況のメンバーの段まで届く() {
     };
     assert_eq!(tiers(Some("garden")).await, [Some(Tier::Director), None]);
     assert_eq!(tiers(None).await, [None, None]);
+}
+
+#[tokio::test]
+async fn ci_の試みは_台座が読む物だけを_workflow_ごとに残す() {
+    let castlist = Fake::start(castlist(work_route(None))).await;
+    let attempts = vec![
+        // ci.yml: push の 1・2 は、後の PR の 6 に替わる（塊の色は event を分けない）。
+        attempt(1, "ci", "push", "main", "success", 100),
+        attempt(2, "ci", "push", "main", "failure", 80),
+        // docs.yml は別の workflow なので残る。いちばん新しい取り消しと、その前の数える物の両方を残す。
+        attempt(3, "docs", "push", "main", "success", 70),
+        attempt(4, "docs", "push", "main", "cancelled", 60),
+        // 課題の PR: Key と workflow ごとに、いちばん新しい物。
+        attempt(5, "ci", "pull_request", "app-1/impl", "failure", 50),
+        attempt(6, "ci", "pull_request", "app-1/impl", "success", 40),
+        // release の tag: tag と workflow ごとに。
+        attempt(7, "release", "push", "v1.2.0", "success", 30),
+    ];
+    let stopwatch = Fake::start(stopwatch(attempts)).await;
+    let app = lightboard::app(&settings_with(&[
+        ("LIGHTBOARD_CASTLIST_URL", &castlist.url()),
+        ("LIGHTBOARD_MESSAGE_RECORDS_URL", NOWHERE),
+        ("LIGHTBOARD_ARTIFACT_SHELF_URL", NOWHERE_TOO),
+        ("LIGHTBOARD_ACTIONS_STOPWATCH_URL", &stopwatch.url()),
+    ]));
+    let board: Board = read(&app, "/api/board").await;
+    let ci = board.ci.as_ref().unwrap().ready().unwrap();
+    let runs: Vec<i64> = ci.attempts.iter().map(|a| a.run).collect();
+    // 塊の色は event を分けずに workflow ごとの最新を見るので、ci.yml は push の 1・2 より後の PR の 6 だけが要る。
+    assert_eq!(runs, [3, 4, 6, 7]);
+}
+
+#[tokio::test]
+async fn ci_の試みは_長く走る物と_同じ_key_の_pr_の_workflow_ごとの物を残す() {
+    let castlist = Fake::start(castlist(work_route(None))).await;
+    // 2 時間前から走っている ci.yml の push。後に始まって先に終わった push の 21 には、始まりで負けても終わりで勝つ。
+    let mut long = attempt(20, "ci", "push", "main", "success", 120);
+    long["status"] = json!("in_progress");
+    long["running"] = json!([{ "start": ago(120) }]);
+    long["seenAt"] = json!(ago(0));
+    for name in ["endedAt", "conclusion"] {
+        long.as_object_mut().unwrap().remove(name);
+    }
+    let attempts = vec![
+        long,
+        attempt(21, "ci", "push", "main", "success", 100),
+        // 同じ Key の PR で、ci.yml が落ち、docs.yml が通った。どちらも残る（21 は 22 に、始まりでも終わりでも負ける）。
+        attempt(22, "ci", "pull_request", "app-2/impl", "failure", 15),
+        attempt(23, "docs", "pull_request", "app-2/impl", "success", 14),
+    ];
+    let stopwatch = Fake::start(stopwatch(attempts)).await;
+    let app = lightboard::app(&settings_with(&[
+        ("LIGHTBOARD_CASTLIST_URL", &castlist.url()),
+        ("LIGHTBOARD_MESSAGE_RECORDS_URL", NOWHERE),
+        ("LIGHTBOARD_ARTIFACT_SHELF_URL", NOWHERE_TOO),
+        ("LIGHTBOARD_ACTIONS_STOPWATCH_URL", &stopwatch.url()),
+    ]));
+    let board: Board = read(&app, "/api/board").await;
+    let ci = board.ci.as_ref().unwrap().ready().unwrap();
+    let runs: Vec<(i64, bool)> = ci.attempts.iter().map(|a| (a.run, a.live)).collect();
+    assert_eq!(runs, [(20, true), (22, false), (23, false)]);
 }
