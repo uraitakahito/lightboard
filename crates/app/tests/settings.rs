@@ -396,7 +396,7 @@ fn 現況の項は_たたんだ板の名を出し_みな開くで覚えた値を
     harness.run();
     harness.state_mut().take_effects();
     harness.get_by_label("人を待っている物、片付いた物（直近 24 時間）");
-    harness.get_by_label("みな開く").click();
+    harness.get_by_label("全て開く").click();
     harness.run();
     assert_eq!(forgot(&mut harness), [FOLDED]);
     harness.get_by_label("無し");
@@ -575,7 +575,7 @@ fn みな消すは_確かめの段で消すを押した時だけ消し_言語の
         .restore(Group::Density.names()[0], "dense");
     harness.run();
     harness.state_mut().take_effects();
-    harness.get_by_label("みな消す…").click();
+    harness.get_by_label("全て消す…").click();
     harness.run();
     assert!(forgot(&mut harness).is_empty());
     // 押す前に、消える物と、消した後に起きる事と、戻せない事が読める。
@@ -588,7 +588,7 @@ fn みな消すは_確かめの段で消すを押した時だけ消し_言語の
     assert_eq!(harness.query_all_by_label_contains("戻せません").count(), 0);
     harness.get_by_label("詰める");
 
-    harness.get_by_label("みな消す…").click();
+    harness.get_by_label("全て消す…").click();
     harness.run();
     harness.get_by_label("消す（戻せない）").click();
     harness.run();

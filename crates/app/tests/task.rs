@@ -159,10 +159,10 @@ fn 行を押すと_全文を開き_もう_1_度押すと畳む() {
     harness.get_by_label("m-4 の話 m-4 の続き").click();
     harness.run();
     assert_eq!(opened(&harness), ["m-6"]);
-    harness.get_by_label("みな畳む").click();
+    harness.get_by_label("全て畳む").click();
     harness.run();
     assert_eq!(opened(&harness), [""; 0]);
-    harness.get_by_label("みな開く").click();
+    harness.get_by_label("全て開く").click();
     harness.run();
     assert!(opened(&harness).len() >= 3);
 }
@@ -315,7 +315,7 @@ fn 先頭で全文を読んでいる時に新着が来ても_読んでいる所�
     assert_eq!(harness.query_all_by_label_contains("新着").count(), 0);
 
     // 何も開いていなければ、先頭に留まり、足された行を見せる。
-    harness.get_by_label("みな畳む").click();
+    harness.get_by_label("全て畳む").click();
     harness.run();
     let head = |harness: &Harness<'_, App>| texts(harness, " の話 ")[0].clone();
     more.push(note("m-0", "notify", ("tpm", "R-1"), 1, None));
