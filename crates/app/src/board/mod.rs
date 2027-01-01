@@ -5,6 +5,7 @@
 pub mod cards;
 mod crown;
 mod dest;
+pub mod drawer;
 mod github;
 pub mod legend;
 mod lists;
@@ -30,6 +31,7 @@ use crate::parts::{over, remote};
 use crate::remote::{Failure, Remote};
 use crate::sound::Bell;
 use cards::Folds;
+use drawer::Drawer;
 use lists::Lists;
 use map::{Cover, Map};
 use routes::Trails;
@@ -65,6 +67,8 @@ pub struct Screen {
     pub trails: Trails,
     /// 見える所まで送る一覧の行（図の線の札の「左の一覧で見る」）。
     reveal: Option<String>,
+    /// メンバーの板（図のメンバーを押すと開く）。
+    pub drawer: Drawer,
 }
 
 impl Screen {
@@ -73,6 +77,7 @@ impl Screen {
         self.map.clear();
         self.lit.clear();
         self.trails.moved();
+        self.drawer.close();
         // 開いた時にもう在る待ちでは、鳴らさない。
         self.bell = Bell::default();
     }
@@ -90,9 +95,11 @@ impl Screen {
         self.trails
             .answered(id, answer, members.map_or(&[], Vec::as_slice), flow);
         let before = self.board.data().map(pages);
+        self.drawer.read.answered(id, answer);
         if !self.board.answered(id, answer) {
             return Vec::new();
         }
+        self.drawer.reloaded();
         let Some(board) = self.board.data() else {
             return Vec::new();
         };
@@ -159,6 +166,21 @@ impl Screen {
         self.trails.take_want()
     }
 
+    /// メンバーの板の材料を読む URL（app が読みに行く）。
+    pub fn take_member_want(&mut self) -> Option<String> {
+        self.drawer.take_want()
+    }
+
+    /// 板に出しているメンバーの id（閉じていれば空。ブラウザの試験が見る）。
+    pub fn member(&self) -> String {
+        self.drawer.id().unwrap_or_default().to_owned()
+    }
+
+    /// メンバー `id` の立体の、画面の点（試験が、立体を押すのに使う）。
+    pub fn member_point(&self, id: &str) -> Option<egui::Pos2> {
+        self.map.member_point(id)
+    }
+
     /// 選んだ道の id（選んでいなければ空。ブラウザの試験が見る）。
     pub fn picked_route(&self) -> String {
         self.trails.picked.clone().unwrap_or_default()
@@ -205,12 +227,19 @@ impl Screen {
             save,
             trails,
             reveal,
+            drawer,
             ..
         } = self;
-        if trails.picked.is_some() && ui.input(|input| input.key_pressed(egui::Key::Escape)) {
-            trails.picked = None;
+        // Esc は、1 度に 1 つだけ外す: 留めた線の札 → 選んだ道の跡 → メンバーの板。
+        if ui.input(|input| input.key_pressed(egui::Key::Escape))
+            && !map.unpin()
+            && trails.picked.take().is_none()
+        {
+            drawer.close();
         }
-        remote(ui, board, |ui, board| {
+        drawer.tick(time);
+        let opened = drawer.id().map(str::to_owned);
+        let reload = remote(ui, board, |ui, board| {
             map.span(around.plinth);
             map.rule(around.rules, board);
             let mut lists = Lists {
@@ -226,12 +255,23 @@ impl Screen {
                 cut: wide && around.cut,
                 trails,
                 reveal,
+                drawer,
+                usage: around
+                    .links
+                    .and_then(|links| links.token_usage_view.as_deref()),
             };
             if !wide {
                 ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
                     // 4 層の高さに合わせた帯（AI-137。380 では扇が 2 割ほど小さく写った）。
                     let size = vec2(ui.available_width(), 480.0);
                     map.show(ui, size, &mut lists, around.calm, around.crown, None);
+                    // メンバーの板は、一覧のいちばん上に積み、開いた時に見える所まで送る。
+                    if lists.drawer.id().is_some() {
+                        let shown = cards::stacked(ui, &mut lists);
+                        if std::mem::take(&mut lists.drawer.reveal) {
+                            shown.scroll_to_me(Some(egui::Align::TOP));
+                        }
+                    }
                     lists.waiting(ui);
                     lists.done(ui);
                 });
@@ -244,7 +284,7 @@ impl Screen {
             if ui.cursor().top() > ui.max_rect().top() + 0.5 {
                 area.min.y = ui.cursor().top();
             }
-            let placed = cards::show(ui, area, *folds, &mut lists);
+            let placed = cards::show(ui, area, *folds, &mut lists, around.calm);
             if let Some(after) = placed.flipped {
                 *folds = after;
                 *save = Some(after.saved());
@@ -254,6 +294,7 @@ impl Screen {
                 lens: placed.lens,
                 narrow: placed.narrow,
                 rects: &placed.cover,
+                drawer: placed.drawer,
             };
             map.show(
                 ui,
@@ -263,7 +304,12 @@ impl Screen {
                 around.crown,
                 Some(&cover),
             );
-        })
+        });
+        // 図で押して開いた・替えた板は、次の描きで出す。
+        if self.drawer.id() != opened.as_deref() {
+            ui.ctx().request_repaint();
+        }
+        reload
     }
 }
 

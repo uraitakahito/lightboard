@@ -105,15 +105,19 @@ pub struct Placed {
     pub narrow: Rect,
     /// たたんだ・開いた板が在れば、その後のたたみ方。
     pub flipped: Option<Folds>,
+    /// 開いたメンバーの板の枠。
+    pub drawer: Option<Rect>,
 }
 
-/// 窓 `area` の上に、板を置く。`folds` はたたみ方。
-pub fn show(ui: &mut Ui, area: Rect, folds: Folds, lists: &mut Lists<'_>) -> Placed {
+/// 窓 `area` の上に、板を置く。`folds` はたたみ方。メンバーの板を開いている間は、片付いた物の板（たたんだ札も）の代わりに、
+/// 同じ所・同じ幅・上から下までの高さで、メンバーの板を置く（`calm` でなければ、右から滑り込む）。
+pub fn show(ui: &mut Ui, area: Rect, folds: Folds, lists: &mut Lists<'_>, calm: bool) -> Placed {
     let mut placed = Placed {
         cover: Vec::new(),
         lens: area,
         narrow: area,
         flipped: None,
+        drawer: None,
     };
     let mut after = folds;
     let width = area.width();
@@ -139,6 +143,23 @@ pub fn show(ui: &mut Ui, area: Rect, folds: Folds, lists: &mut Lists<'_>) -> Pla
         // 板と札は、別の Area にする。同じ Area だと、たたんで開いた板が、覚えていた札の大きさで置かれ、
         // 低い所から始まって中身が切れたまま戻らなかった（roster の t-w6aq）。
         let id = ui.scope_id().with(("board-card", card.name()));
+        if card == Card::Done && lists.drawer.id().is_some() {
+            let time = ui.input(|input| input.time);
+            let share = lists.drawer.slide(time, calm);
+            if share < 1.0 {
+                ui.ctx().request_repaint();
+            }
+            let at = at + vec2(size.x * (1.0 - share), 0.0);
+            let id = ui.scope_id().with("board-member");
+            let rect = drawer(ui, id, at, size, lists);
+            // 滑り込む間も、図は滑り込み終えた所を避ける（目が板の動きに付いて揺れないように）。
+            let rest =
+                Rect::from_min_size(rect.min - vec2(size.x * (1.0 - share), 0.0), rect.size());
+            right_edge = rest.left();
+            placed.drawer = Some(rest);
+            placed.cover.push(rect);
+            continue;
+        }
         let rect = if folded {
             chip(ui, id.with("chip"), at, pivot, card, lists, &mut after)
         } else {
@@ -211,6 +232,57 @@ fn board(
         });
     });
     shown.response.rect
+}
+
+/// メンバーの板（広い窓）。右上に「× 閉じる」を重ねる。
+fn drawer(ui: &Ui, id: Id, at: Pos2, size: Vec2, lists: &mut Lists<'_>) -> Rect {
+    let frame = frame(ui);
+    let inner = size - Vec2::splat(2.0 * f32::from(PAD));
+    let shown = area(id, at, Align2::RIGHT_TOP).show(ui.ctx(), |ui| {
+        frame.show(ui, |ui| {
+            ui.set_width(inner.x);
+            ui.set_min_height(inner.y);
+            let corner = ui.max_rect().right_top();
+            let scroll = ScrollArea::vertical()
+                .id_salt("board-member-scroll")
+                .max_height(inner.y)
+                .auto_shrink([false, true]);
+            scroll.show(ui, |ui| lists.member(ui));
+            close(ui, corner, lists);
+        });
+    });
+    shown.response.rect
+}
+
+/// メンバーの板（狭い窓）: 図の下の一覧のいちばん上に積む。返すのは板の枠（見える所まで送るため）。
+pub fn stacked(ui: &mut Ui, lists: &mut Lists<'_>) -> egui::Response {
+    let inside = frame(ui).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        let corner = ui.max_rect().right_top();
+        lists.member(ui);
+        close(ui, corner, lists);
+    });
+    inside.response
+}
+
+fn frame(ui: &Ui) -> Frame {
+    Frame::new()
+        .inner_margin(Margin::same(PAD))
+        .corner_radius(CornerRadius::same(ROUND as u8))
+        .stroke(Stroke::new(1.0, colors(ui).line))
+}
+
+/// 板の右上の「×」（閉じる）。
+fn close(ui: &mut Ui, corner: Pos2, lists: &mut Lists<'_>) {
+    let button = Rect::from_min_size(corner + vec2(-24.0, 0.0), Vec2::splat(24.0));
+    let name = t("board-member-close");
+    let sign = RichText::new("×").size(15.0).color(colors(ui).mute);
+    let response = ui.put(button, egui::Button::new(sign).frame(false));
+    let response = response.on_hover_text(&name);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Button, true, &name));
+    if response.clicked() {
+        lists.drawer.close();
+    }
 }
 
 /// たたんだ札: 板の名と数。押すと開く。
