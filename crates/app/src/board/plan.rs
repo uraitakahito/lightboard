@@ -21,6 +21,9 @@ use crate::scene::Point;
 /// 島と島の間と、いちばん小さい輪の半径。
 const APART: f32 = 135.0;
 const LEAST: f32 = 150.0;
+/// Director の輪のいちばん小さい半径。Director の輪の島は、同じ高さの Director の左の半円に並び、正面の斜め上の目では縦に
+/// 詰まって Director と重なるので、班の輪（[`LEAST`]）より広く取る（HUMAN の決め、local-107）。
+const DIRECTOR_LEAST: f32 = 240.0;
 /// 輪と輪の、描く縁どうしの間（[`Hub::reach`] で並べる）。縁が島の物の外を回るので、前の 150（輪の半径で並べ、外の島の物が
 /// 縁から 63 まで出て、隣の段の物どうしが 24 まで寄った）より詰めても、物どうしは離れる（t-nast plan-20）。
 const BETWEEN: f32 = 100.0;
@@ -158,7 +161,7 @@ fn fanned(members: &[Member], facts: &Facts<'_>, rules: &Rules, arcs: Option<usi
             let islands = islands(members, project, &rest);
             let director = leads.iter().any(|n| tier(*n) == Some(Tier::Director));
             let (radius, open) = if director {
-                ((APART * islands.len() as f32 / TAU).max(LEAST), PI)
+                ((APART * islands.len() as f32 / TAU).max(DIRECTOR_LEAST), PI)
             } else {
                 spread(islands.len())
             };
@@ -657,6 +660,40 @@ mod tests {
         assert_eq!(only.floor(), Some(0.0));
         assert_eq!(only.hubs[0].at[1], 350.0);
         assert_eq!(plan(&[], &[]).floor(), None);
+    }
+
+    #[test]
+    fn director_の輪の半径は_240_から_島が多ければ弧の間で伸び_班の輪は_150_から() {
+        // 班 1 つと、Director の project に島 `islands` つ。
+        let placed = |islands: usize| {
+            let mut members = teams(&[1]);
+            director(&mut members, "z-org");
+            for j in 0..islands {
+                let task = format!("z-org-{j}");
+                members.push(member(&task, "devops", "z-org", Some(&task)));
+            }
+            plan(&members, &[])
+        };
+        let three = placed(3);
+        let boss = three.hubs.iter().find(|hub| hub.director).unwrap();
+        let team = three.hubs.iter().find(|hub| !hub.director).unwrap();
+        assert_eq!(boss.radius, 240.0);
+        assert_eq!(team.radius, 150.0);
+        // 島の初めの人は、Director の左の半円の、真ん中から 240 の所。
+        let [x, _, z] = boss.at;
+        for island in &boss.islands {
+            let [ix, _, iz] = three.spots[island.members[0]];
+            assert!(((ix - x).hypot(iz - z) - 240.0).abs() < 0.01);
+            assert!(ix < x);
+        }
+        // 11 島は弧の間で 236.3 なので 240 のまま。弧の間 135 で 240 を超える数（12 島）からは、弧の間で決まる。
+        let eleven = placed(11);
+        let boss = eleven.hubs.iter().find(|hub| hub.director).unwrap();
+        assert_eq!(boss.radius, 240.0);
+        let twelve = placed(12);
+        let boss = twelve.hubs.iter().find(|hub| hub.director).unwrap();
+        assert!((boss.radius - 135.0 * 12.0 / TAU).abs() < 0.01);
+        assert!(boss.radius > 240.0);
     }
 
     #[test]
