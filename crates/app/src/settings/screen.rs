@@ -5,7 +5,7 @@ use lightboard_core::board::HOURS;
 use lightboard_core::screen::{Screen as PageScreen, Topic};
 
 use super::saved::{self, Group, KEPT};
-use super::{Brightness, Crown, Motion, Repeat, Settings, Volume};
+use super::{Brightness, Crown, Motes, Motion, Repeat, Settings, Volume};
 use crate::board::legend::{item_name, slot_name};
 use crate::board::rules::{Rules, Slot};
 use crate::i18n::{Lang, t, t_with};
@@ -339,6 +339,18 @@ fn board_topic(ui: &mut Ui, changes: &mut Changes, saved: &[saved::Line]) {
         }
     });
     note(ui, t("settings-board-crown-note"));
+    row(ui, &t("settings-board-motes"), |ui| {
+        let names = [
+            t("settings-board-motes-off"),
+            t("settings-board-motes-faint"),
+            t("settings-board-motes-standard"),
+            t("settings-board-motes-bright"),
+        ];
+        for (motes, label) in Motes::ALL.into_iter().zip(names) {
+            ui.selectable_value(&mut settings.motes, motes, label);
+        }
+    });
+    note(ui, t("settings-board-motes-note"));
     note(ui, t("settings-board-motion"));
     ui.add_space(12.0);
     plinth_rows(ui, settings);

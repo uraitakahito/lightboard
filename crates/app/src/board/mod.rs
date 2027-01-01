@@ -259,6 +259,7 @@ impl Screen {
                 usage: around
                     .links
                     .and_then(|links| links.token_usage_view.as_deref()),
+                motes: around.motes,
             };
             if !wide {
                 ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
@@ -320,6 +321,8 @@ pub struct Around<'a> {
     pub calm: bool,
     /// Director の段の形（設定）。
     pub crown: crate::settings::Crown,
+    /// 片付いた仕事の粒の明るさ（設定）。
+    pub motes: crate::settings::Motes,
     /// GitHub の台座の長さ（設定）。
     pub plinth: crate::settings::Plinth,
     /// 置き場ごとのルール。

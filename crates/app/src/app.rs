@@ -975,6 +975,7 @@ impl App {
                         cut: self.cut,
                         calm: self.calm,
                         crown: self.settings.crown,
+                        motes: self.settings.motes,
                         plinth: self.settings.plinth,
                         rules: self.settings.rules,
                         links: self.links.data(),

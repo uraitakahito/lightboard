@@ -736,6 +736,26 @@ fn 知らせが無くても_時々読み直す() {
 }
 
 #[test]
+fn 粒を出さない設定では_片付いた物の板に粒の割りの注を出さない() {
+    let mut board = board();
+    // 1 つの輪に 240 件（120 粒を越えるので、粒 1 つが 2 件になる）。
+    board.work = Section::Ready(Done {
+        tally: vec![lightboard_core::board::Tally {
+            project: "p".to_owned(),
+            kind: "merged".to_owned(),
+            hours: vec![10; 24],
+        }],
+        ..board.work.ready().unwrap().clone()
+    });
+    let mut harness = opened(&board);
+    harness.run();
+    assert!(has(&harness, "1 つで 2 件まで"));
+    harness.state_mut().restore(SETTINGS, r#"{"motes":"off"}"#);
+    harness.run();
+    assert!(!has(&harness, "1 つで 2 件まで"));
+}
+
+#[test]
 fn 台座の並べる長さが替われば_その長さで読み直し_灰だけなら読み直さない() {
     let mut harness = opened(&board());
     harness.state_mut().take_effects();

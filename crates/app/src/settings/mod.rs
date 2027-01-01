@@ -161,6 +161,41 @@ impl Crown {
     }
 }
 
+/// 現況の片付いた仕事の粒の明るさ。既定は「ふつう」（local-103。HUMAN が選んだ。前の版までの明るさは「明るい」）。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Motes {
+    /// 描かない。
+    Off,
+    Faint,
+    #[default]
+    Standard,
+    /// 1.42.0 までの明るさ。
+    Bright,
+}
+
+impl Motes {
+    pub const ALL: [Self; 4] = [Self::Off, Self::Faint, Self::Standard, Self::Bright];
+
+    fn id(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::Faint => "faint",
+            Self::Standard => "standard",
+            Self::Bright => "bright",
+        }
+    }
+
+    /// 粒の明るさ（[`crate::scene::Ink`] の明るさ）。描かない時は無い。
+    pub fn power(self) -> Option<f32> {
+        match self {
+            Self::Off => None,
+            Self::Faint => Some(0.4),
+            Self::Standard => Some(0.7),
+            Self::Bright => Some(2.2),
+        }
+    }
+}
+
 /// 現況の GitHub の台座の長さ（時間。どちらも [`HOURS`] のどれか）。`shown` の内に動いた repo を並べ、`gray` の内に試みの
 /// 無い塊を灰にする（local-101。HUMAN が分けて選べる形を選んだ）。灰にする長さは、並べる長さを越えない。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -227,6 +262,8 @@ pub struct Settings {
     pub brightness: Brightness,
     pub motion: Motion,
     pub crown: Crown,
+    /// 現況の片付いた仕事の粒の明るさ。
+    pub motes: Motes,
     /// 現況の GitHub の台座の長さ。
     pub plinth: Plinth,
     /// 現況の図の、置き場ごとのルール（何の項目で変えるか）。
@@ -245,6 +282,7 @@ impl Default for Settings {
             brightness: Brightness::System,
             motion: Motion::System,
             crown: Crown::default(),
+            motes: Motes::default(),
             plinth: Plinth::default(),
             rules: Rules::STANDARD,
         }
@@ -284,6 +322,9 @@ impl Settings {
         }
         if let Some(n) = pick("crown", &Crown::ALL.map(Crown::id)) {
             self.crown = Crown::ALL[n];
+        }
+        if let Some(n) = pick("motes", &Motes::ALL.map(Motes::id)) {
+            self.motes = Motes::ALL[n];
         }
         // 並べる長さを先に読み、灰にする長さはその内の時だけ読む（越えていれば、並べる長さに下げる）。
         let hours = |name: &str| stored.get(name).and_then(Value::as_i64);
@@ -328,6 +369,7 @@ impl Settings {
         stored.insert("brightness".to_owned(), json!(self.brightness.id()));
         stored.insert("motion".to_owned(), json!(self.motion.id()));
         stored.insert("crown".to_owned(), json!(self.crown.id()));
+        stored.insert("motes".to_owned(), json!(self.motes.id()));
         stored.insert("plinthHours".to_owned(), json!(self.plinth.shown()));
         stored.insert("plinthGrayHours".to_owned(), json!(self.plinth.gray()));
         let rules = Slot::ALL.map(|slot| (slot.id().to_owned(), json!(self.rules.get(slot).id())));

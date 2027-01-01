@@ -48,12 +48,20 @@ fn color(kind: &str) -> Color32 {
     }
 }
 
-/// 輪（真ん中・半径）の上に、`tally` の粒を描く。`cut` は読み切れていない時（粒を淡くする）。
-pub fn draw(scene: &mut Scene, [x, y, z]: Point, radius: f32, tally: &[&Tally], cut: bool) {
+/// 輪（真ん中・半径）の上に、`tally` の粒を描く。`cut` は読み切れていない時（粒を淡くする）、`power` は粒の明るさ（設定の
+/// [`crate::settings::Motes::power`]）。
+pub fn draw(
+    scene: &mut Scene,
+    [x, y, z]: Point,
+    radius: f32,
+    tally: &[&Tally],
+    cut: bool,
+    power: f32,
+) {
     let per = per(tally);
     let mut k = 0u32;
     for row in tally {
-        let ink = Ink::new(color(&row.kind), if cut { 0.45 } else { 1.0 }, 2.2);
+        let ink = Ink::new(color(&row.kind), if cut { 0.45 } else { 1.0 }, power);
         for (hour, count) in row.hours.iter().enumerate() {
             for _ in 0..count.div_ceil(per) {
                 k += 1;
@@ -101,13 +109,13 @@ mod tests {
         let mut scene = Scene::default();
         let rows = [tally("merged", vec![3; 24]), tally("done", vec![1; 24])];
         let rows: Vec<&Tally> = rows.iter().collect();
-        draw(&mut scene, [0.0; 3], 150.0, &rows, false);
+        draw(&mut scene, [0.0; 3], 150.0, &rows, false, 0.7);
         assert_eq!(scene.sparks.len(), 96);
 
         let mut many = Scene::default();
         let rows = [tally("merged", vec![10; 24])];
         let rows: Vec<&Tally> = rows.iter().collect();
-        draw(&mut many, [0.0; 3], 150.0, &rows, false);
+        draw(&mut many, [0.0; 3], 150.0, &rows, false, 0.7);
         assert_eq!(many.sparks.len(), 24 * 5);
     }
 
@@ -119,7 +127,7 @@ mod tests {
         let rows: Vec<&Tally> = rows.iter().collect();
         let per = per(&rows);
         let mut scene = Scene::default();
-        draw(&mut scene, [0.0; 3], 150.0, &rows, false);
+        draw(&mut scene, [0.0; 3], 150.0, &rows, false, 0.7);
         assert!(scene.sparks.len() <= MOST, "{} {per}", scene.sparks.len());
         assert_eq!(per, 3);
         let mut few = tally("merged", vec![0; 24]);
@@ -137,11 +145,38 @@ mod tests {
         hours[23] = 1;
         let rows = [tally("review", hours)];
         let rows: Vec<&Tally> = rows.iter().collect();
-        draw(&mut scene, [0.0; 3], 150.0, &rows, true);
+        draw(&mut scene, [0.0; 3], 150.0, &rows, true, 0.7);
         let [new, old] = [&scene.sparks[0], &scene.sparks[1]];
         // 23〜24 時間前と 0〜1 時間前の差は、昇る幅の 22/24 より大きい。
         assert!(old.from[1] > new.from[1] + RISE * 22.0 / 24.0);
-        let faint = Ink::new(color("review"), 0.45, 2.2);
+        // 淡くするのは濃さで、明るさは設定のまま。
+        let faint = Ink::new(color("review"), 0.45, 0.7);
         assert_eq!(bytemuck::bytes_of(&new.ink), bytemuck::bytes_of(&faint));
+    }
+
+    #[test]
+    fn 粒の明るさは_設定の段の値になる() {
+        use crate::settings::Motes;
+        let rows = [tally("merged", vec![1; 24])];
+        let rows: Vec<&Tally> = rows.iter().collect();
+        for (motes, power) in [
+            (Motes::Faint, 0.4),
+            (Motes::Standard, 0.7),
+            (Motes::Bright, 2.2),
+        ] {
+            assert_eq!(motes.power(), Some(power));
+            let mut scene = Scene::default();
+            draw(&mut scene, [0.0; 3], 150.0, &rows, false, power);
+            let ink = Ink::new(color("merged"), 1.0, power);
+            assert!(
+                scene
+                    .sparks
+                    .iter()
+                    .all(|spark| bytemuck::bytes_of(&spark.ink) == bytemuck::bytes_of(&ink)),
+                "{motes:?}"
+            );
+        }
+        assert_eq!(Motes::Off.power(), None);
+        assert_eq!(Motes::default(), Motes::Standard);
     }
 }
