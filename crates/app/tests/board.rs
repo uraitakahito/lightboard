@@ -5,7 +5,7 @@ use common::{NOW, answer_fetch};
 use egui::accesskit::Role as Kind;
 use egui::{Order, Rect, Vec2, pos2, vec2};
 use egui_kittest::Harness;
-use egui_kittest::kittest::{NodeT, Queryable};
+use egui_kittest::kittest::Queryable;
 use lightboard_app::board::cards::FOLDED;
 use lightboard_app::board::plan::{RISE, called, lift, plan};
 use lightboard_app::mark;
@@ -516,44 +516,19 @@ fn director_への問いは_tpm_が待つ物の行で_director_と書く() {
 }
 
 #[test]
-fn 待っている物と_流れと_片付いた物を出す() {
+fn 待っている物と_片付いた物を出し_今の流れは出さない() {
     let harness = opened(&board());
     for text in [
         "花壇の案を選ぶ",
-        "m-0 の本文",
-        "m-1 の本文",
-        "plan-1 を置いた",
         "merge した PR 3・成果 2・判定 4・インシデント 1",
         "garden#7",
     ] {
         assert!(has(&harness, text), "{text}");
     }
-}
-
-#[test]
-fn 流れは_ほかの_project_の_tpm_へ送った物を_記録の_project_の_tpm_から書く() {
-    let mut board = board();
-    let Section::Ready(flow) = &mut board.messages else {
-        unreachable!()
-    };
-    let other = Hop {
-        task: None,
-        from_id: Some("tpm".to_owned()),
-        to_id: None,
-        ..hop("m-2", "notify-other-tpm", ["tpm", "tpm"], NOW - 2 * MINUTE)
-    };
-    flow.recent.insert(0, other);
-    let harness = opened(&board);
-    for text in [
-        "w-garden の TPM → ほかの project の TPM",
-        // 送り手 → 受け手の行の種類は、宛先の名を書かない（CEO の決め、t-nast confirm-9）。
-        "知らせ",
-        // ほかの見出しは、記録の名のまま。
-        "APP-12 → tpm",
-    ] {
-        assert!(has(&harness, text), "{text}");
+    // 今の流れの板（メッセージと置かれたページの行・通った道）は外した（HUMAN の頼み）。
+    for text in ["今の流れ", "plan-1 を置いた", "通った道"] {
+        assert!(!has(&harness, text), "{text}");
     }
-    assert!(!has(&harness, "ほかの TPM への知らせ"));
 }
 
 /// `id` のメンバーに、待ちと、最後に道具を呼んだ時刻（今から何分前か）を付ける。
@@ -623,7 +598,7 @@ fn ci_の記録が在っても_ci_の板は出さない() {
             assert!(!has(&harness, text), "{size:?}: {text}");
         }
         if size.x >= 1000.0 {
-            assert_eq!(cards(&harness).len(), 3, "{size:?}");
+            assert_eq!(cards(&harness).len(), 2, "{size:?}");
         }
     }
 }
@@ -637,13 +612,12 @@ fn 飛ばすのは_前の答えに無かった_今のメッセージだけ() {
     let Section::Ready(flow) = &mut next.messages else {
         unreachable!()
     };
-    // 切れていた間に来た、古い物は、流れに出すだけ。
+    // 切れていた間に来た、古い物は、飛ばさない。
     let old = hop("m-2", "notify", ["tpm", "APP-12"], NOW - 2 * MINUTE);
     let new = hop("m-3", "done", ["APP-12", "tpm"], NOW - 1_000);
     flow.recent.splice(0..0, [new, old]);
     noticed(&mut harness, &next);
     assert_eq!(flown(&harness), "1");
-    assert!(has(&harness, "m-2 の本文") && has(&harness, "m-3 の本文"));
     noticed(&mut harness, &next);
     assert_eq!(flown(&harness), "1");
 }
@@ -652,10 +626,6 @@ fn 飛ばすのは_前の答えに無かった_今のメッセージだけ() {
 fn 行を押すと_その物へ移る() {
     let mut harness = opened(&board());
     for (label, url) in [
-        (
-            "m-1 の本文",
-            "/messages/tasks/APP-12?project=w-garden&at=m-1",
-        ),
         (
             "花壇の案を選ぶ",
             "/pages/?open=%2Fw-garden%2FAPP-12%2Fconfirm-2.html",
@@ -739,7 +709,6 @@ fn 開いた後にメンバーを読めなくなっても_前の図のまま出�
     next.members = Section::Failed(Text::new("upstream-slow"));
     noticed(&mut harness, &next);
     assert!(has(&harness, "メンバーを読めません"));
-    assert!(has(&harness, "m-3 の本文"));
     // 図は、前のメンバーのまま。
     harness.get_by_role_and_label(Kind::Link, "APP-12");
     assert_eq!(flown(&harness), "0");
@@ -1014,13 +983,12 @@ fn say_one(member: &mut Member, wait: Option<(WaitKind, &str, i64)>, active: Opt
 fn 板は初め開いていて_たたむと札になり_たたみ方を覚えさせる() {
     let mut harness = opened(&board());
     saved(&mut harness);
-    // 板は 3 枚（メンバーの板は外した。AI-134）。
-    assert_eq!(cards(&harness).len(), 3);
-    for name in ["人を待っている物", "今の流れ", "片付いた物（直近 24 時間）"]
-    {
+    // 板は 2 枚（メンバーの板は AI-134 で、今の流れの板は HUMAN の頼みで外した）。
+    assert_eq!(cards(&harness).len(), 2);
+    for name in ["人を待っている物", "片付いた物（直近 24 時間）"] {
         assert!(has(&harness, &format!("{name}をたたむ")), "{name}");
     }
-    assert!(!has(&harness, "メンバーをたたむ"));
+    assert!(!has(&harness, "メンバーをたたむ") && !has(&harness, "今の流れをたたむ"));
     let open = cards(&harness);
     harness
         .get_by_label("片付いた物（直近 24 時間）をたたむ")
@@ -1032,24 +1000,24 @@ fn 板は初め開いていて_たたむと札になり_たたみ方を覚えさ
         has(&harness, "片付いた物（直近 24 時間）を開く")
             && !has(&harness, "片付いた物（直近 24 時間）をたたむ")
     );
-    // 札は板より小さい（右下の 1 枚）。
+    // 札は板より小さい（右上の 1 枚）。
     let folded = cards(&harness);
     let area = |rects: &[Rect]| rects.iter().map(|rect| rect.area()).sum::<f32>();
     assert!(area(&folded) < area(&open));
-    harness.get_by_label("今の流れをたたむ").click();
+    harness.get_by_label("人を待っている物をたたむ").click();
     harness.run();
-    assert_eq!(saved(&mut harness), [(FOLDED, "flow,done".to_owned())]);
+    assert_eq!(saved(&mut harness), [(FOLDED, "waiting,done".to_owned())]);
     // 札を押すと開き、覚えさせる値からも外れる。
     harness
         .get_by_label("片付いた物（直近 24 時間）を開く")
         .click();
     harness.run();
-    assert_eq!(saved(&mut harness), [(FOLDED, "flow".to_owned())]);
+    assert_eq!(saved(&mut harness), [(FOLDED, "waiting".to_owned())]);
     assert!(has(&harness, "片付いた物（直近 24 時間）をたたむ"));
 }
 
 #[test]
-fn 下の板は_たたんで開くと_元の大きさに戻る() {
+fn 右上の板は_たたんで開くと_元の大きさに戻る() {
     // roster の t-w6aq（brief-7）: たたんで開いた板が、札の高さのまま低く置かれ、中身が切れていた。
     {
         let name = "片付いた物（直近 24 時間）";
@@ -1057,7 +1025,7 @@ fn 下の板は_たたんで開くと_元の大きさに戻る() {
         let below = |harness: &Harness<'_, App>| {
             let mut rects: Vec<Rect> = cards(harness)
                 .into_iter()
-                .filter(|rect| rect.top() > harness.ctx.content_rect().center().y)
+                .filter(|rect| rect.left() > harness.ctx.content_rect().center().x)
                 .collect();
             rects.sort_by(|a, b| a.left().total_cmp(&b.left()));
             rects
@@ -1083,18 +1051,29 @@ fn 下の板は_たたんで開くと_元の大きさに戻る() {
 }
 
 #[test]
-fn 覚えたたたみ方から開いた下の板も_初めから開いた板と同じ大きさになる() {
+fn 覚えたたたみ方から開いた右上の板も_初めから開いた板と同じ大きさになる() {
     // review-6 の提案 1: 読み直した画面（たたんだまま開く）から、札を押して開く道。
     let below = |harness: &Harness<'_, App>| {
-        let middle = harness.ctx.content_rect().center().y;
+        let middle = harness.ctx.content_rect().center().x;
         let mut rects: Vec<Rect> = cards(harness)
             .into_iter()
-            .filter(|rect| rect.top() > middle)
+            .filter(|rect| rect.left() > middle)
             .collect();
         rects.sort_by(|a, b| a.left().total_cmp(&b.left()));
         rects
     };
-    let open = below(&opened(&board()));
+    // 比べる初めから開いた板も、同じ大きさの窓で開く（右上の板は中身の高さまで縮むので、窓の高さで替わりうる）。
+    let fresh = || {
+        let mut app = App::new(Lang::Ja, "/board", "");
+        app.calm(true);
+        answer_fetch(&mut app, BOARD, json(&board()));
+        let mut harness = common::sized(app, vec2(1280.0, 1400.0));
+        for _ in 0..4 {
+            harness.run();
+        }
+        below(&harness)
+    };
+    let open = fresh();
     {
         let (value, name) = ("done", "片付いた物（直近 24 時間）");
         let mut app = App::new(Lang::Ja, "/board", "");
@@ -1106,37 +1085,54 @@ fn 覚えたたたみ方から開いた下の板も_初めから開いた板と�
         for _ in 0..4 {
             harness.run();
         }
-        assert_eq!(below(&harness), open, "{value}");
+        // 置き場所と幅は同じ。高さは、開いた板が低く置かれて中身が切れない事を見る（roster の t-w6aq の形）。右上の板は中身の
+        // 高さまで縮むので、初めから開いた板は、試験の窓（calm）では中のスクロールの枠が 1 フレーム遅れて 5 点ほど低く
+        // 止まる事がある（中身は同じ。画面ではスクロールの枠が追いつく）。だから、初めから開いた板より低くない事を見る。
+        let again = below(&harness);
+        assert_eq!((open.len(), again.len()), (1, 1), "{value}");
+        let (before, after) = (open[0], again[0]);
+        assert!(
+            (before.left() - after.left()).abs() < 1.0
+                && (before.top() - after.top()).abs() < 1.0
+                && (before.right() - after.right()).abs() < 1.0
+                && after.height() >= before.height() - 0.5,
+            "{value}: {before:?} → {after:?}"
+        );
     }
 }
 
 #[test]
 fn 覚えたたたみ方で開き_壊れた値は_読めた名のほかを開いた形で出す() {
     for (value, folded, open) in [
-        // 前の版が覚えたメンバーの板の名（members）は、もう無い板なので捨てる（AI-134）。
+        // 前の版が覚えたメンバーの板の名（members。AI-134）と今の流れの板の名（flow。HUMAN の頼み）は、もう無い板なので
+        // 捨てる。
         (
-            "flow,members",
-            &["今の流れ"][..],
-            &["人を待っている物", "片付いた物（直近 24 時間）"][..],
+            "flow,members,waiting",
+            &["人を待っている物"][..],
+            &["片付いた物（直近 24 時間）"][..],
         ),
         // 前の版が覚えた CI の板の名（checks）も、もう無い板なので捨てる（roster の t-kjxc）。
         (
             "checks,done",
             &["片付いた物（直近 24 時間）"][..],
-            &["人を待っている物", "今の流れ"][..],
+            &["人を待っている物"][..],
         ),
         // 空の名・知らない名・形の崩れた名は捨てる。
         (
-            "flow,,???,done%",
-            &["今の流れ"][..],
-            &["片付いた物（直近 24 時間）", "人を待っている物"][..],
+            "waiting,,???,done%",
+            &["人を待っている物"][..],
+            &["片付いた物（直近 24 時間）"][..],
         ),
         (
             "{\"broken\": true}",
             &[][..],
-            &["今の流れ", "片付いた物（直近 24 時間）"][..],
+            &["人を待っている物", "片付いた物（直近 24 時間）"][..],
         ),
-        ("", &[][..], &["今の流れ", "人を待っている物"][..]),
+        (
+            "",
+            &[][..],
+            &["片付いた物（直近 24 時間）", "人を待っている物"][..],
+        ),
     ] {
         let mut app = App::new(Lang::Ja, "/board", "");
         app.calm(true);
@@ -1149,7 +1145,13 @@ fn 覚えたたたみ方で開き_壊れた値は_読めた名のほかを開い
         for name in open {
             assert!(has(&harness, &format!("{name}をたたむ")), "{value}: {name}");
         }
-        assert!(!has(&harness, "メンバーを開く") && !has(&harness, "メンバーをたたむ"));
+        for gone in ["メンバー", "今の流れ"] {
+            assert!(
+                !has(&harness, &format!("{gone}を開く"))
+                    && !has(&harness, &format!("{gone}をたたむ")),
+                "{value}: {gone}"
+            );
+        }
     }
 }
 
@@ -1163,7 +1165,7 @@ fn 板の中の字は_狭い窓でも人が多くても_板の左右の端から
         ] {
             let harness = opened_in(&crowd(40), lang, size);
             let cards = cards(&harness);
-            assert_eq!(cards.len(), 3, "{lang:?} {size:?}");
+            assert_eq!(cards.len(), 2, "{lang:?} {size:?}");
             // 板は窓の内に在る（はみ出すと、中の字が窓の外で切れる）。
             let window = harness.ctx.content_rect();
             for card in &cards {
@@ -1282,8 +1284,7 @@ fn 板をみなたたむと_図が大きくなる() {
         far.fold(0.0, f32::max)
     };
     let open = spread(&harness);
-    for name in ["人を待っている物", "今の流れ", "片付いた物（直近 24 時間）"]
-    {
+    for name in ["人を待っている物", "片付いた物（直近 24 時間）"] {
         harness.get_by_label(&format!("{name}をたたむ")).click();
         harness.run();
     }
@@ -1438,13 +1439,14 @@ fn github_の印は_github_へ飛ぶ行にだけ描き_keyboard_で選んだ行�
         .get_by_role_and_label(Kind::Link, "GitHub で garden#7 を開く")
         .rect();
     assert!(row.expand(2.0).contains_rect(marks[0]), "{row:?} {marks:?}");
-    // ページの行（花壇の案を選ぶ）には描かない。
+    // ページの行（花壇の案を選ぶ。左の板）には描かない（印は右上の板の行に在り、高さが偶々揃う事があるので、左右も見る）。
     let page = harness.get_by_label("花壇の案を選ぶ").rect();
-    assert!(
-        marks
-            .iter()
-            .all(|mark| (mark.center().y - page.center().y).abs() > 8.0)
-    );
+    let on_page = |mark: &Rect| {
+        (mark.center().y - page.center().y).abs() <= 8.0
+            && mark.center().x > page.left() - 40.0
+            && mark.center().x < page.right()
+    };
+    assert!(!marks.iter().any(on_page), "{page:?} {marks:?}");
     // keyboard で行を選ぶと、指の下の行と同じ地（card の色）を敷く。
     let card = |harness: &Harness<'_, App>| {
         let mut shapes = harness.output().shapes.iter();
@@ -1492,13 +1494,13 @@ fn 図の下に見方の行を描かない() {
 #[test]
 fn ほかの_tab_でたたみ方を消した後に_この_tab_でたたんでも_消した値は戻らない() {
     let mut harness = opened(&board());
-    harness.state_mut().restore(FOLDED, "flow");
+    harness.state_mut().restore(FOLDED, "waiting");
     harness.run();
     saved(&mut harness);
     // ほかの tab が消した（設定の「戻す」「みな開く」「みな消す」）。
     harness.state_mut().forget(FOLDED);
     harness.run();
-    assert!(has(&harness, "今の流れをたたむ"));
+    assert!(has(&harness, "人を待っている物をたたむ"));
     harness
         .get_by_label("片付いた物（直近 24 時間）をたたむ")
         .click();
@@ -1849,36 +1851,37 @@ fn with_routes(routes: Vec<Route>) -> Board {
     board
 }
 
-fn picked(harness: &Harness<'_, App>, label: &str) -> bool {
-    let row = harness.get_by_label_contains(label);
-    // egui は、選んだ印を toggled で渡す。
-    row.accesskit_node().toggled() == Some(egui::accesskit::Toggled::True)
-}
-
 #[test]
-fn 通った道は_今の流れに新しい_10_本まで並び_ほかは数だけ_押すと選び_esc_で外す() {
-    let routes: Vec<Route> = (1..=12).map(|n| walked(&n.to_string(), n, false)).collect();
-    let mut harness = opened(&with_routes(routes));
-    assert!(has(&harness, "通った道"));
-    assert!(has(&harness, "APP-10 1 段"));
-    assert!(!has(&harness, "APP-11 1 段"));
-    assert!(has(&harness, "ほか 2 本"));
-    harness.get_by_label_contains("APP-3 1 段").click();
-    harness.run();
-    assert!(picked(&harness, "APP-3 1 段"));
-    assert!(!picked(&harness, "APP-4 1 段"));
+fn 図の道の跡を押すと_その道を選び_esc_で外し_古い道は道_1_つを取り寄せる() {
+    // 今の流れの板（道の行の一覧）を外した後も、道は図の跡から選ぶ（HUMAN の頼み）。
+    // 見本の道はどれも同じ 2 人の間の段なので、跡が重なる。道ごとに別の画面で押す。
+    let mut harness = opened(&with_routes(vec![walked("2", 3, false)]));
+    let press = |harness: &mut Harness<'_, App>, id: &str| {
+        let at = harness.state().trail_point(id).expect("跡を描いた");
+        harness.event(egui::Event::PointerMoved(at));
+        for pressed in [true, false] {
+            harness.event(egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::default(),
+            });
+        }
+        harness.run();
+        harness.run();
+    };
+    let route = |harness: &Harness<'_, App>| harness.state().status()["route"].clone();
+    assert_eq!(route(&harness), "");
+    // 一覧の期間の内の道は、選んでも取り寄せない。
+    press(&mut harness, "2");
+    assert_eq!(route(&harness), "2");
     harness.key_press(egui::Key::Escape);
     harness.run();
-    assert!(!picked(&harness, "APP-3 1 段"));
-    // 選んでも、どこへも移らない。
-    assert!(left(&mut harness).is_empty());
-}
-
-#[test]
-fn 古い道を選ぶと_道_1_つを取り寄せ_取り寄せられなければ訳を出す() {
+    assert_eq!(route(&harness), "");
+    // 始まりが一覧より前の道は、選ぶと道 1 つを取り寄せる（取り寄せられない答えでも、選んだまま）。
     let mut harness = opened(&with_routes(vec![walked("1", 5, true)]));
-    harness.get_by_label_contains("APP-1 1 段").click();
-    harness.run();
+    press(&mut harness, "1");
+    assert_eq!(route(&harness), "1");
     let refused: Section<Read> = Section::Failed(Text::new("board-routes-unreadable"));
     answer_fetch(
         harness.state_mut(),
@@ -1886,7 +1889,9 @@ fn 古い道を選ぶと_道_1_つを取り寄せ_取り寄せられなければ
         Ok(serde_json::to_vec(&refused).unwrap()),
     );
     harness.run();
-    assert!(has(&harness, "一覧で読めた所だけを描いています"));
+    assert_eq!(route(&harness), "1");
+    // 選んでも、どこへも移らない。
+    assert!(left(&mut harness).is_empty());
 }
 
 #[test]
@@ -1947,63 +1952,49 @@ fn mark_rect(harness: &Harness<'_, App>) -> Rect {
 }
 
 #[test]
-fn 広い窓の下の板は_右下の透かしの分を空け_上の板との隙間も残す() {
-    // roster の t-6hm3: 下の板を、窓の下の端から透かしの高さだけ上げる（板を置く所と floor の両方）。
+fn 広い窓の板は_右下の透かしの分を空け_片付いた物の板は右上に置く() {
+    // roster の t-6hm3: 板の列の下の端を、窓の下の端から透かしの高さだけ上げる。HUMAN の頼みで今の流れの板を外し、
+    // 片付いた物の板を、その所（右上）へ移した。
     let size = vec2(1280.0, 800.0);
     let mut harness = opened_in(&board(), Lang::Ja, size);
     let check = |harness: &Harness<'_, App>, what: &str| {
         let mark = mark_rect(harness);
         let rects = cards(harness);
-        assert_eq!(rects.len(), 3, "{what}");
-        let (top, low): (Vec<Rect>, Vec<Rect>) = rects
-            .into_iter()
-            .partition(|rect| rect.top() < size.y / 2.0);
-        assert_eq!((top.len(), low.len()), (2, 1), "{what}");
-        for card in top.iter().chain(&low) {
+        assert_eq!(rects.len(), 2, "{what}");
+        for card in &rects {
             assert!(
                 !card.intersects(mark),
                 "{what}: 板 {card:?} が透かし {mark:?} に重なる"
             );
-        }
-        for card in &low {
-            // 下の板の下の端は、透かしの上の端より上（窓の下の端から、透かしのために空けた高さより上）。
+            // 板の下の端は、透かしの上の端より上（窓の下の端から、透かしのために空けた高さより上）。
             assert!(
                 card.bottom() <= mark.top() && card.bottom() <= size.y - mark::ROOM,
-                "{what}: 下の板 {card:?}・透かし {mark:?}"
+                "{what}: 板 {card:?}・透かし {mark:?}"
             );
-            // 上の板と下の板の間に、板どうしの隙間（12px）が残る。
-            for upper in &top {
-                if upper.max.x > card.min.x && upper.min.x < card.max.x {
-                    assert!(
-                        card.top() - upper.bottom() >= 11.5,
-                        "{what}: {upper:?} と {card:?}"
-                    );
-                }
-            }
         }
+        // 2 枚とも同じ高さから始まる（上の列）。
+        assert!(
+            (rects[0].top() - rects[1].top()).abs() <= 1.5,
+            "{what}: {rects:?}"
+        );
+        rects
     };
-    check(&harness, "開いた板");
-    // AI-134: メンバーの板を外した後も、片付いた物の板は、窓の幅を 2 つに分けた右の枠のまま（左下は空ける）。
-    let (top, low): (Vec<Rect>, Vec<Rect>) = cards(&harness)
-        .into_iter()
-        .partition(|rect| rect.top() < size.y / 2.0);
-    let [done] = low[..] else {
-        panic!("下の板 {low:?}")
-    };
-    // 右の端は右上の板（今の流れ）と揃い、左の端は真ん中から板どうしの隙間の半分（6px）右（板は枠の線の分だけ、置いた
-    // 幅より 2px 広く、左を起点に右へ伸びるので、3px まで許す）。
-    let flow = top
+    let open = check(&harness, "開いた板");
+    // 片付いた物の板は右上: 右の端から窓の右の端までは、左の板の左の端と窓の左の端の間と同じ（板は枠の線の分だけ広いので、
+    // 3px まで許す）。
+    let waiting = open
+        .iter()
+        .min_by(|a, b| a.left().total_cmp(&b.left()))
+        .unwrap();
+    let done = open
         .iter()
         .max_by(|a, b| a.right().total_cmp(&b.right()))
         .unwrap();
     assert!(
-        (done.right() - flow.right()).abs() <= 3.0,
-        "{done:?} {flow:?}"
+        ((size.x - done.right()) - waiting.left()).abs() <= 3.0,
+        "{waiting:?} {done:?}"
     );
-    assert!(
-        (done.left() - (size.x / 2.0 + 6.0)).abs() <= 3.0,
-        "{done:?}"
-    );
+    assert!(done.left() > size.x / 2.0, "{done:?}");
     {
         let name = "片付いた物（直近 24 時間）";
         harness.get_by_label(&format!("{name}をたたむ")).click();

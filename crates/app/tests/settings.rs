@@ -390,10 +390,10 @@ fn forgot(harness: &mut Harness<'_, App>) -> Vec<&'static str> {
 #[test]
 fn 現況の項は_たたんだ板の名を出し_みな開くで覚えた値を消す() {
     let mut harness = open("/settings/board");
-    harness.state_mut().restore(FOLDED, "flow,done");
+    harness.state_mut().restore(FOLDED, "waiting,done");
     harness.run();
     harness.state_mut().take_effects();
-    harness.get_by_label("今の流れ、片付いた物（直近 24 時間）");
+    harness.get_by_label("人を待っている物、片付いた物（直近 24 時間）");
     harness.get_by_label("みな開く").click();
     harness.run();
     assert_eq!(forgot(&mut harness), [FOLDED]);

@@ -216,10 +216,10 @@ test('画面で選んだ図は、見て印を付けて送ると、置き場に�
 
 test('現況の板のたたみ方は、ブラウザが覚えた値で戻り、読めない名は捨てて開いた形で出す', async ({ page }) => {
   const problems = collectProblems(page);
-  // members は前の版のメンバーの板の名（AI-134 で外した）。今は知らない名なので捨てる。
-  await page.addInitScript(() => localStorage.setItem('board-folded', 'flow,???,members,done'));
+  // members は前の版のメンバーの板の名（AI-134 で外した）、flow は今の流れの板の名（local-87 で外した）。今は知らない名なので捨てる。
+  await page.addInitScript(() => localStorage.setItem('board-folded', 'flow,???,members,waiting,done'));
   await open(page, '/board', 'board');
-  await expectState(page, 'folded', 'flow,done');
+  await expectState(page, 'folded', 'waiting,done');
   // 読めない値だけなら、みな開いた形。
   await page.addInitScript(() => localStorage.setItem('board-folded', '{"broken": true}'));
   await open(page, '/board', 'board');

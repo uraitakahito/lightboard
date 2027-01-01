@@ -200,6 +200,12 @@ impl Map {
         self.news.clear();
     }
 
+    /// 道 `id` の跡の、画面の点の 1 つ（真ん中の点。描いていなければ `None`。試験が、跡を押して道を選ぶのに使う）。
+    pub fn trail_point(&self, id: &str) -> Option<Pos2> {
+        let (_, points) = self.trail_hits.iter().find(|(hit, _)| hit == id)?;
+        points.get(points.len() / 2).copied()
+    }
+
     /// 線の札の「左の一覧で見る」で押した、一覧の行の id（1 度だけ返す）。
     pub fn take_reveal(&mut self) -> Option<String> {
         self.reveal.take()
@@ -3296,8 +3302,6 @@ mod tests {
         let shown = Shown {
             picked: Some(&picked),
             others: others.iter().collect(),
-            more: 0,
-            note: None,
         };
         let mut scene = Scene::default();
         map.trails(
@@ -3337,8 +3341,6 @@ mod tests {
         let shown = Shown {
             picked: Some(&picked),
             others: Vec::new(),
-            more: 0,
-            note: None,
         };
         let run = Run {
             route: "a".to_owned(),

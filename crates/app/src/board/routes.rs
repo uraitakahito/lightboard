@@ -59,24 +59,10 @@ pub struct Trails {
     want: Option<String>,
 }
 
-/// 描く道: 選んだ道と、ほかの灰の跡と、描かない道の数。
+/// 描く道: 選んだ道と、ほかの灰の跡（新しい [`DRAWN`] 本まで。ほかは描かない）。
 pub struct Shown<'a> {
     pub picked: Option<&'a Route>,
     pub others: Vec<&'a Route>,
-    pub more: usize,
-    /// 選んだ古い道の、取り寄せの訳（取り寄せられなかった・一部だけ）。
-    pub note: Option<Note>,
-}
-
-/// 古い道の取り寄せの訳。
-#[derive(Clone, Debug, PartialEq)]
-pub enum Note {
-    /// message-records が道で絞れない（版が古いか読めない）。一覧で読めた所だけを描く。
-    Unreadable,
-    /// 読めなかった（網の誤りなど）。選び直すと取り寄せ直す。
-    Failed(Text),
-    /// 古い段を読み切れなかった。
-    Partial,
 }
 
 impl Trails {
@@ -245,25 +231,11 @@ impl Trails {
             .merged
             .as_ref()
             .filter(|merged| old.is_some_and(|route| route.id == merged.id));
-        let note = old.and_then(|_| {
-            if let Some(why) = self.failed() {
-                return Some(Note::Failed(why));
-            }
-            match self.old.data() {
-                Some(Section::Failed(_)) => Some(Note::Unreadable),
-                Some(Section::Ready(read)) if read.partial && merged.is_some() => {
-                    Some(Note::Partial)
-                }
-                _ => None,
-            }
-        });
         Shown {
             picked: merged.or(picked),
             others: near
                 .filter(|route| Some(&route.id) != self.picked.as_ref())
                 .collect(),
-            more: routes.len().saturating_sub(DRAWN),
-            note,
         }
     }
 }
@@ -433,11 +405,7 @@ mod tests {
         // 落ちたら、選び直しで取り寄せ直す。
         trails.old.fetch(2, "/api/board/routes/r%2F1");
         trails.answered(2, &Err(Failure::Unreachable), &[], None);
-        let shown_note = trails.shown(&flow(vec![moved.clone()])).note;
-        assert!(
-            matches!(shown_note, Some(Note::Failed(_))),
-            "{shown_note:?}"
-        );
+        assert!(trails.failed().is_some(), "落ちた訳を覚える");
         trails.pick(&moved);
         trails.pick(&moved);
         assert!(trails.take_want().is_some(), "落ちた後の選び直し");
@@ -483,10 +451,9 @@ mod tests {
         );
         assert!(route.steps[3].dotted, "一覧の点線の段が残る");
         assert!(route.holder.is_none(), "一覧の持ち手が勝つ");
-        assert_eq!(shown.note, Some(Note::Partial));
     }
     #[test]
-    fn 描くのは新しい_10_本までで_ほかは数だけ_一覧から消えた道は外す() {
+    fn 描くのは新しい_10_本までで_一覧から消えた道は外す() {
         let mut trails = Trails::default();
         let routes: Vec<Route> = (0..13).map(|n| route(&format!("r{n}"), &[-n])).collect();
         let many = flow(routes.clone());
@@ -494,8 +461,7 @@ mod tests {
         trails.pick(&routes[2]);
         let shown = trails.shown(&many);
         assert_eq!(shown.picked.map(|r| r.id.as_str()), Some("r2"));
-        assert_eq!(shown.others.len(), DRAWN - 1);
-        assert_eq!(shown.more, 3);
+        assert_eq!(shown.others.len(), DRAWN - 1, "描くのは新しい 10 本まで");
         trails.renew(&flow(routes[3..].to_vec()), NOW);
         assert_eq!(trails.picked, None);
     }
