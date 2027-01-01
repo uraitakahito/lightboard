@@ -434,3 +434,34 @@ async fn ci_の試みは_台座が読む物だけを_workflow_ごとに残す() 
     // 塊の色は event を分けずに workflow ごとの最新を見るので、ci.yml は push の 1・2 より後の PR の 6 だけが要る。
     assert_eq!(runs, [3, 4, 6, 7]);
 }
+
+#[tokio::test]
+async fn ci_の試みは_長く走る物と_同じ_key_の_pr_の_workflow_ごとの物を残す() {
+    let castlist = Fake::start(castlist(work_route(None))).await;
+    // 2 時間前から走っている ci.yml の push。後に始まって先に終わった push の 21 には、始まりで負けても終わりで勝つ。
+    let mut long = attempt(20, "ci", "push", "main", "success", 120);
+    long["status"] = json!("in_progress");
+    long["running"] = json!([{ "start": ago(120) }]);
+    long["seenAt"] = json!(ago(0));
+    for name in ["endedAt", "conclusion"] {
+        long.as_object_mut().unwrap().remove(name);
+    }
+    let attempts = vec![
+        long,
+        attempt(21, "ci", "push", "main", "success", 100),
+        // 同じ Key の PR で、ci.yml が落ち、docs.yml が通った。どちらも残る（21 は 22 に、始まりでも終わりでも負ける）。
+        attempt(22, "ci", "pull_request", "app-2/impl", "failure", 15),
+        attempt(23, "docs", "pull_request", "app-2/impl", "success", 14),
+    ];
+    let stopwatch = Fake::start(stopwatch(attempts)).await;
+    let app = lightboard::app(&settings_with(&[
+        ("LIGHTBOARD_CASTLIST_URL", &castlist.url()),
+        ("LIGHTBOARD_MESSAGE_RECORDS_URL", NOWHERE),
+        ("LIGHTBOARD_ARTIFACT_SHELF_URL", NOWHERE_TOO),
+        ("LIGHTBOARD_ACTIONS_STOPWATCH_URL", &stopwatch.url()),
+    ]));
+    let board: Board = read(&app, "/api/board").await;
+    let ci = board.ci.as_ref().unwrap().ready().unwrap();
+    let runs: Vec<(i64, bool)> = ci.attempts.iter().map(|a| (a.run, a.live)).collect();
+    assert_eq!(runs, [(20, true), (22, false), (23, false)]);
+}

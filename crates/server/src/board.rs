@@ -1,7 +1,7 @@
 //! `GET /api/board`（引数は `hours` だけ。GitHub の台座の長さ）: 現況の材料。castlist・message-records・artifact-shelf・actions-stopwatch に同時に聞き、core の計算
 //! （[`lightboard_core::board`]）でまとめて返す。
 //!
-//! どれかが読めなくても、読めた節は出す（答えはいつも 200）。画面は、知らせのたびと、時々に読み直す。
+//! どれかが読めなくても、読めた節は出す（上流が読めなくても 200。引数の誤りは 400）。画面は、知らせのたびと、時々に読み直す。
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -107,7 +107,7 @@ fn checks(source: &ci::Source, window: Window, now: i64, tasks: &[(String, Strin
         .iter()
         .map(|(name, task)| (name.as_str(), task.as_str()));
     let mut ci = ci::build(source, window, now, tasks);
-    ci.attempts = drawn(std::mem::take(&mut ci.attempts));
+    ci.attempts = drawn(std::mem::take(&mut ci.attempts), now);
     for attempt in &mut ci.attempts {
         attempt.running = Vec::new();
         attempt.waiting = Vec::new();
@@ -115,11 +115,14 @@ fn checks(source: &ci::Source, window: Window, now: i64, tasks: &[(String, Strin
     ci
 }
 
-/// 現況の台座が読む試みだけを残す（並びは変えない。24 時間では 1,800 を越え、答えが 1 MB ほどになるため）。組ごとに、始まりの
-/// いちばん遅い試みと、数える試み（走っている・時間の上限で切れた・通った・落ちた）のいちばん遅い物を残す。組は、塊の色の
-/// repo と workflow・弧の課題の Key と repo と workflow（PR の run）・release の柱の repo と tag と workflow（push の run）。
-/// workflow ごとに残すのは、1 つの PR で ci.yml と docs.yml が走る repo で、落ちた ci を見落とさないため。
-fn drawn(attempts: Vec<Attempt>) -> Vec<Attempt> {
+/// 現況の台座が読む試みだけを残す（並びは変えない。24 時間では 1,800 を越え、答えが 1 MB ほどになるため）。組ごとに、始まりと
+/// 終わり（走っている物・終わりの無い物は `now`）の両方で、ほかの試みに負けない物（始まりの遅い順に見て、それまでより終わりの
+/// 遅い物）を残す。全ての試みの中からと、数える試み（走っている・時間の上限で切れた・通った・落ちた）の中からの 2 つ。画面は、
+/// 終わりが長さの内の試みのうち始まりのいちばん遅い物を読むので、長さがどれでも、その物はここで残る（始まりが早く終わりの遅い、
+/// 長く走った試みも落とさない）。組は、塊の色の repo と workflow・弧の課題の Key と repo と workflow（PR の run）・release の柱の
+/// repo と tag と workflow（push の run）。workflow ごとに残すのは、1 つの PR で ci.yml と docs.yml が走る repo で、落ちた ci を
+/// 見落とさないため。
+fn drawn(attempts: Vec<Attempt>, now: i64) -> Vec<Attempt> {
     fn counted(attempt: &Attempt) -> bool {
         attempt.live
             || attempt.hit_time_limit
@@ -151,27 +154,36 @@ fn drawn(attempts: Vec<Attempt>) -> Vec<Attempt> {
         }
         out
     };
-    let mut newest: HashMap<(String, String, String), usize> = HashMap::new();
-    let mut counted_newest: HashMap<(String, String, String), usize> = HashMap::new();
-    let later = |a: &Attempt, b: &Attempt| (a.start, a.attempt) > (b.start, b.attempt);
+    let end = |attempt: &Attempt| {
+        let end = attempt.end.filter(|_| !attempt.live);
+        end.unwrap_or(now)
+    };
+    // 組（と、数える物だけか）ごとの試みの番号。
+    let mut members: HashMap<(String, String, String, bool), Vec<usize>> = HashMap::new();
     for (n, attempt) in attempts.iter().enumerate() {
-        for group in groups(attempt) {
-            let slot = newest.entry(group.clone()).or_insert(n);
-            if later(attempt, &attempts[*slot]) {
-                *slot = n;
-            }
+        for (name, repo, workflow) in groups(attempt) {
+            let key = (name, repo, workflow, false);
             if counted(attempt) {
-                let slot = counted_newest.entry(group).or_insert(n);
-                if later(attempt, &attempts[*slot]) {
-                    *slot = n;
-                }
+                let mut key = key.clone();
+                key.3 = true;
+                members.entry(key).or_default().push(n);
+            }
+            members.entry(key).or_default().push(n);
+        }
+    }
+    let mut kept: HashSet<usize> = HashSet::new();
+    for mut group in members.into_values() {
+        let order = |n: &usize| (attempts[*n].start, attempts[*n].attempt);
+        group.sort_by_key(|n| std::cmp::Reverse(order(n)));
+        let mut latest = None;
+        for n in group {
+            let end = end(&attempts[n]);
+            if latest.is_none_or(|latest| end > latest) {
+                kept.insert(n);
+                latest = Some(end);
             }
         }
     }
-    let kept: HashSet<usize> = newest
-        .into_values()
-        .chain(counted_newest.into_values())
-        .collect();
     attempts
         .into_iter()
         .enumerate()
