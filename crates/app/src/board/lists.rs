@@ -5,10 +5,11 @@ use egui::{
     Color32, CornerRadius, Label, Margin, Rect, Response, RichText, Sense, TextWrapMode, Ui,
     UiBuilder, vec2,
 };
-use lightboard_core::board::{Board, Hop, Member, Task, Turn, Work};
+use lightboard_core::board::{Board, Hop, Member, MemberPanel, Task, Turn, Work};
 use lightboard_core::clock;
 use lightboard_core::exchanges::Holder;
 use lightboard_core::links::Links;
+use lightboard_core::messages::DIRECTOR_ROW;
 use lightboard_core::number::count;
 use lightboard_core::org::Tier;
 use lightboard_core::pages::{Address, Page, link_label};
@@ -18,16 +19,18 @@ use lightboard_core::tasks::Answerer;
 use lightboard_core::tasks::shared_head;
 
 use super::dest::{self, Destination};
+use super::drawer::Drawer;
 use super::href;
 use super::plan::role;
 use super::routes::Trails;
 use super::turns;
 use crate::i18n::{lasted, t, t_with, text};
 use crate::link::{Follow, act};
+use crate::network::stage::Role;
 use crate::pages::{verdict_color, verdict_name};
 use crate::parts::{heading, note};
 use crate::task;
-use crate::tasks::{dot, kind, way, way_kind};
+use crate::tasks::{dot, kind, status_name, way, way_kind};
 use crate::theme::colors;
 
 /// 新しい行の地を光らせる長さ（秒）。
@@ -50,7 +53,14 @@ pub struct Lists<'a> {
     pub trails: &'a mut Trails,
     /// 見える所まで送る行の id（図の線の札の「左の一覧で見る」。送ったら消す）。
     pub reveal: &'a mut Option<String>,
+    /// メンバーの板。
+    pub drawer: &'a mut Drawer,
+    /// token-usage-view の頭の URL（設定に無ければ無い）。
+    pub usage: Option<&'a str>,
 }
+
+/// メンバーの板に並べる課題の数（TPM・Director の下の課題）。
+const DRAWER_TASKS: usize = 8;
 
 impl<'a> Lists<'a> {
     /// project の名から省く頭（今居るメンバーの project に共通の物）。
@@ -371,8 +381,13 @@ impl<'a> Lists<'a> {
 
     /// 返事を待つページ。
     fn page(&mut self, ui: &mut Ui, page: &Page) {
+        self.page_in(ui, "waiting", page);
+    }
+
+    /// ページの行（押すと、ページの画面の中で開く）。
+    fn page_in(&mut self, ui: &mut Ui, part: &str, page: &Page) {
         let since = lasted(self.now - page.created_at);
-        let id = ("waiting", &*page.path);
+        let id = (part, &*page.path);
         self.row(ui, id, 2, &page_href(&page.path), |ui| {
             ui.horizontal(|ui| {
                 ui.label(&page.key);
@@ -383,17 +398,22 @@ impl<'a> Lists<'a> {
     }
 
     fn hop(&mut self, ui: &mut Ui, part: &str, hop: &Hop) {
-        let shared = self.shared();
         let href = match &hop.task {
             Some(key) => task::href(key, &hop.project, Some(&hop.id)),
             None => PageScreen::Messages.path(),
         };
+        self.hop_to(ui, part, hop, &href);
+    }
+
+    /// メッセージ 1 通の行（押すと `href`）。
+    fn hop_to(&mut self, ui: &mut Ui, part: &str, hop: &Hop, href: &str) {
+        let shared = self.shared();
         let members = self.board.members.ready();
         let from = members.into_iter().flatten();
         let mut from = from.filter(|member| Some(&member.id) == hop.from_id.as_ref());
         let from = from.next().map(|member| role(member).color());
         let now = self.now;
-        self.row(ui, (part, &hop.id), 2, &href, |ui| {
+        self.row(ui, (part, &hop.id), 2, href, |ui| {
             ui.horizontal(|ui| {
                 when(ui, now, hop.sent_at);
                 let [sender, recipient] =
@@ -413,6 +433,138 @@ impl<'a> Lists<'a> {
             });
             under(ui, &hop.head);
         });
+    }
+
+    /// メンバーの板の中身: 頭（今の現況の答えから。立体に重ねた説明と同じ字）・時系列へのボタン・受け持ちの課題・直近のメッセージと
+    /// ページ（`/api/board/members/{id}` から）・使用量の link。板に出しているメンバーが去れば、その事と時系列へのボタンだけ。
+    pub fn member(&mut self, ui: &mut Ui) {
+        let Some(id) = self.drawer.id().map(str::to_owned) else {
+            return;
+        };
+        let board = self.board;
+        // 広い窓では、新着の知らせが切れた事を片付いた物の板が出すので、その代わりに出す板でも出す。
+        if self.cut {
+            let cut = RichText::new(t("events-cut"))
+                .small()
+                .color(colors(ui).warn);
+            ui.add(Label::new(cut).wrap());
+        }
+        let members = board.members.ready().map_or(&[][..], Vec::as_slice);
+        let member = members.iter().find(|member| member.id == id);
+        match member {
+            Some(member) => {
+                let name = ui.label(RichText::new(called(member)).size(15.0).strong());
+                inked(ui, &name, role(member).color());
+                let lines = super::map::about(member, board.messages.ready(), self.now);
+                for line in lines {
+                    ui.add(Label::new(RichText::new(line).small()).wrap());
+                }
+            }
+            None => {
+                let gone = RichText::new(t("board-member-left")).color(colors(ui).warn);
+                ui.add(Label::new(gone).wrap());
+            }
+        }
+        ui.add_space(4.0);
+        let session = super::map::session_href(&id);
+        self.row(ui, ("member-session", &id), 1, &session, |ui| {
+            ui.label(t("board-member-timeline"));
+        });
+        let Some(member) = member else {
+            return;
+        };
+        self.member_tasks(ui, member, members);
+        // 読んだ中身を写してから描く（行の描きが self を借りるため。5 件と 3 件なので軽い）。
+        let read: Option<MemberPanel> = self.drawer.read.data().cloned();
+        let loading = self.drawer.read.state() == "loading";
+        let failed = self.drawer.read.failed().cloned();
+        let messages = read.as_ref().map(|read| &read.messages);
+        let pages = read.as_ref().map(|read| &read.pages);
+        head(ui, None, t("board-member-messages"), None);
+        let present = |id: &str| members.iter().any(|member| member.id == id);
+        if let Some(hops) =
+            drawer_section(ui, t("board-member-messages"), messages, (loading, &failed))
+        {
+            for hop in &hops {
+                // 課題の付いた物は時系列のその課題、無い物は相手が居れば相手の、居なければ自分のセッション。
+                let other = if hop.from_id.as_deref() == Some(&*id) {
+                    &hop.to_id
+                } else {
+                    &hop.from_id
+                };
+                let other = other.as_deref().filter(|other| present(other));
+                // Director との道の物（課題の欄が Director の行）は、時系列に課題の筋が無いので、セッションへ移す。
+                let task = hop.task.as_deref().filter(|key| *key != DIRECTOR_ROW);
+                let href = match (task, other) {
+                    (Some(key), _) => href(&PageScreen::Network, "task", key),
+                    (None, Some(other)) => super::map::session_href(other),
+                    (None, None) => session.clone(),
+                };
+                self.hop_to(ui, "member", hop, &href);
+            }
+        }
+        head(ui, None, t("board-member-pages"), None);
+        if let Some(pages) = drawer_section(ui, t("board-member-pages"), pages, (loading, &failed))
+        {
+            for page in &pages {
+                self.page_in(ui, "member", page);
+            }
+        }
+        if let Some(view) = self.usage {
+            head(ui, None, t("panel-usage"), None);
+            let pairs = [("session".to_owned(), id.clone())];
+            let usage = lightboard_core::query::url(&format!("{view}/"), &pairs);
+            self.row(ui, ("member-usage", &id), 1, &usage, |ui| {
+                ui.label(t("panel-to-usage"));
+            });
+        }
+    }
+
+    /// 受け持ちの課題: その者の課題。TPM・Director は、自分を上に持つメンバーの課題も（多くて [`DRAWER_TASKS`] 個、残りは数）。
+    /// 押すと、時系列のその課題。
+    fn member_tasks(&mut self, ui: &mut Ui, member: &Member, members: &[Member]) {
+        let mut keys: Vec<&str> = member.task.as_deref().into_iter().collect();
+        if matches!(role(member), Role::Tpm | Role::Director) {
+            let under = members
+                .iter()
+                .filter(|m| m.lead.as_deref() == Some(&*member.id));
+            for key in under.filter_map(|m| m.task.as_deref()) {
+                if !keys.contains(&key) {
+                    keys.push(key);
+                }
+            }
+        }
+        if keys.is_empty() {
+            return;
+        }
+        head(ui, None, t("board-member-tasks"), Some(keys.len()));
+        let tasks = self
+            .board
+            .messages
+            .ready()
+            .map_or(&[][..], |flow| flow.tasks.as_slice());
+        let rest = keys.len().saturating_sub(DRAWER_TASKS);
+        for key in keys.into_iter().take(DRAWER_TASKS) {
+            let status = tasks
+                .iter()
+                .find(|task| task.key == key)
+                .map(|task| status_name(&task.status));
+            let href = href(&PageScreen::Network, "task", key);
+            self.row(ui, ("member-task", key), 1, &href, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(key);
+                    if let Some(status) = status {
+                        faint(ui, status);
+                    }
+                });
+            });
+        }
+        if rest > 0 {
+            note(
+                ui,
+                t_with("board-member-tasks-more", [("count", rest.into())]),
+            );
+        }
     }
 
     fn work(&mut self, ui: &mut Ui, work: &Work) {
@@ -480,6 +632,40 @@ fn unread<'a, T>(ui: &mut Ui, name: String, section: &'a Section<T>) -> Option<&
             None
         }
     }
+}
+
+/// メンバーの板の節の中身。読む前・読んでいる間は「読み込み中」、読めなければ訳、空なら「ありません」を出す。読み直している
+/// 間は、前の中身を出したまま、小さく「読み込み中」を添える。
+fn drawer_section<T: Clone>(
+    ui: &mut Ui,
+    name: String,
+    section: Option<&Section<Vec<T>>>,
+    (loading, failed): (bool, &Option<lightboard_core::text::Text>),
+) -> Option<Vec<T>> {
+    let mute = colors(ui).mute;
+    let Some(section) = section else {
+        match failed {
+            Some(why) => {
+                let why = t_with(
+                    "board-unread",
+                    [("name", name.into()), ("why", text(why).into())],
+                );
+                ui.add(Label::new(RichText::new(why).small().color(colors(ui).bad)).wrap());
+            }
+            None => {
+                ui.label(RichText::new(t("loading")).small().color(mute));
+            }
+        }
+        return None;
+    };
+    if loading {
+        ui.label(RichText::new(t("loading")).small().color(mute));
+    }
+    let items = unread(ui, name, section)?;
+    if items.is_empty() {
+        ui.label(RichText::new(t("board-member-empty")).small().color(mute));
+    }
+    Some(items.clone())
 }
 
 /// 組の見出しと数（分からなければ、出さない）。

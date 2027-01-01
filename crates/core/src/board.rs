@@ -379,6 +379,21 @@ pub struct Work {
     pub project: Option<String>,
 }
 
+/// 現況のメンバーの板（`GET /api/board/members/{id}`）の材料: そのメンバーが送った・受けた直近のメッセージと、置いた直近の
+/// ページ。名・待ち・課題などは、画面が手元の [`Board::members`] から出す（ここでは返さない）。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MemberPanel {
+    /// 新しい順に [`PANEL_MESSAGES`] 件まで（[`member_hops`]）。
+    pub messages: Section<Vec<Hop>>,
+    /// 新しい順に [`PANEL_PAGES`] 件まで。
+    pub pages: Section<Vec<Page>>,
+}
+
+/// メンバーの板に出す、メッセージとページの数。
+pub const PANEL_MESSAGES: usize = 5;
+pub const PANEL_PAGES: usize = 3;
+
 /// 読んだ物。読めなければ、その訳。
 pub struct Source {
     pub now: i64,
@@ -663,24 +678,24 @@ pub fn tie_routes(routes: &mut [Route], present: &[Member]) {
     }
 }
 
-fn flow(messages: Messages, since: Option<i64>, left: &Left, present: &[Member], now: i64) -> Flow {
-    let people = People::new(present, &[]);
-    let from = |message: &Message| match &message.sender {
+/// メッセージ 1 通を流れの 1 行にし、端を今居るメンバー `present` に結ぶ。
+fn hop(message: &Message, present: &[Member], people: &People) -> Hop {
+    let from = match &message.sender {
         Some(id) => present.iter().any(|m| m.id == *id).then(|| id.clone()),
         None => people.find(&message.project, &message.from),
     };
-    let hop = |message: &Message| Hop {
+    Hop {
         project: message.project.clone(),
         id: message.id.clone(),
         task: message.task().map(str::to_owned),
         heading: message.heading.clone(),
-        from_id: from(message),
+        from_id: from,
         // ほかの project の TPM メンバーへ送った物は、宛先が名簿の Key（組織の中の `director`・`tpm/<班>`）なら、記録の project
         // （組織の名）の中で引く。宛先が `tpm`（送った側の TPM と同じ名）なら、宛先の project が記録に在る時だけ、その project の
         // TPM メンバーに結ぶ。
         to_id: if message.to_other_tpm() {
             other_tpm(
-                &people,
+                people,
                 &message.project,
                 &message.to,
                 message.to_project.as_deref(),
@@ -693,7 +708,12 @@ fn flow(messages: Messages, since: Option<i64>, left: &Left, present: &[Member],
         head: line(message),
         sent_at: message.sent_at,
         waiting: message.state == WAITING,
-    };
+    }
+}
+
+fn flow(messages: Messages, since: Option<i64>, left: &Left, present: &[Member], now: i64) -> Flow {
+    let people = People::new(present, &[]);
+    let hop = |message: &Message| hop(message, present, &people);
     let recent = messages.recent.iter().take(FLOW).map(hop).collect();
     let mut undelivered: Vec<Hop> = messages.undelivered.iter().map(hop).collect();
     undelivered.sort_by(|a, b| (a.sent_at, &a.id).cmp(&(b.sent_at, &b.id)));
@@ -739,6 +759,31 @@ fn flow(messages: Messages, since: Option<i64>, left: &Left, present: &[Member],
             .collect(),
         routes,
     }
+}
+
+/// 今居るメンバー（[`Board::members`] と同じ計算。来た順で、上のメンバー `lead` を結んである）。
+pub fn present(here: Vec<Present>, now: i64, org: &Org) -> Vec<Member> {
+    members(here, now, org)
+}
+
+/// メンバーの板のメッセージ: `found`（そのメンバーの宛先の名で、送り手と受け手を聞いた答え。同じ物が重なってよい）のうち、端の
+/// どちらかが `member` に結ぶ物を、新しい順に [`PANEL_MESSAGES`] 件。端は、流れと同じ決まりで今居るメンバー `present` に結ぶ
+/// （交代の前のセッションが送った物は、記録のセッションの id で前の者に結ぶので、入らない）。
+pub fn member_hops(member: &Member, found: &[Message], present: &[Member]) -> Vec<Hop> {
+    let people = People::new(present, &[]);
+    let own = |hop: &Hop| {
+        let id = Some(member.id.as_str());
+        hop.from_id.as_deref() == id || hop.to_id.as_deref() == id
+    };
+    let mut hops: Vec<Hop> = found
+        .iter()
+        .map(|message| hop(message, present, &people))
+        .filter(own)
+        .collect();
+    hops.sort_by(|a, b| (b.sent_at, &b.project, &b.id).cmp(&(a.sent_at, &a.project, &a.id)));
+    hops.dedup_by(|a, b| a.project == b.project && a.id == b.id);
+    hops.truncate(PANEL_MESSAGES);
+    hops
 }
 
 /// 番に、今居るメンバーの id を結ぶ。

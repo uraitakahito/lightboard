@@ -780,6 +780,7 @@ impl App {
             ("board", self.board.board.state().to_owned()),
             ("flown", self.board.flown().to_string()),
             ("route", self.board.picked_route()),
+            ("member", self.board.member()),
             ("model", self.model.state().to_owned()),
             // 効いているスキン（標準と、一覧に無いスキンは空）。
             (
@@ -813,6 +814,11 @@ impl App {
     /// 現況の図の、道 `id` の跡の画面の点（試験が、跡を押して道を選ぶのに使う）。
     pub fn trail_point(&self, id: &str) -> Option<egui::Pos2> {
         self.board.trail_point(id)
+    }
+
+    /// メンバー `id` の、現況の図の立体の画面の点（試験が立体を押すのに使う）。
+    pub fn member_point(&self, id: &str) -> Option<egui::Pos2> {
+        self.board.member_point(id)
     }
 
     /// 描く。`now` は今の時刻（UNIX のミリ秒）。
@@ -977,6 +983,9 @@ impl App {
                     reload = self.board.show(ui, &around, &mut follow);
                     if let Some(url) = self.board.take_want() {
                         self.fetch(&url, |app| &mut app.board.trails.old);
+                    }
+                    if let Some(url) = self.board.take_member_want() {
+                        self.fetch(&url, |app| &mut app.board.drawer.read);
                     }
                     let folded = self.board.take_save();
                     let save = folded.map(|value| Effect::Save(board::cards::FOLDED, value));

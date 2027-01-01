@@ -14,7 +14,8 @@ use lightboard_app::settings::{Repeat, SETTINGS};
 use lightboard_app::sound::{Bell, REMEMBER, fresh};
 use lightboard_app::{App, Effect, Lang, Notice};
 use lightboard_core::board::{
-    Board, Done, Flow, Hop, Member, Pace, Shelf, Task, Turn, Wait, WaitKind, Work, pace, still,
+    Board, Done, Flow, Hop, Member, MemberPanel, Pace, Shelf, Task, Turn, Wait, WaitKind, Work,
+    pace, still,
 };
 use lightboard_core::exchanges::Holder;
 use lightboard_core::graph::ci::{Repo, Run, Source, State, build};
@@ -2255,4 +2256,352 @@ fn 看板のモデルは_1_度だけ読み_読めない時と一部を読まな�
     let harness = with_model(Ok(Vec::new()));
     assert_eq!(harness.state().status()["model"], "none");
     assert_eq!(notes(&harness), [0, 0]);
+}
+
+// メンバーの板（図のメンバーを押すと、右の片付いた物の板の所に引き出す）。
+
+/// 板の材料: 課題の付いた物・課題の無い今居る相手との物・課題の無い去った相手との物と、ページ 1 つ。
+fn panel() -> MemberPanel {
+    let untasked = |id: &str, to_id: Option<&str>, sent_at: i64| Hop {
+        task: None,
+        to_id: to_id.map(str::to_owned),
+        ..hop(id, "notify", ["APP-12", "tpm"], sent_at)
+    };
+    MemberPanel {
+        messages: Section::Ready(vec![
+            hop("m-5", "done", ["APP-12", "tpm"], NOW - MINUTE),
+            untasked("m-4", Some("tpm"), NOW - 2 * MINUTE),
+            untasked("m-3", Some("gone"), NOW - 3 * MINUTE),
+        ]),
+        pages: Section::Ready(vec![page("plan-3", "APP-12", "板に出すページ")]),
+    }
+}
+
+/// メンバー `id` の立体を押す（`modifiers` を添えて）。
+fn press_member(harness: &mut Harness<'_, App>, id: &str, modifiers: egui::Modifiers) {
+    let at = harness.state().member_point(id).expect("立体を描いた");
+    // egui は、押しの時の Ctrl・Cmd を入力の様子で読む（押しの event の物でなく、modifiers が替わった event から）。
+    harness.event(egui::Event::ModifiersChanged(modifiers));
+    harness.event(egui::Event::PointerMoved(at));
+    for pressed in [true, false] {
+        harness.event(egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers,
+        });
+    }
+    harness.run();
+    harness.event(egui::Event::ModifiersChanged(egui::Modifiers::NONE));
+    harness.run();
+}
+
+/// 板に出しているメンバーの id（閉じていれば空）。
+fn opened_member(harness: &Harness<'_, App>) -> String {
+    harness.state().status()["member"].clone()
+}
+
+/// 板の材料の読みに `panel` を返し、ほかの出した物（移る URL・覚える物）を返す。読んでいなければ落ちる。
+fn answer_member(harness: &mut Harness<'_, App>, id: &str, panel: &MemberPanel) -> Vec<Effect> {
+    let url = format!("/api/board/members/{id}");
+    let effects = harness.state_mut().take_effects();
+    let fetch = effects.iter().find_map(|effect| match effect {
+        Effect::Fetch(fetch) if fetch.url == url => Some(fetch.id),
+        _ => None,
+    });
+    let fetch = fetch.unwrap_or_else(|| panic!("{url} を読んでいない: {effects:?}"));
+    harness
+        .state_mut()
+        .answered(fetch, Ok(serde_json::to_vec(panel).unwrap()));
+    harness.run();
+    effects
+}
+
+/// 移る・新しいタブで開く物。
+fn moves(effects: &[Effect]) -> Vec<&Effect> {
+    let moving = |effect: &&Effect| matches!(effect, Effect::Push(_) | Effect::Open(_));
+    effects.iter().filter(moving).collect()
+}
+
+#[test]
+fn 立体を押すと_url_は替えずに_片付いた物の板の所に_その者の板を開く() {
+    let mut harness = opened(&board());
+    left(&mut harness);
+    assert!(has(&harness, "garden#7"));
+    press_member(&mut harness, "swe", egui::Modifiers::NONE);
+    assert_eq!(opened_member(&harness), "swe");
+    let effects = answer_member(&mut harness, "swe", &panel());
+    assert!(moves(&effects).is_empty(), "{effects:?}");
+    // 開き閉じも、片付いた物の板のたたみ方も覚えない。
+    assert!(
+        !effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::Save(..)))
+    );
+    for label in [
+        "時系列で見る",
+        "受け持ちの課題",
+        "直近のメッセージ",
+        "m-5 の本文",
+        "板に出すページ",
+    ] {
+        assert!(has(&harness, label), "{label}");
+    }
+    // 片付いた物の板の代わりに出す。
+    assert!(!has(&harness, "garden#7"));
+    assert!(!has(&harness, "片付いた物"));
+}
+
+#[test]
+fn 板の行は_時系列のその者か課題へ移り_ページはページの画面で開く() {
+    for (label, url) in [
+        ("時系列で見る", "/timeline?session=swe"),
+        // 課題の付いたメッセージは、時系列のその課題。
+        ("m-5 の本文", "/timeline?task=APP-12"),
+        // 課題の無い物は、相手が今居れば相手の、居なければ自分のセッション。
+        ("m-4 の本文", "/timeline?session=tpm"),
+        ("m-3 の本文", "/timeline?session=swe"),
+        (
+            "板に出すページ",
+            "/pages/?open=%2Fw-garden%2FAPP-12%2Fplan-3.html",
+        ),
+    ] {
+        let mut harness = opened(&board());
+        press_member(&mut harness, "swe", egui::Modifiers::NONE);
+        answer_member(&mut harness, "swe", &panel());
+        left(&mut harness);
+        harness.get_by_label(label).click();
+        harness.run();
+        assert_eq!(left(&mut harness), [url], "{label}");
+    }
+}
+
+#[test]
+fn ctrl_cmd_で押すと_板を開かず_今どおり新しいタブで時系列を開く() {
+    let mut harness = opened(&board());
+    left(&mut harness);
+    press_member(&mut harness, "swe", egui::Modifiers::COMMAND);
+    assert_eq!(opened_member(&harness), "");
+    let effects = harness.state_mut().take_effects();
+    assert_eq!(
+        moves(&effects),
+        [&Effect::Open("/timeline?session=swe".to_owned())]
+    );
+}
+
+#[test]
+fn tpm_の名札は板を開き_human_の名札は今どおりページの一覧へ移る() {
+    let mut harness = opened(&board());
+    left(&mut harness);
+    harness.get_by_role_and_label(Kind::Link, "TPM").click();
+    harness.run();
+    harness.run();
+    assert_eq!(opened_member(&harness), "tpm");
+    let effects = answer_member(&mut harness, "tpm", &panel());
+    assert!(moves(&effects).is_empty(), "{effects:?}");
+    // TPM は、自分を上に持つメンバーの課題も並べる。
+    assert!(has(&harness, "受け持ちの課題"));
+    harness.get_by_role_and_label(Kind::Link, "HUMAN").click();
+    harness.run();
+    assert_eq!(left(&mut harness), ["/pages/?reply=waiting"]);
+    assert_eq!(opened_member(&harness), "tpm");
+}
+
+#[test]
+fn 別の立体を押すと_板の中身がその者に替わり_読み直す() {
+    let mut harness = opened(&board());
+    press_member(&mut harness, "swe", egui::Modifiers::NONE);
+    answer_member(&mut harness, "swe", &panel());
+    press_member(&mut harness, "ops", egui::Modifiers::NONE);
+    assert_eq!(opened_member(&harness), "ops");
+    let empty = MemberPanel {
+        messages: Section::Ready(Vec::new()),
+        pages: Section::Ready(Vec::new()),
+    };
+    answer_member(&mut harness, "ops", &empty);
+    // 前の者の中身を残さない。
+    assert!(!has(&harness, "m-5 の本文"));
+    assert!(has(&harness, "ありません"));
+}
+
+#[test]
+fn 閉じるか_esc_で閉じ_esc_は選んだ道を先に外し_何も無い所の_2_度押しでは閉じない() {
+    let mut harness = opened(&board());
+    press_member(&mut harness, "swe", egui::Modifiers::NONE);
+    answer_member(&mut harness, "swe", &panel());
+    harness.get_by_label("閉じる").click();
+    harness.run();
+    assert_eq!(opened_member(&harness), "");
+    assert!(has(&harness, "garden#7"));
+
+    // 道を選んだまま板を開くと、Esc は道、板の順に 1 つずつ外す。
+    let mut harness = opened(&with_routes(vec![walked("2", 3, false)]));
+    let at = harness.state().trail_point("2").expect("跡を描いた");
+    harness.event(egui::Event::PointerMoved(at));
+    for pressed in [true, false] {
+        harness.event(egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+    }
+    harness.run();
+    harness.run();
+    press_member(&mut harness, "swe", egui::Modifiers::NONE);
+    let route = |harness: &Harness<'_, App>| harness.state().status()["route"].clone();
+    assert_eq!(
+        (route(&harness), opened_member(&harness)),
+        ("2".to_owned(), "swe".to_owned())
+    );
+    harness.key_press(egui::Key::Escape);
+    harness.run();
+    assert_eq!(
+        (route(&harness), opened_member(&harness)),
+        (String::new(), "swe".to_owned())
+    );
+    // 図の何も無い所を 2 度押しても、閉じない（全体が入る所へ戻るだけ）。
+    let empty = harness.ctx.content_rect().center_bottom() - vec2(0.0, 30.0);
+    for _ in 0..2 {
+        for pressed in [true, false] {
+            harness.event(egui::Event::PointerButton {
+                pos: empty,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            });
+        }
+    }
+    harness.run();
+    assert_eq!(opened_member(&harness), "swe");
+    harness.key_press(egui::Key::Escape);
+    harness.run();
+    assert_eq!(opened_member(&harness), "");
+}
+
+#[test]
+fn 板に出しているメンバーが去れば_その事と時系列へのボタンだけを出す() {
+    let mut harness = opened(&board());
+    press_member(&mut harness, "swe", egui::Modifiers::NONE);
+    answer_member(&mut harness, "swe", &panel());
+    let mut next = board();
+    if let Section::Ready(members) = &mut next.members {
+        members.retain(|member| member.id != "swe");
+    }
+    noticed(&mut harness, &next);
+    assert_eq!(opened_member(&harness), "swe");
+    assert!(has(&harness, "このメンバーはもう居ません"));
+    assert!(has(&harness, "時系列で見る"));
+    assert!(!has(&harness, "直近のメッセージ"));
+}
+
+#[test]
+fn 狭い窓では_一覧のいちばん上に積む() {
+    let mut harness = opened_in(&board(), Lang::Ja, vec2(800.0, 1400.0));
+    press_member(&mut harness, "swe", egui::Modifiers::NONE);
+    answer_member(&mut harness, "swe", &panel());
+    assert_eq!(opened_member(&harness), "swe");
+    let top = |label: &str| harness.get_by_label(label).rect().top();
+    assert!(top("時系列で見る") < top("花壇の案を選ぶ"));
+    // 英語の画面でも、同じ所に英語で出す。
+    let mut harness = opened_in(&board(), Lang::En, vec2(800.0, 1400.0));
+    press_member(&mut harness, "swe", egui::Modifiers::NONE);
+    answer_member(&mut harness, "swe", &panel());
+    assert!(has(&harness, "Open in the timeline"));
+    assert!(has(&harness, "Recent messages"));
+}
+
+#[test]
+fn director_との道のメッセージは_課題でなくセッションへ移す() {
+    let mut harness = opened(&board());
+    left(&mut harness);
+    harness.get_by_role_and_label(Kind::Link, "TPM").click();
+    harness.run();
+    harness.run();
+    let route = Hop {
+        task: Some("director".to_owned()),
+        from_id: Some("tpm".to_owned()),
+        to_id: Some("gone".to_owned()),
+        ..hop("d-1", "ask-director", ["tpm", "director"], NOW - MINUTE)
+    };
+    let panel = MemberPanel {
+        messages: Section::Ready(vec![route]),
+        pages: Section::Ready(Vec::new()),
+    };
+    answer_member(&mut harness, "tpm", &panel);
+    left(&mut harness);
+    harness.get_by_label("d-1 の本文").click();
+    harness.run();
+    // 時系列に Director の課題の筋は無いので、相手が居なければ自分のセッション。
+    assert_eq!(left(&mut harness), ["/timeline?session=tpm"]);
+}
+
+#[test]
+fn 広い窓で板を開いている間も_新着の知らせが切れた事を出す() {
+    let cut = "新着の知らせが切れています。つなぎ直しています";
+    let mut harness = opened(&board());
+    press_member(&mut harness, "swe", egui::Modifiers::NONE);
+    answer_member(&mut harness, "swe", &panel());
+    assert!(!has(&harness, cut));
+    harness.state_mut().noticed(Notice::Closed);
+    harness.run();
+    assert_eq!(harness.query_all_by_label(cut).count(), 1);
+}
+
+#[test]
+fn 右クリックの_menu_は立体でも名札でも今どおりで_板を開かない() {
+    let mut harness = opened(&board());
+    left(&mut harness);
+    let cube = harness.state().member_point("swe").expect("立体を描いた");
+    let tag = harness
+        .get_by_role_and_label(Kind::Link, "TPM")
+        .rect()
+        .center();
+    for (at, url) in [
+        (cube, "/timeline?session=swe"),
+        (tag, "/timeline?session=tpm"),
+    ] {
+        harness.event(egui::Event::PointerMoved(at));
+        harness.run();
+        for pressed in [true, false] {
+            harness.event(egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Secondary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            });
+        }
+        harness.run();
+        harness.get_by_label("新しいタブで開く").click();
+        harness.run();
+        harness.run();
+        let effects = harness.state_mut().take_effects();
+        assert_eq!(moves(&effects), [&Effect::Open(url.to_owned())], "{url}");
+        assert_eq!(opened_member(&harness), "", "{url}");
+    }
+}
+
+#[test]
+fn 片付いた物の板をたたんだまま開いて閉じると_札に戻り_たたみ方を替えない() {
+    let mut app = App::new(Lang::Ja, "/board", "");
+    app.calm(true);
+    app.restore(FOLDED, "done");
+    answer_fetch(&mut app, BOARD, json(&board()));
+    let mut harness = common::sized(app, vec2(1280.0, 1400.0));
+    let card = "片付いた物（直近 24 時間）を開く";
+    assert!(has(&harness, card));
+    press_member(&mut harness, "swe", egui::Modifiers::NONE);
+    let mut effects = answer_member(&mut harness, "swe", &panel());
+    assert!(has(&harness, "時系列で見る") && !has(&harness, card));
+    harness.get_by_label("閉じる").click();
+    harness.run();
+    harness.run();
+    effects.extend(harness.state_mut().take_effects());
+    assert!(has(&harness, card));
+    assert!(
+        !effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::Save(..))),
+        "{effects:?}"
+    );
 }
