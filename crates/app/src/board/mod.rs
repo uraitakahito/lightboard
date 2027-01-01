@@ -159,6 +159,16 @@ impl Screen {
         self.trails.take_want()
     }
 
+    /// 選んだ道の id（選んでいなければ空。ブラウザの試験が見る）。
+    pub fn picked_route(&self) -> String {
+        self.trails.picked.clone().unwrap_or_default()
+    }
+
+    /// 道 `id` の跡の、画面の点（試験が、跡を押して道を選ぶのに使う）。
+    pub fn trail_point(&self, id: &str) -> Option<egui::Pos2> {
+        self.map.trail_point(id)
+    }
+
     /// 飛ばしたメッセージの数（ブラウザの試験が見る）。
     pub fn flown(&self) -> usize {
         self.flown

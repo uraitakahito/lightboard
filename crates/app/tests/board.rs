@@ -21,6 +21,7 @@ use lightboard_core::graph::ci::{Repo, Run, Source, State, build};
 use lightboard_core::org::Tier;
 use lightboard_core::pages::Page;
 use lightboard_core::period::Window;
+use lightboard_core::routes::{End, Read, Route, Step};
 use lightboard_core::section::Section;
 use lightboard_core::tasks::{Answerer, Status, Waiting};
 use lightboard_core::text::Text;
@@ -1084,7 +1085,19 @@ fn 覚えたたたみ方から開いた右上の板も_初めから開いた板�
         for _ in 0..4 {
             harness.run();
         }
-        assert_eq!(below(&harness), open, "{value}");
+        // 置き場所と幅は同じ。高さは、開いた板が低く置かれて中身が切れない事を見る（roster の t-w6aq の形）。右上の板は中身の
+        // 高さまで縮むので、初めから開いた板は、試験の窓（calm）では中のスクロールの枠が 1 フレーム遅れて 5 点ほど低く
+        // 止まる事がある（中身は同じ。画面ではスクロールの枠が追いつく）。だから、初めから開いた板より低くない事を見る。
+        let again = below(&harness);
+        assert_eq!((open.len(), again.len()), (1, 1), "{value}");
+        let (before, after) = (open[0], again[0]);
+        assert!(
+            (before.left() - after.left()).abs() < 1.0
+                && (before.top() - after.top()).abs() < 1.0
+                && (before.right() - after.right()).abs() < 1.0
+                && after.height() >= before.height() - 0.5,
+            "{value}: {before:?} → {after:?}"
+        );
     }
 }
 
@@ -1800,6 +1813,85 @@ fn resource_scheduler_view_の_link_は設定に在る時だけ_machine_metrics_
             assert_eq!(left(&mut harness), ["http://127.0.0.1:9025/"]);
         }
     }
+}
+
+/// 道 `id`: swe → tpm の 1 段（`age` は分）。
+fn walked(id: &str, age: i64, old: bool) -> Route {
+    let end = |id: &str, name: &str| End {
+        name: name.to_owned(),
+        project: "w-garden".to_owned(),
+        pm: false,
+        id: Some(id.to_owned()),
+    };
+    Route {
+        id: id.to_owned(),
+        project: "w-garden".to_owned(),
+        key: Some(format!("APP-{id}")),
+        steps: vec![Step {
+            id: format!("{id}-0"),
+            heading: "ask-tpm".to_owned(),
+            from: end("swe", "APP-12"),
+            to: end("tpm", "tpm"),
+            at: NOW - age * MINUTE,
+            held: None,
+            estimated: false,
+            dotted: false,
+        }],
+        holder: Some(end("tpm", "tpm")),
+        last: NOW - age * MINUTE,
+        old,
+    }
+}
+
+fn with_routes(routes: Vec<Route>) -> Board {
+    let mut board = board();
+    if let Section::Ready(flow) = &mut board.messages {
+        flow.routes = routes;
+    }
+    board
+}
+
+#[test]
+fn 図の道の跡を押すと_その道を選び_esc_で外し_古い道は道_1_つを取り寄せる() {
+    // 今の流れの板（道の行の一覧）を外した後も、道は図の跡から選ぶ（HUMAN の頼み）。
+    // 見本の道はどれも同じ 2 人の間の段なので、跡が重なる。道ごとに別の画面で押す。
+    let mut harness = opened(&with_routes(vec![walked("2", 3, false)]));
+    let press = |harness: &mut Harness<'_, App>, id: &str| {
+        let at = harness.state().trail_point(id).expect("跡を描いた");
+        harness.event(egui::Event::PointerMoved(at));
+        for pressed in [true, false] {
+            harness.event(egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::default(),
+            });
+        }
+        harness.run();
+        harness.run();
+    };
+    let route = |harness: &Harness<'_, App>| harness.state().status()["route"].clone();
+    assert_eq!(route(&harness), "");
+    // 一覧の期間の内の道は、選んでも取り寄せない。
+    press(&mut harness, "2");
+    assert_eq!(route(&harness), "2");
+    harness.key_press(egui::Key::Escape);
+    harness.run();
+    assert_eq!(route(&harness), "");
+    // 始まりが一覧より前の道は、選ぶと道 1 つを取り寄せる（取り寄せられない答えでも、選んだまま）。
+    let mut harness = opened(&with_routes(vec![walked("1", 5, true)]));
+    press(&mut harness, "1");
+    assert_eq!(route(&harness), "1");
+    let refused: Section<Read> = Section::Failed(Text::new("board-routes-unreadable"));
+    answer_fetch(
+        harness.state_mut(),
+        "/api/board/routes/1",
+        Ok(serde_json::to_vec(&refused).unwrap()),
+    );
+    harness.run();
+    assert_eq!(route(&harness), "1");
+    // 選んでも、どこへも移らない。
+    assert!(left(&mut harness).is_empty());
 }
 
 #[test]

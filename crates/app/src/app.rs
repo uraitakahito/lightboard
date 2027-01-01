@@ -764,6 +764,7 @@ impl App {
             ("messages", self.messages.feed.first.state().to_owned()),
             ("board", self.board.board.state().to_owned()),
             ("flown", self.board.flown().to_string()),
+            ("route", self.board.picked_route()),
             ("model", self.model.state().to_owned()),
             // 効いているスキン（標準と、一覧に無いスキンは空）。
             (
@@ -792,6 +793,11 @@ impl App {
                 .to_owned(),
             ),
         ])
+    }
+
+    /// 現況の図の、道 `id` の跡の画面の点（試験が、跡を押して道を選ぶのに使う）。
+    pub fn trail_point(&self, id: &str) -> Option<egui::Pos2> {
+        self.board.trail_point(id)
     }
 
     /// 描く。`now` は今の時刻（UNIX のミリ秒）。
