@@ -206,6 +206,14 @@ async fn 外の画面の_url_の頭は_設定の値を返す() {
     let links: serde_json::Value = read(&app, "/api/links").await;
     assert_eq!(links["machineMetricsView"], "http://127.0.0.1:9024");
     assert_eq!(links.get("localIssuesView"), None);
+    // resource-scheduler-view も、書いた時だけ答えに載る。
+    let app = lightboard::app(&settings_with(&[(
+        "LIGHTBOARD_RESOURCE_SCHEDULER_VIEW_LINK_URL",
+        "http://127.0.0.1:9025",
+    )]));
+    let links: serde_json::Value = read(&app, "/api/links").await;
+    assert_eq!(links["resourceSchedulerView"], "http://127.0.0.1:9025");
+    assert_eq!(links.get("machineMetricsView"), None);
 }
 
 #[test]

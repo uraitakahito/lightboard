@@ -23,6 +23,8 @@ nav-network = Timeline
 nav-token-usage-view = Usage ↗
 # The screen of the links between issues (local-issues-view). Opens in a new tab.
 nav-local-issues-view = Issue links ↗
+# The screen of the CPU permits (resource-scheduler-view). Opens in a new tab.
+nav-resource-scheduler-view = CPU permits ↗
 nav-messages = Messages
 nav-tasks = Tasks
 nav-pages = Pages

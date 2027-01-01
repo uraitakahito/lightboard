@@ -15,6 +15,7 @@
 //! | `LIGHTBOARD_TOKEN_USAGE_VIEW_LINK_URL` | 上の帯と、時系列のセッションのパネルから token-usage-view を開く URL の頭。前の使用量の画面（`/usage/`）も、ここへ送る（無ければ link を出さず、送らない） | 無い（任意） |
 //! | `LIGHTBOARD_LOCAL_ISSUES_VIEW_LINK_URL` | 上の帯から local-issues-view（課題の結びを見る画面）を開く URL の頭（無ければ link を出さない） | 無い（任意） |
 //! | `LIGHTBOARD_MACHINE_METRICS_VIEW_LINK_URL` | 上の帯から machine-metrics-view（計算機の負荷の数の画面）を開く URL の頭（無ければ link を出さない） | 無い（任意） |
+//! | `LIGHTBOARD_RESOURCE_SCHEDULER_VIEW_LINK_URL` | 上の帯から resource-scheduler-view（CPU の割り当ての画面）を開く URL の頭（無ければ link を出さない） | 無い（任意） |
 //! | `LIGHTBOARD_EXCHANGES_SINCE` | メッセージを送る側が、返事の先を付け始めた時刻（RFC 3339） | 無い |
 //! | `LIGHTBOARD_SIGN_MODEL_FILE` | 現況の図の「看板のモデル」（GitHub の台座の真上に描く印。glTF の `.glb`）の path。lightboard はモデルを配らないので、使う人が置く（無ければ描かない。中身は画面が読む） | 無い（任意） |
 //! | `LIGHTBOARD_SKINS_DIR` | スキンの folder（直下の folder 1 つがスキン 1 つ。中の `skin.json` に、役割の色と形・図の割り当て・看板のモデルを書く）の path。lightboard はスキンを配らないので、使う人が置く（無ければ、設定の画面のスキンは「標準」だけ） | 無い（任意） |
@@ -37,7 +38,7 @@ pub const NEEDED: [&str; 3] = [
     "LIGHTBOARD_MESSAGE_RECORDS_URL",
     "LIGHTBOARD_ARTIFACT_SHELF_URL",
 ];
-pub const OPTIONAL: [&str; 14] = [
+pub const OPTIONAL: [&str; 15] = [
     "LIGHTBOARD_LISTEN",
     "LIGHTBOARD_ACTIONS_STOPWATCH_URL",
     "LIGHTBOARD_ARTIFACT_SHELF_LINK_URL",
@@ -48,6 +49,7 @@ pub const OPTIONAL: [&str; 14] = [
     "LIGHTBOARD_TOKEN_USAGE_VIEW_LINK_URL",
     "LIGHTBOARD_LOCAL_ISSUES_VIEW_LINK_URL",
     "LIGHTBOARD_MACHINE_METRICS_VIEW_LINK_URL",
+    "LIGHTBOARD_RESOURCE_SCHEDULER_VIEW_LINK_URL",
     "LIGHTBOARD_DIRECTOR_PROJECT",
     "LIGHTBOARD_EXCHANGES_SINCE",
     "LIGHTBOARD_SIGN_MODEL_FILE",
@@ -130,6 +132,7 @@ impl Settings {
                 token_usage_view: optional("LIGHTBOARD_TOKEN_USAGE_VIEW_LINK_URL")?,
                 local_issues_view: optional("LIGHTBOARD_LOCAL_ISSUES_VIEW_LINK_URL")?,
                 machine_metrics_view: optional("LIGHTBOARD_MACHINE_METRICS_VIEW_LINK_URL")?,
+                resource_scheduler_view: optional("LIGHTBOARD_RESOURCE_SCHEDULER_VIEW_LINK_URL")?,
             },
             exchanges_since: get("LIGHTBOARD_EXCHANGES_SINCE")
                 .map(|at| {

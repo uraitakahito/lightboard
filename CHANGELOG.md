@@ -2,6 +2,10 @@
 
 版ごとに、画面と、上流（castlist・artifact-shelf・message-records・actions-stopwatch。1.16.1 までは four-keys も）の要る版と、動かし方（設定・image）が変わったかを書く。release の workflow は、tag の版の節（`## <版>`）が無いと何も出さない（`ci/check-release-version.sh`）。出す前の変更は `## Unreleased` の節に書き、出す時にその節を版の節にする。
 
+## Unreleased
+
+- 上の帯に resource-scheduler-view（CPU の割り当ての画面）への link「CPU の割り当て ↗」を machine-metrics-view の後に足した（AI-138）。行き先は新しい任意の設定 `LIGHTBOARD_RESOURCE_SCHEDULER_VIEW_LINK_URL`（`http://<host>:<port>`）で、設定が在る時だけ出る（無ければ link を出さない）。
+
 ## 1.37.0
 
 利用者の呼び名を CEO から HUMAN に替えた版（local-78、#189）。roster の新しい字（見出し `ask-human`・待ちの字の頭 `回答待ち(HUMAN): `）も前の字も同じに読むので、roster を HUMAN の名に替える前に入れる。上流の要る版と、動かし方（設定・image）は 1.36.0 と同じ。
