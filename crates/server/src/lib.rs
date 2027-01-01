@@ -16,6 +16,7 @@ mod pages;
 mod panels;
 mod params;
 mod routes;
+pub mod skins;
 mod tasks;
 pub mod upstream;
 mod web;
@@ -81,6 +82,8 @@ pub struct Config {
     pub closing: Closing,
     /// 現況の図の看板のモデル（[`model::start`] で起きる時に読む。無ければ `GET /api/sign-model` は本文の無い 204）。
     pub sign_model: Option<Arc<model::Model>>,
+    /// スキンの folder（[`skins::start`] で起きる時に読む。設定が無ければ空の一覧）。
+    pub skins: Arc<skins::Skins>,
 }
 
 impl Config {
@@ -92,6 +95,7 @@ impl Config {
             events_wait: upstream::TIMEOUT,
             closing: Closing::new(),
             sign_model: None,
+            skins: Arc::default(),
         }
     }
 }
@@ -132,6 +136,14 @@ pub fn app_with(settings: &Settings, config: &Config) -> Router {
         .route(
             "/api/sign-model",
             get(model::model).with_state(config.sign_model.clone()),
+        )
+        .route(
+            "/api/skins",
+            get(skins::list).with_state(config.skins.clone()),
+        )
+        .route(
+            "/api/skins/{name}/sign",
+            get(skins::sign).with_state(config.skins.clone()),
         )
         // 画面の言語を決めて、上流への頼みに付けられるようにする（道のすぐ外）。
         .layer(middleware::from_fn(lang::scope));

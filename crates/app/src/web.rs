@@ -182,13 +182,18 @@ impl Shell {
                 });
                 Ok(())
             }
-            Effect::Decode(Decode { index, media, body }) => {
+            Effect::Decode(Decode {
+                model,
+                index,
+                media,
+                body,
+            }) => {
                 self.later(ctx, async move {
                     let pixels = picture::pixels(&body, media, SIDE).await;
                     let pixels = pixels
                         .inspect_err(|error| log::warn!("モデルの絵 {index} を解けない: {error:?}"))
                         .ok();
-                    move |app: &mut App| app.decoded(index, pixels)
+                    move |app: &mut App| app.decoded(model, index, pixels)
                 });
                 Ok(())
             }
@@ -376,7 +381,13 @@ impl eframe::App for Shell {
             match value {
                 // 見せ方は、選んだタブだけの物。開いたページと設定は、どのタブで替えても同じ物。
                 Some(value) => {
-                    let shared = [SEEN, sound::SOUND, settings::SETTINGS, settings::LANG];
+                    let shared = [
+                        SEEN,
+                        sound::SOUND,
+                        settings::SETTINGS,
+                        settings::LANG,
+                        settings::SKIN,
+                    ];
                     if shared.contains(&name.as_str()) {
                         self.app.restore(&name, &value);
                     }

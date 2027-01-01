@@ -5,9 +5,16 @@
 use std::cell::Cell;
 
 use egui::Color32;
+use lightboard_core::skins::{Body, Unread};
 
+use crate::board::rules::{Rules, Slot};
+use crate::i18n::t;
 use crate::network::stage::Role;
+use crate::network::view::GROUND;
 use crate::scene::Form;
+
+/// スキンの色が、図の地（[`GROUND`]）に対して満たす見分けの比（WCAG の字の比）。満たさない色は読まない。
+pub const CONTRAST: f32 = 4.5;
 
 /// 役割の数（[`Role::ALL`] と同じ）。
 const ROLES: usize = Role::ALL.len();
@@ -96,6 +103,115 @@ const fn standard_form(role: Role) -> Form {
     }
 }
 
+/// 2 つの色の見分けの比（WCAG。1〜21）。
+pub fn contrast(a: Color32, b: Color32) -> f32 {
+    let light = |color: Color32| {
+        let part = |value: u8| {
+            let value = f32::from(value) / 255.0;
+            if value <= 0.039_28 {
+                value / 12.92
+            } else {
+                ((value + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * part(color.r()) + 0.7152 * part(color.g()) + 0.0722 * part(color.b())
+    };
+    let (a, b) = (light(a), light(b));
+    (a.max(b) + 0.05) / (a.min(b) + 0.05)
+}
+
+/// スキンに書く役割の名（roster の役の字と同じ。人は `human`、役の分からない者は `unknown`）。
+pub fn role_named(name: &str) -> Option<Role> {
+    match name {
+        "human" => Some(Role::Human),
+        "unknown" => Some(Role::Unknown),
+        _ => Some(Role::named("ai", Some(name))).filter(|role| *role != Role::Unknown),
+    }
+}
+
+/// スキンに書く形の名。
+pub fn form_named(name: &str) -> Option<Form> {
+    Some(match name {
+        "sphere" => Form::Sphere,
+        "cube" => Form::Cube,
+        "pyramid" => Form::Pyramid,
+        "inverted-pyramid" => Form::Down,
+        "disc" => Form::Disc,
+        "pillar" => Form::Pillar,
+        "capsule" => Form::Capsule,
+        "diamond" => Form::Diamond,
+        "gem" => Form::Gem,
+        _ => return None,
+    })
+}
+
+/// スキンを読めなかった訳の字。
+pub fn unread_text(why: Unread) -> String {
+    match why {
+        Unread::Reserved => t("skin-unread-reserved"),
+        Unread::NoFile => t("skin-unread-no-file"),
+        Unread::TooLarge => t("skin-unread-too-large"),
+        Unread::Shape => t("skin-unread-shape"),
+        Unread::SignName => t("skin-unread-sign-name"),
+        Unread::SignFile => t("skin-unread-sign-file"),
+        Unread::Total => t("skin-unread-total"),
+    }
+}
+
+/// `#rrggbb` の色。
+fn color_of(text: &str) -> Option<Color32> {
+    let hex = text.strip_prefix('#')?;
+    if hex.len() != 6 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    let [_, r, g, b] = u32::from_str_radix(hex, 16).ok()?.to_be_bytes();
+    Some(Color32::from_rgb(r, g, b))
+}
+
+/// スキンの欄（`skin.json`）を読んだ物。既定は、標準の見た目。
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Read {
+    pub skin: Skin,
+    /// 図の割り当て（`rules` の欄が在る時だけ。書いていない置き場は既定）。
+    pub rules: Option<Rules>,
+    /// 合わずに読まなかった欄（`colors.tpm` の形。その 1 つだけ標準のまま）。
+    pub ignored: Vec<String>,
+}
+
+/// スキンの欄を読む。知らない役割・形・置き場・項目の名、`#rrggbb` でない色、図の地に対して [`CONTRAST`] を満たさない色は、
+/// その 1 つだけ読まずに標準のままにし、欄の名を [`Read::ignored`] に挙げる。
+pub fn read(body: &Body) -> Read {
+    let mut skin = Skin::STANDARD;
+    let mut ignored = Vec::new();
+    for (name, value) in &body.colors {
+        let color = color_of(value).filter(|color| contrast(*color, GROUND) >= CONTRAST);
+        match role_named(name).zip(color) {
+            Some((role, color)) => skin = skin.with_color(role, color),
+            None => ignored.push(format!("colors.{name}")),
+        }
+    }
+    for (name, value) in &body.forms {
+        match role_named(name).zip(form_named(value)) {
+            Some((role, form)) => skin = skin.with_form(role, form),
+            None => ignored.push(format!("forms.{name}")),
+        }
+    }
+    let mut rules = Rules::STANDARD;
+    for (slot, item) in &body.rules {
+        let known = Slot::ALL.into_iter().find(|known| known.id() == slot);
+        if known.is_some_and(|slot| slot.items().iter().any(|known| known.id() == item)) {
+            rules = rules.named(slot, item);
+        } else {
+            ignored.push(format!("rules.{slot}"));
+        }
+    }
+    Read {
+        skin,
+        rules: (!body.rules.is_empty()).then_some(rules),
+        ignored,
+    }
+}
+
 thread_local! {
     static SKIN: Cell<Skin> = const { Cell::new(Skin::STANDARD) };
 }
@@ -136,6 +252,101 @@ mod tests {
         colors.sort_unstable();
         colors.dedup();
         assert_eq!(colors.len(), Role::ALL.len());
+    }
+
+    fn body(json: &str) -> Body {
+        serde_json::from_str(json).unwrap()
+    }
+
+    #[test]
+    fn スキンの欄は_役割と形と置き場の名で読み_書いていない物は標準のまま() {
+        let read = read(&body(
+            r##"{"colors":{"tpm":"#c9c2a0","human":"#FFFFFF"},"forms":{"staff-engineer":"cube","auditor":"inverted-pyramid"},
+                "rules":{"height":"still","color":"model"}}"##,
+        ));
+        assert_eq!(read.ignored, Vec::<String>::new());
+        assert_eq!(
+            read.skin.color(Role::Tpm),
+            Color32::from_rgb(0xc9, 0xc2, 0xa0)
+        );
+        assert_eq!(read.skin.color(Role::Human), Color32::WHITE);
+        assert_eq!(read.skin.form(Role::StaffEngineer), Form::Cube);
+        assert_eq!(read.skin.form(Role::Auditor), Form::Down);
+        assert_eq!(
+            read.skin.color(Role::Director),
+            Skin::STANDARD.color(Role::Director)
+        );
+        let rules = read.rules.unwrap();
+        assert_eq!(rules.get(Slot::Height).id(), "still");
+        assert_eq!(rules.get(Slot::Color).id(), "model");
+        assert_eq!(rules.get(Slot::Size), Slot::Size.standard());
+        // 欄が無ければ、表は標準で、割り当ては無い（設定の選びを残す）。
+        let empty = super::read(&Body::default());
+        assert_eq!((empty.skin, empty.rules), (Skin::STANDARD, None));
+    }
+
+    #[test]
+    fn 合わない欄は_その_1_つだけ読まず_欄の名を挙げる() {
+        let read = read(&body(
+            r##"{"colors":{"tpm":"#101010","staff-engineer":"red","nobody":"#ffffff","auditor":"#fff","human":"#00ff00"},
+                "forms":{"tpm":"star","nobody":"cube","director":"sphere"},
+                "rules":{"height":"model","nowhere":"role","color":"nothing","glow":"still"}}"##,
+        ));
+        assert_eq!(
+            read.ignored,
+            [
+                "colors.auditor",
+                "colors.nobody",
+                "colors.staff-engineer",
+                "colors.tpm",
+                "forms.nobody",
+                "forms.tpm",
+                "rules.color",
+                "rules.height",
+                "rules.nowhere",
+            ]
+        );
+        // 暗すぎる色（図の地に対して 4.5:1 を満たさない）は読まない。
+        assert!(contrast(Color32::from_rgb(0x10, 0x10, 0x10), GROUND) < CONTRAST);
+        assert_eq!(read.skin.color(Role::Tpm), Skin::STANDARD.color(Role::Tpm));
+        assert_eq!(read.skin.color(Role::Human), Color32::from_rgb(0, 255, 0));
+        assert_eq!(read.skin.form(Role::Tpm), Skin::STANDARD.form(Role::Tpm));
+        assert_eq!(read.skin.form(Role::Director), Form::Sphere);
+        let rules = read.rules.unwrap();
+        assert_eq!(rules.get(Slot::Glow).id(), "still");
+        assert_eq!(rules.get(Slot::Height), Slot::Height.standard());
+    }
+
+    #[test]
+    fn 役割と形の名は_全ての役割と形に_1_つずつ在る() {
+        let roles = [
+            "human",
+            "director",
+            "tpm",
+            "software-engineer",
+            "staff-engineer",
+            "tech-lead",
+            "devops-engineer",
+            "sustaining-engineer",
+            "auditor",
+            "unknown",
+        ];
+        assert_eq!(roles.map(|name| role_named(name).unwrap()), Role::ALL);
+        let forms = [
+            "sphere",
+            "cube",
+            "pyramid",
+            "inverted-pyramid",
+            "disc",
+            "pillar",
+            "capsule",
+            "diamond",
+            "gem",
+        ];
+        assert_eq!(forms.map(|name| form_named(name).unwrap()), Form::ALL);
+        assert_eq!(role_named("Tpm"), None);
+        assert_eq!(form_named("Cube"), None);
+        assert!((contrast(Color32::WHITE, Color32::BLACK) - 21.0).abs() < 0.01);
     }
 
     #[test]

@@ -64,6 +64,22 @@ impl Model {
     pub fn is_empty(&self) -> bool {
         self.body.is_empty()
     }
+
+    /// 読んだ byte のままの答え（スキンの看板のモデルも、同じ形で返す）。
+    pub fn answer(&self) -> Response {
+        (
+            [
+                (
+                    header::CONTENT_TYPE,
+                    HeaderValue::from_static("model/gltf-binary"),
+                ),
+                // 縮めて返す時は、縮める層がこの欄を外す。
+                (header::CONTENT_LENGTH, HeaderValue::from(self.len())),
+            ],
+            Body::from(self.body.clone()),
+        )
+            .into_response()
+    }
 }
 
 /// file を読む。読む前に、普通の file か・上限の内かを見て、読む時も上限 +1 byte までしか読まない。見るのは頭だけで、中身は
@@ -125,19 +141,8 @@ pub async fn start(path: Option<&Path>) -> Option<Arc<Model>> {
 /// 使わない環境でブラウザの console に誤りを出さないため。ほかの `/api/` の答えと同じく、守りの層が控えさせない印
 /// （`Cache-Control: no-store`）を付けるので、画面は開くたびに読み直す（`ETag` は付けない）。
 pub async fn model(State(model): State<Option<Arc<Model>>>) -> Response {
-    let Some(model) = model else {
-        return StatusCode::NO_CONTENT.into_response();
-    };
-    (
-        [
-            (
-                header::CONTENT_TYPE,
-                HeaderValue::from_static("model/gltf-binary"),
-            ),
-            // 縮めて返す時は、縮める層がこの欄を外す。
-            (header::CONTENT_LENGTH, HeaderValue::from(model.len())),
-        ],
-        Body::from(model.body.clone()),
-    )
-        .into_response()
+    match model {
+        Some(model) => model.answer(),
+        None => StatusCode::NO_CONTENT.into_response(),
+    }
 }

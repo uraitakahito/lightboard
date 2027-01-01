@@ -3,7 +3,7 @@
 mod common;
 
 use common::tiny_glb as glb;
-use lightboard_app::board::prop::{Loader, Stand, note};
+use lightboard_app::board::prop::{Loader, Source, Stand, note};
 use lightboard_app::model::{Pixels, Skipped, Unread};
 use lightboard_app::{Failure, Lang};
 use serde_json::json;
@@ -69,10 +69,10 @@ fn 材質の在るモデルは_絵がみなそろってから看板のモデル�
         size: [1, 1],
         rgba: vec![255; 4],
     };
-    loader.decoded(1, Some(pixels));
+    loader.decoded(1, 1, Some(pixels));
     assert_eq!((loader.state(), loader.stand()), ("loading", &Stand::None));
     // 解けない絵が在っても、看板のモデルは出す（訳を札に出す）。
-    loader.decoded(0, None);
+    loader.decoded(1, 0, None);
     assert_eq!(loader.state(), "loading");
     assert_eq!(loader.answered(2, &Ok(SURROUND.to_vec())), []);
     assert_eq!(loader.state(), "partial");
@@ -83,8 +83,39 @@ fn 材質の在るモデルは_絵がみなそろってから看板のモデル�
     let (_, detail) = note(loader.stand()).unwrap();
     assert_eq!(detail.len(), 1);
     // 後から来た物は、何も変えない。
-    loader.decoded(0, None);
+    loader.decoded(1, 0, None);
     assert_eq!(loader.state(), "partial");
+}
+
+#[test]
+fn 読む先を替えた後に届いた_前のモデルの絵は_新しいモデルに付けない() {
+    const PNG: &[u8] = b"\x89PNG\r\n\x1a\n";
+    let mut loader = Loader::default();
+    loader.fetch(1);
+    let old = loader.answered(1, &Ok(common::painted_glb(PNG)));
+    assert_eq!(old[0].model, 1);
+    // スキンを替えた: 前のモデルを手放して、新しい先から読む。
+    loader.aim(Source::Skin("cat".to_owned()));
+    assert!(loader.due());
+    let fetch = loader.fetch(5);
+    assert_eq!(fetch.url, "/api/skins/cat/sign");
+    let new = loader.answered(5, &Ok(common::painted_glb(PNG)));
+    assert_eq!((new.len(), new[0].model), (2, 5));
+    loader.surround(6).unwrap();
+    loader.answered(6, &Ok(SURROUND.to_vec()));
+    // 前のモデルの絵の答えは、残りの数を減らさない。
+    loader.decoded(1, 0, None);
+    loader.decoded(1, 1, None);
+    assert_eq!(loader.state(), "loading");
+    loader.decoded(5, 0, None);
+    loader.decoded(5, 1, None);
+    assert_ne!(loader.state(), "loading");
+    // 読む先が同じなら、読み直さない。出さない先は、読まずに無いまま。
+    loader.aim(Source::Skin("cat".to_owned()));
+    assert!(!loader.due());
+    loader.aim(Source::Off);
+    assert!(!loader.due());
+    assert_eq!((loader.state(), loader.stand()), ("none", &Stand::None));
 }
 
 #[test]
@@ -97,8 +128,8 @@ fn 映り込みの絵が_読めなくても_大きさが違っても_看板の�
         // 映り込みの答えが先に来ても、絵を待つ。
         loader.answered(2, &answer);
         assert_eq!(loader.state(), "loading");
-        loader.decoded(0, None);
-        loader.decoded(1, None);
+        loader.decoded(1, 0, None);
+        loader.decoded(1, 1, None);
         let Stand::Ready(model) = loader.stand() else {
             panic!("{:?}", loader.stand());
         };

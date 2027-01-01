@@ -21,6 +21,7 @@ pub mod routes;
 pub mod rows;
 pub mod screen;
 pub mod section;
+pub mod skins;
 pub mod tasks;
 pub mod text;
 pub mod upload;

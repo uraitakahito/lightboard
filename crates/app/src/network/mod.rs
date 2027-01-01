@@ -173,6 +173,11 @@ impl Screen {
         })
     }
 
+    /// 見た目（役割の色と形）が替わった。図を作り直す（図は、作った時の色と形を覚えている）。
+    pub fn restyle(&mut self) {
+        self.viewer.stale();
+    }
+
     pub fn answered(&mut self, id: u64, answer: &Result<Vec<u8>, Failure>) {
         self.panel.answered(id, answer);
         if self.graph.answered(id, answer) {

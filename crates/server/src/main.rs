@@ -50,6 +50,7 @@ async fn serve() -> Result<(), Box<dyn std::error::Error>> {
     );
     let mut config = lightboard::Config::new(&settings);
     config.sign_model = lightboard::model::start(settings.sign_model_file.as_deref()).await;
+    config.skins = lightboard::skins::start(settings.skins_dir.as_deref()).await;
     let closing = config.closing.clone();
     axum::serve(listener, lightboard::app_with(&settings, &config))
         .with_graceful_shutdown(async move {
