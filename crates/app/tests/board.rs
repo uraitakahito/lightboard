@@ -2296,7 +2296,7 @@ fn press_member(harness: &mut Harness<'_, App>, id: &str, modifiers: egui::Modif
     harness.run();
 }
 
-/// 板を開いたメンバーの id（閉じていれば空）。
+/// 板に出しているメンバーの id（閉じていれば空）。
 fn opened_member(harness: &Harness<'_, App>) -> String {
     harness.state().status()["member"].clone()
 }
@@ -2480,7 +2480,7 @@ fn 閉じるか_esc_で閉じ_esc_は選んだ道を先に外し_何も無い所
 }
 
 #[test]
-fn 押した者が去れば_その事と時系列へのボタンだけを出す() {
+fn 板に出しているメンバーが去れば_その事と時系列へのボタンだけを出す() {
     let mut harness = opened(&board());
     press_member(&mut harness, "swe", egui::Modifiers::NONE);
     answer_member(&mut harness, "swe", &panel());

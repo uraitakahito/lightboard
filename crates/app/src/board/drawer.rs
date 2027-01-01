@@ -16,7 +16,7 @@ const AGAIN: f64 = 10.0;
 /// 板の様子。
 #[derive(Default)]
 pub struct Drawer {
-    /// 開いた者のセッションの id（閉じていれば無い）。
+    /// 板に出しているメンバーのセッションの id（閉じていれば無い）。
     id: Option<String>,
     /// 直近のメッセージとページ。
     pub read: Remote<MemberPanel>,
@@ -35,7 +35,7 @@ pub struct Drawer {
 }
 
 impl Drawer {
-    /// 開いた者の id。
+    /// 板に出しているメンバーの id。
     pub fn id(&self) -> Option<&str> {
         self.id.as_deref()
     }

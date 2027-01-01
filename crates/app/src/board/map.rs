@@ -166,7 +166,7 @@ pub struct Cover<'a> {
     pub narrow: Rect,
     /// 板と札の枠（名札が避け、GPU がぼかす）。
     pub rects: &'a [Rect],
-    /// 開いたメンバーの板の枠（押した者の名札か立体から、破線を引く）。
+    /// 開いたメンバーの板の枠（押されたメンバーの名札か立体から、破線を引く）。
     pub drawer: Option<Rect>,
 }
 
@@ -178,7 +178,7 @@ struct Tag {
     under: Option<(String, Color32)>,
     more: Option<(String, Color32)>,
     href: Option<String>,
-    /// メンバー 1 人の札なら、その者の id と役割の色（押すとメンバーの板を開き、開いた者なら縁を役割の色にする）。
+    /// メンバー 1 人の札なら、その者の id と役割の色（押すとメンバーの板を開き、板に出しているメンバーなら縁を役割の色にする）。
     member: Option<(String, Color32)>,
 }
 
@@ -1708,7 +1708,7 @@ impl Map {
     ) -> (bool, Vec<Rect>) {
         let mut placed = rects.to_vec();
         let mut on = false;
-        // 押した者の印を名札に付けたか（付けなければ、立体から板へ破線を引く）。
+        // 押されたメンバーの印を名札に付けたか（付けなければ、立体から板へ破線を引く）。
         let mut marked = false;
         // 立体の画面の円（真ん中と半径）。
         let solid = |at: Point| {
@@ -1794,7 +1794,7 @@ impl Map {
             let lines = if faint { lay(fade) } else { lines };
             painter.rect_filled(ground, 4.0, GROUND.gamma_multiply(0.72 * fade));
             if let Some((_, color)) = tag.member.as_ref().filter(|(id, _)| Some(&**id) == chosen) {
-                // 押した者の名札: 縁を役割の色にし、名札から板の左の縁へ淡い破線を引く。
+                // 押されたメンバーの名札: 縁を役割の色にし、名札から板の左の縁へ淡い破線を引く。
                 let edge = egui::Stroke::new(1.5, *color);
                 painter.rect_stroke(ground, 4.0, edge, egui::StrokeKind::Outside);
                 if let Some(drawer) = drawer {

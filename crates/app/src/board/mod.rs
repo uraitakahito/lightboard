@@ -171,7 +171,7 @@ impl Screen {
         self.drawer.take_want()
     }
 
-    /// 板を開いたメンバーの id（閉じていれば空。ブラウザの試験が見る）。
+    /// 板に出しているメンバーの id（閉じていれば空。ブラウザの試験が見る）。
     pub fn member(&self) -> String {
         self.drawer.id().unwrap_or_default().to_owned()
     }
