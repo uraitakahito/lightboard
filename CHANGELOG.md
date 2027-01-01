@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+## 1.40.0
+
 - 上の帯に glossary-view（用語集の画面）への link「用語集 ↗」（英語の画面は「Glossary ↗」）を resource-scheduler-view の後に足した。行き先は新しい任意の設定 `LIGHTBOARD_GLOSSARY_VIEW_LINK_URL`（`http://<host>:<port>`）で、設定が在る時だけ出る（無ければ link を出さない）。上流の要る版は 1.39.0 と同じ。動かし方は、任意の設定が 1 つ増えた（書かなければ今までと同じ）。
 
 ## 1.39.0
