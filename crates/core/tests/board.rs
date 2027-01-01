@@ -610,7 +610,13 @@ fn 組織の段の設定が在れば_ほかの_project_の_tpm_を_director_に�
 #[test]
 fn managing_editor_は_auditor_と同じく_組織が在れば_ceo_の横_無ければ_班の_tpm_の下() {
     // Director の project に居て、名簿の上は ceo（roster の常駐の役）。
-    let mut editor = placed("editor", "managing-editor", Some("managing-editor"), "/w/hq", 7);
+    let mut editor = placed(
+        "editor",
+        "managing-editor",
+        Some("managing-editor"),
+        "/w/hq",
+        7,
+    );
     editor
         .labels
         .insert("tpm.boss".to_owned(), "ceo".to_owned());
