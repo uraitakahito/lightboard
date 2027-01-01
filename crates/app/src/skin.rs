@@ -1,7 +1,7 @@
-//! 図の見た目の表: 役割ごとの色と形。
+//! 図の見た目の表（スキン）: 役割ごとの色と形。
 //!
-//! 現況と時系列の図は、役割の色と形を、ここの表（[`Look`]）から引く（[`Role::color`]・[`Role::form`] が [`current`] を読む）。
-//! 表は、言語（[`crate::i18n`]）と同じく、今の 1 つを thread ごとに持つ。置かなければ [`Look::STANDARD`]（同梱の見た目）。
+//! 現況と時系列の図は、役割の色と形を、ここの表（[`Skin`]）から引く（[`Role::color`]・[`Role::form`] が [`current`] を読む）。
+//! 表は、言語（[`crate::i18n`]）と同じく、今の 1 つを thread ごとに持つ。置かなければ [`Skin::STANDARD`]（同梱の見た目）。
 use std::cell::Cell;
 
 use egui::Color32;
@@ -14,27 +14,27 @@ const ROLES: usize = Role::ALL.len();
 
 /// 見た目の表。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Look {
+pub struct Skin {
     /// 役割の色と形（[`Role`] の並びの順）。
     colors: [Color32; ROLES],
     forms: [Form; ROLES],
 }
 
-impl Look {
+impl Skin {
     /// 同梱の見た目。色は、人・TPM・メンバー・Staff が、色の見え方が違う人にも見分けられる組。ほかは、形で見分ける。
     pub const STANDARD: Self = {
-        let mut look = Self {
+        let mut skin = Self {
             colors: [Color32::BLACK; ROLES],
             forms: [Form::Sphere; ROLES],
         };
         let mut n = 0;
         while n < ROLES {
             let role = Role::ALL[n];
-            look.colors[role as usize] = standard_color(role);
-            look.forms[role as usize] = standard_form(role);
+            skin.colors[role as usize] = standard_color(role);
+            skin.forms[role as usize] = standard_form(role);
             n += 1;
         }
-        look
+        skin
     };
 
     pub fn color(&self, role: Role) -> Color32 {
@@ -60,7 +60,7 @@ impl Look {
     }
 }
 
-impl Default for Look {
+impl Default for Skin {
     fn default() -> Self {
         Self::STANDARD
     }
@@ -97,17 +97,17 @@ const fn standard_form(role: Role) -> Form {
 }
 
 thread_local! {
-    static LOOK: Cell<Look> = const { Cell::new(Look::STANDARD) };
+    static SKIN: Cell<Skin> = const { Cell::new(Skin::STANDARD) };
 }
 
 /// 今の見た目の表。
-pub fn current() -> Look {
-    LOOK.with(Cell::get)
+pub fn current() -> Skin {
+    SKIN.with(Cell::get)
 }
 
 /// 今の見た目の表を置く。
-pub fn set(look: Look) {
-    LOOK.with(|now| now.set(look));
+pub fn set(skin: Skin) {
+    SKIN.with(|now| now.set(skin));
 }
 
 #[cfg(test)]
@@ -116,11 +116,11 @@ mod tests {
 
     #[test]
     fn 置かなければ同梱の見た目で_役割の色と形はそこから引く() {
-        assert_eq!(current(), Look::STANDARD);
-        assert_eq!(Look::default(), Look::STANDARD);
+        assert_eq!(current(), Skin::STANDARD);
+        assert_eq!(Skin::default(), Skin::STANDARD);
         for role in Role::ALL {
-            assert_eq!(role.color(), Look::STANDARD.color(role));
-            assert_eq!(role.form(), Look::STANDARD.form(role));
+            assert_eq!(role.color(), Skin::STANDARD.color(role));
+            assert_eq!(role.form(), Skin::STANDARD.form(role));
         }
         assert_eq!(Role::Tpm.color(), Color32::from_rgb(242, 214, 75));
         assert_eq!(Role::Human.color(), Color32::from_rgb(240, 122, 52));
@@ -131,7 +131,7 @@ mod tests {
     #[test]
     fn 役割の色はどれも違い_表の場所は役割ごとに_1_つ() {
         let mut colors: Vec<_> = Role::ALL
-            .map(|role| Look::STANDARD.color(role).to_array())
+            .map(|role| Skin::STANDARD.color(role).to_array())
             .into();
         colors.sort_unstable();
         colors.dedup();
@@ -140,15 +140,15 @@ mod tests {
 
     #[test]
     fn 置いた表は_役割の色と形に効き_替えていない役割は同梱のまま() {
-        let look = Look::STANDARD
+        let skin = Skin::STANDARD
             .with_color(Role::Tpm, Color32::from_rgb(1, 2, 3))
             .with_form(Role::StaffEngineer, Form::Cube);
-        set(look);
+        set(skin);
         assert_eq!(Role::Tpm.color(), Color32::from_rgb(1, 2, 3));
         assert_eq!(Role::StaffEngineer.form(), Form::Cube);
-        assert_eq!(Role::Human.color(), Look::STANDARD.color(Role::Human));
+        assert_eq!(Role::Human.color(), Skin::STANDARD.color(Role::Human));
         assert_eq!(Role::Tpm.form(), Form::Cube);
-        set(Look::STANDARD);
-        assert_eq!(current(), Look::STANDARD);
+        set(Skin::STANDARD);
+        assert_eq!(current(), Skin::STANDARD);
     }
 }

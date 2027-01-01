@@ -12,7 +12,6 @@ mod link;
 pub mod list;
 #[cfg(target_arch = "wasm32")]
 mod live;
-pub mod look;
 pub mod mark;
 mod messages;
 pub mod model;
@@ -25,6 +24,7 @@ mod picture;
 mod remote;
 pub mod scene;
 pub mod settings;
+pub mod skin;
 pub mod sound;
 mod table;
 mod task;
