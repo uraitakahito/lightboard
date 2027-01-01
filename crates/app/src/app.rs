@@ -135,7 +135,7 @@ pub struct App {
     links: Remote<Links>,
     /// 現況の図の看板のモデル（server の設定で置いたモデル。1 度だけ読み、読み直さない）。
     model: board::prop::Loader,
-    /// server に在るスキンの一覧（使う人が置いた folder。読めるまで、読み直しのたびに頼む）。
+    /// server に在るスキンの一覧（使う人が置いた folder。見た目を使う画面で 1 度だけ読む）。
     skins: Remote<Listing>,
     /// 選んだスキン（folder の名。標準なら無い。ブラウザが覚える）。
     skin: Option<String>,
@@ -673,7 +673,16 @@ impl App {
         if self.links.data().is_none() {
             self.fetch("/api/links", |app| &mut app.links);
         }
-        if self.skins.data().is_none() {
+        // スキンの一覧は、見た目を使う画面（現況・時系列・設定）で 1 度だけ読む（一覧は server が起きた時に決まる）。
+        // 読めなかった時は、設定の「見た目」を開いた時に読み直す。
+        let wanted = match self.screen {
+            Some(Screen::Board | Screen::Network | Screen::Settings(_)) => {
+                let look = self.screen == Some(Screen::Settings(Topic::Look));
+                self.skins.state().is_empty() || (look && self.skins.failed().is_some())
+            }
+            _ => false,
+        };
+        if wanted {
             self.fetch(skins::PATH, |app| &mut app.skins);
         }
         self.fetch_model();
