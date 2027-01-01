@@ -6,6 +6,7 @@ use egui::{Key, ThemePreference};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable};
 use lightboard_app::board::cards::FOLDED;
+use lightboard_app::board::rules::{Item, Rules, Slot};
 use lightboard_app::settings::saved::Group;
 use lightboard_app::settings::{
     Brightness, Crown, LANG, LANG_COOKIE, Motion, Repeat, SETTINGS, Settings, Tone, Volume,
@@ -61,6 +62,9 @@ fn 値は_前の版の音の入り切りを引き継ぎ_壊れた欄だけ既定
         brightness: Brightness::Light,
         motion: Motion::Calm,
         crown: Crown::Disc,
+        rules: Rules::STANDARD
+            .with(Slot::Height, Item::Still)
+            .with(Slot::Color, Item::Model),
     };
     let mut read = Settings::default();
     for (name, value) in changed.saves() {
@@ -414,6 +418,68 @@ fn 現況の項で_director_の段の形を替え_覚える() {
         .find(|(name, _)| *name == SETTINGS)
         .unwrap();
     assert!(last.1.contains(r#""crown":"disc""#), "{last:?}");
+}
+
+#[test]
+fn 図の割り当ては_置き場ごとに覚え_知らない置き場と置けない項目は_その置き場だけ既定() {
+    let mut read = Settings::default();
+    assert_eq!(read.rules, Rules::STANDARD);
+    // 前の版の値（欄が無い）は既定。
+    read.restore(SETTINGS, r#"{"crown":"disc"}"#);
+    assert_eq!((read.crown, read.rules), (Crown::Disc, Rules::STANDARD));
+    read.restore(
+        SETTINGS,
+        r#"{"rules":{"height":"model","color":"model","glow":7,"nowhere":"role","size":"effort","form":"nothing"}}"#,
+    );
+    let want = Rules::STANDARD
+        .with(Slot::Color, Item::Model)
+        .with(Slot::Size, Item::Effort);
+    assert_eq!(read.rules, want);
+    // 型の違う欄は、全て既定。
+    read.restore(SETTINGS, r#"{"rules":["height","still"]}"#);
+    assert_eq!(read.rules, Rules::STANDARD);
+    // 覚える字は、置き場の名と項目の名。
+    let saves = Settings {
+        rules: want,
+        ..Settings::default()
+    }
+    .saves();
+    let stored: serde_json::Value = serde_json::from_str(&saves[1].1).unwrap();
+    assert_eq!(stored["rules"]["color"], "model");
+    assert_eq!(stored["rules"]["height"], "waiting");
+    assert_eq!(stored["rules"].as_object().unwrap().len(), 7);
+}
+
+#[test]
+fn 現況の項で_図の割り当てを置き場ごとに選び_覚え_既定に戻す() {
+    use egui::accesskit::Role;
+    let mut harness = open("/settings/board");
+    harness.run();
+    harness.state_mut().take_effects();
+    harness.get_by_label("図の割り当て");
+    // 既定のままなら、「既定に戻す」は押せない。
+    assert!(
+        harness
+            .get_by_label("既定に戻す")
+            .accesskit_node()
+            .is_disabled()
+    );
+    harness.get_by_role_and_label(Role::ComboBox, "色").click();
+    harness.run();
+    harness.get_by_label("model").click();
+    harness.run();
+    let want = Rules::STANDARD.with(Slot::Color, Item::Model);
+    assert_eq!(harness.state().settings().rules, want);
+    let saves = saved(&mut harness);
+    let last = saves
+        .iter()
+        .rev()
+        .find(|(name, _)| *name == SETTINGS)
+        .unwrap();
+    assert!(last.1.contains(r#""color":"model""#), "{last:?}");
+    harness.get_by_label("既定に戻す").click();
+    harness.run();
+    assert_eq!(harness.state().settings().rules, Rules::STANDARD);
 }
 
 #[test]

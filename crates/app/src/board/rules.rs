@@ -471,6 +471,7 @@ mod tests {
     #[test]
     fn 置き場と項目の名は重ならず_どの置き場も既定が初めに在る() {
         let mut slots: Vec<&str> = Slot::ALL.map(Slot::id).into();
+        slots.sort_unstable();
         slots.dedup();
         assert_eq!(slots.len(), Slot::ALL.len());
         for slot in Slot::ALL {

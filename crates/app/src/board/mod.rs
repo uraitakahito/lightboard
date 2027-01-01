@@ -6,6 +6,7 @@ pub mod cards;
 mod crown;
 mod dest;
 mod github;
+pub mod legend;
 mod lists;
 mod map;
 mod motes;
