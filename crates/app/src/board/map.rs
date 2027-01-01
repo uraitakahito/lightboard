@@ -135,6 +135,8 @@ pub struct Map {
     tints: Tints,
     /// 描いた道の跡の、画面の上の点（押して選ぶため。道の id ごと）。
     trail_hits: Vec<(String, Vec<Pos2>)>,
+    /// 描いたメンバーの立体の、画面の上の点（メンバーの id ごと。試験が押す）。
+    member_hits: Vec<(String, Pos2)>,
     /// 目を収める枠の、描く枠の内での余り（左上と右下）。板をたたむ・開くと替わるので、目と同じ速さで寄せる。描く枠に対する
     /// 余りで持つので、描く枠が動いても（巻き取り・窓の大きさ）、収める枠は遅れずに付いてくる。
     inset: Option<[Vec2; 2]>,
@@ -164,6 +166,8 @@ pub struct Cover<'a> {
     pub narrow: Rect,
     /// 板と札の枠（名札が避け、GPU がぼかす）。
     pub rects: &'a [Rect],
+    /// 開いたメンバーの板の枠（押した者の名札か立体から、破線を引く）。
+    pub drawer: Option<Rect>,
 }
 
 /// 図の上の字。
@@ -174,6 +178,8 @@ struct Tag {
     under: Option<(String, Color32)>,
     more: Option<(String, Color32)>,
     href: Option<String>,
+    /// メンバー 1 人の札なら、その者の id と役割の色（押すとメンバーの板を開き、開いた者なら縁を役割の色にする）。
+    member: Option<(String, Color32)>,
 }
 
 impl Map {
@@ -206,6 +212,17 @@ impl Map {
     pub fn trail_point(&self, id: &str) -> Option<Pos2> {
         let (_, points) = self.trail_hits.iter().find(|(hit, _)| hit == id)?;
         points.get(points.len() / 2).copied()
+    }
+
+    /// メンバー `id` の立体の、画面の点。
+    pub fn member_point(&self, id: &str) -> Option<Pos2> {
+        let (_, at) = self.member_hits.iter().find(|(hit, _)| hit == id)?;
+        Some(*at)
+    }
+
+    /// 留めた線の札を外す。留めていたなら `true`（Esc は 1 度に 1 つだけ外す）。
+    pub fn unpin(&mut self) -> bool {
+        self.bead_pin.take().is_some()
     }
 
     /// 線の札の「左の一覧で見る」で押した、一覧の行の id（1 度だけ返す）。
@@ -343,7 +360,20 @@ impl Map {
         let tags = self.tags(members, flow, board, now);
         // 名札は、板と、立体と、Director の段の灯を避ける。段の名は、名札と板を避ける。
         let lamps = self.lamps(&view, members, board);
-        let (on_tag, placed) = self.write(ui, &painter, &view, tags, (rects, &lamps), follow);
+        let chosen = lists.drawer.id().map(str::to_owned);
+        let mut pressed = None;
+        let (on_tag, placed) = self.write(
+            ui,
+            (&painter, &view),
+            tags,
+            (rects, &lamps),
+            (chosen.as_deref(), cover.and_then(|cover| cover.drawer)),
+            (follow, &mut pressed),
+        );
+        self.member_hits = members
+            .iter()
+            .filter_map(|member| Some((member.id.clone(), view.place(self.spot(&member.id)?)?)))
+            .collect();
         let tier_names = self.tiers(&painter, &view, &placed);
         // GitHub の台座の札は、名札と段の名と板を避ける（出なかった塊の札は、カーソルを合わせた時に出す）。
         let pointer = response.hover_pos().filter(|_| !response.dragged());
@@ -406,9 +436,6 @@ impl Map {
             let other = hit.is_some() || trail.is_some() || on_tag;
             self.bead_pin = pinned(self.bead_pin.take(), line.as_deref(), other);
         }
-        if ui.input(|input| input.key_pressed(egui::Key::Escape)) {
-            self.bead_pin = None;
-        }
         // 札の上へカーソルを動かしても、合わせた線の札を残す（ボタンを押せるように）。
         if !on_card {
             self.bead_near = line;
@@ -424,7 +451,15 @@ impl Map {
         if let Some(member) = hit {
             ui.set_cursor_icon(CursorIcon::PointingHand);
             tooltip(ui, response.id, &about(member, flow, now));
-            link::press(&response, &session_href(&member.id), follow);
+            // 押すとメンバーの板を開く（URL は替えない）。Ctrl・Cmd・中のボタンなら、今どおり新しいタブで時系列を開く。
+            if response.clicked_with_open_in_background() {
+                follow.push(Follow::Open(session_href(&member.id)));
+            } else if response.clicked() {
+                pressed = Some(member.id.clone());
+            }
+        }
+        if let Some(id) = pressed {
+            lists.drawer.open(&id);
         }
         if let Some(href) = &self.menu {
             link::menu(&response, href, follow);
@@ -1553,6 +1588,7 @@ impl Map {
             under,
             more: None,
             href: Some(href(&PageScreen::Pages, "reply", "waiting")),
+            member: None,
         }];
         let turns: Vec<&Turn> = turns::all(board).collect();
         let names: Vec<&str> = self.plan.hubs.iter().map(|hub| &*hub.project).collect();
@@ -1612,6 +1648,7 @@ impl Map {
                 under: (!under.is_empty()).then_some((under, ink)),
                 more,
                 href: lead.map(|lead| session_href(&lead.id)),
+                member: lead.map(|lead| (lead.id.clone(), role(lead).color())),
             });
             for island in &hub.islands {
                 let first = &members[island.members[0]];
@@ -1630,6 +1667,8 @@ impl Map {
                     under,
                     more: None,
                     href: href.or_else(|| Some(session_href(&first.id))),
+                    // 島の名札はメンバー 1 人の札ではないので、板にしない（今どおり課題か先頭のメンバーへ）。
+                    member: None,
                 });
             }
         }
@@ -1647,6 +1686,7 @@ impl Map {
                 under: told(&turns, board, member, now),
                 more: None,
                 href: Some(session_href(&member.id)),
+                member: Some((member.id.clone(), role(member).color())),
             });
         }
         tags
@@ -1660,14 +1700,16 @@ impl Map {
     fn write(
         &self,
         ui: &Ui,
-        painter: &Painter,
-        view: &View,
+        (painter, view): (&Painter, &View),
         tags: Vec<Tag>,
         (rects, lamps): (&[Rect], &[(Pos2, f32)]),
-        follow: &mut Vec<Follow>,
+        (chosen, drawer): (Option<&str>, Option<Rect>),
+        (follow, pressed): (&mut Vec<Follow>, &mut Option<String>),
     ) -> (bool, Vec<Rect>) {
         let mut placed = rects.to_vec();
         let mut on = false;
+        // 押した者の印を名札に付けたか（付けなければ、立体から板へ破線を引く）。
+        let mut marked = false;
         // 立体の画面の円（真ん中と半径）。
         let solid = |at: Point| {
             let depth = view.depth(at);
@@ -1731,7 +1773,18 @@ impl Map {
                 let response = ui.interact(ground, id, Sense::click());
                 let role = egui::accesskit::Role::Link;
                 response.widget_info(|| WidgetInfo::labeled(role, true, &tag.name));
-                link::act(&response, href, follow);
+                match &tag.member {
+                    // メンバー 1 人の札: 押すとメンバーの板。Ctrl・Cmd・中のボタンと右クリックは、今どおり時系列の URL。
+                    Some((member, _)) => {
+                        if response.clicked_with_open_in_background() {
+                            follow.push(Follow::Open(href.clone()));
+                        } else if response.clicked() {
+                            *pressed = Some(member.clone());
+                        }
+                        link::menu(&response, href, follow);
+                    }
+                    None => link::act(&response, href, follow),
+                }
                 if response.hovered() {
                     (ink, on) = (Color32::WHITE, true);
                     ui.set_cursor_icon(CursorIcon::PointingHand);
@@ -1740,6 +1793,15 @@ impl Map {
             ink = ink.gamma_multiply(fade);
             let lines = if faint { lay(fade) } else { lines };
             painter.rect_filled(ground, 4.0, GROUND.gamma_multiply(0.72 * fade));
+            if let Some((_, color)) = tag.member.as_ref().filter(|(id, _)| Some(&**id) == chosen) {
+                // 押した者の名札: 縁を役割の色にし、名札から板の左の縁へ淡い破線を引く。
+                let edge = egui::Stroke::new(1.5, *color);
+                painter.rect_stroke(ground, 4.0, edge, egui::StrokeKind::Outside);
+                if let Some(drawer) = drawer {
+                    dashed(painter, ground.right_center(), drawer, *color);
+                }
+                marked = true;
+            }
             let inside = ground.shrink2(vec2(5.0, 2.0));
             let center = |width: f32| inside.center().x - width / 2.0;
             let left = center(name.size().x);
@@ -1751,6 +1813,14 @@ impl Map {
                 top += text.size().y;
                 painter.galley(at, text, INK);
             }
+        }
+        // 名札を持たない者（島の 2 人目など）は、立体から板へ破線だけを引く。
+        if let (false, Some(id), Some(drawer)) = (marked, chosen, drawer)
+            && let Some(at) = self.spot(id).and_then(|spot| view.place(spot))
+        {
+            let color = self.members.iter().find(|m| m.id == id);
+            let color = color.map_or(INK, |member| role(member).color());
+            dashed(painter, at, drawer, color);
         }
         (on, placed)
     }
@@ -1817,6 +1887,19 @@ impl Map {
         });
         near.min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, n)| n)
     }
+}
+
+/// `from` から、メンバーの板 `drawer` の左の縁へ、淡い破線を引く（板の縁の上の、`from` にいちばん近い点へ）。
+fn dashed(painter: &Painter, from: Pos2, drawer: Rect, color: Color32) {
+    let to = Pos2::new(
+        drawer.left(),
+        from.y.clamp(drawer.top() + 12.0, drawer.bottom() - 12.0),
+    );
+    if to.x - from.x < 8.0 {
+        return;
+    }
+    let stroke = egui::Stroke::new(1.0, color.gamma_multiply(0.55));
+    painter.extend(egui::Shape::dashed_line(&[from, to], stroke, 5.0, 4.0));
 }
 
 /// 名札の置き場の候補（字の大きさ `size`、立体の画面の円の真ん中 `at` と半径 `radius`）: 右上・左上（斜め上の横）・右・
@@ -2293,12 +2376,12 @@ fn late(flow: &Flow, id: &str) -> usize {
     flow.undelivered.iter().filter(own).count()
 }
 
-fn session_href(id: &str) -> String {
+pub(super) fn session_href(id: &str) -> String {
     href(&PageScreen::Network, "session", id)
 }
 
 /// メンバーの説明。
-fn about(member: &Member, flow: Option<&Flow>, now: i64) -> Vec<String> {
+pub(super) fn about(member: &Member, flow: Option<&Flow>, now: i64) -> Vec<String> {
     let mut lines = vec![member.name.clone(), describe::role(role(member))];
     let model = member.model.as_deref().map(describe::model);
     let setting: Vec<&str> = model.into_iter().chain(member.effort.as_deref()).collect();
@@ -3449,6 +3532,7 @@ mod tests {
             lens: wide,
             narrow,
             rects: &[],
+            drawer: None,
         };
         let lens = choose(&cover(narrow));
         assert_eq!(lens.center().x, narrow.center().x);
