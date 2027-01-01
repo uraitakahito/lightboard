@@ -82,6 +82,10 @@ fn sign_name_ok(name: &str) -> bool {
 /// スキン 1 つを読む。モデルは、合わせた大きさ `total` に足す。
 async fn skin(dir: &Path, total: &mut u64) -> Result<(Body, Sign, Option<Model>), Unread> {
     let value = read(&dir.join(FILE)).await?;
+    // 欄の並び（`[]`）は、欄の無い物として読めてしまうので、ここで断る。
+    if !value.is_object() {
+        return Err(Unread::Shape);
+    }
     let sign = match value.get("sign") {
         None => None,
         Some(Value::Null) => return Ok((body(value)?, Sign::None, None)),
