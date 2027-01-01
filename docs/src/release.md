@@ -9,7 +9,7 @@ repo が public なので、置いた image は、初めからだれでも取れ
    ```sh
    git fetch origin && git tag v<版> origin/main && git push origin v<版>
    ```
-3. workflow が、image を作り、中身・設定・秘密の走査・動くかを見て、みな通った時だけ、確かめたその image を置き、release に digest と中身の一覧を書く。rc（`v<版>-rc.<n>`）でない、いちばん新しい版なら `latest` も付ける。
+3. workflow が、image を作り、中身・設定・秘密の走査・動くかを見て、全て通った時だけ、確かめたその image を置き、release に digest と中身の一覧を書く。rc（`v<版>-rc.<n>`）でない、いちばん新しい版なら `latest` も付ける。
 4. release に digest が出たのを見る。
 5. 同じ tag の push で、文書の workflow（`.github/workflows/docs.yml`）が、この本を GitHub Pages（https://uraitakahito.github.io/lightboard/）に出す。出たのを見る。rc の tag でも出るので、site は rc の版の文書になる（次の版を出すまで）。release を待たずに main の文書を出す時は、この workflow を main で手で起こす（`gh workflow run docs.yml --ref main`）。
 

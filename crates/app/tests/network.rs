@@ -518,7 +518,7 @@ fn 字を打つと_課題と名で絞り_みな出すで戻す() {
         .type_text("app-12");
     harness.run();
     assert!(has(&harness, "見えているのは 1 課題・2 セッション・1 線"));
-    harness.get_by_label("みな出す").click();
+    harness.get_by_label("全て出す").click();
     harness.run();
     assert!(!has(&harness, "見えているのは"));
 }
