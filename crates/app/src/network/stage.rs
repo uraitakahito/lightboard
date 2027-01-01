@@ -122,35 +122,14 @@ impl Role {
         }
     }
 
+    /// 形（今の見た目の表 [`crate::look`] から）。
     pub fn form(self) -> Form {
-        match self {
-            Self::Tpm => Form::Cube,
-            Self::Director => Form::Gem,
-            Self::SoftwareEngineer | Self::Unknown => Form::Sphere,
-            Self::StaffEngineer => Form::Pyramid,
-            Self::TechLead => Form::Disc,
-            Self::DevopsEngineer => Form::Pillar,
-            Self::SustainingEngineer => Form::Capsule,
-            Self::Auditor => Form::Down,
-            Self::Human => Form::Diamond,
-        }
+        crate::look::current().form(self)
     }
 
-    /// 色。人・TPM・メンバー・Staff は、色の見え方が違う人にも見分けられる組。ほかは、形で見分ける。
+    /// 色（今の見た目の表 [`crate::look`] から）。
     pub fn color(self) -> Color32 {
-        match self {
-            Self::Tpm => Color32::from_rgb(242, 214, 75),
-            // TPM と同じ黄の、濃い方（形は宝石で、TPM の立方体と分ける）。
-            Self::Director => Color32::from_rgb(230, 168, 34),
-            Self::SoftwareEngineer => Color32::from_rgb(134, 197, 255),
-            Self::StaffEngineer => Color32::from_rgb(138, 92, 240),
-            Self::TechLead => Color32::from_rgb(224, 85, 159),
-            Self::DevopsEngineer => Color32::from_rgb(18, 161, 124),
-            Self::SustainingEngineer => Color32::from_rgb(184, 162, 122),
-            Self::Auditor => Color32::from_rgb(178, 205, 84),
-            Self::Human => Color32::from_rgb(240, 122, 52),
-            Self::Unknown => Color32::from_rgb(138, 147, 163),
-        }
+        crate::look::current().color(self)
     }
 
     /// 筋からのずれ（レビューのメンバーは外、課題のメンバーは筋の上、ほかは内）。
