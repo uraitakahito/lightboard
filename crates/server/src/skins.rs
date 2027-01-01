@@ -137,7 +137,7 @@ pub async fn load(dir: &Path) -> std::io::Result<Skins> {
         let id = name.to_str().filter(|name| folder && name_ok(name));
         let Some(id) = id else {
             tracing::warn!(
-                "skins: {}: 読まない（symlink か、名が英小文字・数字・- の 32 字までの形でない）",
+                "skins: {}: 読まない（folder でない（symlink など）か、名が英小文字・数字・- の 32 字までの形でない）",
                 path.display()
             );
             continue;
