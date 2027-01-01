@@ -153,6 +153,7 @@ fn board() -> Board {
                 project: None,
             }],
             tally: Vec::new(),
+            merges: Vec::new(),
         }),
     }
 }

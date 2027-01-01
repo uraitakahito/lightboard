@@ -1,15 +1,18 @@
-//! `GET /api/board`（引数は無い）: 現況の材料。castlist・message-records・artifact-shelf・actions-stopwatch に同時に聞き、core の計算
+//! `GET /api/board`（引数は `hours` だけ。GitHub の台座の長さ）: 現況の材料。castlist・message-records・artifact-shelf・actions-stopwatch に同時に聞き、core の計算
 //! （[`lightboard_core::board`]）でまとめて返す。
 //!
 //! どれかが読めなくても、読めた節は出す（答えはいつも 200）。画面は、知らせのたびと、時々に読み直す。
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use axum::Json;
 use axum::extract::State;
 use axum::http::Uri;
 use castlist_client::types::{SessionRow, Work as Record};
-use lightboard_core::board::{self, Board, Messages, Present, Shelf, Source, Wait, WaitKind, Work};
-use lightboard_core::graph::ci::{self, Ci};
+use lightboard_core::board::{
+    self, Board, DEFAULT_HOURS, HOURS, Messages, Present, Shelf, Source, Wait, WaitKind, Work,
+};
+use lightboard_core::graph::ci::{self, Attempt, Ci};
 use lightboard_core::messages::WAITING;
 use lightboard_core::period::Window;
 use lightboard_core::section::Section;
@@ -23,15 +26,12 @@ use crate::errors::Refusal;
 use crate::messages::message;
 use crate::network;
 use crate::pages::page;
-use crate::params::Params;
+use crate::params::{Params, invalid};
 use crate::tasks::{READING, left, read};
 use crate::upstream::castlist::{Sessions, WorkRows};
 use crate::upstream::{Failure, Upstream, Upstreams, by, deadline, message_records, millis};
 
 const HOUR_MS: i64 = 60 * 60 * 1000;
-
-/// CI を見る長さ。
-const CI_MS: i64 = 3 * HOUR_MS;
 
 /// 仕事の記録を、1 度に引く長さ。ListWork は古い順に返すので、短く区切って新しい方から引く（読み切れない時に、古い方が落ちる）。
 const WORK_MS: i64 = 6 * HOUR_MS;
@@ -45,7 +45,9 @@ pub async fn board(
     State(upstreams): State<Arc<Upstreams>>,
     uri: Uri,
 ) -> Result<Json<Board>, Refusal> {
-    Params::read(&uri, &[], &[])?;
+    let params = Params::read(&uri, &[], &["hours"])?;
+    // GitHub の台座の長さ。CI の試みと、切らずに渡す merged の行を、この長さだけ読む。
+    let length = hours(&params)? * HOUR_MS;
     let now = clock::millis(OffsetDateTime::now_utc());
     // 返事待ちは、課題の一覧の初めの期間と同じだけ読む（短いと、いちばん長く待っている物が落ちる）。
     let days = since(now, DEFAULT_DAYS * DAY_MS);
@@ -54,12 +56,12 @@ pub async fn board(
         messages(&upstreams, days.from),
         left(&upstreams.castlist, Sessions::Active(days)),
         shelf(&upstreams),
-        network::ci(&upstreams, since(now, CI_MS)),
+        network::ci(&upstreams, since(now, length)),
         work(&upstreams, now),
     );
     let tasks = sessions.ready().map(|rows| board::tasks_of(rows));
     let tasks = tasks.unwrap_or_default();
-    let ci = ci.map(|ci| ci.map(|source| checks(&source, now, &tasks)));
+    let ci = ci.map(|ci| ci.map(|source| checks(&source, since(now, length), now, &tasks)));
     Ok(Json(board::build(Source {
         now,
         sessions,
@@ -69,6 +71,7 @@ pub async fn board(
         pages,
         ci,
         work,
+        merges_since: now - length,
         org: upstreams.org.clone(),
     })))
 }
@@ -80,12 +83,100 @@ fn since(now: i64, length: i64) -> Window {
     }
 }
 
-/// `tasks` は、照らす名と、結ぶ課題の Key の組（[`board::tasks_of`]）。
-fn checks(source: &ci::Source, now: i64, tasks: &[(String, String)]) -> Ci {
+/// 引数 `hours`（[`HOURS`] のどれか。無ければ [`DEFAULT_HOURS`]）。
+fn hours(params: &Params) -> Result<i64, Refusal> {
+    let Some(hours) = params.text("hours") else {
+        return Ok(DEFAULT_HOURS);
+    };
+    let known = hours.parse().ok().filter(|hours| HOURS.contains(hours));
+    known.ok_or_else(|| {
+        let known = HOURS.map(|hours| hours.to_string());
+        let known = known.each_ref().map(String::as_str);
+        invalid(
+            Text::new("params-hours")
+                .with("name", "hours")
+                .with("known", known),
+        )
+    })
+}
+
+/// `tasks` は、照らす名と、結ぶ課題の Key の組（[`board::tasks_of`]）。試みの区間（時系列の図の物）は、現況が使わないので
+/// 空にして返す（答えを小さくする）。
+fn checks(source: &ci::Source, window: Window, now: i64, tasks: &[(String, String)]) -> Ci {
     let tasks = tasks
         .iter()
         .map(|(name, task)| (name.as_str(), task.as_str()));
-    ci::build(source, since(now, CI_MS), now, tasks)
+    let mut ci = ci::build(source, window, now, tasks);
+    ci.attempts = drawn(std::mem::take(&mut ci.attempts));
+    for attempt in &mut ci.attempts {
+        attempt.running = Vec::new();
+        attempt.waiting = Vec::new();
+    }
+    ci
+}
+
+/// 現況の台座が読む試みだけを残す（並びは変えない。24 時間では 1,800 を越え、答えが 1 MB ほどになるため）。組ごとに、始まりの
+/// いちばん遅い試みと、数える試み（走っている・時間の上限で切れた・通った・落ちた）のいちばん遅い物を残す。組は、塊の色の
+/// repo と workflow・弧の課題の Key と repo と workflow（PR の run）・release の柱の repo と tag と workflow（push の run）。
+/// workflow ごとに残すのは、1 つの PR で ci.yml と docs.yml が走る repo で、落ちた ci を見落とさないため。
+fn drawn(attempts: Vec<Attempt>) -> Vec<Attempt> {
+    fn counted(attempt: &Attempt) -> bool {
+        attempt.live
+            || attempt.hit_time_limit
+            || matches!(
+                attempt.conclusion.as_deref(),
+                Some("success" | "failure" | "timed_out" | "startup_failure")
+            )
+    }
+    let task = |attempt: &Attempt| {
+        let lane = attempt.lane.as_deref().map(|lane| {
+            let head = lane.split('.').next().unwrap_or(lane);
+            head.to_ascii_lowercase()
+        });
+        lane.or_else(|| attempt.key.clone())
+    };
+    // 試み 1 つが入る組（名・repo・workflow）。
+    let groups = |attempt: &Attempt| {
+        let group = |name: String| (name, attempt.repo.clone(), attempt.workflow.clone());
+        let mut out = vec![group("repo".to_owned())];
+        if attempt.event == "pull_request"
+            && let Some(task) = task(attempt)
+        {
+            out.push(group(format!("pr {task}")));
+        }
+        if attempt.event == "push"
+            && let Some(branch) = attempt.branch.as_deref().filter(|b| b.starts_with('v'))
+        {
+            out.push(group(format!("tag {branch}")));
+        }
+        out
+    };
+    let mut newest: HashMap<(String, String, String), usize> = HashMap::new();
+    let mut counted_newest: HashMap<(String, String, String), usize> = HashMap::new();
+    let later = |a: &Attempt, b: &Attempt| (a.start, a.attempt) > (b.start, b.attempt);
+    for (n, attempt) in attempts.iter().enumerate() {
+        for group in groups(attempt) {
+            let slot = newest.entry(group.clone()).or_insert(n);
+            if later(attempt, &attempts[*slot]) {
+                *slot = n;
+            }
+            if counted(attempt) {
+                let slot = counted_newest.entry(group).or_insert(n);
+                if later(attempt, &attempts[*slot]) {
+                    *slot = n;
+                }
+            }
+        }
+    }
+    let kept: HashSet<usize> = newest
+        .into_values()
+        .chain(counted_newest.into_values())
+        .collect();
+    attempts
+        .into_iter()
+        .enumerate()
+        .filter_map(|(n, attempt)| kept.contains(&n).then_some(attempt))
+        .collect()
 }
 
 /// 答えを節にする。

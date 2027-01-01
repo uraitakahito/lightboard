@@ -223,6 +223,7 @@ errors-internal = lightboard failed inside
 params-unknown = Unknown parameter: { $name } (use { $known })
 params-once = Give { $name } only once
 params-days = { $name } is one of { $known }
+params-hours = { $name } is one of { $known }
 params-label = Write a label as “key:value” ({ $value })
 params-time = Cannot read the date and time of { $name ->
     [from] “From”
