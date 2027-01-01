@@ -125,6 +125,16 @@ impl View {
         dot(along(self.eye, at, -1.0), self.back)
     }
 
+    /// 図の上から見た、目の方の向き（縦の軸のまわりの角。図の +z が 0、+x が π/2）。真上から見下ろす時は 0。
+    pub fn facing(&self) -> f32 {
+        let [x, _, z] = self.back;
+        if x == 0.0 && z == 0.0 {
+            0.0
+        } else {
+            x.atan2(z)
+        }
+    }
+
     /// 奥行き `depth` の所の、長さ 1 の画面の長さ（点）。
     pub fn unit(&self, depth: f32) -> f32 {
         self.lens.height() / (2.0 * HALF * depth.max(NEAR))

@@ -42,12 +42,12 @@ say "$(cat "$work/contents.txt")"
 say '```'
 diff -u "$here/image-contents.txt" "$work/contents.txt" || ng "中身が ci/image-contents.txt と違う"
 "$here/check-licenses.sh" "$work/rootfs/licenses" || ng "許しの文の一覧の確かめに落ちた"
-# 現況の「紋の看板」の GitHub の mark（SVG）は配らない（使う人が置き、LIGHTBOARD_GITHUB_MARK_FILE で名指す）。image の file の
+# GitHub の mark の SVG は配らない（一覧の行の印は、塗った濃さの絵 github-mark.alpha だけを入れる。NOTICE）。image の file の
 # 一覧は上で見ているので、binary に埋めうる source の SVG を見る: 画面の icon のほかに SVG が在れば落とす。
 if files=$(git -C "$source_dir" ls-files); then
   svgs=$(grep -i '\.svg$' <<<"$files" | grep -vxF crates/server/web-src/icon.svg || true)
   [ -z "$svgs" ] || ng "source に icon.svg のほかの SVG が在る（GitHub の mark は配らない）: $svgs"
-  # 現況の図に置くモデル（.glb・.gltf）も配らない（使う人が置き、LIGHTBOARD_MODEL_FILE で名指す）。試験は code で byte を作る。
+  # 現況の図の看板のモデル（.glb・.gltf）も配らない（使う人が置き、LIGHTBOARD_SIGN_MODEL_FILE で名指す）。試験は code で byte を作る。
   models=$(grep -iE '\.(glb|gltf)$' <<<"$files" || true)
   [ -z "$models" ] || ng "source にモデルの file が在る（モデルは配らない）: $models"
 else

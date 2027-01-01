@@ -681,6 +681,5 @@ board-done-grain = On busy rings, one speck in the graph stands for up to { $per
 github-ci-running = CI running
 github-ci-failed = CI failed
 github-merged = { $count } merged
-github-open = Open GitHub
 github-released = Released { $tag }
 github-releasing = Releasing { $tag }

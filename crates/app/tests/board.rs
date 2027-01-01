@@ -2117,7 +2117,7 @@ fn ci_の_1_行は長い訳でも狭い窓でも_板の間に収まる() {
     }
 }
 
-/// 現況を開き、置物のモデルの読みに `answer` を渡した画面。
+/// 現況を開き、看板のモデルの読みに `answer` を渡した画面。
 fn with_model(answer: Result<Vec<u8>, lightboard_app::Failure>) -> Harness<'static, App> {
     let mut app = App::new(Lang::Ja, "/board", "");
     app.calm(true);
@@ -2130,12 +2130,12 @@ fn with_model(answer: Result<Vec<u8>, lightboard_app::Failure>) -> Harness<'stat
         found.unwrap_or_else(|| panic!("{url} を読んでいない: {effects:?}"))
     };
     app.answered(id(BOARD), json(&board()));
-    app.answered(id("/api/model"), answer);
+    app.answered(id("/api/sign-model"), answer);
     common::sized(app, vec2(1280.0, 1400.0))
 }
 
 #[test]
-fn 置物のモデルは_1_度だけ読み_読めない時と一部を読まなかった時は_図に札を出す() {
+fn 看板のモデルは_1_度だけ読み_読めない時と一部を読まなかった時は_図に札を出す() {
     let notes = |harness: &Harness<'_, App>| {
         ["モデルを読めません", "モデルの一部を読んでいません"]
             .map(|label| harness.query_all_by_label_contains(label).count())
@@ -2156,7 +2156,7 @@ fn 置物のモデルは_1_度だけ読み_読めない時と一部を読まな�
     harness.state_mut().reload();
     let again = harness.state_mut().take_effects();
     let asked =
-        |effect: &Effect| matches!(effect, Effect::Fetch(fetch) if fetch.url == "/api/model");
+        |effect: &Effect| matches!(effect, Effect::Fetch(fetch) if fetch.url == "/api/sign-model");
     assert!(!again.iter().any(asked), "{again:?}");
     // 設定が無い（中身の無い答え）: 何も出さない。
     let harness = with_model(Ok(Vec::new()));

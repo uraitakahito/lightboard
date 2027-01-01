@@ -204,7 +204,6 @@ impl Screen {
                 // 端末と server の時計のずれで、経った時間が負にならないように。
                 now: around.now.max(board.now),
                 links: around.links,
-                mark: around.mark,
                 prop: around.prop,
                 lit,
                 time,
@@ -265,9 +264,7 @@ pub struct Around<'a> {
     /// 置き場ごとのルール。
     pub rules: rules::Rules,
     pub links: Option<&'a Links>,
-    /// 紋の看板の mark（読めた時だけ）。
-    pub mark: Option<&'a lightboard_core::mark::Mark>,
-    /// 置物（server の設定で置いたモデル）の様子。
+    /// 看板のモデル（server の設定で置いたモデル）の様子。
     pub prop: &'a prop::Stand,
 }
 

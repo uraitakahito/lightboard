@@ -227,9 +227,9 @@ test('現況の板のたたみ方は、ブラウザが覚えた値で戻り、�
   expect(problems).toEqual([]);
 });
 
-test('現況の図は、設定で置いたモデルを読んで、置物として描く。console の誤りも無い', async ({ page }) => {
+test('現況の図は、設定で置いたモデルを読んで、看板のモデルとして描く（台座が無くても）。console の誤りも無い', async ({ page }) => {
   const problems = collectProblems(page);
-  const answer = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/model');
+  const answer = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/sign-model');
   const surround = page.waitForResponse((r) => new URL(r.url()).pathname === '/static/surround.bin');
   await open(page, '/board', 'board');
   const response = await answer;
@@ -237,7 +237,7 @@ test('現況の図は、設定で置いたモデルを読んで、置物とし�
   expect(response.headers()['content-type']).toBe('model/gltf-binary');
   // 材質が在るので、まわりの映り込みの絵も取る。
   expect((await surround).status()).toBe(200);
-  // 画面が中身を読み、絵も解けた（読めなければ unread、絵を解けなければ partial。置物の shader が組めなければ、console に誤りが出る）。
+  // 画面が中身を読み、絵も解けた（読めなければ unread、絵を解けなければ partial。看板のモデルの shader が組めなければ、console に誤りが出る）。
   await expectState(page, 'model', 'ready');
   await painted(page);
   await painted(page);

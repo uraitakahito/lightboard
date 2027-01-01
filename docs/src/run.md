@@ -47,35 +47,26 @@ LIGHTBOARD_ARTIFACT_SHELF_URL=http://<host>:<port> \
 | `LIGHTBOARD_LOCAL_ISSUES_VIEW_LINK_URL` | 上の帯から local-issues-view（課題の結びを見る画面）を開く URL の頭。上の帯の字は「課題の結び ↗」。無ければ link を出さない | 無い（任意） |
 | `LIGHTBOARD_MACHINE_METRICS_VIEW_LINK_URL` | 上の帯から machine-metrics-view（計算機の負荷の数の画面）を開く URL の頭。無ければ link を出さない | 無い（任意） |
 | `LIGHTBOARD_EXCHANGES_SINCE` | メッセージを送る側が、返事の先を付け始めた時刻（RFC 3339）。これより前の頼みは、返事が無くても返事待ちにしない | 無い（どの頼みも数える） |
-| `LIGHTBOARD_GITHUB_MARK_FILE` | 現況の「紋の看板」に描く GitHub の mark（SVG）の file の path（下の「GitHub の mark」）。起きる時に 1 度だけ読む | 無い（看板を描かない） |
-| `LIGHTBOARD_MODEL_FILE` | 現況の図に置くモデル（glTF の `.glb`）の file の path（下の「モデル」）。起きる時に 1 度だけ読む | 無い（置物を描かない） |
+| `LIGHTBOARD_SIGN_MODEL_FILE` | 現況の図の看板のモデル（GitHub の台座の真上に浮かべる印。glTF の `.glb`）の file の path（下の「看板のモデル」）。起きる時に 1 度だけ読む | 無い（看板のモデルを描かない） |
 | `LIGHTBOARD_DIRECTOR_PROJECT` | 前の版の行（役 `tpm` のまま上に立つ行）のための、上に立つ project（その TPM の席が Director）。roster の役 `director` の者は、この設定が無くても Director と読む（「画面」の現況の組織）。folder の最後の段（例 `hq`。`/` で切った段で、`-` では切らない）か、folder の path の全部。英数字と `.`・`_`・`-`・`/` だけ。2 つ以上の project に合う時は Director を置かない | 無い（組織の段を描かない） |
 
 - URL は、どれも `http://<host>:<port>` の形だけを受ける。
 - **上流の URL と link の頭は別**。上流の URL は lightboard が（container なら中から）つなぐ所で、container の中の `127.0.0.1` は container 自身を指す。同じ network の container の名か、host の名で書く。link の頭は、人がブラウザで開く所。
 - 名と値の形は callboard の `CALLBOARD_…` と同じなので、頭を替えればそのまま写せる。
 
-### GitHub の mark
+### 看板のモデル
 
-現況の GitHub の台座の上の「紋の看板」は、GitHub の mark（Invertocat）を、暗い地に白 1 色で描く。mark は GitHub, Inc. の商標で、使い方は [GitHub の logo の決まり](https://brand.github.com/foundations/logo)に従う。**lightboard は、看板の mark の file を配らない**（repo にも image にも入れない。現況の一覧で GitHub へ飛ぶ行の横に出す小さい印は別で、[NOTICE](https://github.com/uraitakahito/lightboard/blob/main/NOTICE) のとおり画面に入れて配る）。看板を出すには、使う人が GitHub の配る mark の SVG（GitHub の [Octicons](https://github.com/primer/octicons) の [`icons/mark-github-24.svg`](https://github.com/primer/octicons/blob/main/icons/mark-github-24.svg)。16 の物も読める）を手元に置き、`LIGHTBOARD_GITHUB_MARK_FILE` でその path を名指す（container なら、file の在る folder を読むだけで mount し、中の path を書く）。
+現況の図の GitHub の台座の真上の空に、3D のモデル（Blender などから書き出した glTF の binary の形 `.glb`）を看板として 1 体浮かべるための設定。描くのは、形・色と質感・動き（見え方は「[画面](screens.md)」の「現況の看板のモデル」）。**lightboard はモデルの file を配らない**（repo にも image にも入れない）。使う人が `.glb` を手元に置き、`LIGHTBOARD_SIGN_MODEL_FILE` でその path を名指す（container なら、file の在る folder を読むだけで mount し、中の path を書く）。
 
-- 読むのは起きる時の 1 度だけ。file を替えたら起こし直す。
-- 64 KiB までの、普通の file だけを読む。path の命令は M・L・H・V・C・S・A・Z（大文字・小文字。弧の旗を `01` と詰めて書いた物も）、変形は `scale(n)` だけ、塗りの規則は属性の `fill-rule` の `evenodd`・`nonzero`（書かなければ nonzero）だけを読み、画面も同じ規則で塗る（ほかは形が変わるので読まない。`style` で書いた規則・path ごとに違う規則も読まない）。path でない tag（`g` など）の変形と、見えない形を持ちうる tag（`defs`・`clipPath`・`mask`・`symbol`・`pattern`・`use`）の在る file も読まない。
-- 読めない時は、起きた時の記録に `github-mark=<path>: 読まない: <訳>` の 1 行を出し、看板を描かない（server は止めない）。読めた時は `github-mark=<path> outlines=<数> points=<数>`。
-- 画面へは、輪郭の点と塗りの規則だけを `GET /api/github-mark` で渡す（設定が無い・読めない時は `null`。mark を使わない環境で、画面の console に 404 を出さない）。
-
-### モデル
-
-現況の図に、3D のモデル（Blender などから書き出した glTF の binary の形 `.glb`）を置物として 1 体置くための設定。描くのは、形・色と質感・動き（見え方は「[画面](screens.md)」の「現況の置物」）。**lightboard はモデルの file を配らない**（repo にも image にも入れない）。使う人が `.glb` を手元に置き、`LIGHTBOARD_MODEL_FILE` でその path を名指す（container なら、file の在る folder を読むだけで mount し、中の path を書く）。
-
+- 1.36.0 より前の設定 `LIGHTBOARD_MODEL_FILE`（床の置物）と `LIGHTBOARD_GITHUB_MARK_FILE`（GitHub の mark を描く「紋の看板」）は、外した。書いてあっても読まない（server は止めない。口 `GET /api/model`・`GET /api/github-mark` も無い）。
 - 読むのは起きる時の 1 度だけ。file を替えたら起こし直す。
 - 8 MiB までの、普通の file だけを読む。server が見るのは頭（`glTF` の印と、版が 2 であること）だけで、中身は確かめない。字の形（`.gltf`）は読まない。
-- 読めない時は、起きた時の記録に `model=<path>: 読まない: <訳>` の 1 行を出す（server は止めない）。読めた時は `model=<path> bytes=<大きさ>`。
+- 読めない時は、起きた時の記録に `sign-model=<path>: 読まない: <訳>` の 1 行を出す（server は止めない）。読めた時は `sign-model=<path> bytes=<大きさ>`。
 - 中身は画面が読む。読むのは `.glb` の中の byte だけで、三角の形だけを描く。限りは、三角が合わせて 5 万・読む値（位置・面の向き・絵の座標・骨・番号・動き）が合わせて 800 万・材質の替わる所が 256・絵が 16 枚・node の重なりが 32 段。
 - 材質は glTF の「金属と粗さ」の形で読む: 地の色・金属と粗さ・凹凸・光る色（強さの拡張 `KHR_materials_emissive_strength` も）・切り抜き。絵は PNG と JPEG で、1 辺が 1024 を越えれば縮める。半透明は、半分より薄い所を切り抜いて描く。切り抜かない材質では絵の濃さを見ないが、濃さが 0 の所の色と値はブラウザが絵を解く時に失われ、0 になる（地の色なら黒く出る。金属と粗さ・凹凸の絵も同じ。残したい絵は、濃さを持たせずに書き出す）。UV を読めない形には、絵を貼らない。2 つ目からの UV を使う絵は貼らない。ほかの拡張は使わずに描く。半透明・貼らない絵・拡張は、札に訳を出す。頂点の色と、隅の暗がりの絵（occlusion）は、読まず、札にも出さない。
 - 動きは、骨組み（skin）の骨と、部品ごと（node）の位置・向き・伸び縮みの動きを読む。初めの動き 1 つだけを、始めから終わりまで繰り返す（1 秒 30 コマに刻んで、間を混ぜる）。限りは、骨と動く部品が合わせて 64・長さが 10 秒。限りを越える時・形を読めない時は、動かさずに描き、札に訳を出す。頂点ごとの重みは 4 つまで。shape key は使わない。
-- `.glb` の外（別の file・`data:` の URI）を指す buffer と絵、三角でない形（点・線）、読めない形、限りを越える形、親が 2 つ以上在る node の 2 度目からは読まず、置物の所に 1 行の札で訳を出す。1 つも描けない時も、札で訳を出す。
-- 画面へは、読んだ byte をそのまま `GET /api/model` で渡す（`Content-Type: model/gltf-binary`。ほかの `/api/` の答えと同じく控えさせないので、画面は開くたびに読み直す）。設定が無い・読めない時は、本文の無い 204（モデルを使わない環境で、画面の console に 404 を出さない）。
+- `.glb` の外（別の file・`data:` の URI）を指す buffer と絵、三角でない形（点・線）、読めない形、限りを越える形、親が 2 つ以上在る node の 2 度目からは読まず、看板のモデルの所に 1 行の札で訳を出す。1 つも描けない時も、札で訳を出す。
+- 画面へは、読んだ byte をそのまま `GET /api/sign-model` で渡す（`Content-Type: model/gltf-binary`。ほかの `/api/` の答えと同じく控えさせないので、画面は開くたびに読み直す）。設定が無い・読めない時は、本文の無い 204（モデルを使わない環境で、画面の console に 404 を出さない）。
 - 待ち受ける所を host の外へ開けていれば、画面を開ける人はだれでもモデルの file をそのまま取れる。人に渡してよいモデルだけを置く。
 - モデルが写った画面の写しは、モデルの持ち主がよいと言うまで、公開の所（説明書・PR・Issue）に載せない。説明書の写しは、モデルを置かない環境で撮る。
 

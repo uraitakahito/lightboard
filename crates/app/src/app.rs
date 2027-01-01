@@ -8,7 +8,6 @@ use egui::{CentralPanel, ColorImage, Frame, Panel, RichText, ScrollArea, TextWra
 use lightboard_core::clock;
 use lightboard_core::home::{Home, Service, Status};
 use lightboard_core::links::Links;
-use lightboard_core::mark::Mark;
 use lightboard_core::query::{self, Pairs};
 use lightboard_core::screen::Screen;
 
@@ -60,7 +59,7 @@ pub enum Effect {
     Chime(Tone),
     /// この URL の図を読んで、見本の大きさに縮める。[`App::pictured`] に渡す。
     Picture(String),
-    /// 置物のモデルの絵を解く。[`App::decoded`] に渡す。
+    /// 看板のモデルの絵を解く。[`App::decoded`] に渡す。
     Decode(board::prop::Decode),
     /// file を送る。答えは [`App::answered`] に渡す。
     Upload {
@@ -130,9 +129,7 @@ pub struct App {
     screen: Option<Screen>,
     home: Remote<Home>,
     links: Remote<Links>,
-    /// GitHub の mark の輪郭（紋の看板。server の設定が無ければ `null`。1 度だけ読み、読み直さない）。
-    mark: Remote<Option<Mark>>,
-    /// 現況の図の置物（server の設定で置いたモデル。mark と同じく、1 度だけ読み、読み直さない）。
+    /// 現況の図の看板のモデル（server の設定で置いたモデル。1 度だけ読み、読み直さない）。
     model: board::prop::Loader,
     messages: messages::Screen,
     board: board::Screen,
@@ -177,7 +174,6 @@ impl App {
             screen: None,
             home: Remote::default(),
             links: Remote::default(),
-            mark: Remote::default(),
             model: board::prop::Loader::default(),
             messages: messages::Screen::default(),
             board: board::Screen::default(),
@@ -487,7 +483,6 @@ impl App {
     pub fn answered(&mut self, id: u64, answer: Result<Vec<u8>, Failure>) {
         self.home.answered(id, &answer);
         self.links.answered(id, &answer);
-        self.mark.answered(id, &answer);
         let wanted = self.model.answered(id, &answer);
         self.effects.extend(wanted.into_iter().map(Effect::Decode));
         if let Some(fetch) = self.model.surround(self.next_id) {
@@ -532,7 +527,7 @@ impl App {
         self.pages.shelf.pictured(url, picture);
     }
 
-    /// 置物のモデルの、解いた絵を受ける（解けなければ無い）。
+    /// 看板のモデルの、解いた絵を受ける（解けなければ無い）。
     pub fn decoded(&mut self, index: usize, pixels: Option<Pixels>) {
         self.model.decoded(index, pixels);
     }
@@ -571,11 +566,7 @@ impl App {
         if self.links.data().is_none() {
             self.fetch("/api/links", |app| &mut app.links);
         }
-        // mark は起きた時に 1 度だけ（無い・読めない時も、頼み直さない）。
-        if self.screen == Some(Screen::Board) && self.mark.state().is_empty() {
-            self.fetch("/api/github-mark", |app| &mut app.mark);
-        }
-        // 置物のモデルも、起きた時に 1 度だけ。
+        // 看板のモデルは、起きた時に 1 度だけ（無い・読めない時も、頼み直さない）。
         if self.screen == Some(Screen::Board) && self.model.due() {
             let fetch = self.model.fetch(self.next_id);
             self.next_id += 1;
@@ -832,7 +823,6 @@ impl App {
                         crown: self.settings.crown,
                         rules: board::rules::Rules::STANDARD,
                         links: self.links.data(),
-                        mark: self.mark.data().and_then(Option::as_ref),
                         prop: self.model.stand(),
                     };
                     reload = self.board.show(ui, &around, &mut follow);

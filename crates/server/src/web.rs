@@ -1,6 +1,6 @@
 //! 画面を配る道: 画面の path（[`Screen`]）には HTML を、`/static/` の下には HTML が読む物を返す。
 //!
-//! どれも binary に埋め込む。HTML・CSS・起こす script・tab の印・置物の映り込みの絵は `web-src/` の物。`lightboard.js` と `lightboard_bg.wasm` は、
+//! どれも binary に埋め込む。HTML・CSS・起こす script・tab の印・看板のモデルの映り込みの絵は `web-src/` の物。`lightboard.js` と `lightboard_bg.wasm` は、
 //! 画面の crate を build した物（`ci/build-web.sh` が `web/` に置く）で、無ければ `build.rs` が代わりの物を用意する（[`KIND`]）。
 //! `/static/` の物には、`Cache-Control: no-cache` と、中身の写し（SHA-256 の頭）の `ETag` を付け、`If-None-Match` が合えば
 //! 304 で返す（ブラウザは毎回確かめ、変わっていなければ本文を取り直さない）。HTML は控えさせない（`no-store`）: 304 を
@@ -59,7 +59,7 @@ static ASSETS: [Asset; 7] = [
         "application/wasm",
         concat!(env!("OUT_DIR"), "/lightboard_bg.wasm")
     ),
-    // 置物の映り込みの絵（ci/surround.py が作る）。画面は、材質の在るモデルを読んだ時だけ取る。
+    // 看板のモデルの映り込みの絵（ci/surround.py が作る）。画面は、材質の在るモデルを読んだ時だけ取る。
     asset!(
         "/static/surround.bin",
         "application/octet-stream",

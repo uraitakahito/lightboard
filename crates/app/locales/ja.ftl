@@ -677,6 +677,5 @@ board-done-grain = 図の粒は、多い輪では 1 つで { $per } 件まで
 github-ci-running = CI running
 github-ci-failed = CI failed
 github-merged = { $count } merged
-github-open = Open GitHub
 github-released = Released { $tag }
 github-releasing = Releasing { $tag }

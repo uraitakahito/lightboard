@@ -33,7 +33,7 @@ pub async fn read(blob: &Blob, most: [u32; 2]) -> Result<ColorImage, JsValue> {
     shrunk
 }
 
-/// 置物のモデルの絵の byte を解く。1 辺が `most` を越えれば、形を保って縮める。値は、絵に付いた色の決まり（色の profile）で
+/// 看板のモデルの絵の byte を解く。1 辺が `most` を越えれば、形を保って縮める。値は、絵に付いた色の決まり（色の profile）で
 /// 直さない（粗さ・凹凸の絵は、値をそのまま使うため）。
 pub async fn pixels(bytes: &[u8], media: &str, most: u32) -> Result<Pixels, JsValue> {
     let window = web_sys::window().ok_or("window が無い")?;

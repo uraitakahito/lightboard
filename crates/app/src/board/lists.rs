@@ -38,9 +38,7 @@ pub struct Lists<'a> {
     pub board: &'a Board,
     pub now: i64,
     pub links: Option<&'a Links>,
-    /// 紋の看板の mark（読めた時だけ）。
-    pub mark: Option<&'a lightboard_core::mark::Mark>,
-    /// 置物（server の設定で置いたモデル）の様子。
+    /// 看板のモデル（server の設定で置いたモデル）の様子。
     pub prop: &'a super::prop::Stand,
     pub lit: &'a HashMap<String, Option<f64>>,
     pub time: f64,

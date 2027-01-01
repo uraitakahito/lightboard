@@ -453,6 +453,7 @@ fn prop(x: f32, z: f32, size: f32, power: f32) -> Option<Prop> {
         size,
         ink: ink(power),
         phase: 0.0,
+        turn: 0.0,
     })
 }
 
@@ -534,6 +535,54 @@ fn 置物は_立体と同じ側から照らされ_目を回すと向きが変わ
     }
 }
 
+#[test]
+fn 置物は_回しを目の向きに合わせると_目を回しても正面の面が目を向く() {
+    // 看板のモデル（board::prop）は、縦の軸の回しを目の向き（View::facing）に合わせ、正面（+z）を目へ向ける。
+    // 光は画面に付いている（画面の左上の手前）ので、目と物を一緒に回せば、正面の面は正面から見た時と同じ明るさに写る。
+    let turned = Camera { yaw: 0.6, ..CAMERA };
+    let mut scene = Scene {
+        prop: prop(0.0, 0.0, 80.0, 0.3),
+        ..Scene::default()
+    };
+    let front = draw(&scene, &CAMERA, 0.0);
+    let ahead = front.at(front.view.place([0.0, 0.0, 40.0]).unwrap());
+    let seen = draw(&scene, &turned, 0.0).view;
+    let facing = seen.facing();
+    assert!(facing.abs() > 0.3, "目を回すと向きが変わる: {facing}");
+    // 向きは目の方を指す（逆の向きなら、立方体は同じに写るので、奥行きで直に見る。review-2 の指摘 4）。
+    let toward = [100.0 * facing.sin(), 0.0, 100.0 * facing.cos()];
+    let away = [-toward[0], 0.0, -toward[2]];
+    assert!(
+        seen.depth(toward) + 100.0 < seen.depth(away),
+        "目の方 {}・逆 {}",
+        seen.depth(toward),
+        seen.depth(away)
+    );
+    let center = [40.0 * facing.sin(), 0.0, 40.0 * facing.cos()];
+    // 回さなければ、同じ所（回した正面の面の真ん中）は角の面で、正面と違う明るさに写る。
+    let still = draw(&scene, &turned, 0.0);
+    let edge = still.at(still.view.place(center).unwrap());
+    if let Some(prop) = scene.prop.as_mut() {
+        prop.turn = facing;
+    }
+    let picture = draw(&scene, &turned, 0.0);
+    let face = picture.at(picture.view.place(center).unwrap());
+    for (a, b) in face.into_iter().zip(ahead) {
+        assert!(a.abs_diff(b) <= 8, "回した面 {face:?}・正面 {ahead:?}");
+    }
+    let far = |x: [u8; 3]| {
+        x.into_iter()
+            .zip(ahead)
+            .map(|(a, b)| a.abs_diff(b))
+            .max()
+            .unwrap_or(0)
+    };
+    assert!(
+        far(edge) > far(face) + 8,
+        "回さない角 {edge:?}・回した面 {face:?}・正面 {ahead:?}"
+    );
+}
+
 /// つやの無い白。
 const PAPER: Material = Material {
     base: [1.0; 4],
@@ -590,6 +639,7 @@ fn skinned_in(
             size: 200.0,
             ink: ink(1.0),
             phase: 0.0,
+            turn: 0.0,
         }),
         ..Scene::default()
     };
@@ -695,6 +745,7 @@ fn 裏から見える面では_凹凸も裏返る() {
                 size: 200.0,
                 ink: ink(1.0),
                 phase: 0.0,
+                turn: 0.0,
             }),
             ..Scene::default()
         };
@@ -851,6 +902,7 @@ fn 置物は_時刻の姿で写り_面の向きも骨に付いて回る() {
                 size: 80.0,
                 ink: ink(0.3),
                 phase,
+                turn: 0.0,
             }),
             ..Scene::default()
         }
