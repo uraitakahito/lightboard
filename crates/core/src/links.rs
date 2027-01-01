@@ -27,4 +27,7 @@ pub struct Links {
     /// resource-scheduler-view（CPU の割り当ての画面）。設定に無ければ無く、上の帯に link を出さない（前の版の server にも無い）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resource_scheduler_view: Option<String>,
+    /// glossary-view（用語集の画面）。設定に無ければ無く、上の帯に link を出さない（前の版の server にも無い）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub glossary_view: Option<String>,
 }

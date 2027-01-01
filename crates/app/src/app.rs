@@ -1073,11 +1073,12 @@ impl App {
             ui.separator();
             for (name, href) in outside(links) {
                 // token-usage-view は、移した使用量の画面の名で、local-issues-view は Issue links の名で、
-                // resource-scheduler-view は CPU の割り当ての名で出す。
+                // resource-scheduler-view は CPU の割り当ての名で、glossary-view は用語集の名で出す。
                 let label = match name {
                     TOKEN_USAGE_VIEW => t("nav-token-usage-view"),
                     LOCAL_ISSUES_VIEW => t("nav-local-issues-view"),
                     RESOURCE_SCHEDULER_VIEW => t("nav-resource-scheduler-view"),
+                    GLOSSARY_VIEW => t("nav-glossary-view"),
                     _ => format!("{name} ↗"),
                 };
                 link(ui, &label, &format!("{href}/"), follow);
@@ -1211,6 +1212,8 @@ const TOKEN_USAGE_VIEW: &str = "token-usage-view";
 const LOCAL_ISSUES_VIEW: &str = "local-issues-view";
 /// CPU の割り当ての画面の名。
 const RESOURCE_SCHEDULER_VIEW: &str = "resource-scheduler-view";
+/// 用語集の画面の名。
+const GLOSSARY_VIEW: &str = "glossary-view";
 
 /// 外の画面のうち、設定に無ければ link を出さない物（名と URL の頭）。並びは上の帯と同じ。
 fn optional(links: &Links) -> impl Iterator<Item = (&'static str, Option<&str>)> {
@@ -1227,6 +1230,7 @@ fn optional(links: &Links) -> impl Iterator<Item = (&'static str, Option<&str>)>
             RESOURCE_SCHEDULER_VIEW,
             links.resource_scheduler_view.as_deref(),
         ),
+        (GLOSSARY_VIEW, links.glossary_view.as_deref()),
     ]
     .into_iter()
 }

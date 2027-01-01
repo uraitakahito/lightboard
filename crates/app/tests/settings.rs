@@ -627,6 +627,7 @@ fn この画面については_設定に無い外の画面を_設定されてい
             "local-issues-view",
             "machine-metrics-view",
             "resource-scheduler-view",
+            "glossary-view",
         ]
         .into_iter()
         .filter(|name| {
@@ -643,7 +644,8 @@ fn この画面については_設定に無い外の画面を_設定されてい
             "token-usage-view",
             "local-issues-view",
             "machine-metrics-view",
-            "resource-scheduler-view"
+            "resource-scheduler-view",
+            "glossary-view"
         ]
     );
     assert_eq!(
@@ -654,7 +656,8 @@ fn この画面については_設定に無い外の画面を_設定されてい
             "token-usage-view",
             "local-issues-view",
             "machine-metrics-view",
-            "resource-scheduler-view"
+            "resource-scheduler-view",
+            "glossary-view"
         ]
     );
     assert_eq!(unset(common::LINKS_WITH_VIEWS), Vec::<&str>::new());

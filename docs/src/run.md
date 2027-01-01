@@ -47,6 +47,7 @@ LIGHTBOARD_ARTIFACT_SHELF_URL=http://<host>:<port> \
 | `LIGHTBOARD_LOCAL_ISSUES_VIEW_LINK_URL` | 上の帯から local-issues-view（課題の結びを見る画面）を開く URL の頭。上の帯の字は「Issue links ↗」。無ければ link を出さない | 無い（任意） |
 | `LIGHTBOARD_MACHINE_METRICS_VIEW_LINK_URL` | 上の帯から machine-metrics-view（計算機の負荷の数の画面）を開く URL の頭。無ければ link を出さない | 無い（任意） |
 | `LIGHTBOARD_RESOURCE_SCHEDULER_VIEW_LINK_URL` | 上の帯から resource-scheduler-view（CPU の割り当ての画面）を開く URL の頭（例 `http://127.0.0.1:8825`）。上の帯の字は「CPU の割り当て ↗」。無ければ link を出さない | 無い（任意） |
+| `LIGHTBOARD_GLOSSARY_VIEW_LINK_URL` | 上の帯から glossary-view（用語集の画面）を開く URL の頭（例 `http://127.0.0.1:8826`）。上の帯の字は「用語集 ↗」。無ければ link を出さない | 無い（任意） |
 | `LIGHTBOARD_EXCHANGES_SINCE` | メッセージを送る側が、返事の先を付け始めた時刻（RFC 3339）。これより前の頼みは、返事が無くても返事待ちにしない | 無い（どの頼みも数える） |
 | `LIGHTBOARD_SIGN_MODEL_FILE` | 現況の図の看板のモデル（GitHub の台座の真上に浮かべる印。glTF の `.glb`）の file の path（下の「看板のモデル」）。起きる時に 1 度だけ読む | 無い（看板のモデルを描かない） |
 | `LIGHTBOARD_SKINS_DIR` | スキンの folder の path（下の「スキン」）。直下の folder 1 つがスキン 1 つで、役割の色と形・図の割り当て・看板のモデルをまとめて替える。起きる時に 1 度だけ読む | 無い（設定の画面のスキンは「標準」だけ） |
