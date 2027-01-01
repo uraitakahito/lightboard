@@ -2510,3 +2510,98 @@ fn 狭い窓では_一覧のいちばん上に積む() {
     assert!(has(&harness, "Open in the timeline"));
     assert!(has(&harness, "Recent messages"));
 }
+
+#[test]
+fn director_との道のメッセージは_課題でなくセッションへ移す() {
+    let mut harness = opened(&board());
+    left(&mut harness);
+    harness.get_by_role_and_label(Kind::Link, "TPM").click();
+    harness.run();
+    harness.run();
+    let route = Hop {
+        task: Some("director".to_owned()),
+        from_id: Some("tpm".to_owned()),
+        to_id: Some("gone".to_owned()),
+        ..hop("d-1", "ask-director", ["tpm", "director"], NOW - MINUTE)
+    };
+    let panel = MemberPanel {
+        messages: Section::Ready(vec![route]),
+        pages: Section::Ready(Vec::new()),
+    };
+    answer_member(&mut harness, "tpm", &panel);
+    left(&mut harness);
+    harness.get_by_label("d-1 の本文").click();
+    harness.run();
+    // 時系列に Director の課題の筋は無いので、相手が居なければ自分のセッション。
+    assert_eq!(left(&mut harness), ["/timeline?session=tpm"]);
+}
+
+#[test]
+fn 広い窓で板を開いている間も_新着の知らせが切れた事を出す() {
+    let cut = "新着の知らせが切れています。つなぎ直しています";
+    let mut harness = opened(&board());
+    press_member(&mut harness, "swe", egui::Modifiers::NONE);
+    answer_member(&mut harness, "swe", &panel());
+    assert!(!has(&harness, cut));
+    harness.state_mut().noticed(Notice::Closed);
+    harness.run();
+    assert_eq!(harness.query_all_by_label(cut).count(), 1);
+}
+
+#[test]
+fn 右クリックの_menu_は立体でも名札でも今どおりで_板を開かない() {
+    let mut harness = opened(&board());
+    left(&mut harness);
+    let cube = harness.state().member_point("swe").expect("立体を描いた");
+    let tag = harness
+        .get_by_role_and_label(Kind::Link, "TPM")
+        .rect()
+        .center();
+    for (at, url) in [
+        (cube, "/timeline?session=swe"),
+        (tag, "/timeline?session=tpm"),
+    ] {
+        harness.event(egui::Event::PointerMoved(at));
+        harness.run();
+        for pressed in [true, false] {
+            harness.event(egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Secondary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            });
+        }
+        harness.run();
+        harness.get_by_label("新しいタブで開く").click();
+        harness.run();
+        harness.run();
+        let effects = harness.state_mut().take_effects();
+        assert_eq!(moves(&effects), [&Effect::Open(url.to_owned())], "{url}");
+        assert_eq!(opened_member(&harness), "", "{url}");
+    }
+}
+
+#[test]
+fn 片付いた物の板をたたんだまま開いて閉じると_札に戻り_たたみ方を替えない() {
+    let mut app = App::new(Lang::Ja, "/board", "");
+    app.calm(true);
+    app.restore(FOLDED, "done");
+    answer_fetch(&mut app, BOARD, json(&board()));
+    let mut harness = common::sized(app, vec2(1280.0, 1400.0));
+    let card = "片付いた物（直近 24 時間）を開く";
+    assert!(has(&harness, card));
+    press_member(&mut harness, "swe", egui::Modifiers::NONE);
+    let mut effects = answer_member(&mut harness, "swe", &panel());
+    assert!(has(&harness, "時系列で見る") && !has(&harness, card));
+    harness.get_by_label("閉じる").click();
+    harness.run();
+    harness.run();
+    effects.extend(harness.state_mut().take_effects());
+    assert!(has(&harness, card));
+    assert!(
+        !effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::Save(..))),
+        "{effects:?}"
+    );
+}

@@ -96,3 +96,54 @@ impl Drawer {
 fn url(id: &str) -> String {
     format!("/api/board/members/{}", query::encode(id))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn 右から_0_2_秒で滑り込み_動きを減らす時は滑らない() {
+        let mut drawer = Drawer::default();
+        drawer.open("swe");
+        drawer.tick(5.0);
+        assert_eq!(drawer.slide(5.0, false), 0.0);
+        let half = drawer.slide(5.1, false);
+        assert!(0.0 < half && half < 1.0, "{half}");
+        assert_eq!(drawer.slide(5.2, false), 1.0);
+        assert_eq!(drawer.slide(5.0, true), 1.0);
+        // 開いたまま別の者に替えても、滑り直さない。
+        drawer.open("ops");
+        drawer.tick(9.0);
+        assert_eq!(drawer.slide(9.0, false), 1.0);
+    }
+
+    #[test]
+    fn 開いた時と替えた時はすぐ読み_現況の読み直しでは_10_秒に_1_度まで読み直す() {
+        let mut drawer = Drawer::default();
+        drawer.tick(0.0);
+        assert_eq!(drawer.take_want(), None);
+        drawer.open("swe");
+        drawer.tick(1.0);
+        assert_eq!(
+            drawer.take_want().as_deref(),
+            Some("/api/board/members/swe")
+        );
+        drawer.reloaded();
+        drawer.tick(5.0);
+        assert_eq!(drawer.take_want(), None);
+        drawer.tick(11.0);
+        assert_eq!(
+            drawer.take_want().as_deref(),
+            Some("/api/board/members/swe")
+        );
+        // 読み直しの無い間は読まない。
+        drawer.tick(30.0);
+        assert_eq!(drawer.take_want(), None);
+        drawer.open("ops");
+        drawer.tick(30.5);
+        assert_eq!(
+            drawer.take_want().as_deref(),
+            Some("/api/board/members/ops")
+        );
+    }
+}

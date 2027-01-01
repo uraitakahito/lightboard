@@ -9,6 +9,7 @@ use lightboard_core::board::{Board, Hop, Member, MemberPanel, Task, Turn, Work};
 use lightboard_core::clock;
 use lightboard_core::exchanges::Holder;
 use lightboard_core::links::Links;
+use lightboard_core::messages::DIRECTOR_ROW;
 use lightboard_core::number::count;
 use lightboard_core::org::Tier;
 use lightboard_core::pages::{Address, Page, link_label};
@@ -441,6 +442,13 @@ impl<'a> Lists<'a> {
             return;
         };
         let board = self.board;
+        // 広い窓では、新着の知らせが切れた事を片付いた物の板が出すので、その代わりに出す板でも出す。
+        if self.cut {
+            let cut = RichText::new(t("events-cut"))
+                .small()
+                .color(colors(ui).warn);
+            ui.add(Label::new(cut).wrap());
+        }
         let members = board.members.ready().map_or(&[][..], Vec::as_slice);
         let member = members.iter().find(|member| member.id == id);
         match member {
@@ -485,7 +493,9 @@ impl<'a> Lists<'a> {
                     &hop.from_id
                 };
                 let other = other.as_deref().filter(|other| present(other));
-                let href = match (&hop.task, other) {
+                // Director との道の物（課題の欄が Director の行）は、時系列に課題の筋が無いので、セッションへ移す。
+                let task = hop.task.as_deref().filter(|key| *key != DIRECTOR_ROW);
+                let href = match (task, other) {
                     (Some(key), _) => href(&PageScreen::Network, "task", key),
                     (None, Some(other)) => super::map::session_href(other),
                     (None, None) => session.clone(),
