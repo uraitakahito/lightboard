@@ -11,7 +11,7 @@ Every screen keeps its filters and period in the URL, so a copied URL opens the 
 | Messages | `/messages` | Messages one by one | `project`, `key`, `to`, `from`, `state`, `q` |
 | Tasks | `/messages/tasks` | The state of each task (whose reply it waits for) | `project`, `status` (`waiting`, `pm`, `staff`, `tpm`, `member`, `idle`, `done`), `days` |
 | One task | `/messages/tasks/<Key>` | A timeline of the exchange and every message | `project`, `at` (a message id) |
-| Settings | `/settings/sound`, `/settings/language`, `/settings/look`, `/settings/board`, `/settings/saved`, `/settings/about` | Sound (play, current state, volume, times, when to play, test sound), Language (Japanese, English), Look (brightness, motion), Board (open all folded cards, the Director's tier), Kept in this browser (see the values kept in this browser with their contents, and reset them one by one or delete all) and About this screen (versions of the screen and the server, upstreams, external link targets; the screen's version also appears in the bottom-right corner of the window). Opened from the gear at the right end of the top bar; click it again or press Esc to go back. `/settings` redirects to the sound page | |
+| Settings | `/settings/sound`, `/settings/language`, `/settings/look`, `/settings/board`, `/settings/saved`, `/settings/about` | Sound (play, current state, volume, times, when to play, test sound), Language (Japanese, English), Look (brightness, motion), Board (open all folded cards, the Director's tier, figure mapping; see "Figure mapping on the board" below), Kept in this browser (see the values kept in this browser with their contents, and reset them one by one or delete all) and About this screen (versions of the screen and the server, upstreams, external link targets; the screen's version also appears in the bottom-right corner of the window). Opened from the gear at the right end of the top bar; click it again or press Esc to go back. `/settings` redirects to the sound page | |
 
 - `label` is `key:value`; `from` and `to` look like `2026-11-22 13:00`. The timeline shows costs only for periods of up to 31 days.
 - A parameter the screen does not know is ignored. If a parameter is repeated, the first one counts.
@@ -55,6 +55,28 @@ The Board screenshot is in "[Overview](index.md)".
 
 ![The Kept in this browser page of the settings (sample values)](images/settings-saved.webp)
 
+
+## Figure mapping on the board
+
+For each slot of the board figure you can choose which field drives it, under "Figure mapping" in the Board settings. The screen decides how values become steps, order and colors; you only choose the field. The defaults are the figure as it was, and changed slots show in a legend at the lower left of the figure. The choice is kept where the other settings are (in this browser).
+
+| Slot (stored name) | Default | Other fields it takes |
+|---|---|---|
+| Height, the lift (`height`) | Waiting on (`waiting`) | Time stopped (`still`), time present (`age`), undelivered messages (`undelivered`), pace (`pace`), effort (`effort`) |
+| Left to right, team order (`across`) | Project name (`project`) | Team size (`team-size`; largest first) |
+| Toward the center, island order (`center`) | Waiting on (`waiting`) | Task (`task`; by name), island size (`island-size`; largest first) |
+| Size (`size`) | Role (`role`) | Effort (`effort`) |
+| Color (`color`) | Role (`role`) | Model (`model`), effort, project name, task, pace, waiting on, time stopped, time present, undelivered messages |
+| Shape (`form`) | Role (`role`) | Effort, pace |
+| Brightness (`glow`) | Pace (`pace`) | Waiting on, time stopped, undelivered messages |
+
+- How a value is turned into a look does not depend on who else is present (nobody's color or step changes because someone else arrived or left). Ordered fields use fixed steps (waiting on: not waiting, review, TPM, CEO; effort: up to low, medium, high, xhigh and up; pace: working, other, stuck), and counts use fixed thresholds (time stopped: 10, 30, 60 minutes; time present: 1, 3, 6 hours; undelivered messages: 1, 3, 5).
+- An unordered field (model, project name, task) on the color slot gives one of 8 colors decided by the value's text (the same text always gets the same color; two values can share a color; members without a value are grey).
+- Height, size and shape take ordered fields only.
+- While color is driven by something other than role, the lines and glows of turns to answer, the name tags and waiting text, and the text in the lists on the left keep the role colors (the legend says so). Flying messages and routes follow the color of the member's solid.
+- While height is driven by something other than waiting on, the thread under a lifted member has no color (read the wait from the name tag).
+- While size is driven by something other than role, an island's rim is measured with the largest solid (islands do not move when sizes change).
+- An unknown slot or a field the slot does not take falls back to the default for that slot only.
 
 ## Reading the numbers
 
