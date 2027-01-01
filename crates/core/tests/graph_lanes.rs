@@ -147,9 +147,11 @@ fn 人と_課題をまたぐセッションは軸_課題も役割も分からな
             &[(KEY, "ops"), (ROLE, "devops-engineer")][..],
         ),
         ("audit.1", &[(ROLE, "auditor")]),
+        ("engineering-editor.1", &[(ROLE, "managing-editor")]),
         // 役割のラベルが無ければ、名の決まりで。
         ("tpm.1", &[(KEY, "t-c3d4")]),
         ("ops-devops.29", &[]),
+        ("engineering-editor.2", &[]),
     ] {
         assert_eq!(row("x", name, labels).place(), Place::Axis, "{name}");
     }

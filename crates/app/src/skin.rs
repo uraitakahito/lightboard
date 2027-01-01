@@ -84,6 +84,8 @@ const fn standard_color(role: Role) -> Color32 {
         Role::DevopsEngineer => Color32::from_rgb(18, 161, 124),
         Role::SustainingEngineer => Color32::from_rgb(184, 162, 122),
         Role::Auditor => Color32::from_rgb(178, 205, 84),
+        // 水色（形は輪で、Software Engineer の水の青の球と分ける）。
+        Role::ManagingEditor => Color32::from_rgb(64, 224, 240),
         Role::Human => Color32::from_rgb(240, 122, 52),
         Role::Unknown => Color32::from_rgb(138, 147, 163),
     }
@@ -99,6 +101,7 @@ const fn standard_form(role: Role) -> Form {
         Role::DevopsEngineer => Form::Pillar,
         Role::SustainingEngineer => Form::Capsule,
         Role::Auditor => Form::Down,
+        Role::ManagingEditor => Form::Torus,
         Role::Human => Form::Diamond,
     }
 }
@@ -141,6 +144,7 @@ pub fn form_named(name: &str) -> Option<Form> {
         "capsule" => Form::Capsule,
         "diamond" => Form::Diamond,
         "gem" => Form::Gem,
+        "torus" => Form::Torus,
         _ => return None,
     })
 }
@@ -254,6 +258,15 @@ mod tests {
         assert_eq!(colors.len(), Role::ALL.len());
     }
 
+    #[test]
+    fn 同梱の役割の色は_どれも図の地に対して見分けの比を満たす() {
+        for role in Role::ALL {
+            let color = Skin::STANDARD.color(role);
+            assert!(contrast(color, GROUND) >= CONTRAST, "{role:?}");
+        }
+        assert_eq!(Role::ManagingEditor.form(), Form::Torus);
+    }
+
     fn body(json: &str) -> Body {
         serde_json::from_str(json).unwrap()
     }
@@ -329,6 +342,7 @@ mod tests {
             "devops-engineer",
             "sustaining-engineer",
             "auditor",
+            "managing-editor",
             "unknown",
         ];
         assert_eq!(roles.map(|name| role_named(name).unwrap()), Role::ALL);
@@ -342,6 +356,7 @@ mod tests {
             "capsule",
             "diamond",
             "gem",
+            "torus",
         ];
         assert_eq!(forms.map(|name| form_named(name).unwrap()), Form::ALL);
         assert_eq!(role_named("Tpm"), None);

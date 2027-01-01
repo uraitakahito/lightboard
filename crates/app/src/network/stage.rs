@@ -78,12 +78,14 @@ pub enum Role {
     DevopsEngineer,
     SustainingEngineer,
     Auditor,
+    /// 文言の確認をする常駐の役（HUMAN の直下）。
+    ManagingEditor,
     Human,
     Unknown,
 }
 
 impl Role {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Human,
         Self::Director,
         Self::Tpm,
@@ -93,6 +95,7 @@ impl Role {
         Self::DevopsEngineer,
         Self::SustainingEngineer,
         Self::Auditor,
+        Self::ManagingEditor,
         Self::Unknown,
     ];
 
@@ -118,6 +121,7 @@ impl Role {
             Some("devops-engineer") => Self::DevopsEngineer,
             Some("sustaining-engineer") => Self::SustainingEngineer,
             Some("auditor") => Self::Auditor,
+            Some("managing-editor") => Self::ManagingEditor,
             _ => Self::Unknown,
         }
     }
@@ -130,6 +134,11 @@ impl Role {
     /// 色（今の見た目の表 [`crate::skin`] から）。
     pub fn color(self) -> Color32 {
         crate::skin::current().color(self)
+    }
+
+    /// 光の強さの上限（Managing Editor だけ。動いている時も眩しくしない）。
+    pub fn brightest(self) -> Option<f32> {
+        (self == Self::ManagingEditor).then_some(0.75)
     }
 
     /// 筋からのずれ（レビューのメンバーは外、課題のメンバーは筋の上、ほかは内）。
@@ -149,6 +158,8 @@ impl Role {
             Self::Director => 80.0,
             Self::DevopsEngineer => -90.0,
             Self::Auditor => 240.0,
+            // Managing Editor は、Auditor の上（HUMAN の直下の役）。
+            Self::ManagingEditor => 310.0,
             _ => 0.0,
         }
     }
@@ -661,6 +672,7 @@ impl Builder<'_> {
         } else {
             0.85 + 0.4 * at[2] / DEPTH
         };
+        let power = role.brightest().map_or(power, |most| power.min(most));
         let ink = Ink::new(role.color(), 1.0, power * light);
         self.scene
             .solids
@@ -1069,6 +1081,7 @@ mod tests {
             Role::Director,
             Role::Human,
             Role::Auditor,
+            Role::ManagingEditor,
         ];
         for pair in order.windows(2) {
             assert!(pair[1].height() - pair[0].height() >= 70.0, "{pair:?}");
