@@ -356,7 +356,7 @@ impl Map {
         // 線の札の上では、図の物を拾わない（札のボタンが受ける）。
         let on_card = under.is_some_and(|at| on_card(at, self.card_rect, self.card_lead));
         let under = under.filter(|_| !on_card);
-        // 凡例の上でも拾わない（字を読もうとして押した人を、下の物の頁へ飛ばさない）。
+        // 凡例の上でも拾わない（字を読もうとして押した人を、下の物のページへ飛ばさない）。
         let under = under.filter(|at| legend.is_none_or(|frame| !frame.contains(*at)));
         let hit = under.and_then(|at| self.hit(&view, members, at));
         let hit = hit.filter(|_| !on_tag).map(|n| &members[n]);
