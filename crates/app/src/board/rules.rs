@@ -5,8 +5,9 @@
 //! - 値をどう段・順・色に直すかは、ここが決める（選ぶ人は「何で変えるか」だけを決める）。直し方は、今居る人の組に依らない:
 //!   並びの在る項目は決まった段（[`step`]）、数は固い区切り。だから、ある人の形・段・大きさは、ほかの人が来ても去っても
 //!   替わらない。並びの無い項目（model・project・課題）の色だけは、今居る値の組から決める（[`Tints`]。違う値には 8 つまで
-//!   必ず違う色を付ける。色は値の字から決まる [`PALETTE`] の 1 つで、今居るほかの値と同じ色になる時だけ、字の順で後の値が
-//!   次の空いた色へずれる。local-87 の HUMAN の答え）。
+//!   必ず違う色を付ける。色は値の字から決まる [`PALETTE`] の 1 つで、字の順で前の値がもう取った色になる時だけ、次の空いた
+//!   色へずれる。ずれた色が後の値の色に当たれば、その値も続けてずれるので、人が来た・去った時に、字の順で後の値の色が替わる
+//!   ことがある。local-87 の HUMAN の答え）。
 //! - 図の形（組織の層・輪は project・島は課題・線と粒）は替えない。
 use egui::Color32;
 use lightboard_core::board::{Flow, Hop, Member, Pace, Turn};
@@ -341,9 +342,9 @@ pub fn present(item: Item, members: &[Member]) -> Vec<&str> {
     values
 }
 
-/// 並びの無い項目の、今居る値ごとの色。値を字の順に見て、[`tint`] の色を取る。その色を前の値が取っていれば、組の次の空いた
-/// 色へずれる（8 つまでの値は必ず違う色。組を使い切った後の値は [`tint`] の色のまま）。だから、ほかの値と同じ色にならない値の
-/// 色は、人が来ても去っても替わらない。
+/// 並びの無い項目の、今居る値ごとの色。値を字の順に見て、[`tint`] の色を取る。その色を前の値が取っていれば（前の値がずれて
+/// 取った色も）、組の次の空いた色へずれる（8 つまでの値は必ず違う色。組を使い切った後の値は [`tint`] の色のまま）。だから、
+/// 人が来た・去った時に色が替わりうるのは、字の順でその値より後の値だけ。
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Tints(Vec<(String, Color32)>);
 
@@ -642,13 +643,17 @@ mod tests {
                 })
                 .collect()
         };
-        // 8803 に居た 3 つ: fable-5-2 と opus-5-5 は字から決まる色が同じ（local-74 の写し 2）。字の順で後の opus-5-5 がずれる。
+        // 共有の画面に居た 3 つ: fable-5-2 と opus-5-5 は字から決まる色が同じ。字の順で後の opus-5-5 がずれる。
         let (fable, opus, opus6) = ("claude-fable-5-2", "claude-opus-5-5", "claude-opus-5-6");
         assert_eq!(tint(fable), tint(opus));
         let tints = Tints::of(Item::Model, &with(&[opus, fable, opus6, fable]));
         assert_eq!(tints.get(fable), tint(fable));
         assert_ne!(tints.get(opus), tints.get(fable));
-        assert_eq!(tints.get(opus6), tint(opus6), "ぶつからない値は替わらない");
+        assert_eq!(
+            tints.get(opus6),
+            tint(opus6),
+            "ずれた色にも当たらない値は替わらない"
+        );
         // ぶつかる相手が去れば、字から決まる色に戻る。
         assert_eq!(
             Tints::of(Item::Model, &with(&[opus, opus6])).get(opus),

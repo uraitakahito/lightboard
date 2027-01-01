@@ -230,7 +230,7 @@ pub fn ends(plan: &Plan) -> impl Iterator<Item = Point> {
 
 /// 看板のモデルの真ん中と、描く長辺の図の長さ（画面で [`LEAST`] を割らないように延ばした物）。輪が無い・目の後ろなら無い。
 /// 延ばす時は、下の端（[`spot`] から [`SIZE`] の半分下）を動かさずに上へ延ばす（真ん中のまわりに延ばすと、遠い目で下の端が
-/// GitHub の台座の release の柱の頭と星に届き、隠す。local-73 の review-2 の指摘 5）。
+/// GitHub の台座の release の柱の頭と星に届き、隠す）。
 pub(super) fn sized(view: &View, plan: &Plan) -> Option<(Point, f32)> {
     let [x, y, z] = spot(plan)?;
     view.place([x, y, z])?;
@@ -394,7 +394,8 @@ pub fn note_rect(
     let below =
         within(Align2::CENTER_TOP.anchor_size(shown.center_bottom() + vec2(0.0, GAP), size));
     let clear = |rect: &Rect| !avoid.iter().any(|other| other.intersects(*rect));
-    // 描かない看板のモデルの所は、看板のモデルの下の端より下へ出なければ使う（全体が入る最初の目でも、下へ移らない）。
+    // 描かない看板のモデルの所は、看板のモデルの下の端より下へ出なければ使う（全体が入る最初の目でも、下へ移らない）。枠の上の
+    // 端に押されて下の端を越える時（目が枠の上の端から看板のモデルを離しきれなかった時）は、使わずに今までの順に落とす。
     let inside = Rect::from_center_size(shown.center(), size);
     let inside = within(inside.translate(vec2(0.0, (shown.bottom() - inside.bottom()).min(0.0))));
     if empty && inside.bottom() <= shown.bottom() + 0.5 && clear(&inside) {
