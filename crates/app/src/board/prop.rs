@@ -229,11 +229,14 @@ pub fn ends(plan: &Plan) -> impl Iterator<Item = Point> {
 }
 
 /// 看板のモデルの真ん中と、描く長辺の図の長さ（画面で [`LEAST`] を割らないように延ばした物）。輪が無い・目の後ろなら無い。
-fn sized(view: &View, plan: &Plan) -> Option<(Point, f32)> {
-    let at = spot(plan)?;
-    view.place(at)?;
-    let unit = view.unit(view.depth(at));
-    Some((at, SIZE.max(LEAST / unit)))
+/// 延ばす時は、下の端（[`spot`] から [`SIZE`] の半分下）を動かさずに上へ延ばす（真ん中のまわりに延ばすと、遠い目で下の端が
+/// GitHub の台座の release の柱の頭と星に届き、隠す。local-73 の review-2 の指摘 5）。
+pub(super) fn sized(view: &View, plan: &Plan) -> Option<(Point, f32)> {
+    let [x, y, z] = spot(plan)?;
+    view.place([x, y, z])?;
+    let unit = view.unit(view.depth([x, y, z]));
+    let size = SIZE.max(LEAST / unit);
+    Some(([x, y + (size - SIZE) / 2.0, z], size))
 }
 
 /// 看板のモデルの画面の四角（長辺の大きさの正方形。札や名札が避ける）。
@@ -358,11 +361,19 @@ pub fn note(stand: &Stand) -> Option<(String, Vec<String>)> {
     }
 }
 
-/// 札の四角（`size` は字の大きさ。余白は呼ぶ側が足した物）: 看板のモデルの上・右・左・下の順に、名札など（`avoid`）に掛からず、
-/// 看板のモデルに重ならない所。上と横は、看板のモデルの下の端より下へ出さない（下は GitHub の台座の release の柱の頭・星と塊で、
+/// 札の四角（`size` は字の大きさ。余白は呼ぶ側が足した物）: 看板のモデルを読めず描かない時（`empty`）は、まず描かない看板の
+/// モデルの所の真ん中（空いているので、名札など（`avoid`）に掛からなければそこに置く）。次に、看板のモデルの上・右・左・下の順に、
+/// 名札などに掛からず、看板のモデルに重ならない所。上と横は、看板のモデルの下の端より下へ出さない（下は GitHub の台座の release の柱の頭・星と塊で、
 /// 札が隠しうる。review-2 の指摘 2）。全体が入る目では看板のモデルが枠の上の端に来るので、上に入らなければ横に出す。どこも
 /// 掛かれば下に置く（知らせを黙って消さない）。輪が無い時（看板のモデルの所が無い）は、枠の下の真ん中。どれも `bounds` の内へ寄せる。
-pub fn note_rect(view: &View, plan: &Plan, size: Vec2, bounds: Rect, avoid: &[Rect]) -> Rect {
+pub fn note_rect(
+    view: &View,
+    plan: &Plan,
+    size: Vec2,
+    bounds: Rect,
+    avoid: &[Rect],
+    empty: bool,
+) -> Rect {
     let within = |rect: Rect| {
         let room = bounds.shrink(8.0);
         let shift = vec2(
@@ -383,6 +394,12 @@ pub fn note_rect(view: &View, plan: &Plan, size: Vec2, bounds: Rect, avoid: &[Re
     let below =
         within(Align2::CENTER_TOP.anchor_size(shown.center_bottom() + vec2(0.0, GAP), size));
     let clear = |rect: &Rect| !avoid.iter().any(|other| other.intersects(*rect));
+    // 描かない看板のモデルの所は、看板のモデルの下の端より下へ出なければ使う（全体が入る最初の目でも、下へ移らない）。
+    let inside = Rect::from_center_size(shown.center(), size);
+    let inside = within(inside.translate(vec2(0.0, (shown.bottom() - inside.bottom()).min(0.0))));
+    if empty && inside.bottom() <= shown.bottom() + 0.5 && clear(&inside) {
+        return inside;
+    }
     let high = |rect: &Rect| !rect.intersects(shown) && rect.bottom() <= shown.bottom() + 0.5;
     [above, right, left]
         .into_iter()

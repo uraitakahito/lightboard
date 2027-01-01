@@ -123,6 +123,8 @@ impl Screen {
                 turns: &turns,
                 now: board.now,
                 flow: board.messages.ready(),
+                // 置き方は色を使わない（色の組は `Map` が今居るメンバーから決める）。
+                tints: rules::Tints::empty(),
             };
             self.map.renew_at(members, news, &facts);
         }
