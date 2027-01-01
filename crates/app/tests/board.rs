@@ -1695,14 +1695,14 @@ fn token_usage_view_の_link_は設定に在る時だけ_four_keys_view_の後�
 }
 
 #[test]
-fn local_issues_view_の_link_は設定に在る時だけ_token_usage_view_の後に課題の結びの名で出し_狭い帯でも歯車を押し出さない()
+fn local_issues_view_の_link_は設定に在る時だけ_token_usage_view_の後に_issue_links_の名で出し_狭い帯でも歯車を押し出さない()
  {
     use egui::accesskit::Role;
     // 設定に無ければ出さない。
     let harness = opened(&board());
-    assert!(!has(&harness, "課題の結び ↗"));
+    assert!(!has(&harness, "Issue links ↗"));
     for (lang, usage, label, gear) in [
-        (Lang::Ja, "使用量 ↗", "課題の結び ↗", "設定"),
+        (Lang::Ja, "使用量 ↗", "Issue links ↗", "設定"),
         (Lang::En, "Usage ↗", "Issue links ↗", "Settings"),
     ] {
         for width in [1280.0, 375.0] {
@@ -1741,7 +1741,7 @@ fn machine_metrics_view_の_link_は設定に在る時だけ_local_issues_view_�
     let harness = opened(&board());
     assert!(!has(&harness, "machine-metrics-view"));
     for (lang, issues, gear) in [
-        (Lang::Ja, "課題の結び ↗", "設定"),
+        (Lang::Ja, "Issue links ↗", "設定"),
         (Lang::En, "Issue links ↗", "Settings"),
     ] {
         for width in [1280.0, 375.0] {

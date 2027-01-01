@@ -44,7 +44,7 @@ LIGHTBOARD_ARTIFACT_SHELF_URL=http://<host>:<port> \
 | `LIGHTBOARD_STOPWATCH_VIEW_LINK_URL` | 上の帯から stopwatch-view（CI の待ちと長さの画面）を開く URL の頭。無ければ link を出さない | 無い（任意） |
 | `LIGHTBOARD_FOUR_KEYS_VIEW_LINK_URL` | 上の帯から four-keys-view（開発の 4 つの数の画面）を開く URL の頭。前の Four Keys の画面の URL（`/four-keys/`）も、ここへ送る。無ければ link を出さず、送らない | 無い（任意） |
 | `LIGHTBOARD_TOKEN_USAGE_VIEW_LINK_URL` | 上の帯と、時系列のセッションのパネルから token-usage-view（使用量の画面）を開く URL の頭。上の帯の字は「使用量 ↗」、パネルはそのセッションの画面（`/?session=<セッションの id>`）を開く。前の使用量の画面の URL（`/usage/`）も、ここへ送る。無ければ link を出さず、送らない | 無い（任意） |
-| `LIGHTBOARD_LOCAL_ISSUES_VIEW_LINK_URL` | 上の帯から local-issues-view（課題の結びを見る画面）を開く URL の頭。上の帯の字は「課題の結び ↗」。無ければ link を出さない | 無い（任意） |
+| `LIGHTBOARD_LOCAL_ISSUES_VIEW_LINK_URL` | 上の帯から local-issues-view（課題の結びを見る画面）を開く URL の頭。上の帯の字は「Issue links ↗」。無ければ link を出さない | 無い（任意） |
 | `LIGHTBOARD_MACHINE_METRICS_VIEW_LINK_URL` | 上の帯から machine-metrics-view（計算機の負荷の数の画面）を開く URL の頭。無ければ link を出さない | 無い（任意） |
 | `LIGHTBOARD_RESOURCE_SCHEDULER_VIEW_LINK_URL` | 上の帯から resource-scheduler-view（CPU の割り当ての画面）を開く URL の頭（例 `http://127.0.0.1:8825`）。上の帯の字は「CPU の割り当て ↗」。無ければ link を出さない | 無い（任意） |
 | `LIGHTBOARD_EXCHANGES_SINCE` | メッセージを送る側が、返事の先を付け始めた時刻（RFC 3339）。これより前の頼みは、返事が無くても返事待ちにしない | 無い（どの頼みも数える） |
