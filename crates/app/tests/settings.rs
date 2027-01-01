@@ -9,7 +9,8 @@ use lightboard_app::board::cards::FOLDED;
 use lightboard_app::board::rules::{Item, Rules, Slot};
 use lightboard_app::settings::saved::Group;
 use lightboard_app::settings::{
-    Brightness, Crown, LANG, LANG_COOKIE, Motion, Repeat, SETTINGS, SKIN, Settings, Tone, Volume,
+    Brightness, Crown, LANG, LANG_COOKIE, Motion, Plinth, Repeat, SETTINGS, SKIN, Settings, Tone,
+    Volume,
 };
 use lightboard_app::{App, Effect, Lang};
 
@@ -62,6 +63,7 @@ fn 値は_前の版の音の入り切りを引き継ぎ_壊れた欄だけ既定
         brightness: Brightness::Light,
         motion: Motion::Calm,
         crown: Crown::Disc,
+        plinth: Plinth::default().with_shown(24).with_gray(6),
         rules: Rules::STANDARD
             .with(Slot::Height, Item::Still)
             .with(Slot::Color, Item::Model),
@@ -418,6 +420,60 @@ fn 現況の項で_director_の段の形を替え_覚える() {
         .find(|(name, _)| *name == SETTINGS)
         .unwrap();
     assert!(last.1.contains(r#""crown":"disc""#), "{last:?}");
+}
+
+#[test]
+fn 台座の長さは_候補の内だけ読み_灰にする長さは並べる長さに下げる() {
+    let spans = |value: &str| {
+        let mut read = Settings::default();
+        read.restore(SETTINGS, value);
+        (read.plinth.shown(), read.plinth.gray())
+    };
+    // 前の版の値（欄が無い）は、どちらも 3 時間。
+    assert_eq!(spans(r#"{"crown":"disc"}"#), (3, 3));
+    assert_eq!(spans(r#"{"plinthHours":12,"plinthGrayHours":1}"#), (12, 1));
+    // 並べる長さより長い灰は、並べる長さに下げる。
+    assert_eq!(spans(r#"{"plinthHours":6,"plinthGrayHours":24}"#), (6, 6));
+    assert_eq!(spans(r#"{"plinthHours":1}"#), (1, 1));
+    // 候補に無い値と、数でない値は、その欄だけ既定。
+    assert_eq!(spans(r#"{"plinthHours":5,"plinthGrayHours":"1"}"#), (3, 3));
+    assert_eq!(spans(r#"{"plinthHours":24,"plinthGrayHours":2}"#), (24, 3));
+}
+
+#[test]
+fn 現況の項で_台座の長さを替え_灰にする長さは並べる長さより長くできず_覚える() {
+    let mut harness = open("/settings/board");
+    harness.run();
+    harness.state_mut().take_effects();
+    harness.get_by_label("GitHub の台座");
+    let click = |harness: &mut Harness<'_, App>, row: usize, label: &str| {
+        harness.get_all_by_label(label).nth(row).unwrap().click();
+        harness.run();
+    };
+    let span = |harness: &Harness<'_, App>| {
+        let plinth = harness.state().settings().plinth;
+        (plinth.shown(), plinth.gray())
+    };
+    assert_eq!(span(&harness), (3, 3));
+    // 並べる repo（1 つ目の行）を 24 時間に、灰にする（2 つ目の行）を 12 時間に。
+    click(&mut harness, 0, "24 時間");
+    click(&mut harness, 1, "12 時間");
+    assert_eq!(span(&harness), (24, 12));
+    // 並べる長さを 6 時間に下げると、灰も 6 時間に下がり、12 時間は押せない。
+    click(&mut harness, 0, "6 時間");
+    assert_eq!(span(&harness), (6, 6));
+    let twelve = harness.get_all_by_label("12 時間").nth(1).unwrap();
+    assert!(twelve.accesskit_node().is_disabled());
+    let saves = saved(&mut harness);
+    let last = saves
+        .iter()
+        .rev()
+        .find(|(name, _)| *name == SETTINGS)
+        .unwrap();
+    assert!(
+        last.1.contains(r#""plinthHours":6"#) && last.1.contains(r#""plinthGrayHours":6"#),
+        "{last:?}"
+    );
 }
 
 #[test]

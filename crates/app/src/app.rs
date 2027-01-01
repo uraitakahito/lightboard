@@ -316,8 +316,10 @@ impl App {
             unread::SINCE | unread::SEEN => self.pages.unread.restore(name, value),
             tasks::HIDDEN => self.tasks.restore(value),
             sound::SOUND | settings::SETTINGS => {
+                let shown = self.settings.plinth.shown();
                 self.settings.restore(name, value);
                 self.calm = self.settings.calm(self.calm_system);
+                self.plinth_moved(shown);
             }
             settings::LANG => {
                 // ほかの tab で選んだ言語。
@@ -477,9 +479,18 @@ impl App {
         if settings == self.settings {
             return;
         }
+        let shown = self.settings.plinth.shown();
         self.settings = settings;
         self.calm = self.settings.calm(self.calm_system);
         self.save_settings();
+        self.plinth_moved(shown);
+    }
+
+    /// 台座の「並べる repo」の長さが `before` から替わったら、現況を今の長さで読み直す（読む長さが替わるので）。
+    fn plinth_moved(&mut self, before: i64) {
+        if self.settings.plinth.shown() != before && self.screen == Some(Screen::Board) {
+            self.reload();
+        }
     }
 
     fn save_settings(&mut self) {
@@ -694,7 +705,11 @@ impl App {
             Some(Screen::Home | Screen::Settings(Topic::About)) => {
                 self.fetch("/api/home", |app| &mut app.home);
             }
-            Some(Screen::Board) => self.fetch("/api/board", |app| &mut app.board.board),
+            Some(Screen::Board) => {
+                // GitHub の台座の「並べる repo」の長さだけ、CI と merge を読む。
+                let url = format!("/api/board?hours={}", self.settings.plinth.shown());
+                self.fetch(&url, |app| &mut app.board.board);
+            }
             Some(Screen::Messages) => {
                 let url = self.messages.url();
                 self.fetch(&url, |app| &mut app.messages.feed.first);
@@ -954,6 +969,7 @@ impl App {
                         cut: self.cut,
                         calm: self.calm,
                         crown: self.settings.crown,
+                        plinth: self.settings.plinth,
                         rules: self.settings.rules,
                         links: self.links.data(),
                         prop: self.model.stand(),

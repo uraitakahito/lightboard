@@ -4,6 +4,9 @@
 
 ## Unreleased
 
+- 現況の GitHub の台座に、直近に動いた repo だけを並べるようにした（前は、actions-stopwatch に登録した repo を全て並べていた。HUMAN の頼み。local-101）。設定の「現況」に「GitHub の台座」の 2 つの行を足した: 「並べる repo」（この長さの内に数える CI の run か merge が在る repo だけを並べる）と「灰にする」（この長さの内に run の無い塊を灰にし、弧・release の柱・merge の返りもこの長さの内の物だけを描く。並べる repo の長さより長くはできない）。どちらも 1・3・6・12・24 時間で、既定は 3 時間（前の版と同じ長さ）。並べる repo が無い時は、台の下に薄い字で 1 行「直近 N 時間に動いた repo はありません」を出す。
+- `GET /api/board` に引数 `hours`（1・3・6・12・24。無ければ 3。ほかは 400）を足した。CI の試みと、新しい欄 `work.merges`（この長さの内の merged の行を、60 件で切らずに新しい順に）を、この長さだけ読む。答えの CI の試みは、現況の台座が読む物（repo と workflow・PR の課題と workflow・release の tag と workflow ごとの、最新と数える物の最新）だけにし、試みの区間（`running`・`waiting`）は空にした（24 時間でも答えが大きくならないように。区間は時系列の `/api/network/lanes` が返す）。
+
 ## 1.40.0
 
 - 上の帯に glossary-view（用語集の画面）への link「用語集 ↗」（英語の画面は「Glossary ↗」）を resource-scheduler-view の後に足した。行き先は新しい任意の設定 `LIGHTBOARD_GLOSSARY_VIEW_LINK_URL`（`http://<host>:<port>`）で、設定が在る時だけ出る（無ければ link を出さない）。上流の要る版は 1.39.0 と同じ。動かし方は、任意の設定が 1 つ増えた（書かなければ今までと同じ）。

@@ -211,6 +211,7 @@ impl Screen {
             trails.picked = None;
         }
         remote(ui, board, |ui, board| {
+            map.span(around.plinth);
             map.rule(around.rules, board);
             let mut lists = Lists {
                 board,
@@ -273,6 +274,8 @@ pub struct Around<'a> {
     pub calm: bool,
     /// Director の段の形（設定）。
     pub crown: crate::settings::Crown,
+    /// GitHub の台座の長さ（設定）。
+    pub plinth: crate::settings::Plinth,
     /// 置き場ごとのルール。
     pub rules: rules::Rules,
     pub links: Option<&'a Links>,

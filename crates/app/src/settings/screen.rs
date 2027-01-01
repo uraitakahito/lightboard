@@ -1,6 +1,7 @@
 //! 設定の画面: 左に分類、右に 1 つ（音・言語・見た目・現況・覚えている物・この画面について）。値は [`super::Settings`] と
 //! 覚えている物の行（[`saved::Line`]）を読み、替えた値と押した物を返すだけで、覚えるのも消すのも画面の外（[`crate::App`]）。
 use egui::{ComboBox, Panel, RichText, ScrollArea, Ui, WidgetInfo};
+use lightboard_core::board::HOURS;
 use lightboard_core::screen::{Screen as PageScreen, Topic};
 
 use super::saved::{self, Group, KEPT};
@@ -340,7 +341,35 @@ fn board_topic(ui: &mut Ui, changes: &mut Changes, saved: &[saved::Line]) {
     note(ui, t("settings-board-crown-note"));
     note(ui, t("settings-board-motion"));
     ui.add_space(12.0);
+    plinth_rows(ui, settings);
+    ui.add_space(12.0);
     rules_rows(ui, &mut settings.rules);
+}
+
+/// GitHub の台座の長さ: 並べる長さと、灰にする長さ（並べる長さより長い物は押せない）。
+fn plinth_rows(ui: &mut Ui, settings: &mut Settings) {
+    ui.label(RichText::new(t("settings-board-plinth")).strong());
+    let hours = |hours: i64| t_with("settings-board-plinth-hours", [("hours", hours.into())]);
+    let plinth = settings.plinth;
+    row(ui, &t("settings-board-plinth-shown"), |ui| {
+        for each in HOURS {
+            if ui
+                .selectable_label(plinth.shown() == each, hours(each))
+                .clicked()
+            {
+                settings.plinth = plinth.with_shown(each);
+            }
+        }
+    });
+    row(ui, &t("settings-board-plinth-gray"), |ui| {
+        for each in HOURS {
+            let button = egui::Button::selectable(plinth.gray() == each, hours(each));
+            if ui.add_enabled(each <= plinth.shown(), button).clicked() {
+                settings.plinth = plinth.with_gray(each);
+            }
+        }
+    });
+    note(ui, t("settings-board-plinth-note"));
 }
 
 /// 図の割り当て: 置き場ごとに、置ける項目から 1 つ選ぶ。
