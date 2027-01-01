@@ -4,7 +4,7 @@
 
 ## Unreleased
 
-- 役 `managing-editor`（Managing Editor）を読むようにした。前は役の分からない者として灰の球（Software Engineer と同じ形）で描いていた。同梱の見た目では水色（#40e0f0）の寝かせた輪（新しい形 `torus`。穴が見えるよう、輪だけ深く見下ろす）で、光は明るい時 0.75・暗い時 0.42 までに縮める（眩しくしない。時系列の図でも 0.75 まで）。時系列の図では軸に置き、Auditor の上の高さにする。スキンの `colors`・`forms` に役の名 `managing-editor` と形の名 `torus` を書ける（HUMAN の頼み。local-106）。
+- 役 `managing-editor`（Managing Editor）を読むようにした。前は役の分からない者として灰の球（Software Engineer と同じ形）で描いていた。同梱の見た目では水色（#40e0f0）の寝かせた輪（新しい形 `torus`。穴が見えるよう、輪だけ深く見下ろす）で、光は明るい時 0.75・暗い時 0.42 までに縮める（眩しくしない。時系列の図でも 0.75 まで）。時系列の図では軸に置き、Auditor の上の高さにする。スキンの `colors`・`forms` に役割の名 `managing-editor` と形の名 `torus` を書ける（HUMAN の頼み。local-106）。
 
 ## 1.43.0
 
