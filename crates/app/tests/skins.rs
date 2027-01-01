@@ -3,7 +3,7 @@ mod common;
 
 use egui::Color32;
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT as _, Queryable};
 use lightboard_app::board::rules::{Item, Rules, Slot};
 use lightboard_app::network::stage::Role;
 use lightboard_app::scene::Form;
@@ -156,7 +156,16 @@ fn 覚えたスキンは_開いた時に効き_割り当ては替えず_一覧�
     let mut harness = common::harness(app);
     harness.state_mut().take_effects();
     harness.get_by_label("初めの値から替えてある");
-    harness.get_by_label("戻す").click();
+    // 「戻す」は行ごとに在る（並びの終わりが設定）。替えてある設定の行だけが押せる。
+    let resets: Vec<_> = harness.query_all_by_label("戻す").collect();
+    let enabled = resets
+        .iter()
+        .map(|node| !node.accesskit_node().is_disabled());
+    assert_eq!(
+        enabled.collect::<Vec<_>>(),
+        [false, false, false, false, true]
+    );
+    resets[4].click();
     harness.run();
     assert!(take(harness.state_mut()).forgot.contains(&SKIN));
     assert_eq!(harness.state().status()["skin"], "");
