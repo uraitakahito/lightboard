@@ -2257,6 +2257,7 @@ fn told(turns: &[&Turn], board: &Board, member: &Member, now: i64) -> Option<(St
     }
 }
 
+/// 課題の様子の字と色。
 fn spoken(status: &Status, now: i64) -> (String, Color32) {
     match status {
         Status::Waiting(waiting) => {
