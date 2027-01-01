@@ -2,7 +2,7 @@
 //!
 //! - 道は、記録の `routeId` が同じ物の集まり。`causeBy: outside` の記録と、道の欄の無い記録（4.2.0 より前・作り直す前の
 //!   roster）は道に入れない。`causeBy: reply` だけで `routeId` の無い行も、道に数えない。
-//! - 段は、記録 1 つ（送り手 → 受け手）。ただし `ask-pm`（と、CEO への呼び名替えの後の `ask-ceo`）は、送り手 → TPM の段の後に、TPM ⇄ CEO の 1 段を足す。
+//! - 段は、記録 1 つ（送り手 → 受け手）。ただし HUMAN への問い（`ask-human`・前の名 `ask-ceo`・`ask-pm`）は、送り手 → TPM の段の後に、TPM ⇄ HUMAN の 1 段を足す。
 //!   その長さは `pmInputAt − relayedAt`。どちらかが無ければ、`ask-pm` と `answer` の送った時刻で代え、「見立て」の印を付ける。
 //! - 相手の roster がまだ作り直していないと、ほかの project の TPM の返事に道の欄が無い。その時は、道の頼みを返事の先
 //!   （`replyTo`）で指す返事を、点線の 1 段として足す（時刻では結ばない）。受け手は頼んだ者。
@@ -54,7 +54,7 @@ impl End {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Step {
-    /// 段の記録の id（CEO の段は、`ask-pm` の id に `#pm` を付けた物）。
+    /// 段の記録の id（HUMAN の段は、HUMAN への問い（`ask-human`・`ask-ceo`・`ask-pm`）の id に `#pm` を付けた物）。
     pub id: String,
     pub heading: String,
     pub from: End,

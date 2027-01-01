@@ -13,10 +13,10 @@
 //!   残った頼みのうち、次の 2 つは済んだと見る。後から返事の先の付いた返事が来れば、それが返事になる。
 //!   1. 相談（`ask-tpm`・`ask-devops`・`ask-lead`）: 受け手から返事の先の無い記録が来て、頼んだ側が、その [`QUIET`] より後も記録を
 //!      送っている（待たずに進んでいる。[`Close::MovedOn`]）。返事でない知らせも同じ形で残り、記録からは見分けられないので、
-//!      その記録だけでは済んだと見ず、返事だとも言わない。`ask-pm`（`ask-ceo`）と `ask-review` は、返事の先が必ず付くので推さない。
+//!      その記録だけでは済んだと見ず、返事だとも言わない。`ask-human`（前の名 `ask-ceo`・`ask-pm`）と `ask-review` は、返事の先が必ず付くので推さない。
 //!   2. `brief`: 同じ受け手への後の `brief` に、`done` が返っている（[`Close::Settled`]）。
 //! - **居なくなったメンバー**: 課題のメンバーのセッションがみな終わっていれば、その前の頼みは、もう誰も待っていない
-//!   （[`Close::Left`]）。CEO への問い（`ask-pm`・`ask-ceo`）だけは、残す（環境が落ちただけの時に、答えを待つ問いを隠さない）。
+//!   （[`Close::Left`]）。HUMAN への問い（`ask-human`・前の名 `ask-ceo`・`ask-pm`）だけは、残す（環境が落ちただけの時に、答えを待つ問いを隠さない）。
 //! - **古い記録**: 送る側が返事の先を付け始めた時刻（設定 `LIGHTBOARD_EXCHANGES_SINCE`）より前に送った頼みは、返事の先でつながった
 //!   時だけ往復にし、ほかは片道として出す。見出しで往復を推すことはしない（うその待ち・うその往復を出さない）。
 use std::collections::HashMap;
@@ -33,7 +33,7 @@ const QUIET: i64 = 60 * 60 * 1000;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Holder {
-    /// CEO（`ask-pm`・`ask-ceo`。受け手は TPM メンバーでも、答えるのは CEO）。
+    /// HUMAN（`ask-human`・前の名 `ask-ceo`・`ask-pm`。受け手は TPM メンバーでも、答えるのは HUMAN）。
     Pm,
     /// Staff Engineer メンバー（受け手の名が `.staff` で終わる）。
     Staff,

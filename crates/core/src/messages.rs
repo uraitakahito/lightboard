@@ -70,8 +70,8 @@ pub struct Message {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub to_project: Option<String>,
     /// 道の欄（pagetray 4.2.0 から。前の記録と前の版の pagetray には無い）: 道の id（道を開いた頼みの id）・元の頼みの id
-    /// （名指した・命令が選んだ時だけ）・道への入り方（`opened`・`reply`・`named`・`picked`・`outside`）・TPM が CEO
-    /// に伝えた時刻（`ask-pm` の行だけ）・CEO が答えた時刻の見立て（`answer` の行だけ）。
+    /// （名指した・命令が選んだ時だけ）・道への入り方（`opened`・`reply`・`named`・`picked`・`outside`）・TPM が HUMAN
+    /// に伝えた時刻（HUMAN への問い `ask-human`・`ask-ceo`・`ask-pm` の行だけ）・HUMAN が答えた時刻の見立て（`answer` の行だけ）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub route_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
