@@ -7,7 +7,7 @@
 //!   物を、後のメンバーの物にしない）。
 //! - **親子**は、起こした線でなく、今の受け持ちで結ぶ（課題のメンバーは project の TPM に、課題の中のほかのメンバーは、課題の
 //!   メンバーに）。起こした側が交代して居なくなっても、つながりが切れない。組織（役 `director` の者か、組織の段の設定）が在れば、
-//!   ほかの project の TPM を Director に結び、Director と Auditor に CEO から見た段を付ける（[`crate::org`]・[`rank`]）。
+//!   ほかの project の TPM を Director に結び、Director と Auditor・Managing Editor に CEO から見た段を付ける（[`crate::org`]・[`rank`]）。
 //! - **組織の中の名**: 組織の中のメッセージは、記録の project が組織の名（ラベル `tpm.org`）で、宛先が名簿の Key（`director`・
 //!   `tpm/<班>`・課題の Key）。メンバーは、project の名と組織の名の、どちらでも引ける。上の者は、課題の中のメンバーなら課題の
 //!   メンバー、ほかはラベル `tpm.boss`（名簿の行の上。roster が付ける）、無ければ同じ班の TPM 側の行（[`People::lead`]）。
@@ -45,6 +45,13 @@ const TPM: &str = "tpm";
 const DIRECTOR: &str = "director";
 /// Auditor の役割の名。
 const AUDITOR: &str = "auditor";
+/// Managing Editor の役割の名。
+const MANAGING_EDITOR: &str = "managing-editor";
+
+/// CEO の横に置く役（CEO の直下の常駐の役。名簿の上のラベルを見ない）。
+fn beside_ceo(role: Option<&str>) -> bool {
+    matches!(role, Some(AUDITOR | MANAGING_EDITOR))
+}
 /// 名簿の行の上の者のラベル（roster が付ける。じかの上の行の Key か [`CEO_BOSS`]）。
 const BOSS: &str = "tpm.boss";
 /// CEO の直下の行の、[`BOSS`] の値。
@@ -84,7 +91,7 @@ pub struct Member {
     pub address: Option<String>,
     /// 今の受け持ちの上のメンバーの id。
     pub lead: Option<String>,
-    /// CEO から見た段（組織が在る時の、Director と Auditor だけ）。
+    /// CEO から見た段（組織が在る時の、Director と Auditor・Managing Editor だけ）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tier: Option<Tier>,
     pub model: Option<String>,
@@ -555,14 +562,14 @@ fn directors(members: &[Member], project: Option<&str>) -> Vec<String> {
     ids
 }
 
-/// 組織の段: Director（[`directors`]）に段を付け、上を外す（Director の上は CEO だけ）。Auditor は CEO の横に置く（名簿の上が
-/// `ceo` でも、直下にしない）。ほかの TPM の上は [`People::lead`] が決める。
+/// 組織の段: Director（[`directors`]）に段を付け、上を外す（Director の上は CEO だけ）。Auditor と Managing Editor は CEO の横に
+/// 置く（[`beside_ceo`]。名簿の上が `ceo` でも、直下にしない）。ほかの TPM の上は [`People::lead`] が決める。
 fn rank(members: &mut [Member], directors: &[String]) {
     for member in members.iter_mut() {
         if directors.contains(&member.id) {
             member.tier = Some(Tier::Director);
             member.lead = None;
-        } else if member.role.as_deref() == Some(AUDITOR) {
+        } else if beside_ceo(member.role.as_deref()) {
             member.tier = Some(Tier::BesideCeo);
             member.lead = None;
         }
@@ -634,7 +641,7 @@ impl People {
 
     /// 上のメンバー（`boss` は、ラベル `tpm.boss` の値）。交代の途中で同じ名のメンバーが 2 人居ても、片方をもう片方の下に
     /// 置かない。決める順: (1) 課題の中のメンバー（Staff など。宛先が課題の Key でない者）は、課題のメンバーが居ればその下
-    /// （名簿の上は送りの上で、画面の上と違う）。(2) ラベルの上（Auditor は見ない。CEO の横に置くか、組織の無い所では今までどおり
+    /// （名簿の上は送りの上で、画面の上と違う）。(2) ラベルの上（Auditor・Managing Editor は見ない。CEO の横に置くか、組織の無い所では今までどおり
     /// 班の TPM の下）。`ceo` は、役 director の者だけ CEO の直下（無い）にする（組織の無い所の TPM・前の版の行の TPM にも
     /// `ceo` が付くので、ほかは推しに回す）。ほかの値は、その名のメンバーが居ればその下。(3) 推し: Director は無い・ほかの TPM
     /// 側の行は Director の下・ほかは同じ班の TPM 側の行の下（前の版の、宛先 `tpm` の TPM も、ここで引く）。
@@ -645,7 +652,7 @@ impl People {
             return Some(own);
         }
         let role = member.role.as_deref();
-        match boss.filter(|_| role != Some(AUDITOR)) {
+        match boss.filter(|_| !beside_ceo(role)) {
             Some(CEO_BOSS) if role == Some(DIRECTOR) => return None,
             Some(CEO_BOSS) | None => {}
             Some(boss) => {

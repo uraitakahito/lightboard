@@ -104,7 +104,7 @@ pub struct Plan {
     /// メンバーごとの、答えを待って浮いた高さ（浮かない者は 0。[`lift`]）。
     pub rises: Vec<f32>,
     pub person: Point,
-    /// CEO の横に居るメンバーの番号（組織の段の設定が在る時の Auditor）。
+    /// CEO の横に居るメンバーの番号（組織の段の設定が在る時の Auditor と Managing Editor。Managing Editor は左、ほかは右）。
     pub beside: Vec<usize>,
 }
 
@@ -234,8 +234,14 @@ fn fanned(members: &[Member], facts: &Facts<'_>, rules: &Rules, arcs: Option<usi
         2.0 * ABOVE
     };
     let person = [middle, height, 0.0];
-    for (k, n) in beside.iter().enumerate() {
-        spots[*n] = [middle + BESIDE + k as f32 * STEP, height, 0.0];
+    // Managing Editor は CEO の左、ほか（Auditor）は右に、それぞれ CEO から外へ並べる。
+    let mut placed = [0_u8; 2];
+    for n in &beside {
+        let left = role(&members[*n]) == Role::ManagingEditor;
+        let k = &mut placed[usize::from(left)];
+        let away = BESIDE + f32::from(*k) * STEP;
+        spots[*n] = [middle + if left { -away } else { away }, height, 0.0];
+        *k = k.saturating_add(1);
     }
     Plan {
         hubs,

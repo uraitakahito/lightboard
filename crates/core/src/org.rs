@@ -55,7 +55,7 @@ impl Org {
 pub enum Tier {
     /// 上に立つ project の TPM の席。CEO の直下で、ほかの project の TPM の上。
     Director,
-    /// CEO の直下に、CEO の横に居る（Auditor）。
+    /// CEO の直下に、CEO の横に居る（Auditor・Managing Editor）。
     BesideCeo,
 }
 
