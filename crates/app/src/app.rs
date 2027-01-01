@@ -830,6 +830,7 @@ impl App {
                         cut: self.cut,
                         calm: self.calm,
                         crown: self.settings.crown,
+                        rules: board::rules::Rules::STANDARD,
                         links: self.links.data(),
                         mark: self.mark.data().and_then(Option::as_ref),
                         prop: self.model.stand(),

@@ -122,14 +122,14 @@ impl Role {
         }
     }
 
-    /// 形（今の見た目の表 [`crate::look`] から）。
+    /// 形（今の見た目の表 [`crate::skin`] から）。
     pub fn form(self) -> Form {
-        crate::look::current().form(self)
+        crate::skin::current().form(self)
     }
 
-    /// 色（今の見た目の表 [`crate::look`] から）。
+    /// 色（今の見た目の表 [`crate::skin`] から）。
     pub fn color(self) -> Color32 {
-        crate::look::current().color(self)
+        crate::skin::current().color(self)
     }
 
     /// 筋からのずれ（レビューのメンバーは外、課題のメンバーは筋の上、ほかは内）。

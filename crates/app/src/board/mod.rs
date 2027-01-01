@@ -12,6 +12,7 @@ mod motes;
 pub mod plan;
 pub mod prop;
 mod routes;
+pub mod rules;
 mod turns;
 mod waits;
 
@@ -117,7 +118,12 @@ impl Screen {
         // 読めなかった回は、図は前のメンバーのまま（`Map` が持つ）。
         if let Some(members) = board.members.ready() {
             let turns: Vec<_> = turns::all(board).collect();
-            self.map.renew(members, news, &turns);
+            let facts = rules::Facts {
+                turns: &turns,
+                now: board.now,
+                flow: board.messages.ready(),
+            };
+            self.map.renew_at(members, news, &facts);
         }
         rung
     }
@@ -192,6 +198,7 @@ impl Screen {
             trails.picked = None;
         }
         remote(ui, board, |ui, board| {
+            map.rule(around.rules, board);
             let mut lists = Lists {
                 board,
                 // 端末と server の時計のずれで、経った時間が負にならないように。
@@ -255,6 +262,8 @@ pub struct Around<'a> {
     pub calm: bool,
     /// Director の段の形（設定）。
     pub crown: crate::settings::Crown,
+    /// 置き場ごとのルール。
+    pub rules: rules::Rules,
     pub links: Option<&'a Links>,
     /// 紋の看板の mark（読めた時だけ）。
     pub mark: Option<&'a lightboard_core::mark::Mark>,
