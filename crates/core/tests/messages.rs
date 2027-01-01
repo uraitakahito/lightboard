@@ -213,7 +213,14 @@ fn ceo_への問いの見出しも_product_manager_への問いと読む() {
     assert!(is_ask_pm("ask-pm"));
     assert!(is_ask_pm("ask-ceo"));
     assert!(is_ask_pm("ask-human"));
-    for other in ["ask-tpm", "ask-review", "ask-other-tpm", "ask-ceo2", "ask-human2", ""] {
+    for other in [
+        "ask-tpm",
+        "ask-review",
+        "ask-other-tpm",
+        "ask-ceo2",
+        "ask-human2",
+        "",
+    ] {
         assert!(!is_ask_pm(other), "{other}");
     }
 }

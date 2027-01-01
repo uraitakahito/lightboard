@@ -105,7 +105,11 @@ impl Only {
             return Some(Self::Waiting);
         }
         // roster が利用者の呼び名を CEO・HUMAN に替えた後に書かれた URL も受ける（書くのは、まだ前の `pm`）。
-        let text = if matches!(text, "ceo" | "human") { "pm" } else { text };
+        let text = if matches!(text, "ceo" | "human") {
+            "pm"
+        } else {
+            text
+        };
         let group = Group::ALL.into_iter().find(|group| group.id() == text)?;
         Some(Self::Group(group))
     }
@@ -495,8 +499,8 @@ pub fn way_kind(heading: &str) -> String {
 /// CEO の決め、t-nast confirm-6）。一覧の字は [`kind`] のまま。知らない見出しは、書かれた字のまま。
 pub fn comet(heading: &str) -> String {
     match heading {
-        "ask-pm" | "ask-ceo" | "ask-human" | "ask-tpm" | "ask-devops" | "ask-lead" | ASK_OTHER_TPM
-        | ASK_DIRECTOR => t("comet-ask"),
+        "ask-pm" | "ask-ceo" | "ask-human" | "ask-tpm" | "ask-devops" | "ask-lead"
+        | ASK_OTHER_TPM | ASK_DIRECTOR => t("comet-ask"),
         DIRECTOR_NOTIFY | REPORT_DIRECTOR => t("comet-answer-or-notice"),
         INSTRUCT => t("comet-instruction"),
         "notify" | NOTIFY_OTHER_TPM => t("comet-notice"),

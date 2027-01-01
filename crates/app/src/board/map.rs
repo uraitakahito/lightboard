@@ -3176,7 +3176,10 @@ mod tests {
         assert_eq!(review.row, "q3");
         assert_eq!(review.href, task::href("APP-1", "w-garden", Some("q3")));
         // Director の段が無ければ、HUMAN への確認に「Director が受ける」を書かない。
-        assert_eq!(card_text(&board, task, q1, NOW, false).way, "DevOps → HUMAN");
+        assert_eq!(
+            card_text(&board, task, q1, NOW, false).way,
+            "DevOps → HUMAN"
+        );
     }
 
     #[test]
