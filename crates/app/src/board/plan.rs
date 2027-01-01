@@ -686,7 +686,10 @@ mod tests {
             assert!(((ix - x).hypot(iz - z) - 240.0).abs() < 0.01);
             assert!(ix < x);
         }
-        // 弧の間 135 で 240 を超える数（12 島）からは、弧の間で決まる。
+        // 11 島は弧の間で 236.3 なので 240 のまま。弧の間 135 で 240 を超える数（12 島）からは、弧の間で決まる。
+        let eleven = placed(11);
+        let boss = eleven.hubs.iter().find(|hub| hub.director).unwrap();
+        assert_eq!(boss.radius, 240.0);
         let twelve = placed(12);
         let boss = twelve.hubs.iter().find(|hub| hub.director).unwrap();
         assert!((boss.radius - 135.0 * 12.0 / TAU).abs() < 0.01);
