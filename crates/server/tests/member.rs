@@ -69,7 +69,15 @@ fn record(project: &str, id: &str, [from, to]: [&str; 2], minutes: i64) -> Value
 
 /// 全ての記録。班 garden と pond の TPM は、どちらも班の中では宛先 `tpm`。
 fn records() -> Vec<Value> {
+    // 交代の前のセッション（今居ない）が送った、いちばん新しい物。送り手のセッションで前の者に結ぶので、T-1 の板には入らず、
+    // 受けた garden の TPM の板には入る。
+    let mut before = record("-w-garden", "g-0", ["T-1", "tpm"], 0);
+    before["sender"] = json!({
+        "issuer": "test", "ref": "x", "resolvedAt": ago(0),
+        "session": { "id": "019a0000-0000-7000-8000-000000000009", "name": "t-1-swe.0", "kind": "ai" },
+    });
     vec![
+        before,
         record("-w-garden", "g-1", ["T-1", "tpm"], 1),
         record("-w-garden", "g-2", ["tpm", "T-1"], 2),
         record("-w-garden", "g-3", ["T-1", "tpm"], 3),
@@ -150,7 +158,8 @@ fn ids(panel: &MemberPanel) -> Vec<&str> {
 }
 
 #[tokio::test]
-async fn 送った物と受けた物を合わせ_新しい順に_5_件_端を今居る者に結ぶ() {
+async fn 送った物と受けた物を合わせ_新しい順に_5_件_端を今居る者に結び_交代の前のセッションが送った物は入れない()
+ {
     let upstream = upstream(false).await;
     let panel: MemberPanel = read(&upstream.app(), &format!("/api/board/members/{MAKER}")).await;
     assert_eq!(ids(&panel), ["g-1", "g-2", "g-3", "g-4", "g-5"]);
@@ -171,8 +180,8 @@ async fn 送った物と受けた物を合わせ_新しい順に_5_件_端を今
     assert_eq!(
         asks,
         [
-            [Some("-w-garden"), None, Some("T-1"), Some("5")],
-            [Some("-w-garden"), Some("T-1"), None, Some("5")],
+            [Some("-w-garden"), None, Some("T-1"), Some("10")],
+            [Some("-w-garden"), Some("T-1"), None, Some("10")],
         ]
     );
 }
@@ -193,8 +202,8 @@ async fn ページは_送り手のセッションで_3_件聞く() {
 async fn 班の_tpm_は_自分の班の中だけを聞き_同じ宛先の名の別の班の物は混ざらない() {
     let upstream = upstream(false).await;
     let panel: MemberPanel = read(&upstream.app(), &format!("/api/board/members/{GARDEN}")).await;
-    // どちらの班の TPM も宛先 `tpm`。pond の p-1 は入らない。
-    assert_eq!(ids(&panel), ["g-1", "g-2", "g-3", "g-4", "g-5"]);
+    // どちらの班の TPM も宛先 `tpm`。pond の p-1 は入らない。交代の前のセッションから受けた g-0 は入る。
+    assert_eq!(ids(&panel), ["g-0", "g-1", "g-2", "g-3", "g-4"]);
     let asked = asked(&upstream.message_records, "/api/messages");
     let projects: Vec<Option<&str>> = asked.iter().map(|q| one(q, "project")).collect();
     assert_eq!(projects, [Some("-w-garden"); 2]);

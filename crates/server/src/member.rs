@@ -4,6 +4,10 @@
 //! - **メッセージ**: castlist の今居るセッションから、`/api/board` と同じ計算でメンバーを作り、その者の宛先の名で message-records に
 //!   送り手と受け手を聞く。宛先の名は project ごとに意味が決まる（宛先 `tpm` は全ての班で同じ名）ので、その者の project と、組織の
 //!   中の者なら組織の名の、両方の範囲で聞く。端は、流れと同じ決まりで今居るメンバーに結ぶ（[`board::member_hops`]）。
+//!   前の版の記録の 2 つの形（ほかの班の TPM へ宛先 `tpm` で送り、宛先の project を `toProject` に書いた物と、Director の
+//!   project の中の宛先 `tpm`）は、自分の宛先の名で聞かないので出ない（流れには結ぶ。TPM どうしの直の道を外す前の形で、
+//!   板は新しい物だけを出す）。送り手・受け手ごとに [`ASK`] 件聞いてから、端がこの者に結ばない物（交代の前のセッションが
+//!   送った物など）を落とし、[`PANEL_MESSAGES`] 件に切る。
 //! - **ページ**: artifact-shelf に、送り手のセッションの id で聞く。
 //!
 //! 上流ごとに、読めなければその節だけ訳を入れる（200）。castlist が読めて、その id のメンバーが今居なければ 404。
@@ -26,6 +30,9 @@ use crate::messages::message;
 use crate::pages::page;
 use crate::params::Params;
 use crate::upstream::{Upstreams, artifact_shelf, message_records};
+
+/// 送り手・受け手ごとに聞く数（この者に結ばない物を落とした後も、[`PANEL_MESSAGES`] 件が残るように多めに）。
+const ASK: i32 = 2 * PANEL_MESSAGES as i32;
 
 pub async fn member(
     State(upstreams): State<Arc<Upstreams>>,
@@ -85,7 +92,7 @@ async fn messages(
             project: Some(scope.to_owned()),
             from,
             to,
-            limit: PANEL_MESSAGES as i32,
+            limit: ASK,
             ..message_records::Search::default()
         })
     };
