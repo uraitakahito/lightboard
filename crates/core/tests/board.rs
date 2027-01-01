@@ -608,6 +608,37 @@ fn 組織の段の設定が在れば_ほかの_project_の_tpm_を_director_に�
 }
 
 #[test]
+fn managing_editor_は_auditor_と同じく_組織が在れば_ceo_の横_無ければ_班の_tpm_の下() {
+    // Director の project に居て、名簿の上は ceo（roster の常駐の役）。
+    let mut editor = placed(
+        "editor",
+        "managing-editor",
+        Some("managing-editor"),
+        "/w/hq",
+        7,
+    );
+    editor
+        .labels
+        .insert("tpm.boss".to_owned(), "ceo".to_owned());
+    let of = |org: Org| {
+        let mut rows = company();
+        rows.push(editor.clone());
+        let board = build(Source {
+            org,
+            ..source(rows, Vec::new(), Vec::new())
+        });
+        let members = members_of(&board);
+        let m = members.iter().find(|m| m.id == "editor").unwrap();
+        (m.lead.clone(), m.tier)
+    };
+    let org = Org {
+        director: Some("hq".to_owned()),
+    };
+    assert_eq!(of(org), (None, Some(Tier::BesideCeo)));
+    assert_eq!(of(Org::default()), (Some("boss".to_owned()), None));
+}
+
+#[test]
 fn 組織の段の設定が無ければ_今までどおり_上下は_project_の中だけ() {
     assert_eq!(
         ranks(Org::default()),

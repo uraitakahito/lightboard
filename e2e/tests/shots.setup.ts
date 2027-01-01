@@ -1,6 +1,6 @@
 // 説明書（docs/）の画面の写しの、見本の記録を上流の API で置く（pnpm shots の時だけ。ふだんの試験は seed.setup.ts）。どれも作り物。
 // 画面が初めて見る人に何の道具かを伝えられるよう、seed.setup.ts より多めに置く: 課題 3 つ・メンバー 5 人・やりとり・返事待ち・使用量。
-// 組織の段も描けるよう、上に立つ project（e2e-hq。写しの時の設定 LIGHTBOARD_DIRECTOR_PROJECT）の Director（roster の役 director）と共通の DevOps、Auditor も置く。
+// 組織の段も描けるよう、上に立つ project（e2e-hq。写しの時の設定 LIGHTBOARD_DIRECTOR_PROJECT）の Director（roster の役 director）と共通の DevOps、Auditor、Managing Editor も置く。
 // Director と班の TPM には、roster と同じくラベル tpm.org（ページを置く project の名）を付ける。Director は HUMAN の待ちを持ち、現況の札に返事待ちの確認の数が出る（t-baw9）。
 // 字は LIGHTBOARD_E2E_SHOTS_LANG（ja・en）で選ぶ（英語の説明書の写しに、日本語の記録が写らないように）。
 // 待ちの字は、現況の球の下で切れない長さにする（英語は 20 字ほどで「…」になる）。
@@ -18,6 +18,7 @@ const T = {
     compare: '割り当て待ち（順番待ち）: 肥料の比べを 5 回。前の割り当ての後に頼み直す。HUMAN の手: 要りません（判じるのは DevOps）',
     director: '作業中: 課題の順を決める',
     audit: '監査中: 記録を読む',
+    wording: '作業中: 文言の確認',
     plan: '花壇の計画',
     planReview: '花壇の計画を見た',
     waterPlan: '水やりの計画',
@@ -45,6 +46,7 @@ const T = {
     compare: '割り当て待ち（順番待ち）: fertilizer trial ×5. Ask again after the earlier allocation.',
     director: 'Working: priorities',
     audit: 'Auditing: records',
+    wording: 'Working: wording',
     plan: 'Flower bed plan',
     planReview: 'Review of the flower bed plan',
     waterPlan: 'Watering plan',
@@ -75,6 +77,8 @@ const MEMBERS = [
   { id: 'hq-director', key: 'director', role: 'director', project: 'e2e-hq', org: PROJECT, model: 'claude-opus-5-5', effort: 'high', kind: 'pm', text: T.pm, came: 660, requests: 3, cost: 260_000 },
   { id: 'hq-devops', key: 'devops', role: 'devops-engineer', project: 'e2e-hq', model: 'claude-opus-5-5', effort: 'high', kind: 'tpm', text: T.next, came: 640, requests: 2, cost: 120_000 },
   { id: 'audit', key: 'audit', role: 'auditor', model: 'claude-opus-5-5', effort: 'high', kind: 'work', text: T.audit, came: 90, requests: 5, cost: 300_000 },
+  // HUMAN の直下の常駐の役。現況では HUMAN の左横に水色の輪で出る。
+  { id: 'hq-editor', key: 'managing-editor', role: 'managing-editor', project: 'e2e-hq', model: 'claude-opus-5-5', effort: 'high', kind: 'work', text: T.wording, came: 80, requests: 4, cost: 200_000 },
 ] as const;
 
 // 現況の扇（班の輪を Director の手前に扇形に並べる）が読めるよう、ほかの班も置く（作り物）。写しの組

@@ -640,9 +640,10 @@ impl Map {
         // 輪の物の縁（班の輪は、床の島の縁の開きの分の弧と TPM の層の板。目に入れない奥の空きを入れない）。
         let ends = self.plan.outline(FIT).into_iter();
         let top = [person[0], person[1] + 40.0, person[2]];
-        // CEO の横に居る者と、その名札の分。
+        // HUMAN の横に居る者と、その名札の分（HUMAN から外の側）。
         let beside = self.plan.beside.iter().map(|n| self.plan.spots[*n]);
-        let beside = beside.map(|[x, y, z]| [x + 70.0, y, z]);
+        let out = |x: f32| if x < person[0] { x - 70.0 } else { x + 70.0 };
+        let beside = beside.map(|[x, y, z]| [out(x), y, z]);
         // 奥の空の GitHub の台座の所の頭（t-c53r の案 D）。読めない時の 1 行もその下に出す（t-kjxc）。CI の設定が無く
         // 何も描かない時は、目を引かない（看板のモデルが在れば、その端を stand で収める）。
         let sky = self
@@ -1675,7 +1676,7 @@ impl Map {
                 });
             }
         }
-        // CEO の横に居る者（Auditor）。名は宛先の名（無ければセッションの名）、下は島の名札と同じ字（[`told`]）。
+        // HUMAN の横に居る者（Auditor・Managing Editor）。名は宛先の名（無ければセッションの名）、下は島の名札と同じ字（[`told`]）。
         for member in self.plan.beside.iter().map(|n| &members[*n]) {
             let Some(at) = self.spot(&member.id) else {
                 continue;

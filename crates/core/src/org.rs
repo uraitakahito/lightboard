@@ -3,7 +3,7 @@
 //! - roster の役 `director` の者は、この設定が無くても Director（[`crate::board`]）。この設定は、役 `tpm` のまま上に立つ前の版の
 //!   行のために残す。
 //! - 設定（`LIGHTBOARD_DIRECTOR_PROJECT`）で、上に立つ project を 1 つ名指す。その project の TPM の席が **Director** で、ほかの
-//!   project の TPM の上に居る。Director と Auditor は、CEO（画面の上の人）の直下に居る。
+//!   project の TPM の上に居る。Director と Auditor・Managing Editor は、HUMAN（画面の上）の直下に居る。
 //! - 設定が無ければ何もしない（上下は、今までどおり project の中だけ）。
 //! - 名指した project に TPM が居ない時・名が誤っている時も、誤りにしない（ほかの TPM の上が無いだけ）。名が 2 つ以上の
 //!   project に合う時（別の folder の最後の段が同じ）は、どちらが上か決められないので、Director を置かない。
@@ -55,7 +55,7 @@ impl Org {
 pub enum Tier {
     /// 上に立つ project の TPM の席。CEO の直下で、ほかの project の TPM の上。
     Director,
-    /// CEO の直下に、CEO の横に居る（Auditor）。
+    /// HUMAN の直下に、HUMAN の横に居る（Auditor・Managing Editor）。
     BesideCeo,
 }
 

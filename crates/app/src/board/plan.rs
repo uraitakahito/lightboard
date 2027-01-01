@@ -5,8 +5,8 @@
 //! - 班の輪（TPM）は、CEO の真下の床の点を要に、手前へ開いた 120° の扇に、名の順で左から並ぶ（[`fan`]）。班が [`DOUBLE`] から
 //!   は 2 重にする。島は、輪の真下の床の点（[`Hub::base`]）のまわりの手前に、答える番の近い島ほど真ん中に並ぶ（[`slots`]）。
 //! - Director（役 director の者か、前の版の行の設定 [`lightboard_core::org`] の project の TPM）が居れば、Director の project の輪を、
-//!   班の輪と CEO の間の層に置く。Director の輪は今までどおり、輪の上（左の半分）に島を置く。CEO の横に居る者（Auditor）は、
-//!   輪に入れず、CEO の横に並べる。
+//!   班の輪と HUMAN の間の層に置く。Director の輪は今までどおり、輪の上（左の半分）に島を置く。HUMAN の横に居る者（Auditor と
+//!   Managing Editor）は、輪に入れず、HUMAN の横に並べる（Managing Editor は左、Auditor は右）。
 //! - 島の中は、課題のメンバーが内、ほか（レビューのメンバーなど）が外。
 use std::collections::BTreeMap;
 use std::f32::consts::{PI, TAU};
@@ -104,7 +104,7 @@ pub struct Plan {
     /// メンバーごとの、答えを待って浮いた高さ（浮かない者は 0。[`lift`]）。
     pub rises: Vec<f32>,
     pub person: Point,
-    /// CEO の横に居るメンバーの番号（組織の段の設定が在る時の Auditor）。
+    /// HUMAN の横に居るメンバーの番号（組織の段の設定が在る時の Auditor と Managing Editor。Managing Editor は左、ほかは右）。
     pub beside: Vec<usize>,
 }
 
@@ -234,8 +234,14 @@ fn fanned(members: &[Member], facts: &Facts<'_>, rules: &Rules, arcs: Option<usi
         2.0 * ABOVE
     };
     let person = [middle, height, 0.0];
-    for (k, n) in beside.iter().enumerate() {
-        spots[*n] = [middle + BESIDE + k as f32 * STEP, height, 0.0];
+    // Managing Editor は HUMAN の左、ほか（Auditor）は右に、それぞれ HUMAN から外へ並べる。
+    let mut placed = [0_u8; 2];
+    for n in &beside {
+        let left = role(&members[*n]) == Role::ManagingEditor;
+        let k = &mut placed[usize::from(left)];
+        let away = BESIDE + f32::from(*k) * STEP;
+        spots[*n] = [middle + if left { -away } else { away }, height, 0.0];
+        *k = k.saturating_add(1);
     }
     Plan {
         hubs,
