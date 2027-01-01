@@ -1,18 +1,17 @@
-//! 現況のまわりの一覧: 人を待っている物・メンバーの待ち・今の流れ・片付いた物。どの行も、押すとその物へ移る。
+//! 現況のまわりの一覧: 人を待っている物・メンバーの待ち・片付いた物。どの行も、押すとその物へ移る。
 use std::collections::HashMap;
 
 use egui::{
     Color32, CornerRadius, Label, Margin, Rect, Response, RichText, Sense, TextWrapMode, Ui,
     UiBuilder, vec2,
 };
-use lightboard_core::board::{Board, Flow, Hop, Member, Task, Turn, Work};
+use lightboard_core::board::{Board, Hop, Member, Task, Turn, Work};
 use lightboard_core::clock;
 use lightboard_core::exchanges::Holder;
 use lightboard_core::links::Links;
 use lightboard_core::number::count;
 use lightboard_core::org::Tier;
 use lightboard_core::pages::{Address, Page, link_label};
-use lightboard_core::routes::Route;
 use lightboard_core::screen::Screen as PageScreen;
 use lightboard_core::section::Section;
 use lightboard_core::tasks::Answerer;
@@ -21,7 +20,7 @@ use lightboard_core::tasks::shared_head;
 use super::dest::{self, Destination};
 use super::href;
 use super::plan::role;
-use super::routes::{DRAWN, Note, Trails};
+use super::routes::Trails;
 use super::turns;
 use crate::i18n::{lasted, t, t_with, text};
 use crate::link::{Follow, act};
@@ -45,18 +44,12 @@ pub struct Lists<'a> {
     /// 1 行の行と、2 行の行の高さ（まだ描いていなければ 0）。
     pub highs: &'a mut [f32; 2],
     pub follow: &'a mut Vec<Follow>,
-    /// 新着の知らせが切れている事を、今の流れの見出しの下に出す（板に置いた時。狭い窓では右上の札が出す）。
+    /// 新着の知らせが切れている事を、片付いた物の見出しの下に出す（板に置いた時。狭い窓では右上の札が出す）。
     pub cut: bool,
     /// 通った道の、選んだ道と辿る光。
     pub trails: &'a mut Trails,
     /// 見える所まで送る行の id（図の線の札の「左の一覧で見る」。送ったら消す）。
     pub reveal: &'a mut Option<String>,
-}
-
-/// 流れの 1 行。
-enum Item<'a> {
-    Hop(&'a Hop),
-    Page(&'a Page),
 }
 
 impl<'a> Lists<'a> {
@@ -206,26 +199,6 @@ impl<'a> Lists<'a> {
         ]
     }
 
-    /// 今の流れの、いちばん新しい 1 行（送り手 → 受け手 と見出し）。
-    pub fn latest(&self) -> Option<String> {
-        let hop = self.board.messages.ready()?.recent.first();
-        let page = self
-            .board
-            .pages
-            .ready()
-            .and_then(|shelf| shelf.recent.first());
-        let page_first =
-            page.is_some_and(|page| hop.is_none_or(|hop| hop.sent_at < page.created_at));
-        if let Some(page) = page.filter(|_| page_first) {
-            let name = t_with("board-placed", [("page", name(page).into())]);
-            return Some(format!("{} {name}", page.key));
-        }
-        hop.map(|hop| {
-            let [from, to] = [&hop.from, &hop.to].map(|name| super::plan::called(name));
-            format!("{from} → {to} {}", way_kind(&hop.heading))
-        })
-    }
-
     /// 片付いた物の数の字。
     pub fn done_numbers(&self) -> Option<String> {
         let done = self.board.work.ready()?;
@@ -235,132 +208,16 @@ impl<'a> Lists<'a> {
         ))
     }
 
-    /// 今の流れ: メッセージと、置かれたページを、新しい順に。
-    pub fn flow(&mut self, ui: &mut Ui) {
+    /// 片付いた物（直近 24 時間）。
+    pub fn done(&mut self, ui: &mut Ui) {
         let board = self.board;
-        heading(ui, t("board-flow"));
+        heading(ui, t("board-done"));
         if self.cut {
             let cut = RichText::new(t("events-cut"))
                 .small()
                 .color(colors(ui).warn);
             ui.add(Label::new(cut).wrap());
         }
-        let mut items = Vec::new();
-        if let Some(flow) = unread(ui, t("nav-messages"), &board.messages) {
-            self.routes(ui, flow);
-            items.extend(flow.recent.iter().map(|hop| (hop.sent_at, Item::Hop(hop))));
-        }
-        if let Some(shelf) = unread(ui, t("nav-pages"), &board.pages) {
-            let pages = shelf.recent.iter();
-            items.extend(pages.map(|page| (page.created_at, Item::Page(page))));
-        }
-        items.sort_by_key(|(at, _)| -at);
-        for (_, item) in items {
-            match item {
-                Item::Hop(hop) => self.hop(ui, "sent", hop),
-                Item::Page(page) => self.placed(ui, page),
-            }
-        }
-    }
-
-    /// 通った道: 新しい順に [`DRAWN`] 本まで（ほかは数だけ）。押すと選び、もう 1 度押すと外す（Esc でも）。
-    fn routes(&mut self, ui: &mut Ui, flow: &Flow) {
-        if flow.routes.is_empty() {
-            return;
-        }
-        head(ui, None, t("board-routes"), Some(flow.routes.len()));
-        for route in flow.routes.iter().take(DRAWN) {
-            self.route(ui, route);
-        }
-        let shown = self.trails.shown(flow);
-        if shown.more > 0 {
-            let more = t_with("board-routes-more", [("count", (shown.more as i64).into())]);
-            note(ui, more);
-        }
-        let why = match &shown.note {
-            Some(Note::Unreadable) => Some(t("board-routes-unreadable")),
-            Some(Note::Failed(why)) => {
-                Some(t_with("board-routes-failed", [("why", text(why).into())]))
-            }
-            Some(Note::Partial) => Some(t("board-routes-partial")),
-            None => None,
-        };
-        if let Some(why) = why {
-            note(ui, why);
-        }
-        let picked = shown.picked.into_iter().flat_map(|route| &route.steps);
-        if picked.clone().any(|step| step.estimated) {
-            note(ui, t("board-routes-estimated"));
-        }
-        ui.add_space(4.0);
-        ui.separator();
-    }
-
-    /// 道 1 つ: 課題の Key・段の数・今の持ち手（閉じた道は「閉じた」）・最後に動いた時刻。選んだ道は地を塗る。
-    fn route(&mut self, ui: &mut Ui, route: &Route) {
-        let picked = self.trails.picked.as_deref() == Some(route.id.as_str());
-        let sense = UiBuilder::new()
-            .id_salt(("route", &route.id))
-            .sense(Sense::click());
-        let now = self.now;
-        let key = route.key.clone().unwrap_or_else(|| route.project.clone());
-        let steps = t_with(
-            "board-route-steps",
-            [("count", (route.steps.len() as i64).into())],
-        );
-        let holder = match &route.holder {
-            None => t("board-route-closed"),
-            Some(end) if end.pm => t("board-route-pm"),
-            Some(end) => end.name.clone(),
-        };
-        let row = ui.scope_builder(sense, |ui| {
-            let colors = colors(ui);
-            let near = ui.response().contains_pointer() || ui.response().has_focus();
-            let ground = if picked {
-                Some(colors.accent.gamma_multiply(0.3))
-            } else {
-                near.then_some(colors.card)
-            };
-            let under = ui.painter().add(egui::Shape::Noop);
-            let style = ui.style_mut();
-            style.interaction.selectable_labels = false;
-            style.wrap_mode = Some(TextWrapMode::Truncate);
-            let inside = egui::Frame::new()
-                .inner_margin(Margin::symmetric(6, 4))
-                .show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    ui.horizontal(|ui| {
-                        ui.label(&key);
-                        faint(ui, steps.clone());
-                        faint(ui, holder.clone());
-                        when(ui, now, route.last);
-                    });
-                });
-            if let Some(ground) = ground {
-                let shape =
-                    egui::Shape::rect_filled(inside.response.rect, CornerRadius::same(4), ground);
-                ui.painter().set(under, shape);
-            }
-        });
-        let label = format!("{key} {steps} {holder}");
-        row.response
-            .widget_info(|| egui::WidgetInfo::selected(egui::Role::ListItem, true, picked, &label));
-        let row = row.response.on_hover_cursor(egui::CursorIcon::PointingHand);
-        if row.clicked() {
-            self.trails.pick(route);
-        }
-    }
-
-    /// 道の数の字（たたんだ札。道が無ければ `None`）。
-    pub fn route_count(&self) -> Option<String> {
-        let n = self.board.messages.ready()?.routes.len();
-        (n > 0).then(|| t_with("board-routes-short", [("count", (n as i64).into())]))
-    }
-
-    /// 片付いた物（直近 24 時間）。
-    pub fn done(&mut self, ui: &mut Ui) {
-        let board = self.board;
-        heading(ui, t("board-done"));
         let Some(done) = unread(ui, t("board-done"), &board.work) else {
             return;
         };
@@ -525,30 +382,6 @@ impl<'a> Lists<'a> {
         });
     }
 
-    /// 置かれたページ。
-    fn placed(&mut self, ui: &mut Ui, page: &Page) {
-        let now = self.now;
-        self.row(
-            ui,
-            ("placed", &page.path),
-            2,
-            &page_href(&page.path),
-            |ui| {
-                ui.horizontal(|ui| {
-                    when(ui, now, page.created_at);
-                    ui.label(&page.key);
-                    let name = t_with("board-placed", [("page", name(page).into())]);
-                    ui.label(RichText::new(name).small().strong());
-                    if let Some(verdict) = &page.verdict {
-                        let ink = verdict_color(colors(ui), verdict);
-                        ui.label(RichText::new(verdict_name(verdict)).small().color(ink));
-                    }
-                });
-                under(ui, title(page));
-            },
-        );
-    }
-
     fn hop(&mut self, ui: &mut Ui, part: &str, hop: &Hop) {
         let shared = self.shared();
         let href = match &hop.task {
@@ -699,10 +532,6 @@ fn when(ui: &mut Ui, now: i64, at: i64) {
         _ => text,
     };
     faint(ui, text).on_hover_text(clock::local(at));
-}
-
-fn name(page: &Page) -> String {
-    format!("{}-{}", page.kind, page.n)
 }
 
 fn title(page: &Page) -> &str {

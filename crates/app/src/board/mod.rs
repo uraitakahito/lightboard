@@ -168,7 +168,7 @@ impl Screen {
     pub fn show(&mut self, ui: &mut Ui, around: &Around<'_>, follow: &mut Vec<Follow>) -> bool {
         let wide = ui.available_width() >= WIDE;
         if !wide || self.board.data().is_none() {
-            // 広い窓では、今の流れの板が出す（板が出るのは、答えが届いてから）。
+            // 広い窓では、片付いた物の板が出す（板が出るのは、答えが届いてから）。
             over(ui, None, around.cut);
         }
         let time = ui.input(|input| input.time);
@@ -222,7 +222,6 @@ impl Screen {
                     let size = vec2(ui.available_width(), 480.0);
                     map.show(ui, size, &mut lists, around.calm, around.crown, None);
                     lists.waiting(ui);
-                    lists.flow(ui);
                     lists.done(ui);
                 });
                 return;

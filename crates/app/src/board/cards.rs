@@ -18,7 +18,7 @@ pub const FOLDED: &str = "board-folded";
 
 /// 窓の縁と、板どうしの間。
 const GAP: f32 = 12.0;
-/// 下の板（と札）の下の端を、窓の下の端から離す幅。窓の右下の角の版と日時の透かしの分を空ける（roster の t-6hm3）。
+/// 板の列の下の端を、窓の下の端から離す幅。窓の右下の角の版と日時の透かしの分を空ける（roster の t-6hm3）。
 const BOTTOM: f32 = crate::mark::ROOM;
 /// 板の角の丸み（GPU のぼかしと、egui の線で同じ値）。
 pub const ROUND: f32 = 10.0;
@@ -30,20 +30,17 @@ const PAD: i8 = 10;
 pub enum Card {
     /// 人を待っている物（左上）。
     Waiting,
-    /// 今の流れ（右上）。
-    Flow,
-    /// 片付いた物（右下）。
+    /// 片付いた物（右上）。
     Done,
 }
 
 impl Card {
-    pub const ALL: [Self; 3] = [Self::Waiting, Self::Flow, Self::Done];
+    pub const ALL: [Self; 2] = [Self::Waiting, Self::Done];
 
     /// 覚える時の名。
     fn name(self) -> &'static str {
         match self {
             Self::Waiting => "waiting",
-            Self::Flow => "flow",
             Self::Done => "done",
         }
     }
@@ -56,13 +53,8 @@ impl Card {
     pub fn title(self) -> String {
         match self {
             Self::Waiting => t("board-waiting"),
-            Self::Flow => t("board-flow"),
             Self::Done => t("board-done"),
         }
-    }
-
-    fn below(self) -> bool {
-        matches!(self, Self::Done)
     }
 }
 
@@ -108,7 +100,7 @@ impl Folds {
 pub struct Placed {
     /// 図の上に出した、板と札の枠（GPU がぼかし、名札が避ける）。
     pub cover: Vec<Rect>,
-    /// 目を収める枠（開いた右と下の板を除いた所）と、左の板の列も除いた枠（狭い枠。図の真ん中を左右の板の間に寄せる時に使う）。
+    /// 目を収める枠（開いた右の板を除いた所）と、左の板の列も除いた枠（狭い枠。図の真ん中を左右の板の間に寄せる時に使う）。
     pub lens: Rect,
     pub narrow: Rect,
     /// たたんだ・開いた板が在れば、その後のたたみ方。
@@ -125,20 +117,9 @@ pub fn show(ui: &mut Ui, area: Rect, folds: Folds, lists: &mut Lists<'_>) -> Pla
     };
     let mut after = folds;
     let width = area.width();
-    let mut below = Card::ALL.into_iter().filter(|card| card.below());
-    let open_below = below.any(|card| !folds.folded(card));
-    // 下の板の高さは決めた値（中身の行の数で替えると、読み直すたびに図が上下に動く）。
-    let low = (area.height() * 0.24).clamp(120.0, 200.0);
-    let floor = if open_below {
-        area.bottom() - BOTTOM - low
-    } else {
-        area.bottom() - BOTTOM - chip_height(ui)
-    };
+    let floor = area.bottom() - BOTTOM;
     let side = |share: f32, least: f32, most: f32| (width * share).clamp(least, most);
     let room = floor - GAP - (area.top() + GAP);
-    // 下の板（片付いた物）は、窓の幅を 2 つに分けた右の枠に置く（左のメンバーの板を外した後も、大きさと場所を前のままに
-    // 保つ。左下は空ける。AI-134）。
-    let each = (width - 3.0 * GAP) / 2.0;
     let mut right_edge = area.right();
     let mut left_edge = area.left();
     for card in Card::ALL {
@@ -149,19 +130,11 @@ pub fn show(ui: &mut Ui, area: Rect, folds: Folds, lists: &mut Lists<'_>) -> Pla
                 Align2::LEFT_TOP,
                 vec2(side(0.2, 240.0, 320.0), room),
             ),
-            Card::Flow => (
+            Card::Done => (
                 area.right_top() + vec2(-GAP, GAP),
                 Align2::RIGHT_TOP,
                 vec2(side(0.24, 260.0, 420.0), room),
             ),
-            Card::Done => {
-                let left = area.left() + GAP + each + GAP;
-                (
-                    pos2(left, area.bottom() - BOTTOM),
-                    Align2::LEFT_BOTTOM,
-                    vec2(each, low),
-                )
-            }
         };
         // 板と札は、別の Area にする。同じ Area だと、たたんで開いた板が、覚えていた札の大きさで置かれ、
         // 低い所から始まって中身が切れたまま戻らなかった（roster の t-w6aq）。
@@ -171,7 +144,7 @@ pub fn show(ui: &mut Ui, area: Rect, folds: Folds, lists: &mut Lists<'_>) -> Pla
         } else {
             board(ui, id, at, pivot, size, card, lists, &mut after)
         };
-        if card == Card::Flow && !folded {
+        if card == Card::Done && !folded {
             right_edge = rect.left();
         }
         if card == Card::Waiting && !folded {
@@ -219,16 +192,10 @@ fn board(
             let scroll = ScrollArea::vertical()
                 .id_salt(("board-card-scroll", card.name()))
                 .max_height(inner.y)
-                .auto_shrink([false, !card.below()]);
-            scroll.show(ui, |ui| {
-                if card.below() {
-                    ui.set_min_height(inner.y);
-                }
-                match card {
-                    Card::Waiting => lists.waiting(ui),
-                    Card::Flow => lists.flow(ui),
-                    Card::Done => lists.done(ui),
-                }
+                .auto_shrink([false, true]);
+            scroll.show(ui, |ui| match card {
+                Card::Waiting => lists.waiting(ui),
+                Card::Done => lists.done(ui),
             });
             let button = Rect::from_min_size(corner + vec2(-24.0, 0.0), Vec2::splat(24.0));
             let name = t_with("board-fold", [("name", card.title().into())]);
@@ -310,23 +277,15 @@ fn summary(ui: &mut Ui, card: Card, lists: &Lists<'_>) {
                 ui.label(RichText::new(n).strong());
             }
         }
-        Card::Flow => {
-            if let Some(routes) = lists.route_count() {
-                faint(ui, routes);
-            }
-            if let Some(latest) = lists.latest() {
-                faint(ui, latest);
+        Card::Done => {
+            if let Some(numbers) = lists.done_numbers() {
+                faint(ui, numbers);
             }
             if lists.cut {
                 let cut = RichText::new(t("events-cut"))
                     .small()
                     .color(colors(ui).warn);
                 ui.label(cut);
-            }
-        }
-        Card::Done => {
-            if let Some(numbers) = lists.done_numbers() {
-                faint(ui, numbers);
             }
         }
     }
@@ -338,10 +297,4 @@ fn area(id: Id, at: Pos2, pivot: Align2) -> Area {
         .movable(false)
         .pivot(pivot)
         .fixed_pos(at)
-}
-
-/// たたんだ札の高さ（下の札の上の端を、描く前に決めるため）。
-fn chip_height(ui: &Ui) -> f32 {
-    let row = ui.text_style_height(&egui::TextStyle::Body).max(14.0 * 1.3);
-    row + 2.0 * 6.0 + 2.0
 }
