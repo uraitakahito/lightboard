@@ -4,6 +4,10 @@
 
 ## Unreleased
 
+## 1.44.0
+
+Managing Editor を水色の寝かせた輪で描き、組織の在る時は HUMAN の左横に置いたバージョン（local-106、#211・#212）。上流の要るバージョンと、動かし方（設定・image）は 1.43.0 と同じ。
+
 - 役 `managing-editor`（Managing Editor）を読むようにした。前は役の分からない者として灰の球（Software Engineer と同じ形）で描いていた。同梱の見た目では水色（#40e0f0）の寝かせた輪（新しい形 `torus`。穴が見えるよう、輪だけ深く見下ろす）で、光は明るい時 0.75・暗い時 0.42 までに縮める（眩しくしない。時系列の図でも 0.75 まで）。時系列の図では軸に置き、Auditor の上の高さにする。スキンの `colors`・`forms` に役割の名 `managing-editor` と形の名 `torus` を書ける（HUMAN の頼み。local-106）。
 - 現況で、組織の在る時は Managing Editor を Director の輪から出し、Auditor と同じく HUMAN の直下の役として HUMAN の横に置くようにした（Auditor は今までどおり右、Managing Editor は左。線は HUMAN へ引く）。組織の無い時は、Auditor と同じく班の TPM の下（HUMAN の頼み。local-106）。
 
