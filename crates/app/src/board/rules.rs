@@ -254,6 +254,8 @@ pub const NONE: Color32 = Color32::from_rgb(138, 147, 163);
 /// 明るい・暗い立体の光の強さ。
 const BRIGHT: f32 = 1.35;
 const DIM: f32 = 0.75;
+/// 光の上限のある役（[`Role::brightest`]）の暗い時の強さ。明るい時は上限。
+const DIM_CAPPED: f32 = 0.42;
 /// 島の者の大きさの 3 段。
 const SIZES: [f32; 3] = [11.0, 12.0, 13.0];
 
@@ -436,13 +438,19 @@ impl Rules {
         }
     }
 
-    /// 立体の光の強さ。様子は手を動かしている者が明るく、ほかの項目は値の在る者（段が 1 から）が明るい。
+    /// 立体の光の強さ。様子は手を動かしている者が明るく、ほかの項目は値の在る者（段が 1 から）が明るい。光の上限のある役
+    /// （Managing Editor）は、明るい時を上限に、暗い時を [`DIM_CAPPED`] に縮める（明るさの違いは残す）。
     pub fn glow(&self, member: &Member, facts: &Facts<'_>) -> f32 {
         let bright = match self.get(Slot::Glow) {
             Item::Pace => member.pace == Pace::Busy,
             item => step(item, member, facts).unwrap_or(0) > 0,
         };
-        if bright { BRIGHT } else { DIM }
+        match (role(member).brightest(), bright) {
+            (Some(most), true) => most,
+            (Some(_), false) => DIM_CAPPED,
+            (None, true) => BRIGHT,
+            (None, false) => DIM,
+        }
     }
 }
 
@@ -518,6 +526,16 @@ mod tests {
         let mut busy = swe.clone();
         busy.pace = Pace::Busy;
         assert_eq!(rules.glow(&busy, &at(0)), BRIGHT);
+    }
+
+    #[test]
+    fn managing_editor_の光は_動いている時も上限までで_暗い時との違いは残す() {
+        let rules = Rules::STANDARD;
+        let editor = member("e", "managing-editor");
+        assert_eq!(rules.glow(&editor, &at(0)), DIM_CAPPED);
+        let mut busy = editor.clone();
+        busy.pace = Pace::Busy;
+        assert_eq!(rules.glow(&busy, &at(0)), 0.75);
     }
 
     #[test]

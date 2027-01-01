@@ -22,16 +22,23 @@ const ROLE: &str = "tpm.role";
 const SUBJECT: &str = "tpm.subject";
 
 /// 軸に置く役割（課題をまたぐセッション）。
-const AXIS_ROLES: [&str; 4] = ["tpm", "director", "auditor", "devops-engineer"];
+const AXIS_ROLES: [&str; 5] = [
+    "tpm",
+    "director",
+    "auditor",
+    "managing-editor",
+    "devops-engineer",
+];
 
 /// 名の決まりの役の略と、役割の名（ラベル `tpm.role` の値）。
-const SHORT_ROLES: [(&str, &str); 7] = [
+const SHORT_ROLES: [(&str, &str); 8] = [
     ("swe", "software-engineer"),
     ("staff", "staff-engineer"),
     ("lead", "tech-lead"),
     ("sustaining", "sustaining-engineer"),
     ("devops", "devops-engineer"),
     ("audit", "auditor"),
+    ("editor", "managing-editor"),
     ("tpm", "tpm"),
 ];
 

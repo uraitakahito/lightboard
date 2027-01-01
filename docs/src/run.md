@@ -106,8 +106,8 @@ LIGHTBOARD_ARTIFACT_SHELF_URL=http://<host>:<port> \
 | `rules` | 現況の図の割り当て: 置き場の名 → 項目の名（名と、置き場ごとに選べる項目は「[画面](screens.md)」の「現況の図の割り当て」の表）。この欄を持つスキンを選ぶと、設定の「現況」の図の割り当てもその値になる（書いていない置き場は既定。後から設定で替えられ、開き直しても上書きしない）。欄が無いスキンは、割り当てを替えない |
 | `sign` | 看板のモデル。書かなければ `LIGHTBOARD_SIGN_MODEL_FILE` のモデル、その folder の直下の `.glb` の名ならそのモデル、`null` なら出さない |
 
-- 役割の名: `human`・`director`・`tpm`・`software-engineer`・`staff-engineer`・`tech-lead`・`devops-engineer`・`sustaining-engineer`・`auditor`・`unknown`（役の分からない者）。
-- 形の名: `sphere`・`cube`・`pyramid`・`inverted-pyramid`・`disc`・`pillar`・`capsule`・`diamond`・`gem`。
+- 役割の名: `human`・`director`・`tpm`・`software-engineer`・`staff-engineer`・`tech-lead`・`devops-engineer`・`sustaining-engineer`・`auditor`・`managing-editor`・`unknown`（役の分からない者）。
+- 形の名: `sphere`・`cube`・`pyramid`・`inverted-pyramid`・`disc`・`pillar`・`capsule`・`diamond`・`gem`・`torus`（寝かせた輪。同梱の見た目では Managing Editor）。
 - 置き場の名: `height`・`across`・`center`・`size`・`color`・`form`・`glow`。項目の名: `waiting`・`still`・`age`・`undelivered`・`pace`・`effort`・`model`・`project`・`task`・`role`・`team-size`・`island-size`。
 - 約束は、上の欄の名と、役割・形・置き場・項目の名だけ。知らない欄は読み飛ばす（後の版が欄を足せるように）。知らない役割・形・置き場・項目の名、`#rrggbb` でない色、見分けの比を満たさない色は、その 1 つだけ読まずに標準のままにし、設定の画面にその欄の名（`colors.tpm` の形）を出す。
 - 読むのは起きる時の 1 度だけ。folder を替えたら起こし直す。

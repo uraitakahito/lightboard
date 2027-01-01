@@ -78,12 +78,14 @@ pub enum Role {
     DevopsEngineer,
     SustainingEngineer,
     Auditor,
+    /// 文言の確認をする常駐の役（HUMAN の直下）。
+    ManagingEditor,
     Human,
     Unknown,
 }
 
 impl Role {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Human,
         Self::Director,
         Self::Tpm,
@@ -93,6 +95,7 @@ impl Role {
         Self::DevopsEngineer,
         Self::SustainingEngineer,
         Self::Auditor,
+        Self::ManagingEditor,
         Self::Unknown,
     ];
 
@@ -118,6 +121,7 @@ impl Role {
             Some("devops-engineer") => Self::DevopsEngineer,
             Some("sustaining-engineer") => Self::SustainingEngineer,
             Some("auditor") => Self::Auditor,
+            Some("managing-editor") => Self::ManagingEditor,
             _ => Self::Unknown,
         }
     }
@@ -130,6 +134,11 @@ impl Role {
     /// 色（今の見た目の表 [`crate::skin`] から）。
     pub fn color(self) -> Color32 {
         crate::skin::current().color(self)
+    }
+
+    /// 光の強さの上限（Managing Editor だけ。動いている時も眩しくしない）。
+    pub fn brightest(self) -> Option<f32> {
+        (self == Self::ManagingEditor).then_some(0.75)
     }
 
     /// 筋からのずれ（レビューのメンバーは外、課題のメンバーは筋の上、ほかは内）。
@@ -149,9 +158,26 @@ impl Role {
             Self::Director => 80.0,
             Self::DevopsEngineer => -90.0,
             Self::Auditor => 240.0,
+            // Managing Editor は、Auditor の上（HUMAN の直下の役）。
+            Self::ManagingEditor => 310.0,
             _ => 0.0,
         }
     }
+}
+
+/// 動いているセッションの立体の光の強さ。
+const LIVE_GLOW: f32 = 1.1;
+
+/// セッションの立体の光の強さ（`z` は奥行き）。止まったセッションは、古いほど暗い。光の上限のある役（[`Role::brightest`]）
+/// は、上限で切り捨てず、全体に同じ比を掛けて縮める（動いている時が上限で、止まった者はそれより暗く、古いほど暗いまま）。
+fn glow(role: Role, live: bool, z: f32) -> f32 {
+    let power = if live {
+        LIVE_GLOW
+    } else {
+        0.85 + 0.4 * z / DEPTH
+    };
+    role.brightest()
+        .map_or(power, |most| (power * most / LIVE_GLOW).min(most))
 }
 
 /// 選んだ物。
@@ -655,12 +681,7 @@ impl Builder<'_> {
             0.0
         };
         let radius = base + axis;
-        // 止まったセッションは、古いほど暗い。
-        let power = if session.live {
-            1.1
-        } else {
-            0.85 + 0.4 * at[2] / DEPTH
-        };
+        let power = glow(role, session.live, at[2]);
         let ink = Ink::new(role.color(), 1.0, power * light);
         self.scene
             .solids
@@ -1062,6 +1083,17 @@ mod tests {
     }
 
     #[test]
+    fn 時系列の光は_上限のある役だけ縮め_動いている時が上限で_古いほど暗いまま() {
+        let editor = Role::ManagingEditor;
+        assert!((glow(editor, true, 0.0) - 0.75).abs() < 1e-6);
+        let (new, old) = (glow(editor, false, 0.0), glow(editor, false, -DEPTH));
+        assert!(old < new && new < 0.75, "{old} {new}");
+        // ほかの役は今までどおり。
+        assert_eq!(glow(Role::Tpm, true, 0.0), LIVE_GLOW);
+        assert_eq!(glow(Role::Tpm, false, 0.0), 0.85);
+    }
+
+    #[test]
     fn 軸の上の役の高さは_立体と名札が重ならない幅で_順は今のまま() {
         let order = [
             Role::DevopsEngineer,
@@ -1069,6 +1101,7 @@ mod tests {
             Role::Director,
             Role::Human,
             Role::Auditor,
+            Role::ManagingEditor,
         ];
         for pair in order.windows(2) {
             assert!(pair[1].height() - pair[0].height() >= 70.0, "{pair:?}");

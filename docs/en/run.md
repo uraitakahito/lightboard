@@ -106,8 +106,8 @@ Every field of `skin.json` is optional. What is left out stays standard.
 | `rules` | The figure mapping on the board: slot name → item name (the names, and the items each slot can take, are in the table under "Figure mapping on the board" in [Screens](screens.md)). Choosing a skin with this field also sets the figure mapping under "Board" in the settings (slots left out get the default; you can change it afterwards in the settings, and reopening the screen does not overwrite it). A skin without this field leaves the mapping as it is |
 | `sign` | The sign model. Left out: the model of `LIGHTBOARD_SIGN_MODEL_FILE`. The name of a `.glb` directly in that folder: that model. `null`: no sign model |
 
-- Role names: `human`, `director`, `tpm`, `software-engineer`, `staff-engineer`, `tech-lead`, `devops-engineer`, `sustaining-engineer`, `auditor`, `unknown` (a member whose role is not known).
-- Shape names: `sphere`, `cube`, `pyramid`, `inverted-pyramid`, `disc`, `pillar`, `capsule`, `diamond`, `gem`.
+- Role names: `human`, `director`, `tpm`, `software-engineer`, `staff-engineer`, `tech-lead`, `devops-engineer`, `sustaining-engineer`, `auditor`, `managing-editor`, `unknown` (a member whose role is not known).
+- Shape names: `sphere`, `cube`, `pyramid`, `inverted-pyramid`, `disc`, `pillar`, `capsule`, `diamond`, `gem`, `torus` (a ring lying flat; the Managing Editor in the bundled look).
 - Slot names: `height`, `across`, `center`, `size`, `color`, `form`, `glow`. Item names: `waiting`, `still`, `age`, `undelivered`, `pace`, `effort`, `model`, `project`, `task`, `role`, `team-size`, `island-size`.
 - The contract is the field names above and the role, shape, slot and item names. Unknown fields are skipped (so that later versions can add fields). An unknown role, shape, slot or item name, a colour that is not `#rrggbb`, and a colour below the contrast ratio are each left unread, staying standard, and the settings screen shows the field's name (like `colors.tpm`).
 - The folder is read once at start. Restart after changing it.

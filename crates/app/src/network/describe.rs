@@ -20,6 +20,7 @@ pub fn role(role: Role) -> String {
         Role::DevopsEngineer => "DevOps Engineer".to_owned(),
         Role::SustainingEngineer => "Sustaining Engineer".to_owned(),
         Role::Auditor => "Auditor".to_owned(),
+        Role::ManagingEditor => "Managing Editor".to_owned(),
         Role::Human => t("network-human"),
         Role::Unknown => t("network-no-role"),
     }

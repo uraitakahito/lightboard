@@ -615,6 +615,12 @@ fn icon(role: Role, rect: Rect, color: Color32) -> Shape {
             Shape::rect_filled(bar, bar.height() / 2.0, color)
         }
         Role::Auditor => polygon(&[(0.0, 0.0), (1.0, 0.0), (0.5, 1.0)]),
+        // 正面から見た輪（塗らずに太い線で描き、中を空ける）。
+        Role::ManagingEditor => {
+            let width = rect.width() * 0.22;
+            let radius = rect.width() / 2.0 - width / 2.0;
+            Shape::circle_stroke(rect.center(), radius, Stroke::new(width, color))
+        }
         Role::Human => polygon(&[(0.5, 0.0), (1.0, 0.5), (0.5, 1.0), (0.0, 0.5)]),
     }
 }
