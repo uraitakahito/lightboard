@@ -192,12 +192,12 @@ fn drawn(attempts: Vec<Attempt>, now: i64) -> Vec<Attempt> {
 }
 
 /// 答えを節にする。
-fn section<C, T>(upstream: &Upstream<C>, answer: Result<T, Failure>) -> Section<T> {
+pub(crate) fn section<C, T>(upstream: &Upstream<C>, answer: Result<T, Failure>) -> Section<T> {
     let answer: Result<T, Text> = answer.map_err(|e| e.refusal(upstream.name).why);
     answer.into()
 }
 
-async fn sessions(upstreams: &Upstreams) -> Section<Vec<Present>> {
+pub(crate) async fn sessions(upstreams: &Upstreams) -> Section<Vec<Present>> {
     let castlist = &upstreams.castlist;
     let rows = section(castlist, castlist.present().await);
     rows.map(|rows| rows.into_iter().map(present).collect())
