@@ -245,7 +245,7 @@ async fn スキンの数と_モデルの合わせた大きさに_上限が在る
     let over = skin(&dir, "a-over", r#"{"sign":"m.glb"}"#);
     std::fs::write(over.join("m.glb"), glb(&vec![0; MODEL_LIMIT as usize])).unwrap();
     // 断ったモデルは数えない: 7 MiB を 1 つ読んだ後の 8 MiB 4 つのうち、4 つ目は断り、その後の小さいモデルは読める。
-    let dir = folder("total-after");
+    let later = folder("total-after");
     let seven = glb(&vec![0; MODEL_LIMIT as usize - 12 - 1024 * 1024]);
     let tiny = glb(&[1, 2, 3]);
     let models = [
@@ -257,10 +257,10 @@ async fn スキンの数と_モデルの合わせた大きさに_上限が在る
         ("f", &tiny),
     ];
     for (name, bytes) in models {
-        let path = skin(&dir, name, r#"{"sign":"m.glb"}"#);
+        let path = skin(&later, name, r#"{"sign":"m.glb"}"#);
         std::fs::write(path.join("m.glb"), bytes).unwrap();
     }
-    let after = load(&dir).await.unwrap();
+    let after = load(&later).await.unwrap();
     assert_eq!(
         read(after.listing()),
         [
