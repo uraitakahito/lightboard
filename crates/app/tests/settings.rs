@@ -9,7 +9,7 @@ use lightboard_app::board::cards::FOLDED;
 use lightboard_app::board::rules::{Item, Rules, Slot};
 use lightboard_app::settings::saved::Group;
 use lightboard_app::settings::{
-    Brightness, Crown, LANG, LANG_COOKIE, Motion, Repeat, SETTINGS, Settings, Tone, Volume,
+    Brightness, Crown, LANG, LANG_COOKIE, Motion, Repeat, SETTINGS, SKIN, Settings, Tone, Volume,
 };
 use lightboard_app::{App, Effect, Lang};
 
@@ -555,7 +555,8 @@ fn みな消すは_確かめの段で消すを押した時だけ消し_言語の
             FOLDED,
             "sound",
             SETTINGS,
-            LANG
+            LANG,
+            SKIN
         ]
     );
     // 言語は替えない（cookie を書き直さない）。
