@@ -25,6 +25,8 @@ nav-network = 時系列
 nav-token-usage-view = 使用量 ↗
 # 課題の結びを見る画面（local-issues-view）。新しいタブで開く。
 nav-local-issues-view = 課題の結び ↗
+# CPU の割り当ての画面（resource-scheduler-view）。新しいタブで開く。
+nav-resource-scheduler-view = CPU の割り当て ↗
 nav-messages = メッセージ
 nav-tasks = 課題
 nav-pages = ページ

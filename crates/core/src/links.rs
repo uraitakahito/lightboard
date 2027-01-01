@@ -24,4 +24,7 @@ pub struct Links {
     /// machine-metrics-view（計算機の負荷の数の画面）。設定に無ければ無く、上の帯に link を出さない（前の版の server にも無い）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub machine_metrics_view: Option<String>,
+    /// resource-scheduler-view（CPU の割り当ての画面）。設定に無ければ無く、上の帯に link を出さない（前の版の server にも無い）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resource_scheduler_view: Option<String>,
 }
