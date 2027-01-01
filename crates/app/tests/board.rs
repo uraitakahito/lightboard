@@ -27,7 +27,7 @@ use lightboard_core::tasks::{Answerer, Status, Waiting};
 use lightboard_core::text::Text;
 
 const MINUTE: i64 = 60_000;
-const BOARD: &str = "/api/board";
+const BOARD: &str = "/api/board?hours=3";
 
 fn member(id: &str, role: &str, task: Option<&str>, lead: Option<&str>) -> Member {
     let address = match (role, task) {
@@ -732,6 +732,27 @@ fn 知らせが無くても_時々読み直す() {
     };
     assert_eq!(later(10.0), 0);
     assert_eq!(later(10.0), 1);
+}
+
+#[test]
+fn 台座の並べる長さが替われば_その長さで読み直し_灰だけなら読み直さない() {
+    let mut harness = opened(&board());
+    harness.state_mut().take_effects();
+    let mut fetched = |value: &str| {
+        harness.state_mut().restore(SETTINGS, value);
+        harness.run();
+        let effects = harness.state_mut().take_effects().into_iter();
+        let urls = effects.filter_map(|effect| match effect {
+            Effect::Fetch(fetch) if fetch.url.starts_with("/api/board?") => Some(fetch.url),
+            _ => None,
+        });
+        urls.collect::<Vec<_>>()
+    };
+    assert_eq!(fetched(r#"{"plinthHours":24}"#), ["/api/board?hours=24"]);
+    assert_eq!(
+        fetched(r#"{"plinthHours":24,"plinthGrayHours":1}"#),
+        Vec::<String>::new()
+    );
 }
 
 /// CEO の返事待ちの確認のページを足した答え。

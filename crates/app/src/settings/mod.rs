@@ -9,6 +9,7 @@ pub mod saved;
 pub mod screen;
 
 use egui::ThemePreference;
+use lightboard_core::board::{DEFAULT_HOURS, HOURS};
 use serde_json::{Map, Value, json};
 
 use crate::Lang;
@@ -160,6 +161,57 @@ impl Crown {
     }
 }
 
+/// 現況の GitHub の台座の長さ（時間。どちらも [`HOURS`] のどれか）。`shown` の内に動いた repo を並べ、`gray` の内に試みの
+/// 無い塊を灰にする（local-101。HUMAN が分けて選べる形を選んだ）。灰にする長さは、並べる長さを越えない。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Plinth {
+    shown: i64,
+    gray: i64,
+}
+
+impl Default for Plinth {
+    fn default() -> Self {
+        Self {
+            shown: DEFAULT_HOURS,
+            gray: DEFAULT_HOURS,
+        }
+    }
+}
+
+impl Plinth {
+    /// 並べる長さ（時間）。
+    pub fn shown(self) -> i64 {
+        self.shown
+    }
+
+    /// 灰にする長さ（時間）。
+    pub fn gray(self) -> i64 {
+        self.gray
+    }
+
+    /// 並べる長さを `hours` にした物（候補に無ければ替えない）。灰にする長さが越えれば、それも `hours` に下げる。
+    pub fn with_shown(self, hours: i64) -> Self {
+        if !HOURS.contains(&hours) {
+            return self;
+        }
+        Self {
+            shown: hours,
+            gray: self.gray.min(hours),
+        }
+    }
+
+    /// 灰にする長さを `hours` にした物（候補に無いか、並べる長さを越えれば替えない）。
+    pub fn with_gray(self, hours: i64) -> Self {
+        if !HOURS.contains(&hours) || hours > self.shown {
+            return self;
+        }
+        Self {
+            gray: hours,
+            ..self
+        }
+    }
+}
+
 /// 設定の全部。既定は、覚えた値が無い時の物。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Settings {
@@ -175,6 +227,8 @@ pub struct Settings {
     pub brightness: Brightness,
     pub motion: Motion,
     pub crown: Crown,
+    /// 現況の GitHub の台座の長さ。
+    pub plinth: Plinth,
     /// 現況の図の、置き場ごとのルール（何の項目で変えるか）。
     pub rules: Rules,
 }
@@ -191,6 +245,7 @@ impl Default for Settings {
             brightness: Brightness::System,
             motion: Motion::System,
             crown: Crown::default(),
+            plinth: Plinth::default(),
             rules: Rules::STANDARD,
         }
     }
@@ -230,6 +285,15 @@ impl Settings {
         if let Some(n) = pick("crown", &Crown::ALL.map(Crown::id)) {
             self.crown = Crown::ALL[n];
         }
+        // 並べる長さを先に読み、灰にする長さはその内の時だけ読む（越えていれば、並べる長さに下げる）。
+        let hours = |name: &str| stored.get(name).and_then(Value::as_i64);
+        if let Some(shown) = hours("plinthHours") {
+            self.plinth = self.plinth.with_shown(shown);
+        }
+        if let Some(gray) = hours("plinthGrayHours") {
+            let shown = self.plinth.shown();
+            self.plinth = self.plinth.with_gray(gray.min(shown));
+        }
         // 置き場ごとに読む。知らない置き場・置けない項目は、その置き場だけ既定。
         if let Some(Value::Object(rules)) = stored.get("rules") {
             for (slot, item) in rules {
@@ -264,6 +328,8 @@ impl Settings {
         stored.insert("brightness".to_owned(), json!(self.brightness.id()));
         stored.insert("motion".to_owned(), json!(self.motion.id()));
         stored.insert("crown".to_owned(), json!(self.crown.id()));
+        stored.insert("plinthHours".to_owned(), json!(self.plinth.shown()));
+        stored.insert("plinthGrayHours".to_owned(), json!(self.plinth.gray()));
         let rules = Slot::ALL.map(|slot| (slot.id().to_owned(), json!(self.rules.get(slot).id())));
         stored.insert(
             "rules".to_owned(),

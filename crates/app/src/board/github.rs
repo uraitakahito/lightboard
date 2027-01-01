@@ -1,11 +1,16 @@
 //! 現況の GitHub の台座と、その上の看板のモデルの所（roster の t-c53r。CEO が選んだ案 D。看板のモデルは local-73 で GitHub の mark から替えた）。
 //!
 //! 軸の真ん中の、輪の並びの奥の CEO の印より上の空に台を浮かべ（外のクラウドは「インターネットの向こう」に在るので。
-//! brief-58・CEO が選んだ案 D）、測る repo（actions-stopwatch の一覧の順）を光の塊で並べる。
-//! - **塊の色**: repo の CI の今（走っている = 青・落ちた = 赤と ×・通った = 緑・まだ無い = 灰）。走っている間は縁を白い粒が上る。
+//! brief-58・CEO が選んだ案 D）、測る repo（actions-stopwatch の一覧の順）のうち、設定の「並べる repo」の長さの内に動いた物
+//! （数える試みか merge が在る。local-101）を光の塊で並べる。色・弧・柱・返りは、設定の「灰にする」の長さの内の物で決める
+//! （[`crate::settings::Plinth`]。試みは終わり、走っている物は今まで、で長さに入るかを見る）。
+//! - **塊の色**: repo の CI の今（走っている = 青・落ちた = 赤と ×・通った = 緑・灰にする長さの内に無い = 灰）。走っている間は
+//!   縁を白い粒が上る。
 //! - **弧**: 課題の Key を受け持つメンバーから、その Key の今の PR の run の repo の塊へ、CI の色で。走っている間は粒が流れる。
-//! - **merge の返り**: 仕事の記録の merged（3 時間の内・PR の repo が塊に在る物）で、塊から merge したメンバーへ緑の弧と粒。
+//! - **merge の返り**: 仕事の記録の merged（灰にする長さの内・PR の repo が塊に在る物）で、塊から merge したメンバーへ緑の弧と粒。
 //! - **release の柱**: tag の push の run（branch が `v` で始まる）で、塊から白い柱と星。走っている間は伸び縮みする。
+//!
+//! 並べる repo が 1 つも無ければ、台の下に薄い字で 1 行（[`Plinth::empty`]）。
 //!
 //! - **看板のモデルの所**: 台の真上（release の柱の頭より上）の空。描くのは `prop.rs`（台座の有無に依らず描く。前の版の
 //!   「紋の看板」（GitHub の mark）の所）。ここは所（[`sign_center`]）と、札がそれを避ける事だけを持つ。
@@ -27,6 +32,7 @@ use crate::i18n::{t, t_with};
 use crate::network::stage::Role;
 use crate::network::view::GROUND;
 use crate::scene::{Beam, Ground, Ink, Mark, Patch, Point, Scene, Sign, Spark, View, curve};
+use crate::settings::Plinth as Span;
 
 const PASS: Color32 = Color32::from_rgb(80, 220, 140);
 const FAIL: Color32 = Color32::from_rgb(255, 92, 92);
@@ -34,8 +40,8 @@ const RUN: Color32 = Color32::from_rgb(110, 200, 255);
 const IDLE: Color32 = Color32::from_rgb(120, 135, 160);
 const SHIP: Color32 = Color32::from_rgb(235, 240, 255);
 const INK: Color32 = Color32::from_rgb(196, 212, 232);
-/// merge の返りを描く長さ（CI の記録の期間と同じ 3 時間）。
-const WINDOW: i64 = 3 * 3_600_000;
+/// 1 時間（ミリ秒）。
+const HOUR: i64 = 3_600_000;
 /// 台の奥行きの半分・塊の半分・塊の間。
 const PLINTH: f32 = 34.0;
 const BLOCK: f32 = 11.0;
@@ -121,7 +127,7 @@ pub struct Block {
     /// 塊の真ん中。
     pub at: Point,
     pub state: Option<State>,
-    /// 3 時間の内の merge の数。
+    /// 灰にする長さの内の merge の数。
     pub merged: usize,
 }
 
@@ -152,6 +158,8 @@ pub struct Plinth {
     /// 塊からメンバーへの merge の返り。
     pub merges: Vec<Link>,
     pub releases: Vec<Release>,
+    /// 並べる repo が 1 つも無い（0 の時の 1 行を出す。CI か仕事の記録を読み切れていない時は立てない）。
+    pub empty: Option<i64>,
 }
 
 /// 課題の Key（小文字。repo のメンバーの `<Key>.<名>` は Key の分）。
@@ -218,42 +226,69 @@ fn pillar(live: bool, time: f32) -> f32 {
 
 impl Plinth {
     /// `spots` はメンバーごとの今の置き場（`members` と同じ並び）。
-    pub fn of(plan: &Plan, members: &[Member], spots: &[Option<Point>], board: &Board) -> Self {
+    /// `span` は設定の台座の長さ。
+    pub fn of(
+        plan: &Plan,
+        members: &[Member],
+        spots: &[Option<Point>],
+        board: &Board,
+        span: Span,
+    ) -> Self {
         let Some(ci) = board.ci.as_ref().and_then(|ci| ci.ready()) else {
             return Self::default();
         };
         let Some(center) = spot(plan) else {
             return Self::default();
         };
-        let count = ci.repos.len();
+        let now = board.now;
+        // 試みが長さの内か: 終わり（走っている物・終わりの無い物は今）が、長さの始めより後。
+        let within = |hours: i64| {
+            move |a: &&Attempt| a.end.filter(|_| !a.live).unwrap_or(now) > now - hours * HOUR
+        };
+        let (shown, gray) = (within(span.shown()), within(span.gray()));
+        let done = board.work.ready();
+        let merged_repo = |w: &Work| w.target.as_deref().and_then(pull_repo);
+        let merges_within = |hours: i64| {
+            let rows = done.map(|done| &done.merges[..]).unwrap_or_default();
+            rows.iter()
+                .filter(move |w| w.kind == "merged" && now - w.at < hours * HOUR)
+        };
+        let moved = |repo: &str| {
+            let ran = ci
+                .attempts
+                .iter()
+                .filter(shown)
+                .any(|a| a.repo == repo && State::of(a).is_some());
+            ran || merges_within(span.shown()).any(|w| merged_repo(w).as_deref() == Some(repo))
+        };
+        let names: Vec<&str> = ci
+            .repos
+            .iter()
+            .map(|r| r.name.as_str())
+            .filter(|r| moved(r))
+            .collect();
+        // 0 の時の 1 行は、登録が在り、CI の試みと仕事の記録を読み切れた時だけ（読み切れていなければ、並べる物が無いとは言えない）。
+        let whole = !ci.truncated && done.is_some_and(|done| !done.cut);
+        let empty = (names.is_empty() && !ci.repos.is_empty() && whole).then_some(span.shown());
+        let count = names.len();
         let half = count.max(1) as f32 * BLOCK_GAP / 2.0 + 14.0;
         let first = center[0] - count.saturating_sub(1) as f32 * BLOCK_GAP / 2.0;
-        let latest = |repo: &str| State::combined(ci.attempts.iter().filter(|a| a.repo == repo));
-        let now = board.now;
-        let merged: Vec<&Work> = board
-            .work
-            .ready()
-            .map(|done| &done.recent[..])
-            .unwrap_or_default()
-            .iter()
-            .filter(|w| w.kind == "merged" && now - w.at < WINDOW)
-            .filter(|w| {
-                let repo = w.target.as_deref().and_then(pull_repo);
-                repo.is_some_and(|repo| ci.repos.iter().any(|r| r.name == repo))
-            })
+        let latest = |repo: &str| {
+            State::combined(ci.attempts.iter().filter(gray).filter(|a| a.repo == repo))
+        };
+        let merged: Vec<&Work> = merges_within(span.gray())
+            .filter(|w| merged_repo(w).is_some_and(|repo| names.contains(&repo.as_str())))
             .collect();
-        let merged_repo = |w: &Work| w.target.as_deref().and_then(pull_repo);
-        let blocks: Vec<Block> = ci
-            .repos
+        let blocks: Vec<Block> = names
             .iter()
             .enumerate()
             .map(|(k, repo)| Block {
-                repo: repo.name.clone(),
+                repo: (*repo).to_owned(),
                 at: [first + k as f32 * BLOCK_GAP, center[1] + BLOCK, center[2]],
-                state: latest(&repo.name),
+                state: latest(repo),
                 merged: merged
                     .iter()
-                    .filter(|w| merged_repo(w).as_deref() == Some(&repo.name))
+                    .filter(|w| merged_repo(w).as_deref() == Some(*repo))
                     .count(),
             })
             .collect();
@@ -263,6 +298,7 @@ impl Plinth {
         let pulls: Vec<(&Attempt, String)> = ci
             .attempts
             .iter()
+            .filter(gray)
             .filter(|a| a.event == "pull_request")
             .filter_map(|a| Some((a, task_of(a)?)))
             .collect();
@@ -309,6 +345,7 @@ impl Plinth {
         let mut tags: Vec<(&str, &str)> = ci
             .attempts
             .iter()
+            .filter(gray)
             .filter_map(|a| Some((a.repo.as_str(), release_tag(a)?)))
             .collect();
         tags.sort_unstable();
@@ -316,7 +353,7 @@ impl Plinth {
         let releases = tags
             .into_iter()
             .filter_map(|(repo, tag)| {
-                let runs = ci.attempts.iter();
+                let runs = ci.attempts.iter().filter(gray);
                 let runs = runs.filter(|a| a.repo == repo && release_tag(a) == Some(tag));
                 let state = State::combined(runs)?;
                 let at = block(repo)?;
@@ -333,6 +370,7 @@ impl Plinth {
             runs,
             merges,
             releases,
+            empty,
         }
     }
 
@@ -574,8 +612,8 @@ pub fn note_galley(
 }
 
 /// CI を読めない・止まった時の 1 行の札の四角（roster の t-kjxc。CEO が選んだ (a)）。台座の在るはずの所（[`spot`]）を基に置く:
-/// 台座を描く時（`plinth` に塊が在る）は塊の札の 3 段の下へ（塊の札を消さない。review-6 の指摘 1）、描かない時は spot に
-/// 札の真ん中。名札・段の名・看板のモデル（`avoid`）に
+/// 台座を描く時は、塊が在れば塊の札の 3 段の下へ（塊の札を消さない。review-6 の指摘 1）、塊が無ければ台の下の手前の縁の下へ
+/// （台に重ねない。local-101）、描かない時は spot に札の真ん中。名札・段の名・看板のモデル（`avoid`）に
 /// 掛かれば、台座の上（看板のモデル `sign` が在ればその上）へ移し、それでも掛かれば初めの所に置く（知らせを黙って消さない）。どの所も
 /// `bounds`（板の間の枠）の内へ寄せる（板の下の札の数は多くないので、板に掛かって消すことはしない）。
 /// 輪が無い時と、目の後ろの時は無い。
@@ -590,8 +628,11 @@ pub fn note_rect(
 ) -> Option<Rect> {
     let [x, y, z] = spot(plan)?;
     let size = size + 2.0 * NOTE_PAD;
-    let first = if plinth.blocks.is_empty() {
+    let first = if plinth.center.is_none() {
         Rect::from_center_size(view.place([x, y, z])?, size)
+    } else if plinth.blocks.is_empty() {
+        // 台を描くが塊が無い（並べる長さの内に動いた repo が無い）: 台の下（0 の時の 1 行と同じ所。2 つは同時に出ない）。
+        under(view, plan, size)?
     } else {
         // 塊の札は、塊の下の手前の角（[`Plinth::labels`] と同じ点）から LABEL_DROP + 段 × LABEL_STEP 下に真ん中を置く。いちばん
         // 下の角の 3 段目の下の端より下に置く（目を回すと、塊ごとに角の高さが替わる）。
@@ -626,6 +667,33 @@ pub fn note_rect(
             .find(clear)
             .unwrap_or(first),
     )
+}
+
+/// 並べる repo が無い時の 1 行の字（[`Plinth::empty`]）。
+pub fn empty_text(hours: i64) -> String {
+    t_with("github-empty", [("hours", hours.into())])
+}
+
+/// 並べる repo が無い時の 1 行の四角: 台の下の手前の縁の下に、字の真ん中を揃える。`bounds`（板の間の枠）の内へ寄せる。輪が
+/// 無い時と、目の後ろの時は無い。
+pub fn empty_rect(view: &View, plan: &Plan, size: Vec2, bounds: Rect) -> Option<Rect> {
+    let rect = under(view, plan, size)?;
+    let room = bounds.shrink(NOTE_EDGE);
+    let dx = (room.left() - rect.left()).max(0.0) + (room.right() - rect.right()).min(0.0);
+    let dy = (room.top() - rect.top()).max(0.0) + (room.bottom() - rect.bottom()).min(0.0);
+    Some(rect.translate(vec2(dx, dy)))
+}
+
+/// 台の下の手前の縁の下に、真ん中を揃えた `size` の四角（塊の無い台の下の 1 行の所）。
+fn under(view: &View, plan: &Plan, size: Vec2) -> Option<Rect> {
+    let [x, y, z] = spot(plan)?;
+    let edge = view.place([x, y - TOP, z + PLINTH])?;
+    Some(Align2::CENTER_TOP.anchor_size(edge + vec2(0.0, NOTE_GAP), size))
+}
+
+/// 並べる repo が無い時の 1 行を描く: 地を敷かず、灰の薄い字で（知らせでなく、今の様子なので）。
+pub fn paint_empty(painter: &Painter, rect: Rect, galley: Arc<Galley>) {
+    painter.galley(rect.min, galley, IDLE);
 }
 
 /// CI の 1 行の札を描く: 暗い地に、注意の色の字。
@@ -828,7 +896,7 @@ mod tests {
     const NAMES: [&str; 7] = ["web", "api", "cli", "docs", "infra", "site", "tools"];
 
     /// 7 repo の CI（web: APP-1 の PR が走る・api: APP-2 の PR が落ちた・cli: 通った・docs: release が走る・ほかは run が無い）と
-    /// merge の記録。
+    /// merge の記録（[`Done::merges`]。server が台座の長さで切らずに渡す物）。
     fn board(members: &[Member]) -> Board {
         let attempts = vec![
             attempt(
@@ -907,7 +975,7 @@ mod tests {
             truncated: false,
         };
         let work = Done {
-            recent: vec![
+            merges: vec![
                 merged("APP-1", "web", 20 * MINUTE),
                 merged("APP-1", "web", 40 * MINUTE),
                 // 3 時間より前と、測っていない repo。
@@ -929,7 +997,7 @@ mod tests {
     fn built(members: &[Member], board: &Board) -> Plinth {
         let plan = plan(members, &[]);
         let spots: Vec<Option<Point>> = plan.spots.iter().copied().map(Some).collect();
-        Plinth::of(&plan, members, &spots, board)
+        Plinth::of(&plan, members, &spots, board, Span::default())
     }
 
     #[test]
@@ -945,18 +1013,13 @@ mod tests {
     }
 
     #[test]
-    fn 測る_repo_を一覧の順に並べ_色は_ci_の今() {
+    fn 動いた_repo_を一覧の順に並べ_色は_ci_の今() {
         let members = members();
         let plinth = built(&members, &board(&members));
+        // run も merge も無い infra・site・tools は並べない。
         let names: Vec<&str> = plinth.blocks.iter().map(|b| b.repo.as_str()).collect();
-        assert_eq!(
-            names,
-            NAMES
-                .map(|n| format!("{OWNER}/{n}"))
-                .iter()
-                .map(String::as_str)
-                .collect::<Vec<_>>()
-        );
+        let want: Vec<String> = NAMES[..4].iter().map(|name| repo(name)).collect();
+        assert_eq!(names, want.iter().map(String::as_str).collect::<Vec<_>>());
         let states: Vec<Option<State>> = plinth.blocks.iter().map(|b| b.state).collect();
         assert_eq!(
             states,
@@ -965,11 +1028,9 @@ mod tests {
                 Some(State::Failed),
                 Some(State::Passed),
                 Some(State::Running),
-                None,
-                None,
-                None
             ]
         );
+        assert_eq!(plinth.empty, None);
         // 左から右へ、同じ間で、台の真ん中に揃う。
         let xs: Vec<f32> = plinth.blocks.iter().map(|b| b.at[0]).collect();
         assert!(
@@ -978,7 +1039,8 @@ mod tests {
             "{xs:?}"
         );
         let (center, _) = plinth.center.unwrap();
-        assert!((xs[3] - center[0]).abs() < 1e-3);
+        let middle = xs.iter().sum::<f32>() / xs.len() as f32;
+        assert!((middle - center[0]).abs() < 1e-3);
         // 台は床の上の物と CEO の奥（目から遠い側）の、CEO の印より上の空に浮かべる。
         let plan = plan(&members, &[]);
         let back = plan.extent().unwrap()[2].min(plan.person[2]);
@@ -1061,7 +1123,7 @@ mod tests {
     }
 
     #[test]
-    fn merge_の返りは_3_時間の内で測る_repo_の物だけ() {
+    fn merge_の返りは_灰にする長さの内で測る_repo_の物だけ() {
         let members = members();
         let plan = plan(&members, &[]);
         let plinth = built(&members, &board(&members));
@@ -1096,6 +1158,147 @@ mod tests {
         let sized = |radius: f32| scene.marks.iter().filter(|m| m.radius == radius).count();
         assert_eq!(sized(11.0), 1);
         assert_eq!(sized(8.0), 1);
+    }
+
+    fn spanned(members: &[Member], board: &Board, shown: i64, gray: i64) -> Plinth {
+        let plan = plan(members, &[]);
+        let spots: Vec<Option<Point>> = plan.spots.iter().copied().map(Some).collect();
+        let span = Span::default().with_shown(shown).with_gray(gray);
+        assert_eq!((span.shown(), span.gray()), (shown, gray));
+        Plinth::of(&plan, members, &spots, board, span)
+    }
+
+    fn names(plinth: &Plinth) -> Vec<&str> {
+        let names = plinth
+            .blocks
+            .iter()
+            .map(|b| b.repo.rsplit('/').next().unwrap());
+        names.collect()
+    }
+
+    #[test]
+    fn 並べる長さで_repo_を選び_灰にする長さで色と弧と柱と返りを決める() {
+        let members = members();
+        let mut board = board(&members);
+        if let Some(Section::Ready(ci)) = board.ci.as_mut() {
+            // infra は 5 時間前に落ちた run だけ、site は取り消しだけ（数えない）。
+            let mut old = attempt(
+                "infra",
+                "push",
+                "main",
+                None,
+                NOW - 310 * MINUTE,
+                Some(NOW - 300 * MINUTE),
+                false,
+            );
+            old.workflow = ".github/workflows/ci.yml".to_owned();
+            let mut cancelled = attempt(
+                "site",
+                "push",
+                "main",
+                None,
+                NOW - 20 * MINUTE,
+                Some(NOW - 15 * MINUTE),
+                true,
+            );
+            cancelled.conclusion = Some("cancelled".to_owned());
+            ci.attempts.extend([old, cancelled]);
+        }
+        if let Section::Ready(work) = &mut board.work {
+            // tools は 4 時間前の merge だけ。
+            work.merges.push(merged("APP-1", "tools", 240 * MINUTE));
+        }
+        // 3 時間: 動いた 4 つだけ。
+        let three = spanned(&members, &board, 3, 3);
+        assert_eq!(names(&three), ["web", "api", "cli", "docs"]);
+        // 6 時間で並べ、3 時間で灰: infra と tools も並ぶが灰で、tools の merge は返らない。
+        let six = spanned(&members, &board, 6, 3);
+        assert_eq!(names(&six), ["web", "api", "cli", "docs", "infra", "tools"]);
+        let state = |plinth: &Plinth, name: &str| {
+            plinth
+                .blocks
+                .iter()
+                .find(|b| b.repo == repo(name))
+                .unwrap()
+                .state
+        };
+        assert_eq!((state(&six, "infra"), state(&six, "tools")), (None, None));
+        assert_eq!(six.merges.len(), 2);
+        // 灰も 6 時間: infra は落ちた色、200 分前の web と tools の merge も返る。
+        let both = spanned(&members, &board, 6, 6);
+        assert_eq!(state(&both, "infra"), Some(State::Failed));
+        assert_eq!(both.merges.len(), 4);
+        // 1 時間で灰: 走っている web と docs の release は残り、20 分前に終わった api の PR は灰で、その弧も引かない。
+        let one = spanned(&members, &board, 3, 1);
+        assert_eq!(state(&one, "web"), Some(State::Running));
+        assert_eq!(state(&one, "api"), Some(State::Failed));
+        let hour = spanned(&members, &board, 1, 1);
+        assert_eq!(names(&hour), ["web", "api", "cli", "docs"]);
+        let gray = |minutes: i64| {
+            let mut board = board.clone();
+            board.now += minutes * MINUTE;
+            spanned(&members, &board, 3, 1)
+        };
+        // 50 分後: api の PR（20 分前に終わった）は 70 分前になり、灰。弧も無い。
+        let later = gray(50);
+        assert_eq!(state(&later, "api"), None);
+        assert!(later.runs.iter().all(|l| l.state != State::Failed));
+        assert_eq!(later.releases.len(), 1);
+    }
+
+    #[test]
+    fn 並べる_repo_が無い時だけ_0_の_1_行を立て_読み切れていない時と登録の無い時は立てない() {
+        let members = members();
+        // 走っている物も終わらせ、30 時間後に見る（走っている物は今まで長さに入るので）。
+        let quiet = |mut board: Board| {
+            if let Some(Section::Ready(ci)) = board.ci.as_mut() {
+                for attempt in ci.attempts.iter_mut().filter(|a| a.live) {
+                    attempt.live = false;
+                    attempt.end = Some(attempt.start + MINUTE);
+                    attempt.conclusion = Some("success".to_owned());
+                }
+            }
+            board.now += 30 * 60 * MINUTE;
+            board
+        };
+        let board = quiet(board(&members));
+        let plinth = spanned(&members, &board, 3, 3);
+        assert!(plinth.blocks.is_empty());
+        assert_eq!(plinth.empty, Some(3));
+        assert_eq!(spanned(&members, &board, 12, 1).empty, Some(12));
+        assert_eq!(spanned(&members, &board, 24, 24).empty, Some(24));
+        let mut cut = board.clone();
+        if let Some(Section::Ready(ci)) = cut.ci.as_mut() {
+            ci.truncated = true;
+        }
+        assert_eq!(spanned(&members, &cut, 3, 3).empty, None);
+        let mut cut = board.clone();
+        if let Section::Ready(work) = &mut cut.work {
+            work.cut = true;
+        }
+        assert_eq!(spanned(&members, &cut, 3, 3).empty, None);
+        let mut failed = board.clone();
+        failed.work = Section::Failed(lightboard_core::text::Text::new("upstream-slow"));
+        assert_eq!(spanned(&members, &failed, 3, 3).empty, None);
+        let mut none = board.clone();
+        if let Some(Section::Ready(ci)) = none.ci.as_mut() {
+            ci.repos.clear();
+        }
+        assert_eq!(spanned(&members, &none, 3, 3).empty, None);
+    }
+
+    #[test]
+    fn 台座の長さは_灰にする長さが並べる長さを越えない() {
+        let span = Span::default();
+        assert_eq!((span.shown(), span.gray()), (3, 3));
+        let span = span.with_shown(24).with_gray(12);
+        assert_eq!((span.shown(), span.gray()), (24, 12));
+        // 並べる長さを下げれば、灰も下がる。越える灰と候補に無い値は替えない。
+        let low = span.with_shown(6);
+        assert_eq!((low.shown(), low.gray()), (6, 6));
+        assert_eq!(low.with_gray(12), low);
+        assert_eq!(low.with_shown(5), low);
+        assert_eq!(low.with_gray(2), low);
     }
 
     #[test]
@@ -1203,7 +1406,7 @@ mod tests {
         let plan = plan(&members, &[]);
         let mut board = board(&members);
         if let Section::Ready(work) = &mut board.work {
-            work.recent = vec![Work {
+            work.merges = vec![Work {
                 by: Some("lead.1".to_owned()),
                 ..merged("APP-1", "web", 5 * MINUTE)
             }];
@@ -1212,13 +1415,14 @@ mod tests {
         let to: Vec<Point> = plinth.merges.iter().map(|l| l.to).collect();
         assert_eq!(to, [plan.spots[2]]);
         if let Section::Ready(work) = &mut board.work {
-            work.recent[0].by = Some("gone.1".to_owned());
+            work.merges[0].by = Some("gone.1".to_owned());
         }
         let plinth = super::Plinth::of(
             &plan,
             &members,
             &plan.spots.iter().copied().map(Some).collect::<Vec<_>>(),
             &board,
+            Span::default(),
         );
         let to: Vec<Point> = plinth.merges.iter().map(|l| l.to).collect();
         assert_eq!(to, [plan.spots[1]]);
@@ -1362,6 +1566,37 @@ mod tests {
         let both = [tag, moved.expand(3.0)];
         let kept = note_rect(&view, &plan, &plinth, size, bounds, sign, &both).unwrap();
         assert_eq!(kept, note);
+    }
+
+    #[test]
+    fn 台座を描いて塊が無い時の_ci_の_1_行は_台に重ねず台の下に出る() {
+        let members = members();
+        // 収集が止まり、並べる長さの内に run が無い（30 時間後に見る）。
+        let mut board = board(&members);
+        if let Some(Section::Ready(ci)) = board.ci.as_mut() {
+            ci.state = Collecting::Stopped;
+            for attempt in ci.attempts.iter_mut().filter(|a| a.live) {
+                attempt.live = false;
+                attempt.end = Some(attempt.start + MINUTE);
+            }
+        }
+        board.now += 30 * 60 * MINUTE;
+        let plinth = built(&members, &board);
+        assert!(plinth.center.is_some() && plinth.blocks.is_empty());
+        let plan = plan(&members, &[]);
+        let view = seen(&plinth, 0.0);
+        let bounds = Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(800.0, 600.0));
+        let size = vec2(180.0, 16.0);
+        let note = note_rect(&view, &plan, &plinth, size, bounds, None, &[]).unwrap();
+        // 台（3 段の縁の手前の角）より下に、台の真ん中に揃えて出る。
+        let ([x, y, z], _) = plinth.center.unwrap();
+        let base = view.place([x, y - TOP, z + PLINTH]).unwrap();
+        let top = view.place([x, y, z - PLINTH]).unwrap();
+        assert!(
+            note.top() > base.y && note.top() > top.y,
+            "{note:?} {base:?}"
+        );
+        assert!((note.center().x - base.x).abs() < 0.5, "{note:?} {base:?}");
     }
 
     #[test]

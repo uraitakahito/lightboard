@@ -127,6 +127,8 @@ pub struct Map {
     still: bool,
     /// Director の段の形（設定）。
     crown: Crown,
+    /// GitHub の台座の長さ（設定）。
+    span: crate::settings::Plinth,
     /// 置き場ごとのルール（設定）。替わったら、その場で置き直す（[`Self::rule`]）。
     rules: Rules,
     /// 今居るメンバーの、色の項目の値ごとの色（メンバーかルールが替わる時に決め直す）。
@@ -209,6 +211,11 @@ impl Map {
     /// 線の札の「左の一覧で見る」で押した、一覧の行の id（1 度だけ返す）。
     pub fn take_reveal(&mut self) -> Option<String> {
         self.reveal.take()
+    }
+
+    /// GitHub の台座の長さ（設定）を受ける。
+    pub fn span(&mut self, span: crate::settings::Plinth) {
+        self.span = span;
     }
 
     /// ルールを替える。替わった時は、次の読み直しを待たずに、今のメンバーをその場で置き直す。
@@ -351,6 +358,10 @@ impl Map {
         // CI を読めない・止まった時の 1 行。名札・段の名・看板のモデルを避けて置き、台座の札がそれを避ける（t-kjxc）。
         if let Some(note) = self.ci_note(ui, &painter, &view, board, &plinth, bounds, sign, &named)
         {
+            named.push(note);
+        }
+        // 並べる repo が無い時の 1 行（CI を読めない・止まった時は、その 1 行の方を出す）。
+        if let Some(note) = self.empty_note(ui, &painter, &view, board, &plinth, bounds) {
             named.push(note);
         }
         // 看板のモデルを読めない・一部を読まなかった時の 1 行。看板のモデルの所に出し、台座の札がそれを避ける。
@@ -742,6 +753,35 @@ impl Map {
         Some(rect)
     }
 
+    /// 並べる repo が無い時の 1 行（[`super::github::Plinth::empty`]）を描き、その四角を返す。CI の記録が良くない時（読めない・
+    /// 止まった。[`Self::ci_note`] が出す）は描かない。
+    fn empty_note(
+        &self,
+        ui: &Ui,
+        painter: &Painter,
+        view: &View,
+        board: &Board,
+        plinth: &super::github::Plinth,
+        bounds: Rect,
+    ) -> Option<Rect> {
+        let hours = plinth.empty?;
+        if !crate::network::health(board.ci.as_ref()?).fine {
+            return None;
+        }
+        let text = super::github::empty_text(hours);
+        let color = Color32::PLACEHOLDER;
+        let galley = super::github::note_galley(painter, &text, color, bounds.width());
+        let rect = super::github::empty_rect(view, &self.plan, galley.size(), bounds)?;
+        super::github::paint_empty(painter, rect, galley);
+        let response = ui.interact(
+            rect,
+            ui.scope_id().with("board-plinth-empty"),
+            Sense::hover(),
+        );
+        response.widget_info(|| WidgetInfo::labeled(egui::accesskit::Role::Label, true, &text));
+        Some(rect)
+    }
+
     /// 看板のモデル（[`super::prop`]）を読めない・一部を読まなかった時の 1 行の札を描き、その四角を返す。重ねると、細かい訳を
     /// 出す。CI の札（[`Self::ci_note`]）と同じ形。看板のモデルが無い時・全て読めた時は描かない。
     fn prop_note(
@@ -771,7 +811,7 @@ impl Map {
     /// GitHub の台座（[`super::github`]）。
     fn plinth(&self, members: &[Member], board: &Board) -> super::github::Plinth {
         let spots: Vec<Option<Point>> = members.iter().map(|m| self.spot(&m.id)).collect();
-        super::github::Plinth::of(&self.plan, members, &spots, board)
+        super::github::Plinth::of(&self.plan, members, &spots, board, self.span)
     }
 
     /// 段の飾り: 輪ごとの陣の円と、Director の段の形（[`crown`]）。
