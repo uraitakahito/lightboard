@@ -48,6 +48,7 @@ LIGHTBOARD_ARTIFACT_SHELF_URL=http://<host>:<port> \
 | `LIGHTBOARD_MACHINE_METRICS_VIEW_LINK_URL` | 上の帯から machine-metrics-view（計算機の負荷の数の画面）を開く URL の頭。無ければ link を出さない | 無い（任意） |
 | `LIGHTBOARD_EXCHANGES_SINCE` | メッセージを送る側が、返事の先を付け始めた時刻（RFC 3339）。これより前の頼みは、返事が無くても返事待ちにしない | 無い（どの頼みも数える） |
 | `LIGHTBOARD_SIGN_MODEL_FILE` | 現況の図の看板のモデル（GitHub の台座の真上に浮かべる印。glTF の `.glb`）の file の path（下の「看板のモデル」）。起きる時に 1 度だけ読む | 無い（看板のモデルを描かない） |
+| `LIGHTBOARD_SKINS_DIR` | スキンの folder の path（下の「スキン」）。直下の folder 1 つがスキン 1 つで、役割の色と形・図の割り当て・看板のモデルをまとめて替える。起きる時に 1 度だけ読む | 無い（設定の画面のスキンは「標準」だけ） |
 | `LIGHTBOARD_DIRECTOR_PROJECT` | 前の版の行（役 `tpm` のまま上に立つ行）のための、上に立つ project（その TPM の席が Director）。roster の役 `director` の者は、この設定が無くても Director と読む（「画面」の現況の組織）。folder の最後の段（例 `hq`。`/` で切った段で、`-` では切らない）か、folder の path の全部。英数字と `.`・`_`・`-`・`/` だけ。2 つ以上の project に合う時は Director を置かない | 無い（組織の段を描かない） |
 
 - URL は、どれも `http://<host>:<port>` の形だけを受ける。
@@ -69,6 +70,50 @@ LIGHTBOARD_ARTIFACT_SHELF_URL=http://<host>:<port> \
 - 画面へは、読んだ byte をそのまま `GET /api/sign-model` で渡す（`Content-Type: model/gltf-binary`。ほかの `/api/` の答えと同じく控えさせないので、画面は開くたびに読み直す）。設定が無い・読めない時は、本文の無い 204（モデルを使わない環境で、画面の console に 404 を出さない）。
 - 待ち受ける所を host の外へ開けていれば、画面を開ける人はだれでもモデルの file をそのまま取れる。人に渡してよいモデルだけを置く。
 - モデルが写った画面の写しは、モデルの持ち主がよいと言うまで、公開の所（説明書・PR・Issue）に載せない。説明書の写しは、モデルを置かない環境で撮る。
+
+### スキン
+
+スキンは、図の見た目をまとめて替える 1 組（役割の色と形・現況の図の割り当て・看板のモデル）。**lightboard はスキンを配らない**（repo にも image にも入れない。標準の見た目は code の既定）。使う人が folder を置き、`LIGHTBOARD_SKINS_DIR` でその path を名指す（container なら、folder を読むだけで mount する: `-v <スキンの folder>:/etc/lightboard-skins:ro -e LIGHTBOARD_SKINS_DIR=/etc/lightboard-skins`）。選ぶのは、設定の画面の「見た目」の「スキン」で、選んだ名はその browser が覚える（`lightboard-skin`）。
+
+```
+<スキンの folder>/
+  calm/            … folder の名がスキンの名（英小文字・数字・- で 32 字まで）
+    skin.json
+  cat/
+    skin.json
+    cat.glb        … このスキンの看板のモデル（skin.json の sign に名を書く）
+```
+
+`skin.json` の欄は、どれも書かなくてよい。書かなかった物は標準のまま。
+
+```json
+{
+  "name": { "ja": "止まりを見る", "en": "Stuck" },
+  "colors": { "tpm": "#f2d64b", "software-engineer": "#86c5ff" },
+  "forms": { "staff-engineer": "pyramid", "auditor": "inverted-pyramid" },
+  "rules": { "height": "still", "color": "model" },
+  "sign": "cat.glb"
+}
+```
+
+| 欄 | 中身 |
+|---|---|
+| `name` | 設定の画面に出す名（言語 `ja`・`en` ごとの字。40 字まで出す）。無ければ folder の名 |
+| `colors` | 役割の名 → 色（`#rrggbb`）。図の地（暗い紺）に対して、見分けの比 4.5:1 を満たす色だけを読む |
+| `forms` | 役割の名 → 形の名 |
+| `rules` | 現況の図の割り当て: 置き場の名 → 項目の名（名と、置き場ごとに選べる項目は「[画面](screens.md)」の「現況の図の割り当て」の表）。この欄を持つスキンを選ぶと、設定の「現況」の図の割り当てもその値になる（書いていない置き場は既定。後から設定で替えられ、開き直しても上書きしない）。欄が無いスキンは、割り当てを替えない |
+| `sign` | 看板のモデル。書かなければ `LIGHTBOARD_SIGN_MODEL_FILE` のモデル、その folder の直下の `.glb` の名ならそのモデル、`null` なら出さない |
+
+- 役割の名: `human`・`director`・`tpm`・`software-engineer`・`staff-engineer`・`tech-lead`・`devops-engineer`・`sustaining-engineer`・`auditor`・`unknown`（役の分からない者）。
+- 形の名: `sphere`・`cube`・`pyramid`・`inverted-pyramid`・`disc`・`pillar`・`capsule`・`diamond`・`gem`。
+- 置き場の名: `height`・`across`・`center`・`size`・`color`・`form`・`glow`。項目の名: `waiting`・`still`・`age`・`undelivered`・`pace`・`effort`・`model`・`project`・`task`・`role`・`team-size`・`island-size`。
+- 約束は、上の欄の名と、役割・形・置き場・項目の名だけ。知らない欄は読み飛ばす（後の版が欄を足せるように）。知らない役割・形・置き場・項目の名、`#rrggbb` でない色、見分けの比を満たさない色は、その 1 つだけ読まずに標準のままにし、設定の画面にその欄の名（`colors.tpm` の形）を出す。
+- 読むのは起きる時の 1 度だけ。folder を替えたら起こし直す。
+- 守り: folder の名が形に合わない物と、folder でない物は、一覧に出さない（起きた時の記録に 1 行）。`standard` は標準のスキンの名なので読まない。スキンは名の順に 16 個まで、`skin.json` は 64 KiB まで、モデルは 1 つ 8 MiB・合わせて 32 MiB まで。symlink は folder も file も読まない。`sign` に書けるのは、その folder の直下の `.glb` の名だけ（英数字と `.`・`_`・`-`。`/` と `..` は断る）。
+- 読めないスキン（`skin.json` が無い・大きすぎる・JSON でない・欄の型が違う・`sign` のモデルを読めない）は、設定の画面に訳を添えて出し、選べない。ほかのスキンは使える。起きた時の記録にも `skin=<名>: 読まない: <訳>` の 1 行を出す（server は止めない）。`LIGHTBOARD_SKINS_DIR` の folder を開けない時は `skins=<path>: 読まない: …` を出し、スキンは「標準」だけになる。
+- 画面へは、一覧を `GET /api/skins`、スキンの看板のモデルを `GET /api/skins/<名>/sign` で渡す（モデルを持たないスキンと、無い名は、本文の無い 204）。モデルの読み方と限りは、上の「看板のモデル」と同じ。
+- 覚えた名のスキンが folder から無くなっていれば、標準で描く。
+- 待ち受ける所を host の外へ開けていれば、画面を開ける人はだれでもスキンの中身とモデルを取れる。人に渡してよい物だけを置く。モデルが写った画面の写しの扱いは、上の「看板のモデル」と同じ。
 
 上流の要る版は、版ごとに [CHANGELOG](https://github.com/uraitakahito/lightboard/blob/main/CHANGELOG.md) の「上流」の行に書く。
 

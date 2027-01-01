@@ -6,7 +6,7 @@ use crate::board::cards::FOLDED;
 use crate::i18n::t;
 use crate::{messages, sound, tasks, unread};
 
-use super::{LANG, LANG_COOKIE, SETTINGS};
+use super::{LANG, LANG_COOKIE, SETTINGS, SKIN};
 
 /// まとまり 1 つ。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -41,7 +41,7 @@ impl Group {
             Self::Density => &[messages::DENSITY],
             Self::Folded => &[FOLDED],
             // 言語の写しは、ほかの tab に知らせるためだけの物（言語そのものは cookie。[`KEPT`]）。
-            Self::Settings => &[sound::SOUND, SETTINGS, LANG],
+            Self::Settings => &[sound::SOUND, SETTINGS, LANG, SKIN],
         }
     }
 

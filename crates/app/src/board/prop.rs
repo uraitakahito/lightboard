@@ -38,9 +38,22 @@ pub enum Stand {
     Unread(Unread),
 }
 
-/// 看板のモデルの読み。起きてから 1 度だけ読み、読み直さない（モデルは server が起きた時に決まる）。
+/// 看板のモデルを読む先。
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum Source {
+    /// server の設定のモデル（`GET /api/sign-model`）。
+    #[default]
+    Server,
+    /// スキンの folder のモデル（`GET /api/skins/<名>/sign`）。
+    Skin(String),
+    /// 出さない（スキンが、看板のモデルを出さないと書いた）。
+    Off,
+}
+
+/// 看板のモデルの読み。読む先（[`Source`]）ごとに 1 度だけ読み、読み直さない（モデルは server が起きた時に決まる）。
 #[derive(Debug, Default)]
 pub struct Loader {
+    source: Source,
     asked: bool,
     waiting: Option<u64>,
     /// 読んだモデルと、まだそろっていない物（解く絵と、まわりの映り込みの絵）の数。全てそろったら、描ける物にする。
@@ -66,13 +79,36 @@ impl Loader {
         !self.asked
     }
 
+    /// 読む先を替える。替わったら、前のモデルを手放して読み直す（出さない先なら、読まずに無いまま）。
+    pub fn aim(&mut self, source: Source) {
+        if source == self.source {
+            return;
+        }
+        *self = Self {
+            asked: source == Source::Off,
+            source,
+            ..Self::default()
+        };
+    }
+
+    /// 待っているモデルの読みを取り下げ、その頼みの番号を返す（読む先が決まるまで待つ時。答えが来ても使わない）。
+    pub fn hold(&mut self) -> Option<u64> {
+        let id = self.waiting?;
+        *self = Self {
+            source: std::mem::take(&mut self.source),
+            ..Self::default()
+        };
+        Some(id)
+    }
+
     pub fn fetch(&mut self, id: u64) -> Fetch {
         self.asked = true;
         self.waiting = Some(id);
-        Fetch {
-            id,
-            url: "/api/sign-model".to_owned(),
-        }
+        let url = match &self.source {
+            Source::Skin(name) => lightboard_core::skins::sign_path(name),
+            Source::Server | Source::Off => "/api/sign-model".to_owned(),
+        };
+        Fetch { id, url }
     }
 
     /// まわりの映り込みの絵の頼み（モデルの材質が使う時に、1 度だけ）。

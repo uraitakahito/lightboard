@@ -19,6 +19,8 @@ use crate::sound::SOUND;
 pub const SETTINGS: &str = "lightboard-settings";
 /// 選んだ言語を、ほかの tab へ届けるために写す名（localStorage。読むのは cookie で、これは知らせだけに使う）。
 pub const LANG: &str = "lightboard-lang";
+/// 選んだスキン（folder の名）を覚える所の名。標準なら覚えない。
+pub const SKIN: &str = "lightboard-skin";
 /// 言語を覚える cookie（callboard と同じ名。server が上流に頼む言語にも使う。1 年）。
 pub const LANG_COOKIE: &str = "callboard-lang";
 

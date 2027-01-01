@@ -48,6 +48,7 @@ Settings are environment variables, read once at startup. If one is malformed, t
 | `LIGHTBOARD_MACHINE_METRICS_VIEW_LINK_URL` | Where the top bar opens machine-metrics-view (the screen of the load figures of the machine). Without it, the link is not shown | None (optional) |
 | `LIGHTBOARD_EXCHANGES_SINCE` | When the sender of messages started to record what each reply answers (RFC 3339). Earlier requests never count as waiting | none (every request counts) |
 | `LIGHTBOARD_SIGN_MODEL_FILE` | The path of the board's sign model (a mark floating right above the GitHub plinth; a glTF `.glb`; see "The sign model" below). Read once at start | none (no sign model is drawn) |
+| `LIGHTBOARD_SKINS_DIR` | The path of the skins folder (see "Skins" below). Each folder directly inside is one skin, which changes the role colours and shapes, the figure mapping and the sign model together. Read once at start | None (the settings screen offers only the "Standard" skin) |
 | `LIGHTBOARD_DIRECTOR_PROJECT` | For older rows (a TPM with role `tpm` on top): the project on top (its TPM seat is the Director). Whoever has roster's role `director` is read as the Director without this setting (see the organization on the board in Screens). The last part of the folder (e.g. `hq`; split at `/`, not at `-`) or the whole folder path; letters, digits, `.`, `_`, `-` and `/` only. When it matches more than one project, no Director is placed | none (no organization tier) |
 
 - Every URL must have the form `http://<host>:<port>`.
@@ -69,6 +70,50 @@ A setting for floating one 3D model (a binary glTF, `.glb`, exported from Blende
 - The screen gets the bytes as they are, from `GET /api/sign-model` (`Content-Type: model/gltf-binary`; like every `/api/` answer it is not cached, so the screen reads it again each time it opens). When unset or unreadable the answer is a 204 with no body (so that the screen's console shows no 404 where no model is used).
 - If the listen address is open beyond the host, anyone who can open the screen can download the model file as it is. Place only a model you may distribute.
 - Do not put a screenshot that shows the model in a public place (the manual, a pull request, an issue) until the model's owner says you may. The manual's screenshots are taken where no model is placed.
+
+### Skins
+
+A skin is one set that changes the look of the graphs together: the role colours and shapes, the figure mapping on the board, and the sign model. **lightboard does not ship skins** (none in the repository or the image; the standard look is the default in the code). The person who runs the server puts a folder in place and names its path with `LIGHTBOARD_SKINS_DIR` (with a container, mount the folder read-only: `-v <skins folder>:/etc/lightboard-skins:ro -e LIGHTBOARD_SKINS_DIR=/etc/lightboard-skins`). A skin is chosen under "Skin" on the Look page of the settings, and the browser keeps the chosen name (`lightboard-skin`).
+
+```
+<skins folder>/
+  calm/            … the folder name is the skin's name (a-z, 0-9 and -, up to 32 characters)
+    skin.json
+  cat/
+    skin.json
+    cat.glb        … this skin's sign model (named in "sign" of skin.json)
+```
+
+Every field of `skin.json` is optional. What is left out stays standard.
+
+```json
+{
+  "name": { "ja": "止まりを見る", "en": "Stuck" },
+  "colors": { "tpm": "#f2d64b", "software-engineer": "#86c5ff" },
+  "forms": { "staff-engineer": "pyramid", "auditor": "inverted-pyramid" },
+  "rules": { "height": "still", "color": "model" },
+  "sign": "cat.glb"
+}
+```
+
+| Field | Contents |
+|---|---|
+| `name` | The name shown on the settings screen (text per language, `ja` and `en`; up to 40 characters are shown). Without it, the folder name |
+| `colors` | Role name → colour (`#rrggbb`). Only a colour with a contrast ratio of at least 4.5:1 against the graph's ground (a dark navy) is read |
+| `forms` | Role name → shape name |
+| `rules` | The figure mapping on the board: slot name → item name (the names, and the items each slot can take, are in the table under "Figure mapping on the board" in [Screens](screens.md)). Choosing a skin with this field also sets the figure mapping under "Board" in the settings (slots left out get the default; you can change it afterwards in the settings, and reopening the screen does not overwrite it). A skin without this field leaves the mapping as it is |
+| `sign` | The sign model. Left out: the model of `LIGHTBOARD_SIGN_MODEL_FILE`. The name of a `.glb` directly in that folder: that model. `null`: no sign model |
+
+- Role names: `human`, `director`, `tpm`, `software-engineer`, `staff-engineer`, `tech-lead`, `devops-engineer`, `sustaining-engineer`, `auditor`, `unknown` (a member whose role is not known).
+- Shape names: `sphere`, `cube`, `pyramid`, `inverted-pyramid`, `disc`, `pillar`, `capsule`, `diamond`, `gem`.
+- Slot names: `height`, `across`, `center`, `size`, `color`, `form`, `glow`. Item names: `waiting`, `still`, `age`, `undelivered`, `pace`, `effort`, `model`, `project`, `task`, `role`, `team-size`, `island-size`.
+- The contract is the field names above and the role, shape, slot and item names. Unknown fields are skipped (so that later versions can add fields). An unknown role, shape, slot or item name, a colour that is not `#rrggbb`, and a colour below the contrast ratio are each left unread, staying standard, and the settings screen shows the field's name (like `colors.tpm`).
+- The folder is read once at start. Restart after changing it.
+- Guards: a folder whose name does not fit, and anything that is not a folder, is left out of the list (one line in the start log). `standard` is the name of the standard skin and is not read. Up to 16 skins in name order; `skin.json` up to 64 KiB; a model up to 8 MiB, and 32 MiB in total. Symlinks are not read, for folders or files. `sign` may only be the name of a `.glb` directly in that folder (letters, digits, `.`, `_` and `-`; `/` and `..` are refused).
+- A skin that cannot be read (`skin.json` missing, too large, not JSON, a field of the wrong type, or a `sign` model that cannot be read) is shown on the settings screen with the reason and cannot be chosen. The other skins still work. The start log also gets one line that starts with `skin=<name>:` (the reason is in Japanese), and the server keeps running. When the folder of `LIGHTBOARD_SKINS_DIR` cannot be opened, the log gets a line that starts with `skins=<path>:` and only the "Standard" skin is offered.
+- The screen gets the list from `GET /api/skins` and a skin's sign model from `GET /api/skins/<name>/sign` (a skin without a model, and an unknown name, get 204 without a body). How a model is read, and its limits, are as in "The sign model" above.
+- When the skin of a kept name is no longer in the folder, the standard look is drawn.
+- If the listen address is open beyond the host, anyone who can open the screen can download the skins and their models. Place only what you may distribute. Screenshots that show a model are handled as in "The sign model" above.
 
 The upstream versions each release needs are in the <span lang="ja">「上流」</span> (upstream) line of its section in the [CHANGELOG](https://github.com/uraitakahito/lightboard/blob/main/CHANGELOG.md) (Japanese).
 

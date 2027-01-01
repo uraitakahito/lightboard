@@ -27,6 +27,8 @@ pub struct Changes {
     pub forget: Option<Forget>,
     /// 「みな消す」の確かめの段に入る（`true`）・やめる（`false`）。
     pub asking: Option<bool>,
+    /// 選んだスキン（[`Now::skins`] の番号。標準は `None`）。
+    pub skin: Option<Option<usize>>,
 }
 
 /// 消す物。
@@ -47,6 +49,21 @@ pub struct Now<'a> {
     pub saved: &'a [saved::Line],
     /// 「みな消す」の確かめの段にいる。
     pub asking: bool,
+    /// server に在るスキン（folder の名の順）。
+    pub skins: &'a [Choice],
+    /// 今のスキンの欄のうち、合わずに読まなかった物（`colors.tpm` の形）。
+    pub ignored: &'a [String],
+}
+
+/// 選べるスキン 1 つ。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Choice {
+    /// 見せる名。
+    pub name: String,
+    /// 今、選んでいる。
+    pub chosen: bool,
+    /// 読めなかった訳（在れば選べない）。
+    pub unread: Option<String>,
 }
 
 /// 分類の列（左。狭い窓では上）。中の板より先に描く。
@@ -87,6 +104,7 @@ pub fn body(
         chime: false,
         forget: None,
         asking: None,
+        skin: None,
     };
     ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
         link(ui, &t("settings-back"), back, follow);
@@ -94,7 +112,7 @@ pub fn body(
         match topic {
             Topic::Sound => sound_topic(ui, &mut changes, now.sound),
             Topic::Language => language_topic(ui, &mut changes),
-            Topic::Look => look_topic(ui, &mut changes),
+            Topic::Look => look_topic(ui, &mut changes, now),
             Topic::Board => board_topic(ui, &mut changes, now.saved),
             Topic::Saved => saved_topic(ui, &mut changes, now),
             Topic::About => {
@@ -208,8 +226,9 @@ fn language_topic(ui: &mut Ui, changes: &mut Changes) {
     });
 }
 
-fn look_topic(ui: &mut Ui, changes: &mut Changes) {
+fn look_topic(ui: &mut Ui, changes: &mut Changes, now: &Now<'_>) {
     heading(ui, t("settings-look"));
+    skin_rows(ui, changes, now);
     let settings = &mut changes.settings;
     row(ui, &t("settings-brightness"), |ui| {
         let names = [
@@ -231,6 +250,55 @@ fn look_topic(ui: &mut Ui, changes: &mut Changes) {
             ui.selectable_value(&mut settings.motion, motion, label);
         }
     });
+}
+
+/// スキン: 「標準」と、server に在るスキンから 1 つ選ぶ。読めないスキンは、訳を添えて下に並べる。
+fn skin_rows(ui: &mut Ui, changes: &mut Changes, now: &Now<'_>) {
+    row(ui, &t("settings-skin"), |ui| {
+        let standard = now.skins.iter().all(|skin| !skin.chosen);
+        if ui
+            .selectable_label(standard, t("settings-skin-standard"))
+            .clicked()
+            && !standard
+        {
+            changes.skin = Some(None);
+        }
+        for (n, skin) in now.skins.iter().enumerate() {
+            if skin.unread.is_some() {
+                continue;
+            }
+            if ui.selectable_label(skin.chosen, &skin.name).clicked() && !skin.chosen {
+                changes.skin = Some(Some(n));
+            }
+        }
+    });
+    if now.skins.is_empty() {
+        note(ui, t("settings-skin-none"));
+    } else {
+        note(ui, t("settings-skin-note"));
+    }
+    for skin in now.skins {
+        if let Some(why) = &skin.unread {
+            note(
+                ui,
+                t_with(
+                    "settings-skin-unread",
+                    [
+                        ("name", skin.name.clone().into()),
+                        ("why", why.clone().into()),
+                    ],
+                ),
+            );
+        }
+    }
+    if !now.ignored.is_empty() {
+        let names = now.ignored.join(&t("saved-join"));
+        note(
+            ui,
+            t_with("settings-skin-ignored", [("names", names.into())]),
+        );
+    }
+    ui.add_space(6.0);
 }
 
 fn volumes() -> [String; 3] {

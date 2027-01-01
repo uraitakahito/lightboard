@@ -10,8 +10,10 @@ use lightboard_core::home::{Home, Service, Status};
 use lightboard_core::links::Links;
 use lightboard_core::query::{self, Pairs};
 use lightboard_core::screen::Screen;
+use lightboard_core::skins::{self, Entry, Listing, Sign, name_ok};
 
 use crate::board;
+use crate::board::prop::Source;
 use crate::i18n::{self, Lang, t, t_with, text};
 use crate::link::{self, Follow, link, tab};
 use crate::mark;
@@ -22,8 +24,9 @@ use crate::pages;
 use crate::parts::{gear, heading, note, remote};
 use crate::remote::{Failure, Fetch, Remote};
 use crate::settings::saved::{self, Group};
-use crate::settings::screen::Forget;
+use crate::settings::screen::{Choice, Forget};
 use crate::settings::{self, Settings, Tone};
+use crate::skin;
 use crate::sound::{self, Sound};
 use crate::task;
 use crate::tasks;
@@ -106,7 +109,7 @@ const LICENSES: &str = "/static/licenses.txt";
 
 /// 覚える見せ方の名。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-pub const SAVED: [&str; 7] = [
+pub const SAVED: [&str; 8] = [
     board::cards::FOLDED,
     messages::DENSITY,
     tasks::HIDDEN,
@@ -114,6 +117,7 @@ pub const SAVED: [&str; 7] = [
     unread::SEEN,
     sound::SOUND,
     settings::SETTINGS,
+    settings::SKIN,
 ];
 
 /// 隠れたタブで、題の数と音のために読み直す間（ミリ秒）。
@@ -131,6 +135,12 @@ pub struct App {
     links: Remote<Links>,
     /// 現況の図の看板のモデル（server の設定で置いたモデル。1 度だけ読み、読み直さない）。
     model: board::prop::Loader,
+    /// server に在るスキンの一覧（使う人が置いた folder。読めるまで、読み直しのたびに頼む）。
+    skins: Remote<Listing>,
+    /// 選んだスキン（folder の名。標準なら無い。ブラウザが覚える）。
+    skin: Option<String>,
+    /// 今の見た目（選んだスキンの欄を読んだ物。標準・一覧に無いスキンなら既定）。
+    look: skin::Read,
     messages: messages::Screen,
     board: board::Screen,
     network: network::Screen,
@@ -175,6 +185,9 @@ impl App {
             home: Remote::default(),
             links: Remote::default(),
             model: board::prop::Loader::default(),
+            skins: Remote::default(),
+            skin: None,
+            look: skin::Read::default(),
             messages: messages::Screen::default(),
             board: board::Screen::default(),
             network: network::Screen::default(),
@@ -211,6 +224,7 @@ impl App {
                 self.settings.restore(name, "");
                 self.calm = self.settings.calm(self.calm_system);
             }
+            settings::SKIN => self.wear(None),
             // 言語の写し（`lightboard-lang`）を消しても、言語は cookie のまま替えない。
             _ => {}
         }
@@ -275,7 +289,7 @@ impl App {
                         )
                     }
                     Group::Settings => {
-                        let changed = self.settings != Settings::default();
+                        let changed = self.settings != Settings::default() || self.skin.is_some();
                         (
                             if changed {
                                 t("saved-settings-changed")
@@ -314,7 +328,94 @@ impl App {
                 }
             }
             board::cards::FOLDED => self.board.restore(value),
+            // 覚えたスキン（ほかの tab で選んだ時も）。図の割り当ては、選んだ時に設定へ写してあるので、ここでは替えない。
+            settings::SKIN => self.wear(name_ok(value).then(|| value.to_owned())),
             _ => {}
+        }
+    }
+
+    /// 選んだスキンの、一覧の行（一覧がまだ無い・一覧に無い・読めないスキンなら無い）。
+    fn worn(&self) -> Option<&Entry> {
+        let id = self.skin.as_deref()?;
+        let skins = &self.skins.data()?.skins;
+        skins
+            .iter()
+            .find(|skin| skin.id == id && skin.body.is_some())
+    }
+
+    /// 設定の画面に並べるスキン。名は、今の言語の字（無ければ書いてある初めの字、それも無ければ folder の名）。
+    fn choices(&self) -> Vec<Choice> {
+        let worn = self.worn().map(|worn| worn.id.as_str());
+        let skins = self.skins.data().map(|listing| listing.skins.as_slice());
+        let choice = |entry: &Entry| {
+            let names = entry.body.as_ref().map(|body| &body.name);
+            let name = names.and_then(|names| names.get(self.lang.id()).or(names.values().next()));
+            Choice {
+                name: name.map_or_else(|| entry.id.clone(), |name| name.chars().take(40).collect()),
+                chosen: worn == Some(entry.id.as_str()),
+                unread: entry.unread.map(skin::unread_text),
+            }
+        };
+        skins.unwrap_or_default().iter().map(choice).collect()
+    }
+
+    /// スキンを替える（標準は `None`）。覚えるのは [`Self::choose`]。
+    fn wear(&mut self, skin: Option<String>) {
+        self.skin = skin;
+        // そのスキンが看板のモデルをどうするかが分かるまで、モデルは読まない（出す前の頼みは取り下げる）。
+        if !self.settled()
+            && let Some(id) = self.model.hold()
+        {
+            self.effects
+                .retain(|effect| !matches!(effect, Effect::Fetch(fetch) if fetch.id == id));
+        }
+        self.dress();
+    }
+
+    /// 看板のモデルの読む先が決まっている（スキンを覚えていないか、一覧が届いたか、一覧を読めないと分かった）。
+    fn settled(&self) -> bool {
+        self.skin.is_none() || self.skins.data().is_some() || self.skins.failed().is_some()
+    }
+
+    /// 選んだスキンを効かせる（選びが替わった時と、一覧が届いた時）: 役割の色と形と、看板のモデルの読む先。
+    fn dress(&mut self) {
+        let worn = self.worn();
+        let source = match worn.map(|worn| (worn.sign, &worn.id)) {
+            Some((Sign::Own, id)) => Source::Skin(id.clone()),
+            Some((Sign::None, _)) => Source::Off,
+            Some((Sign::Default, _)) | None => Source::Server,
+        };
+        let body = worn.and_then(|worn| worn.body.as_ref());
+        let look = body.map(skin::read).unwrap_or_default();
+        self.look = look;
+        self.model.aim(source);
+        self.fetch_model();
+    }
+
+    /// 設定の画面でスキンを選んだ: 覚えて効かせ、スキンが図の割り当てを持てば、設定の割り当てをその値にする。
+    fn choose(&mut self, skin: Option<String>) {
+        if skin == self.skin {
+            return;
+        }
+        self.effects.push(match &skin {
+            Some(id) => Effect::Save(settings::SKIN, id.clone()),
+            None => Effect::Forget(settings::SKIN),
+        });
+        self.wear(skin);
+        if let Some(rules) = self.look.rules {
+            let mut settings = self.settings;
+            settings.rules = rules;
+            self.set_settings(settings);
+        }
+    }
+
+    /// 看板のモデルを、読む先ごとに 1 度だけ読む（無い・読めない時も、頼み直さない）。スキンを覚えている間は、その
+    /// スキンが看板のモデルをどうするかが分かるまで（一覧が届くか、読めないと分かるまで）待つ。
+    fn fetch_model(&mut self) {
+        if self.screen == Some(Screen::Board) && self.settled() && self.model.due() {
+            let fetch = self.model.fetch(self.next_id);
+            self.next_id += 1;
+            self.effects.push(Effect::Fetch(fetch));
         }
     }
 
@@ -483,6 +584,12 @@ impl App {
     pub fn answered(&mut self, id: u64, answer: Result<Vec<u8>, Failure>) {
         self.home.answered(id, &answer);
         self.links.answered(id, &answer);
+        // スキンの一覧が届いた（読めないと分かった）ら、覚えたスキンを効かせる。
+        let skins = self.skins.state();
+        self.skins.answered(id, &answer);
+        if self.skins.state() != skins {
+            self.dress();
+        }
         let wanted = self.model.answered(id, &answer);
         self.effects.extend(wanted.into_iter().map(Effect::Decode));
         if let Some(fetch) = self.model.surround(self.next_id) {
@@ -566,12 +673,10 @@ impl App {
         if self.links.data().is_none() {
             self.fetch("/api/links", |app| &mut app.links);
         }
-        // 看板のモデルは、起きた時に 1 度だけ（無い・読めない時も、頼み直さない）。
-        if self.screen == Some(Screen::Board) && self.model.due() {
-            let fetch = self.model.fetch(self.next_id);
-            self.next_id += 1;
-            self.effects.push(Effect::Fetch(fetch));
+        if self.skins.data().is_none() {
+            self.fetch(skins::PATH, |app| &mut app.skins);
         }
+        self.fetch_model();
         match self.screen {
             Some(Screen::Home | Screen::Settings(Topic::About)) => {
                 self.fetch("/api/home", |app| &mut app.home);
@@ -647,6 +752,11 @@ impl App {
             ("board", self.board.board.state().to_owned()),
             ("flown", self.board.flown().to_string()),
             ("model", self.model.state().to_owned()),
+            // 効いているスキン（標準と、一覧に無いスキンは空）。
+            (
+                "skin",
+                self.worn().map(|skin| skin.id.clone()).unwrap_or_default(),
+            ),
             ("folded", self.board.folded()),
             ("network", self.network.graph.state().to_owned()),
             (
@@ -674,6 +784,7 @@ impl App {
     /// 描く。`now` は今の時刻（UNIX のミリ秒）。
     pub fn ui(&mut self, ui: &mut Ui, now: i64) {
         i18n::set(self.lang);
+        skin::set(self.look.skin);
         let theme = self.settings.theme();
         if ui.ctx().options(|options| options.theme_preference) != theme {
             ui.ctx().set_theme(theme);
@@ -774,6 +885,7 @@ impl App {
         let mut changed = None;
         let (sound_now, back) = (self.sound(), self.back_href());
         let saved = self.saved_lines();
+        let choices = self.choices();
         // 下に透かしの余白を取る（巻き物の終わりの行が、透かしの下に入らないように）。
         let central = mark::roomy(Frame::central_panel(ui.style()));
         CentralPanel::default()
@@ -786,6 +898,8 @@ impl App {
                         sound: sound_now,
                         saved: &saved,
                         asking: self.asking,
+                        skins: &choices,
+                        ignored: &self.look.ignored,
                     };
                     let about = |ui: &mut Ui, follow: &mut Vec<Follow>| {
                         reload = remote(ui, &self.home, |ui, home| {
@@ -872,6 +986,11 @@ impl App {
         }
         if let Some(changes) = changed {
             self.set_settings(changes.settings);
+            if let Some(pick) = changes.skin {
+                let skins = self.skins.data().map(|listing| &listing.skins);
+                let id = pick.and_then(|n| Some(skins?.get(n)?.id.clone()));
+                self.choose(id);
+            }
             chosen = changes.lang;
             if changes.chime {
                 self.effects.push(Effect::Chime(self.settings.tone()));
