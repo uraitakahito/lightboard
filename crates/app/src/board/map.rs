@@ -3160,7 +3160,7 @@ mod tests {
         let card = card_text(&board, task, q1, NOW, true);
         assert_eq!(card.key, "APP-1");
         assert_eq!(card.title.as_deref(), Some("確認: 札の字"));
-        assert_eq!(card.way, "DevOps → CEO（Director が受ける）");
+        assert_eq!(card.way, "DevOps → HUMAN（Director が受ける）");
         assert!(card.waited.starts_with("49 分待ち"), "{}", card.waited);
         assert_eq!(card.same.as_deref(), Some("同じ線に、ほか 1 件"));
         // ページの在る頼みは、そのページの行へ。無ければ課題の画面のその頼みへ。
@@ -3175,8 +3175,8 @@ mod tests {
         assert_eq!(review.same, None);
         assert_eq!(review.row, "q3");
         assert_eq!(review.href, task::href("APP-1", "w-garden", Some("q3")));
-        // Director の段が無ければ、CEO への確認に「Director が受ける」を書かない。
-        assert_eq!(card_text(&board, task, q1, NOW, false).way, "DevOps → CEO");
+        // Director の段が無ければ、HUMAN への確認に「Director が受ける」を書かない。
+        assert_eq!(card_text(&board, task, q1, NOW, false).way, "DevOps → HUMAN");
     }
 
     #[test]

@@ -248,7 +248,7 @@ mod tests {
         assert_eq!(
             brief(&hand, 0, INK, Some((0, MUTE))).unwrap(),
             (
-                "HUMAN の手待ち・Jira の画面で権限を足す".to_owned(),
+                "HUMAN の手待ち・Jira の画面で権限を足…".to_owned(),
                 Role::Human.color()
             )
         );
@@ -315,7 +315,8 @@ mod tests {
         let hand = brief(&hand, 0, INK, Some((0, MUTE))).unwrap().0;
         crate::i18n::set(crate::i18n::Lang::Ja);
         assert_eq!(none, "0 to confirm · watering_…");
-        assert_eq!(hand, "HUMAN to act · unlock_the_…");
+        // HUMAN は CEO より 2 字長いので、何をが 2 字早く切れる（local-78）。
+        assert_eq!(hand, "HUMAN to act · unlock_th…");
     }
 
     #[test]
