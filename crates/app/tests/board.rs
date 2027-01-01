@@ -280,7 +280,7 @@ fn 組織の段が在れば_director_の輪は_ほかの輪と_ceo_の間に上�
     assert!(garden.at[0] < hq.at[0] && hq.at[0] < pond.at[0]);
     // Director の project のメンバーは、Director の輪の高さ。
     assert_eq!(plan.spots[at("shared")][1], hq.at[1]);
-    // Auditor と Managing Editor は輪に入らず、CEO と同じ高さの横（Auditor は右、Managing Editor は左に同じ間を取る）。
+    // Auditor と Managing Editor は輪に入らず、HUMAN と同じ高さの横（Auditor は右、Managing Editor は左に同じ間を取る）。
     assert_eq!(plan.beside, [at("audit"), at("editor")]);
     let islands = plan.hubs.iter().flat_map(|hub| &hub.islands);
     assert!(
