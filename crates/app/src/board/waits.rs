@@ -26,8 +26,8 @@ pub fn words(wait: &Wait) -> String {
     }
 }
 
-/// CEO の待ちの頭（roster の `WAIT.ceo` と、前の名）。TPM・Director の札では外し、確認の数か手の印に替える（t-baw9）。
-const CEO_HEADS: [&str; 2] = ["回答待ち(CEO): ", "回答待ち(PM): "];
+/// HUMAN の待ちの頭（roster の `WAIT.human` と、前の名 CEO・PM）。TPM・Director の札では外し、確認の数か手の印に替える（t-baw9）。
+const CEO_HEADS: [&str; 3] = ["回答待ち(HUMAN): ", "回答待ち(CEO): ", "回答待ち(PM): "];
 
 /// CEO の待ちの、頭を外した「何を」。CEO の待ちでない・字が無いなら無い。
 pub fn ceo_what(wait: &Wait) -> Option<&str> {
@@ -248,7 +248,7 @@ mod tests {
         assert_eq!(
             brief(&hand, 0, INK, Some((0, MUTE))).unwrap(),
             (
-                "CEO の手待ち・Jira の画面で権限を足す".to_owned(),
+                "HUMAN の手待ち・Jira の画面で権限を足…".to_owned(),
                 Role::Human.color()
             )
         );
@@ -256,11 +256,14 @@ mod tests {
 
     #[test]
     fn ceo_の待ちは_前の名の頭も外し_字の無い待ちは頭だけにする() {
-        let old = ceo_member("回答待ち(PM): 指示", false);
-        assert_eq!(
-            brief(&old, 0, INK, Some((1, MUTE))).unwrap().0,
-            "確認 1 件・指示"
-        );
+        for head in ["回答待ち(HUMAN): ", "回答待ち(CEO): ", "回答待ち(PM): "] {
+            let wait = ceo_member(&format!("{head}指示"), false);
+            assert_eq!(
+                brief(&wait, 0, INK, Some((1, MUTE))).unwrap().0,
+                "確認 1 件・指示",
+                "{head}"
+            );
+        }
         let mut bare = ceo_member("", false);
         if let Some(wait) = bare.wait.as_mut() {
             wait.text = None;
@@ -312,7 +315,8 @@ mod tests {
         let hand = brief(&hand, 0, INK, Some((0, MUTE))).unwrap().0;
         crate::i18n::set(crate::i18n::Lang::Ja);
         assert_eq!(none, "0 to confirm · watering_…");
-        assert_eq!(hand, "CEO to act · unlock_the_…");
+        // HUMAN は CEO より 2 字長いので、何をが 2 字早く切れる（local-78）。
+        assert_eq!(hand, "HUMAN to act · unlock_th…");
     }
 
     #[test]

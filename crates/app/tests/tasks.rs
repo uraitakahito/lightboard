@@ -107,13 +107,13 @@ fn fetches(harness: &mut Harness<'_, App>) -> Vec<String> {
 fn 誰の返事を待っているかでまとめ_待ちの長い物から並べる() {
     let harness = open("", &tasks());
     assert_eq!(keys(&harness), ["R-3", "B-1", "R-2", "G-1", "R-1"]);
-    harness.get_by_label("CEOの返事待ち");
+    harness.get_by_label("HUMANの返事待ち");
     harness.get_by_label("1 日 3 時間");
     harness.get_by_label("2 時間 0 分");
     // project の名は、共通の頭を省く。
     assert!(harness.query_all_by_label("rose").count() >= 3);
     // 件数は、左の列に出す。
-    for choice in ["返事待ちの全部 3", "CEOの返事待ち 2", "TPMの返事待ち 0"] {
+    for choice in ["返事待ちの全部 3", "HUMANの返事待ち 2", "TPMの返事待ち 0"] {
         harness.get_by_label(choice);
     }
 }
@@ -122,7 +122,7 @@ fn 誰の返事を待っているかでまとめ_待ちの長い物から並べ�
 fn 絞りは_url_に書き_もう一方の件数を絞りの内の数にする() {
     let mut harness = open("", &tasks());
     pushed(&mut harness);
-    harness.get_by_label("CEOの返事待ち 2").click();
+    harness.get_by_label("HUMANの返事待ち 2").click();
     harness.run();
     assert_eq!(pushed(&mut harness), ["/messages/tasks?status=pm"]);
     assert_eq!(keys(&harness), ["R-3", "B-1"]);
@@ -132,7 +132,7 @@ fn 絞りは_url_に書き_もう一方の件数を絞りの内の数にする()
     assert_eq!(pushed(&mut harness), [url]);
     assert_eq!(keys(&harness), ["R-3"]);
     // もう 1 度押すと外す。
-    harness.get_by_label("CEOの返事待ち 1").click();
+    harness.get_by_label("HUMANの返事待ち 1").click();
     harness.run();
     assert_eq!(keys(&harness), ["R-3", "R-2", "R-1"]);
 
@@ -142,23 +142,26 @@ fn 絞りは_url_に書き_もう一方の件数を絞りの内の数にする()
 }
 
 #[test]
-fn url_の_status_は_ceo_も_pm_と同じ絞りに読み_書くのは_pm() {
-    let mut harness = open("?status=ceo", &tasks());
-    assert_eq!(keys(&harness), ["R-3", "B-1"]);
-    pushed(&mut harness);
-    harness.get_by_label("rose 1").click();
-    harness.run();
-    let url = "/messages/tasks?project=-home-ann-rose&status=pm";
-    assert_eq!(pushed(&mut harness), [url]);
+fn url_の_status_は_human_も_ceo_も_pm_と同じ絞りに読み_書くのは_pm() {
+    for status in ["human", "ceo"] {
+        let mut harness = open(&format!("?status={status}"), &tasks());
+        assert_eq!(keys(&harness), ["R-3", "B-1"], "{status}");
+        pushed(&mut harness);
+        harness.get_by_label("rose 1").click();
+        harness.run();
+        let url = "/messages/tasks?project=-home-ann-rose&status=pm";
+        assert_eq!(pushed(&mut harness), [url], "{status}");
+    }
 }
 
 #[test]
-fn ceo_への問いの見出しは_pm_への問いと同じ字で出す() {
+fn human_と_ceo_への問いの見出しは_pm_への問いと同じ字で出す() {
     let mut list = tasks();
+    list.tasks[1].heading = "ask-human".to_owned();
     list.tasks[2].heading = "ask-ceo".to_owned();
     list.tasks[3].heading = "ask-pm".to_owned();
     let harness = open("", &list);
-    assert_eq!(harness.query_all_by_label("CEO に確認").count(), 2);
+    assert_eq!(harness.query_all_by_label("HUMAN に確認").count(), 3);
 }
 
 #[test]
@@ -325,7 +328,7 @@ fn project_を一覧から外して覚え_名指せば出し_戻せる() {
             .count(),
         0
     );
-    harness.get_by_label("CEOの返事待ち 1");
+    harness.get_by_label("HUMANの返事待ち 1");
     harness.get_by_label("rose 3").click();
     harness.run();
     assert_eq!(keys(&harness), ["B-1", "G-1"]);
