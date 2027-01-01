@@ -2004,7 +2004,7 @@ dependencies = [
 
 [[package]]
 name = "lightboard"
-version = "1.40.0"
+version = "1.41.0"
 dependencies = [
  "actions_stopwatch_client",
  "artifact_shelf_client",
@@ -2034,7 +2034,7 @@ dependencies = [
 
 [[package]]
 name = "lightboard-app"
-version = "1.40.0"
+version = "1.41.0"
 dependencies = [
  "bytemuck",
  "eframe",
@@ -2059,7 +2059,7 @@ dependencies = [
 
 [[package]]
 name = "lightboard-core"
-version = "1.40.0"
+version = "1.41.0"
 dependencies = [
  "form_urlencoded",
  "serde",
