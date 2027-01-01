@@ -88,7 +88,7 @@ Every field of `skin.json` is optional. What is left out stays standard.
 
 ```json
 {
-  "name": { "ja": "止まりを見る", "en": "Stuck" },
+  "name": { "ja": "(the name in Japanese)", "en": "Stuck" },
   "colors": { "tpm": "#f2d64b", "software-engineer": "#86c5ff" },
   "forms": { "staff-engineer": "pyramid", "auditor": "inverted-pyramid" },
   "rules": { "height": "still", "color": "model" },

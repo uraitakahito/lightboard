@@ -5,7 +5,7 @@
 //! [`lightboard_core::skins::Body`] と `sign`）と、`sign` に書いた看板のモデル（`.glb`）を読む。
 //!
 //! 守り: folder の名は英小文字・数字・`-` だけ（[`name_ok`]）で、`standard` は標準の名に取っておく。スキンは [`MOST`] 個まで、
-//! `skin.json` は [`JSON_LIMIT`] まで、モデルは 1 つ [`MODEL_LIMIT`]・合わせて [`TOTAL_LIMIT`] まで。symlink は folder も
+//! `skin.json` は [`JSON_LIMIT`] まで、モデルは 1 つ [`model::MODEL_LIMIT`]・合わせて [`TOTAL_LIMIT`] まで。symlink は folder も
 //! file も読まない。`sign` は、その folder の直下の `.glb` の名だけ（`/`・`..` を断る）。読めないスキンは、訳を添えて一覧に
 //! 並べる（ほかのスキンは使える）。server が見るのは形と大きさと置き場所までで、名（役割・形・置き場・項目）と色は画面が見る。
 use std::collections::HashMap;
@@ -20,7 +20,7 @@ use lightboard_core::skins::{Body, Entry, Listing, MOST, STANDARD, Sign, Unread,
 use serde_json::Value;
 use tokio::io::AsyncReadExt;
 
-use crate::model::{self, MODEL_LIMIT, Model};
+use crate::model::{self, Model};
 
 /// `skin.json` の上限（byte）。
 pub const JSON_LIMIT: u64 = 64 * 1024;
@@ -46,7 +46,7 @@ impl Skins {
 /// 普通の file か（symlink は違う）と、その大きさ。
 async fn plain(path: &Path) -> Option<u64> {
     let meta = tokio::fs::symlink_metadata(path).await.ok()?;
-    meta.is_file().then(|| meta.len())
+    meta.is_file().then_some(meta.len())
 }
 
 /// `skin.json` を読む。
