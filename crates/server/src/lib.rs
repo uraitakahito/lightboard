@@ -8,6 +8,7 @@ mod events;
 mod files;
 mod guard;
 mod lang;
+mod member;
 mod messages;
 pub mod model;
 mod moved;
@@ -111,6 +112,7 @@ pub fn app_with(settings: &Settings, config: &Config) -> Router {
     let routes = Router::new()
         .route("/healthz", get(healthz))
         .route("/api/board", get(board::board))
+        .route("/api/board/members/{id}", get(member::member))
         .route("/api/board/routes/{id}", get(routes::route))
         .route("/api/home", get(home))
         .route("/api/messages", get(messages::messages))
