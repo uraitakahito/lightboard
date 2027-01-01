@@ -244,6 +244,24 @@ test('現況の図は、設定で置いたモデルを読んで、看板のモ�
   expect(problems).toEqual([]);
 });
 
+test('選んだスキンが看板のモデルを持てば、画面はスキンの一覧を読み、そのモデルを読んで描く。console の誤りも無い', async ({ page }) => {
+  const problems = collectProblems(page);
+  // 設定の「見た目」で選んだスキンは、この鍵に覚える（crates/app/src/settings/mod.rs の SKIN）。
+  await page.addInitScript(() => localStorage.setItem('lightboard-skin', 'e2e'));
+  const listing = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/skins');
+  const sign = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/skins/e2e/sign');
+  await open(page, '/board', 'board');
+  // 一覧には、読めたスキン e2e だけが並ぶ（folder の直下の README は、スキンでないので並ばない）。
+  const skins = await (await listing).json();
+  expect(skins.skins.map((skin: { id: string; unread?: unknown }) => [skin.id, skin.unread ?? null])).toEqual([['e2e', null]]);
+  const response = await sign;
+  expect(response.status()).toBe(200);
+  expect(response.headers()['content-type']).toBe('model/gltf-binary');
+  await expectState(page, 'model', 'ready');
+  await painted(page);
+  expect(problems).toEqual([]);
+});
+
 test('画面を取れない時は、訳を出す', async ({ page }) => {
   await page.route('**/static/lightboard_bg.wasm', (route) => route.abort());
   await page.goto('/');
