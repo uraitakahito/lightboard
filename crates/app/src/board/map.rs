@@ -2239,7 +2239,6 @@ fn status<'a>(flow: &'a Flow, island: &Island) -> Option<&'a Status> {
     flow.tasks.iter().find(own).map(|task| &task.status)
 }
 
-/// 課題の様子の字と色。
 /// 名札の下の字: 自分の頼みの答えを待っていれば、それを（いちばん古い物）。控えなら灰の字。ほかは、メンバーが自分で言う待ち。
 fn told(turns: &[&Turn], board: &Board, member: &Member, now: i64) -> Option<(String, Color32)> {
     if let Some(turn) = turns::asking(turns.iter().copied(), member) {
