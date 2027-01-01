@@ -118,14 +118,16 @@ pub fn is_other_tpm_reply(heading: &str) -> bool {
 /// 返事か知らせの見出しのみな（返した側の project の記録に載るので、server が見出しごとに読む）。
 pub const OTHER_TPM_REPLIES: [&str; 3] = [NOTIFY_OTHER_TPM, DIRECTOR_NOTIFY, REPORT_DIRECTOR];
 
-/// CEO への問いの前の見出し（roster の前の命令 `roster ask pm`）。roster は、利用者の呼び名を CEO に替えてから、新しい問いを
-/// [`ASK_CEO`] で書く。前の記録には [`ASK_PM`] が残るので、どちらも同じ問いとして読む（[`is_ask_pm`]）。
+/// HUMAN（利用者）への問いの見出し。roster は、利用者の呼び名を HUMAN に替えてから、新しい問いを [`ASK_HUMAN`] で書く。
+/// 前の記録には、前の名の見出し [`ASK_CEO`]（前の命令 `roster ask ceo`）と、その前の [`ASK_PM`]（`roster ask pm`）が残るので、
+/// どれも同じ問いとして読む（[`is_ask_pm`]）。
 pub const ASK_PM: &str = "ask-pm";
 pub const ASK_CEO: &str = "ask-ceo";
+pub const ASK_HUMAN: &str = "ask-human";
 
-/// CEO への問いの見出し（[`ASK_PM`]・[`ASK_CEO`]）か。
+/// HUMAN への問いの見出し（[`ASK_HUMAN`]・[`ASK_CEO`]・[`ASK_PM`]）か。
 pub fn is_ask_pm(heading: &str) -> bool {
-    heading == ASK_PM || heading == ASK_CEO
+    heading == ASK_HUMAN || heading == ASK_CEO || heading == ASK_PM
 }
 
 /// ほかの project の TPM メンバーへ送る見出し（頼み [`is_other_tpm_request`] か、返事か知らせ [`is_other_tpm_reply`]）か。

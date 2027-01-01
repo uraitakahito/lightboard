@@ -2,6 +2,10 @@
 
 版ごとに、画面と、上流（castlist・artifact-shelf・message-records・actions-stopwatch。1.16.1 までは four-keys も）の要る版と、動かし方（設定・image）が変わったかを書く。release の workflow は、tag の版の節（`## <版>`）が無いと何も出さない（`ci/check-release-version.sh`）。出す前の変更は `## Unreleased` の節に書き、出す時にその節を版の節にする。
 
+## Unreleased
+
+- 利用者の呼び名を CEO から HUMAN に替えた（roster が利用者の役の名を HUMAN に替えるのに先立つ段。local-78）: 画面と説明書の字（日英）の「CEO」を「HUMAN」にした。roster の新しい見出し `ask-human` を `ask-ceo`・`ask-pm` と同じ問いに読み、待ちの字の頭 `回答待ち(HUMAN): ` を `回答待ち(CEO): `・`回答待ち(PM): ` と同じに読み、課題の画面の URL の `?status=human` を `?status=pm` と同じ絞りに読む。前の名の記録と URL は今までどおり読む。castlist の待ちの種類は roster が `ceo` のまま送るので、読み方は替えていない。上流の要る版と、動かし方（設定・image）は変わらない。
+
 ## 1.36.0
 
 現況の図の見せ方を設定で選べるようにし、見た目をまとめて替えるスキンを足した版（AI-140、#182・#184・#185・#187）と、現況の図の GitHub の台座の上の「紋の看板」（GitHub の mark）と床の置物を外し、看板の所に使う人が置く 3D のモデルを浮かべた版（#183）。上流の要る版は 1.35.0 と同じ。動かし方: 設定 `LIGHTBOARD_GITHUB_MARK_FILE` と `LIGHTBOARD_MODEL_FILE` を外し（書いてあっても読まない）、設定 `LIGHTBOARD_SIGN_MODEL_FILE`（看板のモデル）と `LIGHTBOARD_SKINS_DIR`（スキンの folder。任意）を足した。どちらも書かなければ、図は今までどおり（看板のモデルは出ない・スキンは「標準」だけ）。説明書の写しは、mount の無い環境で既定の設定のまま撮るので、替わらない。

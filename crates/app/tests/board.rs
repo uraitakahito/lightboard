@@ -482,7 +482,7 @@ fn 組織の段の札は_上が_ceo_director_の輪が_director_で_auditor_も�
             .query_all_by_role_and_label(Kind::Link, label)
             .count()
     };
-    assert_eq!(tags("CEO"), 1);
+    assert_eq!(tags("HUMAN"), 1);
     assert_eq!(tags("Director"), 1);
     assert_eq!(tags("TPM"), 2);
     assert_eq!(tags("audit"), 1);
@@ -1276,7 +1276,7 @@ fn 板の外で引くと図が回り_板の上で引いても回らない() {
 fn 板をみなたたむと_図が大きくなる() {
     let mut harness = opened_in(&crowd(6), Lang::Ja, vec2(1440.0, 900.0));
     let spread = |harness: &Harness<'_, App>| {
-        let person = tag_at(harness, "CEO");
+        let person = tag_at(harness, "HUMAN");
         let links = harness.query_all_by_role_and_label(Kind::Link, "TPM");
         let far = links.map(|tpm| tpm.rect().center().distance(person));
         far.fold(0.0, f32::max)
@@ -1348,7 +1348,7 @@ fn 左の板の見出しは_答える番と_tpm_が待つ物と_控えに分け�
     );
     let harness = opened(&board);
     for name in [
-        "CEO への確認",
+        "HUMAN への確認",
         "レビュー依頼",
         "TPM への依頼",
         "TPM からの依頼",
@@ -1396,12 +1396,12 @@ fn ページの無い_pm_への問いも_pm_が答える番に数え_行を出�
     });
     // APP-40 のメンバーが居ないと、現況の答えに課題が載らない作りだが、画面は載った物をそのまま描く。
     let harness = opened(&board);
-    let head = harness.get_by_label("CEO への確認").rect();
+    let head = harness.get_by_label("HUMAN への確認").rect();
     // 数はページ 1 と、ページの無い問い 1。
     let two = harness
         .query_all_by_label("2")
         .any(|n| (n.rect().center().y - head.center().y).abs() < 4.0);
-    assert!(two, "CEO への確認の数が 2 でない");
+    assert!(two, "HUMAN への確認の数が 2 でない");
     assert!(has(&harness, "APP-40"));
 }
 

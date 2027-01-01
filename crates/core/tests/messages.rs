@@ -212,7 +212,8 @@ fn 知らせの中身で_その行の後から替わる欄だけを替える() {
 fn ceo_への問いの見出しも_product_manager_への問いと読む() {
     assert!(is_ask_pm("ask-pm"));
     assert!(is_ask_pm("ask-ceo"));
-    for other in ["ask-tpm", "ask-review", "ask-other-tpm", "ask-ceo2", ""] {
+    assert!(is_ask_pm("ask-human"));
+    for other in ["ask-tpm", "ask-review", "ask-other-tpm", "ask-ceo2", "ask-human2", ""] {
         assert!(!is_ask_pm(other), "{other}");
     }
 }

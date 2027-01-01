@@ -1,7 +1,7 @@
 // 説明書（docs/）の画面の写しの、見本の記録を上流の API で置く（pnpm shots の時だけ。ふだんの試験は seed.setup.ts）。どれも作り物。
 // 画面が初めて見る人に何の道具かを伝えられるよう、seed.setup.ts より多めに置く: 課題 3 つ・メンバー 5 人・やりとり・返事待ち・使用量。
 // 組織の段も描けるよう、上に立つ project（e2e-hq。写しの時の設定 LIGHTBOARD_DIRECTOR_PROJECT）の Director（roster の役 director）と共通の DevOps、Auditor も置く。
-// Director と班の TPM には、roster と同じくラベル tpm.org（ページを置く project の名）を付ける。Director は CEO の待ちを持ち、現況の札に返事待ちの確認の数が出る（t-baw9）。
+// Director と班の TPM には、roster と同じくラベル tpm.org（ページを置く project の名）を付ける。Director は HUMAN の待ちを持ち、現況の札に返事待ちの確認の数が出る（t-baw9）。
 // 字は LIGHTBOARD_E2E_SHOTS_LANG（ja・en）で選ぶ（英語の説明書の写しに、日本語の記録が写らないように）。
 // 待ちの字は、現況の球の下で切れない長さにする（英語は 20 字ほどで「…」になる）。
 import { test as setup } from '@playwright/test';
@@ -12,10 +12,10 @@ const T = {
   ja: {
     plant: '作業中: 花壇に植える',
     review: 'レビュー中: 花壇の計画',
-    pm: '回答待ち(CEO): 水やりの時刻',
+    pm: '回答待ち(HUMAN): 水やりの時刻',
     next: '回答待ち(TPM): 次の依頼',
     // CPU の割り当て待ち（roster の t-9eh8 の字の頭。local-8 から「割り当て待ち」。現況は頭を印に替えて出す）。
-    compare: '割り当て待ち（順番待ち）: 肥料の比べを 5 回。前の割り当ての後に頼み直す。CEO の手: 要りません（判じるのは DevOps）',
+    compare: '割り当て待ち（順番待ち）: 肥料の比べを 5 回。前の割り当ての後に頼み直す。HUMAN の手: 要りません（判じるのは DevOps）',
     director: '作業中: 課題の順を決める',
     audit: '監査中: 記録を読む',
     plan: '花壇の計画',
@@ -30,7 +30,7 @@ const T = {
       ['a1', 'EA-1', 'notify', false, 65, '10 cm にする', 'q1'],
       ['m1', 'EA-1', 'merged', true, 20, '1 列目を植えた'],
       ['b2', 'EA-2', 'brief', false, 200, '水やりの時刻を決める依頼書'],
-      ['q2', 'EA-2', 'ask-pm', true, 45, '朝と夕の、どちらにするか'],
+      ['q2', 'EA-2', 'ask-human', true, 45, '朝と夕の、どちらにするか'],
       ['b3', 'EA-3', 'brief', false, 90, '肥料を選ぶ依頼書'],
       ['t3', 'EA-3', 'ask-tpm', true, 8, '有機と化成の、どちらを先に試すか'],
     ],
@@ -38,8 +38,8 @@ const T = {
   en: {
     plant: 'Working: planting',
     review: 'Reviewing: the plan',
-    // CEO の待ちの頭も roster の字のまま（現況は TPM・Director の札で頭を確認の数に替える。t-baw9）。
-    pm: '回答待ち(CEO): watering',
+    // HUMAN の待ちの頭も roster の字のまま（現況は TPM・Director の札で頭を確認の数に替える。t-baw9）。
+    pm: '回答待ち(HUMAN): watering',
     next: 'Waiting (TPM): next',
     // roster の字の頭は日本語のまま（現況は頭を印に替え、残りの字だけを出す）。
     compare: '割り当て待ち（順番待ち）: fertilizer trial ×5. Ask again after the earlier allocation.',
@@ -57,7 +57,7 @@ const T = {
       ['a1', 'EA-1', 'notify', false, 65, '10 cm', 'q1'],
       ['m1', 'EA-1', 'merged', true, 20, 'Planted the first row'],
       ['b2', 'EA-2', 'brief', false, 200, 'Brief: decide when to water'],
-      ['q2', 'EA-2', 'ask-pm', true, 45, 'Morning or evening?'],
+      ['q2', 'EA-2', 'ask-human', true, 45, 'Morning or evening?'],
       ['b3', 'EA-3', 'brief', false, 90, 'Brief: choose a fertilizer'],
       ['t3', 'EA-3', 'ask-tpm', true, 8, 'Organic or chemical first?'],
     ],

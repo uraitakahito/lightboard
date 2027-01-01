@@ -104,8 +104,8 @@ impl Only {
         if text == "waiting" {
             return Some(Self::Waiting);
         }
-        // roster が利用者の呼び名を CEO に替えた後に書かれた URL も受ける（書くのは、まだ前の `pm`）。
-        let text = if text == "ceo" { "pm" } else { text };
+        // roster が利用者の呼び名を CEO・HUMAN に替えた後に書かれた URL も受ける（書くのは、まだ前の `pm`）。
+        let text = if matches!(text, "ceo" | "human") { "pm" } else { text };
         let group = Group::ALL.into_iter().find(|group| group.id() == text)?;
         Some(Self::Group(group))
     }
@@ -451,7 +451,7 @@ pub fn kind(heading: &str) -> String {
     match heading {
         "brief" => t("kind-brief"),
         "dismiss" => t("kind-dismiss"),
-        "ask-pm" | "ask-ceo" => t("kind-ask-pm"),
+        "ask-pm" | "ask-ceo" | "ask-human" => t("kind-ask-pm"),
         "ask-review" => t("kind-ask-review"),
         "ask-tpm" => t("kind-ask-tpm"),
         "ask-devops" => t("kind-ask-devops"),
@@ -481,7 +481,7 @@ pub fn kind(heading: &str) -> String {
 /// 左の板・課題とメッセージの画面）は [`kind`] のまま。
 pub fn way_kind(heading: &str) -> String {
     match heading {
-        "ask-pm" | "ask-ceo" => t("way-ask-pm"),
+        "ask-pm" | "ask-ceo" | "ask-human" => t("way-ask-pm"),
         "ask-tpm" | "ask-lead" => t("way-ask-tpm"),
         "ask-devops" | ASK_DIRECTOR | ASK_OTHER_TPM => t("way-ask"),
         DIRECTOR_NOTIFY | REPORT_DIRECTOR => t("way-answer-or-notice"),
@@ -495,7 +495,7 @@ pub fn way_kind(heading: &str) -> String {
 /// CEO の決め、t-nast confirm-6）。一覧の字は [`kind`] のまま。知らない見出しは、書かれた字のまま。
 pub fn comet(heading: &str) -> String {
     match heading {
-        "ask-pm" | "ask-ceo" | "ask-tpm" | "ask-devops" | "ask-lead" | ASK_OTHER_TPM
+        "ask-pm" | "ask-ceo" | "ask-human" | "ask-tpm" | "ask-devops" | "ask-lead" | ASK_OTHER_TPM
         | ASK_DIRECTOR => t("comet-ask"),
         DIRECTOR_NOTIFY | REPORT_DIRECTOR => t("comet-answer-or-notice"),
         INSTRUCT => t("comet-instruction"),
@@ -638,6 +638,7 @@ mod tests {
     #[test]
     fn 光の札は日英とも同じ英語で_宛先の名を書かない() {
         let headings = [
+            ("ask-human", "Ask"),
             ("ask-ceo", "Ask"),
             ("ask-pm", "Ask"),
             ("ask-tpm", "Ask"),
@@ -668,7 +669,7 @@ mod tests {
             for (heading, label) in headings {
                 let got = comet(heading);
                 assert_eq!(got, label, "{heading}");
-                for name in ["Director", "TPM", "DevOps", "CEO", "Tech Lead"] {
+                for name in ["Director", "TPM", "DevOps", "HUMAN", "CEO", "Tech Lead"] {
                     assert!(!got.contains(name), "{heading}: {got}");
                 }
             }
@@ -682,6 +683,7 @@ mod tests {
     fn 送り手と受け手を出す行の種類は宛先の名を外し_note_と_copy_は画面の言葉() {
         crate::i18n::set(Lang::Ja);
         let ja = [
+            ("ask-human", "確認"),
             ("ask-ceo", "確認"),
             ("ask-tpm", "相談"),
             ("ask-lead", "相談"),
@@ -700,12 +702,13 @@ mod tests {
         for (heading, label) in ja {
             let got = way_kind(heading);
             assert_eq!(got, label, "{heading}");
-            for name in ["Director", "TPM", "DevOps", "CEO", "Tech Lead"] {
+            for name in ["Director", "TPM", "DevOps", "HUMAN", "CEO", "Tech Lead"] {
                 assert!(!got.contains(name), "{heading}: {got}");
             }
         }
         // 名を出さない所の字（名札・左の板・課題の画面）は、宛先の名を持ったまま。
-        assert_eq!(kind("ask-ceo"), "CEO に確認");
+        assert_eq!(kind("ask-human"), "HUMAN に確認");
+        assert_eq!(kind("ask-ceo"), "HUMAN に確認");
         assert_eq!(kind("note"), "一言");
         assert_eq!(kind("copy"), "写し");
         crate::i18n::set(Lang::En);

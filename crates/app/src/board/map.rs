@@ -1486,7 +1486,7 @@ impl Map {
         });
         let mut tags = vec![Tag {
             at: self.plan.person,
-            name: "CEO".to_owned(),
+            name: "HUMAN".to_owned(),
             under,
             more: None,
             href: Some(href(&PageScreen::Pages, "reply", "waiting")),
@@ -2903,11 +2903,11 @@ mod tests {
         let (members, board) = scene_board(vec![turn("q9", Answerer::Pm, "swe", None, None)]);
         let (map, _) = drawn(&members, &board);
         let tags = map.tags(&members, board.messages.ready(), &board, NOW);
-        let ceo = tags.iter().find(|tag| tag.name == "CEO").unwrap();
+        let ceo = tags.iter().find(|tag| tag.name == "HUMAN").unwrap();
         assert_eq!(ceo.under.as_ref().map(|u| u.0.as_str()), Some("確認 1"));
         let (_, quiet) = scene_board(Vec::new());
         let tags = map.tags(&members, quiet.messages.ready(), &quiet, NOW);
-        let ceo = tags.iter().find(|tag| tag.name == "CEO").unwrap();
+        let ceo = tags.iter().find(|tag| tag.name == "HUMAN").unwrap();
         assert!(ceo.under.is_none());
     }
 
