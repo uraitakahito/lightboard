@@ -8,9 +8,9 @@
 //   LIGHTBOARD_E2E_SHOTS_LANG 写しの言葉（ja か en。既定は ja）
 // 上流は一時の DB で起こし、記録は、試験が上流の API で置く。actions-stopwatch は、設定に無い時の姿を見るため、起こさない。
 // 試験では、現況の図の看板のモデルも置く（ここで作る小さい .glb。台座（actions-stopwatch）が無くても描く。repo にモデルの file は置かない）。説明書の写しでは置かない
-// （モデルが写った写しを説明書に載せないため）。
+// （モデルが写った写しを説明書に載せないため）。スキンの folder も同じく、試験でだけ置く（同じ .glb を持つスキン 1 つ）。
 import { defineConfig } from '@playwright/test';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -45,6 +45,23 @@ const PNG = Buffer.from(
 
 /** 四面体の .glb（位置と絵の座標と番号。面の向きは画面が計算する）に、材質と絵を付けて置き、その path を返す。 */
 function model(): string {
+  const path = join(mkdtempSync(join(tmpdir(), 'lightboard-e2e-model-')), 'e2e.glb');
+  writeFileSync(path, glb());
+  return path;
+}
+
+/** スキンの folder（スキン e2e が、看板のモデルに model() と同じ .glb を持つ。直下に README も置く）を作り、その path を返す。 */
+function skins(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'lightboard-e2e-skins-'));
+  mkdirSync(join(dir, 'e2e'));
+  writeFileSync(join(dir, 'e2e', 'skin.json'), JSON.stringify({ name: { ja: 'e2e', en: 'e2e' }, sign: 'e2e.glb' }));
+  writeFileSync(join(dir, 'e2e', 'e2e.glb'), glb());
+  writeFileSync(join(dir, 'README.md'), '# e2e skins\n');
+  return dir;
+}
+
+/** 四面体の .glb の byte（位置と絵の座標と番号。面の向きは画面が計算する）に、材質と絵を付けた物。 */
+function glb(): Buffer {
   const positions = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1]);
   // どの面も、外から見て反時計回り。
   const indices = new Uint16Array([0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3]);
@@ -95,9 +112,7 @@ function model(): string {
   const chunk = Buffer.alloc(8);
   chunk.writeUInt32LE(bin.length, 0);
   chunk.write('BIN\0', 4);
-  const path = join(mkdtempSync(join(tmpdir(), 'lightboard-e2e-model-')), 'e2e.glb');
-  writeFileSync(path, Buffer.concat([head, text, chunk, bin]));
-  return path;
+  return Buffer.concat([head, text, chunk, bin]);
 }
 
 // 先に起きた上流の port（wait が置いた環境変数）は、起こす時の shell が読む。
@@ -113,6 +128,8 @@ const urls = [
   // 写しでは書かない（上の帯の並びが、説明書の写しと変わらないように）。
   ...(process.env.LIGHTBOARD_E2E_SHOTS ? [] : ['LIGHTBOARD_TOKEN_USAGE_VIEW_LINK_URL="http://127.0.0.1:8822"']),
   ...(process.env.LIGHTBOARD_E2E_SHOTS ? [] : [`LIGHTBOARD_SIGN_MODEL_FILE="${model()}"`]),
+  // 試験では、スキンの folder も置く（スキンの一覧と、選んだスキンの看板のモデルを、画面から読む道を見る）。写しでは置かない。
+  ...(process.env.LIGHTBOARD_E2E_SHOTS ? [] : [`LIGHTBOARD_SKINS_DIR="${skins()}"`]),
   // 写しでは、組織の段を描く（見本の記録の上に立つ project。e2e/tests/shots.setup.ts）。
   ...(process.env.LIGHTBOARD_E2E_SHOTS ? ['LIGHTBOARD_DIRECTOR_PROJECT="e2e-hq"'] : []),
 ].join(' ');
