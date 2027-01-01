@@ -525,7 +525,7 @@ fn 待っている物と_片付いた物を出し_今の流れは出さない() 
         assert!(has(&harness, text), "{text}");
     }
     // 今の流れの板（メッセージと置かれたページの行・通った道）は外した（HUMAN の頼み）。
-    for text in ["今の流れ", "m-0 の本文", "plan-1 を置いた", "通った道"] {
+    for text in ["今の流れ", "plan-1 を置いた", "通った道"] {
         assert!(!has(&harness, text), "{text}");
     }
 }
@@ -708,7 +708,6 @@ fn 開いた後にメンバーを読めなくなっても_前の図のまま出�
     next.members = Section::Failed(Text::new("upstream-slow"));
     noticed(&mut harness, &next);
     assert!(has(&harness, "メンバーを読めません"));
-    assert!(has(&harness, "m-3 の本文"));
     // 図は、前のメンバーのまま。
     harness.get_by_role_and_label(Kind::Link, "APP-12");
     assert_eq!(flown(&harness), "0");
@@ -1062,7 +1061,18 @@ fn 覚えたたたみ方から開いた右上の板も_初めから開いた板�
         rects.sort_by(|a, b| a.left().total_cmp(&b.left()));
         rects
     };
-    let open = below(&opened(&board()));
+    // 比べる初めから開いた板も、同じ大きさの窓で開く（右上の板は中身の高さまで縮むので、窓の高さで替わりうる）。
+    let fresh = || {
+        let mut app = App::new(Lang::Ja, "/board", "");
+        app.calm(true);
+        answer_fetch(&mut app, BOARD, json(&board()));
+        let mut harness = common::sized(app, vec2(1280.0, 1400.0));
+        for _ in 0..4 {
+            harness.run();
+        }
+        below(&harness)
+    };
+    let open = fresh();
     {
         let (value, name) = ("done", "片付いた物（直近 24 時間）");
         let mut app = App::new(Lang::Ja, "/board", "");
@@ -1142,7 +1152,7 @@ fn 板の中の字は_狭い窓でも人が多くても_板の左右の端から
         ] {
             let harness = opened_in(&crowd(40), lang, size);
             let cards = cards(&harness);
-            assert_eq!(cards.len(), 3, "{lang:?} {size:?}");
+            assert_eq!(cards.len(), 2, "{lang:?} {size:?}");
             // 板は窓の内に在る（はみ出すと、中の字が窓の外で切れる）。
             let window = harness.ctx.content_rect();
             for card in &cards {
@@ -1416,13 +1426,14 @@ fn github_の印は_github_へ飛ぶ行にだけ描き_keyboard_で選んだ行�
         .get_by_role_and_label(Kind::Link, "GitHub で garden#7 を開く")
         .rect();
     assert!(row.expand(2.0).contains_rect(marks[0]), "{row:?} {marks:?}");
-    // ページの行（花壇の案を選ぶ）には描かない。
+    // ページの行（花壇の案を選ぶ。左の板）には描かない（印は右上の板の行に在り、高さが偶々揃う事があるので、左右も見る）。
     let page = harness.get_by_label("花壇の案を選ぶ").rect();
-    assert!(
-        marks
-            .iter()
-            .all(|mark| (mark.center().y - page.center().y).abs() > 8.0)
-    );
+    let on_page = |mark: &Rect| {
+        (mark.center().y - page.center().y).abs() <= 8.0
+            && mark.center().x > page.left() - 40.0
+            && mark.center().x < page.right()
+    };
+    assert!(!marks.iter().any(on_page), "{page:?} {marks:?}");
     // keyboard で行を選ぶと、指の下の行と同じ地（card の色）を敷く。
     let card = |harness: &Harness<'_, App>| {
         let mut shapes = harness.output().shapes.iter();
@@ -1868,18 +1879,29 @@ fn 広い窓の板は_右下の透かしの分を空け_片付いた物の板は
                 card.bottom() <= mark.top() && card.bottom() <= size.y - mark::ROOM,
                 "{what}: 板 {card:?}・透かし {mark:?}"
             );
-            // どの板も、窓の上から板どうしの隙間（12px）の所から始まる。
-            assert!((card.top() - 12.0).abs() <= 1.5, "{what}: {card:?}");
         }
+        // 2 枚とも同じ高さから始まる（上の列）。
+        assert!(
+            (rects[0].top() - rects[1].top()).abs() <= 1.5,
+            "{what}: {rects:?}"
+        );
         rects
     };
     let open = check(&harness, "開いた板");
-    // 片付いた物の板は右上（右の端は窓の右の端から 12px。板は枠の線の分だけ広いので、3px まで許す）。
+    // 片付いた物の板は右上: 右の端から窓の右の端までは、左の板の左の端と窓の左の端の間と同じ（板は枠の線の分だけ広いので、
+    // 3px まで許す）。
+    let waiting = open
+        .iter()
+        .min_by(|a, b| a.left().total_cmp(&b.left()))
+        .unwrap();
     let done = open
         .iter()
         .max_by(|a, b| a.right().total_cmp(&b.right()))
         .unwrap();
-    assert!((done.right() - (size.x - 12.0)).abs() <= 3.0, "{done:?}");
+    assert!(
+        ((size.x - done.right()) - waiting.left()).abs() <= 3.0,
+        "{waiting:?} {done:?}"
+    );
     assert!(done.left() > size.x / 2.0, "{done:?}");
     {
         let name = "片付いた物（直近 24 時間）";
