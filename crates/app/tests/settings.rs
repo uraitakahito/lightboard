@@ -9,8 +9,8 @@ use lightboard_app::board::cards::FOLDED;
 use lightboard_app::board::rules::{Item, Rules, Slot};
 use lightboard_app::settings::saved::Group;
 use lightboard_app::settings::{
-    Brightness, Crown, LANG, LANG_COOKIE, Motion, Plinth, Repeat, SETTINGS, SKIN, Settings, Tone,
-    Volume,
+    Brightness, Crown, LANG, LANG_COOKIE, Motes, Motion, Plinth, Repeat, SETTINGS, SKIN, Settings,
+    Tone, Volume,
 };
 use lightboard_app::{App, Effect, Lang};
 
@@ -50,6 +50,8 @@ fn 値は_前の版の音の入り切りを引き継ぎ_壊れた欄だけ既定
     );
     // Director の段の形の既定は天球儀の環（CEO が選んだ）。
     assert_eq!(settings.crown, Crown::Rings);
+    // 片付いた仕事の粒の既定は「ふつう」（HUMAN が選んだ）。
+    assert_eq!(settings.motes, Motes::Standard);
     // 前の版の名のまま。
     settings.restore("sound", "off");
     assert!(!settings.sound);
@@ -63,6 +65,7 @@ fn 値は_前の版の音の入り切りを引き継ぎ_壊れた欄だけ既定
         brightness: Brightness::Light,
         motion: Motion::Calm,
         crown: Crown::Disc,
+        motes: Motes::Faint,
         plinth: Plinth::default().with_shown(24).with_gray(6),
         rules: Rules::STANDARD
             .with(Slot::Height, Item::Still)
@@ -80,10 +83,11 @@ fn 値は_前の版の音の入り切りを引き継ぎ_壊れた欄だけ既定
     };
     read.restore(
         SETTINGS,
-        r#"{"volume":"loud","repeat":4,"brightness":"light","ringPages":"no","motion":3,"crown":"cube"}"#,
+        r#"{"volume":"loud","repeat":4,"brightness":"light","ringPages":"no","motion":3,"crown":"cube","motes":"glare"}"#,
     );
     assert_eq!(read.repeat, Repeat::Once);
     assert_eq!(read.crown, Crown::Rings);
+    assert_eq!(read.motes, Motes::Standard);
     assert_eq!(read.volume, Volume::Middle);
     assert_eq!(read.brightness, Brightness::Light);
     assert!(read.ring_pages);
@@ -420,6 +424,33 @@ fn 現況の項で_director_の段の形を替え_覚える() {
         .find(|(name, _)| *name == SETTINGS)
         .unwrap();
     assert!(last.1.contains(r#""crown":"disc""#), "{last:?}");
+}
+
+#[test]
+fn 現況の項で_片付いた仕事の粒の明るさを替え_覚え_前の版の値は既定になる() {
+    let mut harness = open("/settings/board");
+    harness.run();
+    harness.state_mut().take_effects();
+    assert_eq!(harness.state().settings().motes, Motes::Standard);
+    for label in ["出さない", "淡い", "ふつう"] {
+        harness.get_by_label(label);
+    }
+    harness.get_by_label("明るい").click();
+    harness.run();
+    assert_eq!(harness.state().settings().motes, Motes::Bright);
+    let saves = saved(&mut harness);
+    let last = saves
+        .iter()
+        .rev()
+        .find(|(name, _)| *name == SETTINGS)
+        .unwrap();
+    assert!(last.1.contains(r#""motes":"bright""#), "{last:?}");
+    // 粒の欄の無い前の版の値は、既定の「ふつう」。
+    let mut read = Settings::default();
+    read.restore(SETTINGS, r#"{"crown":"disc"}"#);
+    assert_eq!((read.crown, read.motes), (Crown::Disc, Motes::Standard));
+    read.restore(SETTINGS, r#"{"motes":"off"}"#);
+    assert_eq!(read.motes, Motes::Off);
 }
 
 #[test]

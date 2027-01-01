@@ -57,6 +57,8 @@ pub struct Lists<'a> {
     pub drawer: &'a mut Drawer,
     /// token-usage-view の頭の URL（設定に無ければ無い）。
     pub usage: Option<&'a str>,
+    /// 片付いた仕事の粒の明るさ（設定。図の粒と、片付いた物の板の注の両方が読む）。
+    pub motes: crate::settings::Motes,
 }
 
 /// メンバーの板に並べる課題の数（TPM・Director の下の課題）。
@@ -246,8 +248,10 @@ impl<'a> Lists<'a> {
         if done.cut {
             note(ui, t("board-cut"));
         }
-        // 図の粒が 1 件＝1 粒でない輪があれば、その割り（粒の数を件数と読み違えないように）。
-        if let Some(per) = super::motes::widest(&done.tally) {
+        // 図の粒が 1 件＝1 粒でない輪があれば、その割り（粒の数を件数と読み違えないように）。粒を出さない時は出さない。
+        if let Some(per) =
+            super::motes::widest(&done.tally).filter(|_| self.motes.power().is_some())
+        {
             note(ui, t_with("board-done-grain", [("per", per.into())]));
         }
         for work in &done.recent {

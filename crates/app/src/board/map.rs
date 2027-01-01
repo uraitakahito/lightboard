@@ -127,6 +127,8 @@ pub struct Map {
     still: bool,
     /// Director の段の形（設定）。
     crown: Crown,
+    /// 片付いた仕事の粒の明るさ（設定）。
+    motes: crate::settings::Motes,
     /// GitHub の台座の長さ（設定）。
     span: crate::settings::Plinth,
     /// 置き場ごとのルール（設定）。替わったら、その場で置き直す（[`Self::rule`]）。
@@ -319,6 +321,7 @@ impl Map {
         self.still = hushed(calm, lists.trails);
         self.advance(board, &view, dt);
         self.crown = crown;
+        self.motes = lists.motes;
         let mut scene = self.scene(members, board, time);
         // 看板のモデルは宙に浮くので、床に影を落とさない。
         scene.prop =
@@ -893,7 +896,7 @@ impl Map {
 
     /// 片付いた仕事の粒（[`motes`]）。輪ごとに、その project の数から描く。
     fn motes(&self, scene: &mut Scene, board: &Board) {
-        let Some(done) = board.work.ready() else {
+        let (Some(done), Some(power)) = (board.work.ready(), self.motes.power()) else {
             return;
         };
         for hub in &self.plan.hubs {
@@ -904,7 +907,7 @@ impl Map {
                 .collect();
             // 班の輪の粒は TPM の層の板（ring）の上に撒く（島の並べの半径では、板の外の空に散る）。Director の輪は今までどおり。
             let spread = if hub.director { hub.radius } else { hub.ring };
-            motes::draw(scene, self.plate(hub).0, spread, &rows, done.cut);
+            motes::draw(scene, self.plate(hub).0, spread, &rows, done.cut, power);
         }
     }
 
@@ -3965,6 +3968,41 @@ mod tests {
             assert!(spark.from[1] <= map.plan.person[1] - 55.0, "{spark:?}");
             assert!(spark.to[1] <= map.plan.person[1] - 45.0, "{spark:?}");
         }
+    }
+
+    #[test]
+    fn 粒の明るさは設定のとおりで_出さない時は粒を描かない() {
+        use crate::settings::Motes;
+        let members = fan_teams(&[2]);
+        let mut board = rim_board(&members);
+        board.work = Section::Ready(lightboard_core::board::Done {
+            tally: vec![lightboard_core::board::Tally {
+                project: "f00".to_owned(),
+                kind: "merged".to_owned(),
+                hours: vec![1; 24],
+            }],
+            ..Default::default()
+        });
+        // 片付いた仕事の粒（昇る速さ 0.05 の粒）の数と、どれもが明るさ `power` の merge の色か。
+        let motes = |scene: &Scene, power: f32| {
+            let ink = Ink::new(Color32::from_rgb(90, 230, 150), 1.0, power);
+            let motes: Vec<_> = scene
+                .sparks
+                .iter()
+                .filter(|spark| spark.speed == 0.05)
+                .collect();
+            let same = motes
+                .iter()
+                .all(|spark| bytemuck::bytes_of(&spark.ink) == bytemuck::bytes_of(&ink));
+            (motes.len(), same)
+        };
+        let (mut map, scene) = drawn(&members, &board);
+        // 既定は「ふつう」の明るさ。
+        assert_eq!(motes(&scene, 0.7), (24, true));
+        map.motes = Motes::Bright;
+        assert_eq!(motes(&map.scene(&members, &board, 0.0), 2.2), (24, true));
+        map.motes = Motes::Off;
+        assert_eq!(motes(&map.scene(&members, &board, 0.0), 0.7).0, 0);
     }
 
     #[test]
