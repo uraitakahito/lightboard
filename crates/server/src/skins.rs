@@ -102,10 +102,12 @@ async fn skin(dir: &Path, total: &mut u64) -> Result<(Body, Sign, Option<Model>)
     let path = dir.join(&name);
     plain(&path).await.ok_or(Unread::SignFile)?;
     let model = model::load(&path).await.map_err(|_| Unread::SignFile)?;
-    *total += model.len() as u64;
-    if *total > TOTAL_LIMIT {
+    // 断ったモデルは数えない（後の、収まるモデルは読める）。
+    let next = *total + model.len() as u64;
+    if next > TOTAL_LIMIT {
         return Err(Unread::Total);
     }
+    *total = next;
     Ok((body, Sign::Own, Some(model)))
 }
 

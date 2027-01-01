@@ -182,13 +182,18 @@ impl Shell {
                 });
                 Ok(())
             }
-            Effect::Decode(Decode { index, media, body }) => {
+            Effect::Decode(Decode {
+                model,
+                index,
+                media,
+                body,
+            }) => {
                 self.later(ctx, async move {
                     let pixels = picture::pixels(&body, media, SIDE).await;
                     let pixels = pixels
                         .inspect_err(|error| log::warn!("モデルの絵 {index} を解けない: {error:?}"))
                         .ok();
-                    move |app: &mut App| app.decoded(index, pixels)
+                    move |app: &mut App| app.decoded(model, index, pixels)
                 });
                 Ok(())
             }

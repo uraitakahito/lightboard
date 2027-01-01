@@ -61,12 +61,16 @@ pub struct Loader {
     /// まわりの映り込みの絵を、まだ頼んでいない。
     surround_due: bool,
     surround_waiting: Option<u64>,
+    /// 今のモデルを読んだ頼みの番号（絵を解く頼みに添える。読む先を替えた後に届く、前のモデルの絵を見分ける）。
+    read: Option<u64>,
     stand: Stand,
 }
 
-/// 解いてもらう絵。解いた画素は、番号を添えて [`Loader::decoded`] に渡す。
+/// 解いてもらう絵。解いた画素は、モデルの番号と絵の番号を添えて [`Loader::decoded`] に渡す。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Decode {
+    /// そのモデルを読んだ頼みの番号。
+    pub model: u64,
     pub index: usize,
     /// 形の名（`image/png` など）。
     pub media: &'static str,
@@ -135,6 +139,7 @@ impl Loader {
         }
         let mut wanted = Vec::new();
         self.waiting = None;
+        self.read = Some(id);
         self.stand = match answer {
             // 中身の無い答えは、看板のモデルが無い印。server に届かない・前の版の server の時も、描かないだけ（届かない事は、
             // 現況の読みが知らせる）。
@@ -147,6 +152,7 @@ impl Loader {
                     let pictures = model.pictures.iter().enumerate();
                     wanted = pictures
                         .map(|(index, picture)| Decode {
+                            model: id,
                             index,
                             media: picture.media,
                             body: picture.bytes.clone(),
@@ -162,9 +168,12 @@ impl Loader {
         wanted
     }
 
-    /// 解いた絵を受ける（解けなければ無い）。
-    pub fn decoded(&mut self, index: usize, pixels: Option<Pixels>) {
-        self.gathered(|model| model.decoded(index, pixels));
+    /// 解いた絵を受ける（解けなければ無い）。`read` は、その絵のモデルを読んだ頼みの番号（[`Decode::model`]）。今のモデルの
+    /// 物でなければ、何もしない（読む先を替える前のモデルの絵を、新しいモデルに付けない）。
+    pub fn decoded(&mut self, read: u64, index: usize, pixels: Option<Pixels>) {
+        if self.read == Some(read) {
+            self.gathered(|model| model.decoded(index, pixels));
+        }
     }
 
     /// そろった物 1 つを、モデルに足す。

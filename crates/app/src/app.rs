@@ -387,6 +387,10 @@ impl App {
         };
         let body = worn.and_then(|worn| worn.body.as_ref());
         let look = body.map(skin::read).unwrap_or_default();
+        // 時系列の図は、作った時の色と形を覚えているので、作り直す。
+        if look.skin != self.look.skin {
+            self.network.restyle();
+        }
         self.look = look;
         self.model.aim(source);
         self.fetch_model();
@@ -635,8 +639,8 @@ impl App {
     }
 
     /// 看板のモデルの、解いた絵を受ける（解けなければ無い）。
-    pub fn decoded(&mut self, index: usize, pixels: Option<Pixels>) {
-        self.model.decoded(index, pixels);
+    pub fn decoded(&mut self, model: u64, index: usize, pixels: Option<Pixels>) {
+        self.model.decoded(model, index, pixels);
     }
 
     /// URL が替わった（開いた・移った・ブラウザの戻ると進む）。
