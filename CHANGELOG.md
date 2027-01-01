@@ -2,6 +2,10 @@
 
 版ごとに、画面と、上流（castlist・artifact-shelf・message-records・actions-stopwatch。1.16.1 までは four-keys も）の要る版と、動かし方（設定・image）が変わったかを書く。release の workflow は、tag の版の節（`## <版>`）が無いと何も出さない（`ci/check-release-version.sh`）。出す前の変更は `## Unreleased` の節に書き、出す時にその節を版の節にする。
 
+## Unreleased
+
+- スキンの folder の直下の普通の file（README など）を、起きた時の記録に警告を出さずに飛ばすようにした（名の形が合わない folder と symlink は、今までどおり 1 行。local-87）。
+
 ## 1.38.0
 
 上の帯に resource-scheduler-view への link を足した版（AI-138、#191）。上流の要る版は 1.37.0 と同じ。動かし方は、任意の設定が 1 つ増えた（`LIGHTBOARD_RESOURCE_SCHEDULER_VIEW_LINK_URL`。書かなければ今までと同じ）。

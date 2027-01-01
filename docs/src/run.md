@@ -110,7 +110,7 @@ LIGHTBOARD_ARTIFACT_SHELF_URL=http://<host>:<port> \
 - 置き場の名: `height`・`across`・`center`・`size`・`color`・`form`・`glow`。項目の名: `waiting`・`still`・`age`・`undelivered`・`pace`・`effort`・`model`・`project`・`task`・`role`・`team-size`・`island-size`。
 - 約束は、上の欄の名と、役割・形・置き場・項目の名だけ。知らない欄は読み飛ばす（後の版が欄を足せるように）。知らない役割・形・置き場・項目の名、`#rrggbb` でない色、見分けの比を満たさない色は、その 1 つだけ読まずに標準のままにし、設定の画面にその欄の名（`colors.tpm` の形）を出す。
 - 読むのは起きる時の 1 度だけ。folder を替えたら起こし直す。
-- 守り: folder の名が形に合わない物と、folder でない物は、一覧に出さない（起きた時の記録に 1 行）。`standard` は標準のスキンの名なので読まない。スキンは名の順に 16 個まで、`skin.json` は 64 KiB まで、モデルは 1 つ 8 MiB・合わせて 32 MiB まで。symlink は folder も file も読まない。`sign` に書けるのは、その folder の直下の `.glb` の名だけ（英数字と `.`・`_`・`-`。`/` と `..` は断る）。
+- 守り: folder の名が形に合わない物と、folder でない物は、一覧に出さない（名の形が合わない folder と symlink は、起きた時の記録に 1 行。README などの普通の file は、記録に出さずに飛ばす）。`standard` は標準のスキンの名なので読まない。スキンは名の順に 16 個まで、`skin.json` は 64 KiB まで、モデルは 1 つ 8 MiB・合わせて 32 MiB まで。symlink は folder も file も読まない。`sign` に書けるのは、その folder の直下の `.glb` の名だけ（英数字と `.`・`_`・`-`。`/` と `..` は断る）。
 - 読めないスキン（`skin.json` が無い・大きすぎる・JSON でない・欄の型が違う・`sign` のモデルを読めない）は、設定の画面に訳を添えて出し、選べない。ほかのスキンは使える。起きた時の記録にも `skin=<名>: 読まない: <訳>` の 1 行を出す（server は止めない）。`LIGHTBOARD_SKINS_DIR` の folder を開けない時は `skins=<path>: 読まない: …` を出し、スキンは「標準」だけになる。
 - 画面へは、一覧を `GET /api/skins`、スキンの看板のモデルを `GET /api/skins/<名>/sign` で渡す（モデルを持たないスキンと、無い名は、本文の無い 204）。モデルの読み方と限りは、上の「看板のモデル」と同じ。
 - 覚えた名のスキンが folder から無くなっていれば、標準で描く。
