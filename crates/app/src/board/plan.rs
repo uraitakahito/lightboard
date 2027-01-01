@@ -258,8 +258,8 @@ impl Plan {
         points
     }
 
-    /// 床の上の物の、横（x）と奥行き（z）の範囲 `[左, 右, 奥, 手前]`（[`Self::outline`] の点の箱）。輪が無ければ無い。看板のモデル
-    /// （手前の左）・GitHub の看板（奥）・床の広さが使う。
+    /// 床の上の物の、横（x）と奥行き（z）の範囲 `[左, 右, 奥, 手前]`（[`Self::outline`] の点の箱）。輪が無ければ無い。GitHub の台座
+    /// （奥。看板のモデルはその真上）・床の広さが使う。
     pub fn extent(&self) -> Option<[f32; 4]> {
         let points = self.outline(0.0);
         let first = points.first()?;

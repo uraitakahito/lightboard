@@ -546,8 +546,18 @@ fn 置物は_回しを目の向きに合わせると_目を回しても正面の
     };
     let front = draw(&scene, &CAMERA, 0.0);
     let ahead = front.at(front.view.place([0.0, 0.0, 40.0]).unwrap());
-    let facing = draw(&scene, &turned, 0.0).view.facing();
+    let seen = draw(&scene, &turned, 0.0).view;
+    let facing = seen.facing();
     assert!(facing.abs() > 0.3, "目を回すと向きが変わる: {facing}");
+    // 向きは目の方を指す（逆の向きなら、立方体は同じに写るので、奥行きで直に見る。review-2 の指摘 4）。
+    let toward = [100.0 * facing.sin(), 0.0, 100.0 * facing.cos()];
+    let away = [-toward[0], 0.0, -toward[2]];
+    assert!(
+        seen.depth(toward) + 100.0 < seen.depth(away),
+        "目の方 {}・逆 {}",
+        seen.depth(toward),
+        seen.depth(away)
+    );
     let center = [40.0 * facing.sin(), 0.0, 40.0 * facing.cos()];
     // 回さなければ、同じ所（回した正面の面の真ん中）は角の面で、正面と違う明るさに写る。
     let still = draw(&scene, &turned, 0.0);

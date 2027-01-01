@@ -66,8 +66,8 @@ impl Model {
     }
 }
 
-/// file を読む。読む前に、普通の file か・上限の内かを見て、読む時も上限 +1 byte までしか読まない（[`crate::mark::load`] と
-/// 同じ）。見るのは頭だけで、中身は確かめない（読めない中身の訳は、画面が図の中に出す）。
+/// file を読む。読む前に、普通の file か・上限の内かを見て、読む時も上限 +1 byte までしか読まない。見るのは頭だけで、中身は
+/// 確かめない（読めない中身の訳は、画面が図の中に出す）。
 pub async fn load(path: &Path) -> Result<Model, Why> {
     let meta = tokio::fs::metadata(path).await.map_err(Why::Open)?;
     if !meta.is_file() {

@@ -7,7 +7,7 @@
 //! 読めない・一部を読まなかった時は、訳を 1 行の札にして、看板のモデルの所に出す（server は中身を見ないので、画面が出す）。
 use std::sync::Arc;
 
-use egui::{Align2, Color32, Pos2, Rect, Vec2, vec2};
+use egui::{Align2, Color32, Rect, Vec2, vec2};
 
 use super::plan::Plan;
 use crate::i18n::{t, t_with};
@@ -313,9 +313,10 @@ pub fn note(stand: &Stand) -> Option<(String, Vec<String>)> {
     }
 }
 
-/// 札の四角（`size` は字の大きさ。余白は呼ぶ側が足した物）: 看板のモデルの下。名札など（`avoid`）に掛かるか、枠の下に
-/// 入りきらず看板のモデルまで押し上がれば、看板のモデルの上へ移し、それでも掛かれば初めの所に置く（知らせを黙って消さない）。
-/// 輪が無い時（看板のモデルの所が無い）は、枠の下の真ん中。どれも `bounds` の内へ寄せる。
+/// 札の四角（`size` は字の大きさ。余白は呼ぶ側が足した物）: 看板のモデルの上・右・左・下の順に、名札など（`avoid`）に掛からず、
+/// 看板のモデルに重ならない所。上と横は、看板のモデルの下の端より下へ出さない（下は GitHub の台座の release の柱の頭・星と塊で、
+/// 札が隠しうる。review-2 の指摘 2）。全体が入る目では看板のモデルが枠の上の端に来るので、上に入らなければ横に出す。どこも
+/// 掛かれば下に置く（知らせを黙って消さない）。輪が無い時（看板のモデルの所が無い）は、枠の下の真ん中。どれも `bounds` の内へ寄せる。
 pub fn note_rect(view: &View, plan: &Plan, size: Vec2, bounds: Rect, avoid: &[Rect]) -> Rect {
     let within = |rect: Rect| {
         let room = bounds.shrink(8.0);
@@ -329,14 +330,17 @@ pub fn note_rect(view: &View, plan: &Plan, size: Vec2, bounds: Rect, avoid: &[Re
         let at = bounds.center_bottom() - vec2(0.0, 2.0 * GAP);
         return within(Align2::CENTER_BOTTOM.anchor_size(at, size));
     };
-    let (below, above): (Pos2, Pos2) = (shown.center_bottom(), shown.center_top());
-    let first = within(Align2::CENTER_TOP.anchor_size(below + vec2(0.0, GAP), size));
-    let second = within(Align2::CENTER_BOTTOM.anchor_size(above - vec2(0.0, GAP), size));
+    let above =
+        within(Align2::CENTER_BOTTOM.anchor_size(shown.center_top() - vec2(0.0, GAP), size));
+    let right =
+        within(Align2::LEFT_BOTTOM.anchor_size(shown.right_bottom() + vec2(GAP, 0.0), size));
+    let left = within(Align2::RIGHT_BOTTOM.anchor_size(shown.left_bottom() - vec2(GAP, 0.0), size));
+    let below =
+        within(Align2::CENTER_TOP.anchor_size(shown.center_bottom() + vec2(0.0, GAP), size));
     let clear = |rect: &Rect| !avoid.iter().any(|other| other.intersects(*rect));
-    let lifted = first.top() < below.y;
-    if (lifted || !clear(&first)) && clear(&second) {
-        second
-    } else {
-        first
-    }
+    let high = |rect: &Rect| !rect.intersects(shown) && rect.bottom() <= shown.bottom() + 0.5;
+    [above, right, left]
+        .into_iter()
+        .find(|rect| high(rect) && clear(rect))
+        .unwrap_or(below)
 }

@@ -2887,15 +2887,32 @@ mod tests {
                     shown.width() >= super::super::prop::LEAST - 0.01,
                     "{teams}: {shown:?}"
                 );
-                // 札は、看板のモデルの下か上（モデルに重ねない）。
-                let note = super::super::prop::note_rect(
-                    &view,
-                    &map.plan,
-                    vec2(320.0, 40.0),
-                    view.rect,
-                    &[],
-                );
+                // 札は、看板のモデルに重ねない。
+                let size = vec2(320.0, 40.0);
+                let note = super::super::prop::note_rect(&view, &map.plan, size, view.rect, &[]);
                 assert!(!note.intersects(shown), "{teams}: {note:?} {shown:?}");
+                // 上に余地の在る枠なら上に出し、看板のモデルの下の端より下（台座の柱の頭・星・塊）へ出さない
+                // （review-2 の指摘 2。全体が入る目では看板のモデルが枠の上の端に来るので、その時だけ下へ移る）。
+                let roomy = view.rect.with_min_y(view.rect.top() - 200.0);
+                let lifted = super::super::prop::note_rect(&view, &map.plan, size, roomy, &[]);
+                assert!(
+                    lifted.bottom() <= shown.top(),
+                    "{teams}: {lifted:?} {shown:?}"
+                );
+                // 看板のモデルの真上が名札（モデルと同じ幅）で塞がれば、横に出す（下へは移らない）。
+                let tag = Rect::from_min_max(
+                    pos2(shown.left(), shown.top() - 60.0),
+                    pos2(shown.right(), shown.top() - 1.0),
+                );
+                let blocked = super::super::prop::note_rect(&view, &map.plan, size, roomy, &[tag]);
+                assert!(
+                    !blocked.intersects(tag) && !blocked.intersects(shown),
+                    "{teams}: {blocked:?} {shown:?}"
+                );
+                assert!(
+                    blocked.bottom() <= shown.bottom() + 0.5,
+                    "{teams}: {blocked:?} {shown:?}"
+                );
             }
         }
     }
