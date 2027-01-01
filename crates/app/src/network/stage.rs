@@ -165,6 +165,21 @@ impl Role {
     }
 }
 
+/// 動いているセッションの立体の光の強さ。
+const LIVE_GLOW: f32 = 1.1;
+
+/// セッションの立体の光の強さ（`z` は奥行き）。止まったセッションは、古いほど暗い。光の上限のある役（[`Role::brightest`]）
+/// は、頭を打たずに全体を掛けて縮める（動いている時が上限で、止まった者はそれより暗く、古いほど暗いまま）。
+fn glow(role: Role, live: bool, z: f32) -> f32 {
+    let power = if live {
+        LIVE_GLOW
+    } else {
+        0.85 + 0.4 * z / DEPTH
+    };
+    role.brightest()
+        .map_or(power, |most| (power * most / LIVE_GLOW).min(most))
+}
+
 /// 選んだ物。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Pick {
@@ -666,13 +681,7 @@ impl Builder<'_> {
             0.0
         };
         let radius = base + axis;
-        // 止まったセッションは、古いほど暗い。
-        let power = if session.live {
-            1.1
-        } else {
-            0.85 + 0.4 * at[2] / DEPTH
-        };
-        let power = role.brightest().map_or(power, |most| power.min(most));
+        let power = glow(role, session.live, at[2]);
         let ink = Ink::new(role.color(), 1.0, power * light);
         self.scene
             .solids
@@ -1071,6 +1080,17 @@ mod tests {
         // 役が違う・奥行きが離れている者は、ずらさない。
         assert_eq!(at(&mut axis, Role::DevopsEngineer, -100.0), 0.0);
         assert_eq!(at(&mut axis, Role::Tpm, -400.0), 0.0);
+    }
+
+    #[test]
+    fn 時系列の光は_上限のある役だけ縮め_動いている時が上限で_古いほど暗いまま() {
+        let editor = Role::ManagingEditor;
+        assert!((glow(editor, true, 0.0) - 0.75).abs() < 1e-6);
+        let (new, old) = (glow(editor, false, 0.0), glow(editor, false, -DEPTH));
+        assert!(old < new && new < 0.75, "{old} {new}");
+        // ほかの役は今までどおり。
+        assert_eq!(glow(Role::Tpm, true, 0.0), LIVE_GLOW);
+        assert_eq!(glow(Role::Tpm, false, 0.0), 0.85);
     }
 
     #[test]
