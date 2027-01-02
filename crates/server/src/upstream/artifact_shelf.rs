@@ -161,6 +161,25 @@ impl Upstream<Client> {
             .map_err(|e| self.failure(&e))
     }
 
+    /// 送り手のセッションが置いた、名に `q` を含む file（新しい順に `limit` まで。メンバーの板の照らしの `reads.json` を探す）。
+    pub async fn files_by(
+        &self,
+        session: &str,
+        q: &str,
+        limit: i32,
+    ) -> Result<ListFilesOutput, Failure> {
+        self.client
+            .list_files()
+            .session(session)
+            .q(q)
+            .max_results(limit)
+            .customize()
+            .mutate_request(ask())
+            .send()
+            .await
+            .map_err(|e| self.failure(&e))
+    }
+
     /// 受ける file の種類と、大きさの上限。
     pub async fn file_rules(&self) -> Result<GetFileRulesOutput, Failure> {
         self.client

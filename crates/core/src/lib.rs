@@ -17,6 +17,7 @@ pub mod pages;
 pub mod period;
 pub mod problem;
 pub mod query;
+pub mod reads;
 pub mod routes;
 pub mod rows;
 pub mod screen;
