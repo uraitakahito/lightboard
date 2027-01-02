@@ -1,7 +1,7 @@
 //! 起動時に読んだ物の照らし（メンバーの板の「起動時に読んだ物」の節。local-114）。
 //!
 //! roster の `roster reads sync` が、メンバーの会話の記録から読んだ物を抜いて役割ごとの読むはずの物と照らし、結果を artifact-shelf
-//! に `reads.json`（課題の Key の下）で置く。ここはその形と、板に出す並べ。path は roster がホーム folder を `~` に
+//! に `reads.json`（課題の Key の下）で置く。ここはその形と、板に出す並び順。path は roster がホーム folder を `~` に
 //! 縮めてある。読んだ中身は入っていない（写しは `copy` の URL の先）。
 use serde::{Deserialize, Serialize};
 
