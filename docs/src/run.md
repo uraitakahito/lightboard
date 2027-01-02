@@ -38,7 +38,7 @@ LIGHTBOARD_ARTIFACT_SHELF_URL=http://<host>:<port> \
 | `LIGHTBOARD_MESSAGE_RECORDS_URL` | message-records の URL（メッセージの記録の取得元） | 無い（要る） |
 | `LIGHTBOARD_ARTIFACT_SHELF_URL` | artifact-shelf の URL（ページと file の取得元） | 無い（要る） |
 | `LIGHTBOARD_ACTIONS_STOPWATCH_URL` | actions-stopwatch の URL（CI の待ちと実行の時間の取得元） | 無い（時系列と現況に CI が出ない） |
-| `LIGHTBOARD_ARTIFACT_SHELF_LINK_URL` | ブラウザがページの本文と file を開く URL の頭 | `http://127.0.0.1:8801` |
+| `LIGHTBOARD_ARTIFACT_SHELF_LINK_URL` | ブラウザがページの本文と file を開く URL の頭（メンバーの板の「起動時に読んだ物」の写しと依頼書は、roster が書いた URL のまま開く） | `http://127.0.0.1:8801` |
 | `LIGHTBOARD_HEPTASCOPE_LINK_URL` | 上の帯から heptascope を開く URL の頭 | `http://127.0.0.1:8804` |
 | `LIGHTBOARD_AUTHZDESK_LINK_URL` | 上の帯から authzdesk を開く URL の頭 | `http://127.0.0.1:8805` |
 | `LIGHTBOARD_STOPWATCH_VIEW_LINK_URL` | 上の帯から stopwatch-view（CI の待ちと長さの画面）を開く URL の頭。無ければ link を出さない | 無い（任意） |

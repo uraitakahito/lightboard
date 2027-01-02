@@ -15,7 +15,7 @@ use crate::theme::colors;
 const RING: f32 = 22.0;
 
 impl Lists<'_> {
-    /// 節を描く。`section` が無ければ読む前（読み込み中）か、読めなかった訳。
+    /// 節を描く。`section` が無いのは、読む前（読み込み中）か、読めなかった時。
     pub(super) fn reads(
         &mut self,
         ui: &mut Ui,
@@ -56,7 +56,7 @@ impl Lists<'_> {
         }
     }
 
-    /// 行 1 つ: 印と名、その下に何か（種類と、読み方・訳）。
+    /// 行 1 つ: 印と名、その下に説明（種類と、読み方・訳）。
     fn read_row(&mut self, ui: &mut Ui, row: &ReadRow) {
         let show = |ui: &mut Ui| {
             ui.horizontal(|ui| {
@@ -66,7 +66,12 @@ impl Lists<'_> {
             });
             faint(ui, note(row));
         };
-        match row.copy.as_deref() {
+        // 押す先は写し。写しの無い依頼書の行（読んでいない依頼書）は、そのページを開く。
+        let target = row
+            .copy
+            .as_deref()
+            .or(row.url.as_deref().filter(|_| row.kind == "brief"));
+        match target {
             Some(copy) => {
                 let copy = copy.to_owned();
                 self.row(ui, ("member-reads", &row.path), 2, &copy, show);

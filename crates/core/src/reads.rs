@@ -1,11 +1,11 @@
 //! 起動時に読んだ物の照らし（メンバーの板の「起動時に読んだ物」の節。local-114）。
 //!
-//! roster の `roster reads sync` が、メンバーの会話の記録から読んだ物を抜いて役ごとの読むはずの物と照らし、結果を artifact-shelf
-//! に `reads.json`（課題の Key の下）で置く。ここはその形と、板に出す並べ。path は roster が家の folder を `~` に
+//! roster の `roster reads sync` が、メンバーの会話の記録から読んだ物を抜いて役割ごとの読むはずの物と照らし、結果を artifact-shelf
+//! に `reads.json`（課題の Key の下）で置く。ここはその形と、板に出す並べ。path は roster がホーム folder を `~` に
 //! 縮めてある。読んだ中身は入っていない（写しは `copy` の URL の先）。
 use serde::{Deserialize, Serialize};
 
-/// 読める `reads.json` の形の番号。
+/// 読める `reads.json` の形式のバージョン。
 pub const VERSION: u32 = 1;
 
 /// 照らしの結果 1 つ（`reads.json`）。知らない欄は読み捨てる。
@@ -42,7 +42,7 @@ pub enum Mark {
     Missing,
     /// ◐ 読んだ後に file が変わった。
     Stale,
-    /// ＋ 別の役の物（TPM・Director の folder の auto memory を読んだ）。
+    /// ＋ 別の役割の物（TPM・Director の folder の auto memory を読んだ）。
     Extra,
     /// 作業の途中で読み込んだ、作業の repo の CLAUDE.md。
     Repo,
@@ -102,7 +102,7 @@ pub struct ReadRow {
     pub mark: Mark,
     /// `user`・`project`・`import`・`skill`・`protocol`・`brief`（読むはずの物）と、`memory`・`nested`・`instructions`。
     pub kind: String,
-    /// 読んだ・読むはずの file（家の folder は `~`）。
+    /// 読んだ・読むはずの file（ホーム folder は `~`）。
     pub path: String,
     /// 依頼書のページの URL。
     #[serde(default)]

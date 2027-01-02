@@ -318,7 +318,7 @@ async fn 起動時に読んだ物は_送り手のセッションの_いちばん
     let asked = asked(&upstream.shelf, FILES);
     assert_eq!(asked.len(), 1);
     assert_eq!(one(&asked[0], "session"), Some(MAKER));
-    assert_eq!(one(&asked[0], "q"), Some("reads"));
+    assert_eq!(one(&asked[0], "q"), Some("reads.json"));
 }
 
 #[tokio::test]

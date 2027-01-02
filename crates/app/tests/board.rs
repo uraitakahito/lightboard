@@ -2729,7 +2729,38 @@ fn 照らしていないメンバーには_その訳を出す() {
         ..panel()
     };
     answer_member(&mut harness, "swe", &panel);
-    assert!(has(&harness, "照らしていません"));
+    assert!(has(&harness, "確かめていません"));
+}
+
+#[test]
+fn 読んでいない依頼書の行は_押すとそのページを開く() {
+    let mut harness = opened(&board());
+    press_member(&mut harness, "swe", egui::Modifiers::NONE);
+    let mut found = reads();
+    found.rows.push(ReadRow {
+        mark: Mark::Missing,
+        kind: "brief".to_owned(),
+        path: "~/p/brief-5.html".to_owned(),
+        url: Some("http://127.0.0.1:8801/p/k/brief-5.html".to_owned()),
+        lines: None,
+        why: None,
+        reason: None,
+        read_at: None,
+        copy: None,
+        copy_note: None,
+    });
+    let panel = MemberPanel {
+        reads: Section::Ready(Some(found)),
+        ..panel()
+    };
+    answer_member(&mut harness, "swe", &panel);
+    left(&mut harness);
+    harness.get_by_label_contains("brief-5.html").click();
+    harness.run();
+    assert_eq!(
+        left(&mut harness),
+        ["http://127.0.0.1:8801/p/k/brief-5.html"]
+    );
 }
 
 #[test]

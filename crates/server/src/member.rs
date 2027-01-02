@@ -10,7 +10,7 @@
 //!   送った物など）を落とし、[`PANEL_MESSAGES`] 件に切る。
 //! - **ページ**: artifact-shelf に、送り手のセッションの id で聞く。
 //! - **起動時に読んだ物**: artifact-shelf に、送り手のセッションの id で、roster が置いた `reads.json` を聞き、いちばん新しい物の
-//!   中身を取る（core の [`Reads`]。置いていなければ `None`。読めない JSON・知らない形の番号は節を「読めない」にする）。
+//!   中身を取る（core の [`Reads`]。置いていなければ `None`。読めない JSON・知らない形式のバージョンは節を「読めない」にする）。
 //!
 //! 上流ごとに、読めなければその節だけ訳を入れる（200）。castlist が読めて、その id のメンバーが今居なければ 404。
 use std::sync::Arc;
@@ -144,7 +144,7 @@ async fn read_list(upstreams: &Upstreams, id: &str) -> Section<Option<Reads>> {
     let shelf = &upstreams.artifact_shelf;
     let failed = |why: Text| Section::Failed(Failure::Unavailable(why).refusal(shelf.name).why);
     let read = async {
-        let found = match shelf.files_by(id, "reads", 10).await {
+        let found = match shelf.files_by(id, "reads.json", 10).await {
             Ok(found) => found,
             Err(failure) => return Section::Failed(failure.refusal(shelf.name).why),
         };

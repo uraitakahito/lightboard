@@ -396,7 +396,7 @@ pub struct MemberPanel {
     /// 新しい順に [`PANEL_PAGES`] 件まで。
     pub pages: Section<Vec<Page>>,
     /// 起動時に読んだ物の照らし（roster が置いたいちばん新しい `reads.json`）。置いていなければ（Codex CLI のメンバー・照らす前の
-    /// roster で起きたメンバー）`None`。
+    /// roster が起こしたメンバー）`None`。
     pub reads: Section<Option<crate::reads::Reads>>,
 }
 
