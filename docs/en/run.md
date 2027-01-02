@@ -38,7 +38,7 @@ Settings are environment variables, read once at startup. If one is malformed, t
 | `LIGHTBOARD_MESSAGE_RECORDS_URL` | message-records (messages) | none (required) |
 | `LIGHTBOARD_ARTIFACT_SHELF_URL` | artifact-shelf (pages and files) | none (required) |
 | `LIGHTBOARD_ACTIONS_STOPWATCH_URL` | actions-stopwatch (CI waiting and run times) | none (no CI on Timeline and Board) |
-| `LIGHTBOARD_ARTIFACT_SHELF_LINK_URL` | Where the browser opens page bodies and files | `http://127.0.0.1:8801` |
+| `LIGHTBOARD_ARTIFACT_SHELF_LINK_URL` | Where the browser opens page bodies and files (the copies and the brief under "Read at startup" on a member panel open at the URL roster wrote) | `http://127.0.0.1:8801` |
 | `LIGHTBOARD_HEPTASCOPE_LINK_URL` | Where the top bar opens heptascope | `http://127.0.0.1:8804` |
 | `LIGHTBOARD_AUTHZDESK_LINK_URL` | Where the top bar opens authzdesk | `http://127.0.0.1:8805` |
 | `LIGHTBOARD_STOPWATCH_VIEW_LINK_URL` | Where the top bar opens stopwatch-view (the screen of CI waits and durations). Without it, the link is not shown | None (optional) |

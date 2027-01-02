@@ -61,6 +61,8 @@ pub struct Lists<'a> {
     pub motes: crate::settings::Motes,
 }
 
+mod reads;
+
 /// メンバーの板に並べる課題の数（TPM・Director の下の課題）。
 const DRAWER_TASKS: usize = 8;
 
@@ -477,11 +479,17 @@ impl<'a> Lists<'a> {
         let Some(member) = member else {
             return;
         };
-        self.member_tasks(ui, member, members);
-        // 読んだ中身を写してから描く（行の描きが self を借りるため。5 件と 3 件なので軽い）。
+        // 読んだ中身を写してから描く（行の描きが self を借りるため。5 件と 3 件と、照らしの数十行なので軽い）。
         let read: Option<MemberPanel> = self.drawer.read.data().cloned();
         let loading = self.drawer.read.state() == "loading";
         let failed = self.drawer.read.failed().cloned();
+        // 起動時に読んだ物（local-114）は、時系列へのボタンの後、受け持ちの課題の前に置く。
+        self.reads(
+            ui,
+            read.as_ref().map(|read| &read.reads),
+            (loading, &failed),
+        );
+        self.member_tasks(ui, member, members);
         let messages = read.as_ref().map(|read| &read.messages);
         let pages = read.as_ref().map(|read| &read.pages);
         head(ui, None, t("board-member-messages"), None);

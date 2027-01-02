@@ -9,6 +9,8 @@
 //!   板は新しい物だけを出す）。送り手・受け手ごとに [`ASK`] 件聞いてから、端がこの者に結ばない物（交代の前のセッションが
 //!   送った物など）を落とし、[`PANEL_MESSAGES`] 件に切る。
 //! - **ページ**: artifact-shelf に、送り手のセッションの id で聞く。
+//! - **起動時に読んだ物**: artifact-shelf に、送り手のセッションの id で、roster が置いた `reads.json` を聞き、いちばん新しい物の
+//!   中身を取る（core の [`Reads`]。置いていなければ `None`。読めない JSON・知らない形式のバージョンは節を「読めない」にする）。
 //!
 //! 上流ごとに、読めなければその節だけ訳を入れる（200）。castlist が読めて、その id のメンバーが今居なければ 404。
 use std::sync::Arc;
@@ -18,8 +20,10 @@ use axum::extract::rejection::PathRejection;
 use axum::extract::{Path, State};
 use axum::http::{StatusCode, Uri};
 use futures_util::future::try_join_all;
+use http_body_util::{BodyExt, Limited};
 use lightboard_core::board::{self, Member, MemberPanel, PANEL_MESSAGES, PANEL_PAGES};
 use lightboard_core::clock;
+use lightboard_core::reads::{self, Reads};
 use lightboard_core::section::Section;
 use lightboard_core::text::Text;
 use time::OffsetDateTime;
@@ -29,7 +33,9 @@ use crate::errors::Refusal;
 use crate::messages::message;
 use crate::pages::page;
 use crate::params::Params;
-use crate::upstream::{Upstreams, artifact_shelf, message_records};
+use crate::upstream::{
+    Failure, Fetched, TIMEOUT, Upstreams, artifact_shelf, message_records, slow,
+};
 
 /// 送り手・受け手ごとに聞く数（この者に結ばない物を落とした後も、[`PANEL_MESSAGES`] 件が残るように多めに）。
 const ASK: i32 = 2 * PANEL_MESSAGES as i32;
@@ -44,7 +50,11 @@ pub async fn member(
         return Err(not_found(Text::new("board-member-none")));
     };
     let now = clock::millis(OffsetDateTime::now_utc());
-    let (here, pages) = tokio::join!(sessions(&upstreams), pages(&upstreams, &id));
+    let (here, pages, reads) = tokio::join!(
+        sessions(&upstreams),
+        pages(&upstreams, &id),
+        read_list(&upstreams, &id)
+    );
     let messages = match here {
         Section::Ready(here) => {
             let present = board::present(here, now, &upstreams.org);
@@ -55,7 +65,11 @@ pub async fn member(
         }
         Section::Failed(why) => Section::Failed(why),
     };
-    Ok(Json(MemberPanel { messages, pages }))
+    Ok(Json(MemberPanel {
+        messages,
+        pages,
+        reads,
+    }))
 }
 
 fn not_found(why: Text) -> Refusal {
@@ -120,4 +134,43 @@ async fn pages(upstreams: &Upstreams, id: &str) -> Section<Vec<lightboard_core::
         })
         .await;
     section(shelf, answer).map(|answer| answer.pages.into_iter().map(page).collect())
+}
+
+/// `reads.json` の中身の上限（行は多くて数十なので、十分に大きい）。
+const READS_LIMIT: usize = 512 * 1024;
+
+/// roster が置いた、このセッションのいちばん新しい `reads.json`。
+async fn read_list(upstreams: &Upstreams, id: &str) -> Section<Option<Reads>> {
+    let shelf = &upstreams.artifact_shelf;
+    let failed = |why: Text| Section::Failed(Failure::Unavailable(why).refusal(shelf.name).why);
+    let read = async {
+        let found = match shelf.files_by(id, "reads.json", 10).await {
+            Ok(found) => found,
+            Err(failure) => return Section::Failed(failure.refusal(shelf.name).why),
+        };
+        let Some(file) = found
+            .files
+            .into_iter()
+            .find(|file| file.name == "reads" && file.ext == "json")
+        else {
+            return Section::Ready(None);
+        };
+        let Fetched { status, body, .. } = match upstreams.fetch(shelf, &file.path).await {
+            Ok(fetched) => fetched,
+            Err(why) => return failed(why),
+        };
+        if status != StatusCode::OK {
+            return failed(Text::new("upstream-returned").with("status", status.as_u16()));
+        }
+        let Ok(body) = Limited::new(body, READS_LIMIT).collect().await else {
+            return failed(Text::new("upstream-unreadable"));
+        };
+        match serde_json::from_slice::<Reads>(&body.to_bytes()) {
+            Ok(found) if found.version == reads::VERSION => Section::Ready(Some(found)),
+            _ => failed(Text::new("upstream-unreadable")),
+        }
+    };
+    tokio::time::timeout(TIMEOUT, read)
+        .await
+        .unwrap_or_else(|_| failed(slow()))
 }

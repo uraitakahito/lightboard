@@ -22,6 +22,7 @@ use lightboard_core::graph::ci::{Repo, Run, Source, State, build};
 use lightboard_core::org::Tier;
 use lightboard_core::pages::Page;
 use lightboard_core::period::Window;
+use lightboard_core::reads::{Lines, Mark, ReadRow, Reads, Ring};
 use lightboard_core::routes::{End, Read, Route, Step};
 use lightboard_core::section::Section;
 use lightboard_core::tasks::{Answerer, Status, Waiting};
@@ -2299,6 +2300,59 @@ fn panel() -> MemberPanel {
             untasked("m-3", Some("gone"), NOW - 3 * MINUTE),
         ]),
         pages: Section::Ready(vec![page("plan-3", "APP-12", "板に出すページ")]),
+        reads: Section::Ready(Some(reads())),
+    }
+}
+
+/// 照らしの結果（作り物）: 読んでいない（圧縮の後）・一部・秘密の形で写しの無い物・読んだ物（写し在り）。
+fn reads() -> Reads {
+    let row = |mark: Mark, kind: &str, path: &str| ReadRow {
+        mark,
+        kind: kind.to_owned(),
+        path: path.to_owned(),
+        url: None,
+        lines: None,
+        why: None,
+        reason: None,
+        read_at: None,
+        copy: None,
+        copy_note: None,
+    };
+    Reads {
+        version: 1,
+        checked_at: "2026-11-24T00:00:00Z".to_owned(),
+        compactions: 1,
+        ring: Ring {
+            read: 1,
+            expected: 3,
+        },
+        rows: vec![
+            ReadRow {
+                copy: Some(
+                    "http://127.0.0.1:8801/p/reads/files/read-0123456789ab-1.txt".to_owned(),
+                ),
+                ..row(Mark::Ok, "user", "~/.config/claude/CLAUDE.md")
+            },
+            ReadRow {
+                copy_note: Some("secret".to_owned()),
+                ..row(Mark::Other, "project", "~/w/garden/CLAUDE.md")
+            },
+            ReadRow {
+                reason: Some("after-compact".to_owned()),
+                ..row(Mark::Missing, "protocol", "~/r/skills/_shared/protocol.md")
+            },
+            ReadRow {
+                lines: Some(Lines {
+                    seen: 12,
+                    total: 400,
+                }),
+                ..row(
+                    Mark::Partial,
+                    "skill",
+                    "~/r/skills/software-engineer/SKILL.md",
+                )
+            },
+        ],
     }
 }
 
@@ -2442,6 +2496,7 @@ fn 別の立体を押すと_板の中身がその者に替わり_読み直す() 
     let empty = MemberPanel {
         messages: Section::Ready(Vec::new()),
         pages: Section::Ready(Vec::new()),
+        reads: Section::Ready(None),
     };
     answer_member(&mut harness, "ops", &empty);
     // 前の者の中身を残さない。
@@ -2552,6 +2607,7 @@ fn director_との道のメッセージは_課題でなくセッションへ移�
     let panel = MemberPanel {
         messages: Section::Ready(vec![route]),
         pages: Section::Ready(Vec::new()),
+        reads: Section::Ready(None),
     };
     answer_member(&mut harness, "tpm", &panel);
     left(&mut harness);
@@ -2629,4 +2685,94 @@ fn 片付いた物の板をたたんだまま開いて閉じると_札に戻り_
             .any(|effect| matches!(effect, Effect::Save(..))),
         "{effects:?}"
     );
+}
+
+#[test]
+fn 板に起動時に読んだ物の輪と行を出し_写しの在る行は新しいタブで写しを開く() {
+    let mut harness = opened(&board());
+    press_member(&mut harness, "swe", egui::Modifiers::NONE);
+    answer_member(&mut harness, "swe", &panel());
+    left(&mut harness);
+    for label in [
+        "起動時に読んだ物",
+        "読むはずの物 3 のうち 1 を全部読んだ",
+        "_shared/protocol.md",
+        "圧縮の後に読み直していない",
+        "一部だけ読んだ（12 / 400 行）",
+        "写しなし（秘密の形に当たった）",
+    ] {
+        assert!(has(&harness, label), "{label}");
+    }
+    // 並べは印の順（読んでいない → 一部 → 読んだ → そのほか）。
+    let top = |label: &str| harness.get_by_label_contains(label).rect().top();
+    assert!(top("_shared/protocol.md") < top("software-engineer/SKILL.md"));
+    assert!(top("software-engineer/SKILL.md") < top("claude/CLAUDE.md"));
+    assert!(top("claude/CLAUDE.md") < top("garden/CLAUDE.md"));
+    harness.get_by_label_contains("claude/CLAUDE.md").click();
+    harness.run();
+    assert_eq!(
+        left(&mut harness),
+        ["http://127.0.0.1:8801/p/reads/files/read-0123456789ab-1.txt"]
+    );
+    // 写しの無い行は押しても移らない。
+    harness.get_by_label_contains("_shared/protocol.md").click();
+    harness.run();
+    assert!(left(&mut harness).is_empty());
+}
+
+#[test]
+fn 照らしていないメンバーには_その訳を出す() {
+    let mut harness = opened(&board());
+    press_member(&mut harness, "swe", egui::Modifiers::NONE);
+    let panel = MemberPanel {
+        reads: Section::Ready(None),
+        ..panel()
+    };
+    answer_member(&mut harness, "swe", &panel);
+    assert!(has(&harness, "確かめていません"));
+}
+
+#[test]
+fn 読んでいない依頼書の行は_押すとそのページを開く() {
+    let mut harness = opened(&board());
+    press_member(&mut harness, "swe", egui::Modifiers::NONE);
+    let mut found = reads();
+    found.rows.push(ReadRow {
+        mark: Mark::Missing,
+        kind: "brief".to_owned(),
+        path: "~/p/brief-5.html".to_owned(),
+        url: Some("http://127.0.0.1:8801/p/k/brief-5.html".to_owned()),
+        lines: None,
+        why: None,
+        reason: None,
+        read_at: None,
+        copy: None,
+        copy_note: None,
+    });
+    let panel = MemberPanel {
+        reads: Section::Ready(Some(found)),
+        ..panel()
+    };
+    answer_member(&mut harness, "swe", &panel);
+    left(&mut harness);
+    harness.get_by_label_contains("brief-5.html").click();
+    harness.run();
+    assert_eq!(
+        left(&mut harness),
+        ["http://127.0.0.1:8801/p/k/brief-5.html"]
+    );
+}
+
+#[test]
+fn 英語の画面では_照らしの節も英語で出す() {
+    let mut harness = opened_in(&board(), Lang::En, vec2(1280.0, 1400.0));
+    press_member(&mut harness, "swe", egui::Modifiers::NONE);
+    answer_member(&mut harness, "swe", &panel());
+    for label in [
+        "Read at startup",
+        "Read 1 of 3 expected files in full",
+        "Not read again after a compaction",
+    ] {
+        assert!(has(&harness, label), "{label}");
+    }
 }

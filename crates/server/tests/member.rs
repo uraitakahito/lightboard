@@ -7,7 +7,7 @@ use axum::Router;
 use axum::extract::Query;
 use axum::http::StatusCode;
 use axum::routing::get as on_get;
-use common::artifact_shelf::{PAGES, page};
+use common::artifact_shelf::{FILES, PAGES, file, page};
 use common::castlist::asked;
 use common::message_records::{fixed, message};
 use common::{Fake, NOWHERE, NOWHERE_TOO, get, problem, read, send, settings_with};
@@ -117,7 +117,53 @@ fn shelf() -> Router {
         let pages: Vec<Value> = (1..=3).map(|n| page("T-1", "plan", n, json!({}))).collect();
         common::json(StatusCode::OK, &json!({ "pages": pages }).to_string())
     });
-    Router::new().route(PAGES, route)
+    // 照らしの結果（local-114）: MAKER は reads.json を 2 つ（新しい順）と、名の似た写しを置き、POND は読めない中身を置いた。
+    let files = on_get(|Query(query): Query<HashMap<String, String>>| async move {
+        let reads = |key: &str, n: u32| {
+            file(
+                "reads",
+                "json",
+                "application/json",
+                json!({"key": key, "n": n.to_string(), "path": format!("/p/{key}/files/reads-{n}.json")}),
+            )
+        };
+        let found = match query.get("session").map(String::as_str) {
+            Some(MAKER) => vec![
+                file(
+                    "read-0123456789ab",
+                    "txt",
+                    "text/plain",
+                    json!({"key": "reads"}),
+                ),
+                reads("T-1", 2),
+                reads("T-1", 1),
+            ],
+            Some(POND) => vec![reads("T-2", 1)],
+            _ => Vec::new(),
+        };
+        common::json(StatusCode::OK, &json!({ "files": found }).to_string())
+    });
+    let newest = on_get(|| async { common::json(StatusCode::OK, &reads_json(2).to_string()) });
+    let older = on_get(|| async { common::json(StatusCode::OK, &reads_json(1).to_string()) });
+    let broken = on_get(|| async { common::json(StatusCode::OK, "{\"version\": 1, \"rows\": 3}") });
+    Router::new()
+        .route(PAGES, route)
+        .route(FILES, files)
+        .route("/p/T-1/files/reads-2.json", newest)
+        .route("/p/T-1/files/reads-1.json", older)
+        .route("/p/T-2/files/reads-1.json", broken)
+}
+
+/// roster が置く照らしの結果（作り物）。`read` は読んだ数。
+fn reads_json(read: u32) -> Value {
+    json!({
+        "version": 1, "checkedAt": "2027-01-02T00:00:00.000Z", "compactions": 1, "ring": {"read": read, "expected": 4},
+        "session": "s", "key": "T-1", "role": "software-engineer",
+        "rows": [
+            {"mark": "missing", "kind": "protocol", "path": "~/r/_shared/protocol.md", "reason": "after-compact"},
+            {"mark": "ok", "kind": "user", "path": "~/.config/claude/CLAUDE.md", "copy": "http://127.0.0.1:8801/p/reads/files/read-0123456789ab-1.txt"},
+        ],
+    })
 }
 
 fn app(castlist: &str, message_records: &str, shelf: &str) -> Router {
@@ -247,6 +293,7 @@ async fn 読めない上流の節にだけ_訳を入れる() {
     };
     assert_eq!(panel.messages, Section::Failed(failed("message-records")));
     assert_eq!(panel.pages, Section::Failed(failed("artifact-shelf")));
+    assert_eq!(panel.reads, Section::Failed(failed("artifact-shelf")));
 
     // castlist が読めなければ、メッセージは聞けない（誰の宛先か分からない）が、ページはセッションの id で聞ける。
     let down = app(
@@ -258,4 +305,30 @@ async fn 読めない上流の節にだけ_訳を入れる() {
     assert_eq!(panel.messages, Section::Failed(failed("castlist")));
     assert_eq!(panel.pages.ready().map(Vec::len), Some(3));
     assert!(asked(&upstream.message_records, "/api/messages").is_empty());
+}
+
+#[tokio::test]
+async fn 起動時に読んだ物は_送り手のセッションの_いちばん新しい_reads_json_を読む() {
+    let upstream = upstream(false).await;
+    let panel: MemberPanel = read(&upstream.app(), &format!("/api/board/members/{MAKER}")).await;
+    let reads = panel.reads.ready().unwrap().as_ref().expect("置いてある");
+    assert_eq!(reads.ring.read, 2);
+    assert_eq!(reads.rows.len(), 2);
+    assert_eq!(reads.rows[0].reason.as_deref(), Some("after-compact"));
+    let asked = asked(&upstream.shelf, FILES);
+    assert_eq!(asked.len(), 1);
+    assert_eq!(one(&asked[0], "session"), Some(MAKER));
+    assert_eq!(one(&asked[0], "q"), Some("reads.json"));
+}
+
+#[tokio::test]
+async fn 起動時に読んだ物が無ければ_none_で_読めない中身なら節に訳を入れる() {
+    let upstream = upstream(false).await;
+    let panel: MemberPanel = read(&upstream.app(), &format!("/api/board/members/{GARDEN}")).await;
+    assert_eq!(panel.reads, Section::Ready(None));
+    let panel: MemberPanel = read(&upstream.app(), &format!("/api/board/members/{POND}")).await;
+    let unreadable = Text::new("upstream-failed")
+        .with("service", "artifact-shelf")
+        .with("why", Text::new("upstream-unreadable"));
+    assert_eq!(panel.reads, Section::Failed(unreadable));
 }
